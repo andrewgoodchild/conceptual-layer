@@ -129,7 +129,34 @@ class Verbaliser:
             self.out.sentence.append(
                 ", ordered by %s %s"
                 % (key, "descending" if item.direction == "desc" else "ascending"))
+        if q.limit is not None:
+            self.limit(q)
         return self.out
+
+    def limit(self, q):
+        """Read a limit back, and say what it does not promise.
+
+        A limit is the one construct whose answer depends on an order the query may not have
+        pinned down. `THE FIRST 3` over an ordering with ties returns three of the tied rows,
+        chosen by the database; over no ordering at all it returns any three. Neither is an
+        error and neither is reported by SQL, so it is reported here, before the query runs.
+        """
+        lim = q.limit
+        if lim.offset:
+            self.out.sentence.append(", keeping %d after the first %d" % (lim.count, lim.offset))
+        else:
+            self.out.sentence.append(", keeping the first %d" % lim.count)
+
+        if not q.ordering:
+            self.out.note(RISK, "checks",
+                          "Nothing orders this result, so `THE FIRST %d` keeps whichever %d "
+                          "rows the database happens to produce. Add ORDERED WITH to say "
+                          "which ones you mean." % (lim.count, lim.count))
+        else:
+            keys = ", ".join(k.key or (k.end or "") for k in q.ordering)
+            self.out.note(CAUTION, "checks",
+                          "Rows tied on %s are in no defined order, so which of them the "
+                          "limit keeps is the database's choice, not the query's." % keys)
 
     def path(self, ast, head_concept):
         """Walk the AST, appending words and recording every resolution. Returns the concept

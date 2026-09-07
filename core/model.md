@@ -182,7 +182,9 @@ Query
   name       : string
   parameters : Parameter[]           // { id, name, concept: ConceptRef }
   body       : QueryExpr
-  ordering   : OrderSpec[]           // { projection: ProjectionRef, direction: "asc"|"desc" }
+  ordering   : OrderSpec[]           // { projection: ProjectionRef | value: Value,
+                                     //   direction: "asc"|"desc" }
+  limit      : { count: integer, offset: integer }?   // CCM extension; see below
 
 QueryExpr = Block | SetExpr
 
@@ -199,6 +201,30 @@ CCM requires this explicitly rather than inferring a coercion, which is where th
 `Query.parameters` covers both ConQuer's macros (§6.9) and ORMCore's `QueryParameter`. Since a
 query is a named relation with a signature, the report's fresh-attribute trick (§6.9 rule 3) is
 unnecessary and the CCM does not have it.
+
+An `OrderSpec` names either a projection or a `Value`. [P59] binds its v_i to *variables in
+the descriptor*, not to result columns, and [P57] sorts on the path's head — neither has to be
+listed, and SQL is equally happy to order by something it does not select. The `Value` form
+also covers ordering by a computed key, `ORDERED WITH abs(lo) DESCENDING`, which the report
+does not have but which falls straight out of §6.3 scalar expressions.
+
+`Query.limit` is a **CCM extension with no ConQuer-92 counterpart**, and it is worth being
+explicit about why it is here and where it sits. §6.13 defines exactly one ordering operator,
+Ω(P, a₁:o₁; …), whose arguments are attributes and directions — there is no cardinality
+argument anywhere in it, and the section opens by saying ordering "is not a part of the
+path-expressions themselves" because it is a presentation concern. The grammar's `HEAD` and
+`TAIL` look like a top-N hook but are not: they are sort *keys* naming the two distinguished
+ends of the path result. So a row limit had to be invented rather than implemented.
+
+It is sited beside `ordering` on the `Query`, outside `QueryExpr`, for the same reason Ω sits
+outside the path-expression language: a bag has no first element until something orders it, so
+a limit cannot compose as a path operator. It applies to the outermost block only, and it is
+not closed — `SetExpr` operands may not carry one.
+
+The limit does not promise which rows it keeps when the ordering is not total, because SQL
+does not. `conquer/verbalise.py` reports that as a finding rather than hiding it: a limit with
+no ordering is a RISK, so `--check --strict` refuses to run it, and a limit over an ordering
+that may have ties is a CAUTION.
 
 Recursion is not modelled. ConQuer deferred it because SQL-92 has none; that constraint has
 expired, so adding it later is a decision to take deliberately, not an omission to fix.

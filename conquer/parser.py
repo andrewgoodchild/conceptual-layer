@@ -211,6 +211,21 @@ class OrderItem:
     key: Optional[str]
     direction: str
     end: Optional[str] = None
+    expr: object = None          # a scalar expression, when the key is computed
+
+
+@dataclass
+class Limit:
+    """How much of the ordered result to keep.
+
+    ConQuer-92 has no such construct. §6.13 defines only Ω, which sorts and no more, and is
+    explicit that ordering "is not a part of the path-expressions themselves"; the grammar's
+    HEAD and TAIL are sort *keys* naming the ends of the path, not a row count. So this is an
+    extension, and it is sited where Ω is -- outside the algebra, on the LIST statement --
+    rather than as a path operator, because a bag has no first element until something orders
+    it."""
+    count: int
+    offset: int = 0
 
 
 @dataclass
@@ -218,6 +233,7 @@ class Query:
     body: object
     projections: List[Tuple[str, object]] = field(default_factory=list)
     ordering: List["OrderItem"] = field(default_factory=list)
+    limit: Optional["Limit"] = None
 
 
 # --------------------------------------------------------------------------- keywords
@@ -278,6 +294,7 @@ PHRASES = sorted(
     | set(UNLOWERED)
     | {"LIST", "FROM", "WHERE", "NOT", "SOME", "DISTINCT", "ONLY", "ORDERED WITH", "ORDERED",
        "ASCENDING", "DESCENDING", "GROUPED BY", "EACH", "AS", "VIA", "OPTIONALLY",
+       "THE FIRST", "THE TOP", "AFTER",
        "THE", "A", "AN", "AND"},
     key=lambda p: (-len(p.split()), -len(p)))
 
@@ -487,13 +504,14 @@ class Parser:
                 self.i = save
         body = self.parse_descriptor()
         ordering = self.parse_ordering()
+        limit = self.parse_limit()
         if not self.eof():
             # A confluence list leaves its comma unconsumed here rather than at the operator,
             # so look ahead for the EACH before falling back to the generic message.
             if self._each_ahead():
                 self._refuse_confluence()
             raise ParseError("unconsumed input near %r" % self._context())
-        return Query(body=body, projections=projections, ordering=ordering)
+        return Query(body=body, projections=projections, ordering=ordering, limit=limit)
 
     def _try_projection_list(self):
         """B.5: LIST <scalar expression list> FROM ... -- so a column may be computed.
@@ -548,17 +566,25 @@ class Parser:
                         raise ParseError("ORDERED WITH needs at least one thing to sort by")
                     raise ParseError("ORDERED WITH expected something to sort by near %r"
                                      % self._context())
-                name = t.text
-                self.i += 1
-                direction = leading or self._direction()
                 # HEAD and TAIL are terminals in the grammar, but a query is free to bind a
                 # variable of either name; a bound variable is the more specific reading and
                 # wins. `forward_refs` is not in play here -- ordering is parsed last, so
                 # every variable the query binds is already known.
+                name = t.text
                 end = name.lower() if name.upper() in ("HEAD", "TAIL") else None
                 if end and name in self.declared:
                     end = None
-                out.append(OrderItem(key=None if end else name, direction=direction, end=end))
+                expr = None
+                if end or self._simple_order_key():
+                    self.i += 1
+                else:
+                    # Anything else is a scalar expression, so a result can be ordered by
+                    # something it does not list -- `abs(lo)`, `g / t`.
+                    expr = self.parse_scalar()
+                    name = None
+                direction = leading or self._direction()
+                out.append(OrderItem(key=name if not end else None, direction=direction,
+                                     end=end, expr=expr))
                 if self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
                     self.i += 1
                     continue
@@ -566,6 +592,50 @@ class Parser:
         elif self.try_phrase("ORDERED"):
             out.append(OrderItem(key=None, direction=self._direction(), end="head"))
         return out
+
+    def parse_limit(self):
+        """`THE FIRST <n>` / `THE TOP <n>`, optionally `AFTER <m>` to skip m first.
+
+        Both spellings mean the same thing: the questions this answers are phrased both ways
+        ("the top 5 schools", "the 7th highest"), and a conceptual query language that reads
+        back as English should accept the phrasing people use.
+        """
+        word = self.try_phrase("THE FIRST", "THE TOP")
+        if word is None:
+            return None
+        count = self._whole_number("%s needs a number" % word)
+        offset = 0
+        if self.try_phrase("AFTER"):
+            offset = self._whole_number("AFTER needs a number")
+        return Limit(count=count, offset=offset)
+
+    def _simple_order_key(self):
+        """Is the item just a name? Then keep it as a key rather than parsing an expression.
+
+        `resolve_ordering` resolves a key against the variables the query binds *and* the
+        names of its results, so `ORDERED WITH "s * 100"` sorts by a listed computed column,
+        and an unknown key is refused with the sortable names listed. Handing a bare word to
+        `parse_scalar` instead would refuse it earlier with a message that says only that the
+        word is not a type.
+        """
+        nxt = self.peek(1)
+        if nxt is None:
+            return True
+        if nxt.kind == "punct":
+            return nxt.text == ","
+        save, self.i = self.i, self.i + 1
+        try:
+            return self.at_phrase("ASCENDING", "DESCENDING", "THE FIRST", "THE TOP")
+        finally:
+            self.i = save
+
+    def _whole_number(self, complaint):
+        t = self.peek()
+        if t is None or t.kind != "number" or float(t.text) != int(float(t.text)) \
+                or int(float(t.text)) < 0:
+            raise ParseError("%s, but found %r" % (complaint, self._context()))
+        self.i += 1
+        return int(float(t.text))
 
     # -- descriptors -------------------------------------------------------
 

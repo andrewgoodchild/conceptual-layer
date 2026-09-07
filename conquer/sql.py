@@ -128,6 +128,7 @@ class Context:
         self.p_where: list = []
         self.p_having: list = []
         self.p_order: list = []
+        self.p_limit: list = []
         self._sink: list = self.p_where
         self.concept: Dict[str, str] = {}
         self.calc_sql: Dict[str, Tuple[str, list]] = {}
@@ -595,10 +596,20 @@ class Context:
                 terms = ["%s %s" % (self.value(v), direction.upper())
                          for v, direction in ordering]
             sql += " ORDER BY " + ", ".join(terms)
+
+        # The limit is not part of the algebra (model.md §4.1): it trims an already-ordered
+        # result, so it is emitted last and applies to the outermost block only.
+        limit = block.get("_limit")
+        if limit is not None:
+            sql += " LIMIT ?"
+            self.p_limit.append(limit["count"])
+            if limit.get("offset"):
+                sql += " OFFSET ?"
+                self.p_limit.append(limit["offset"])
         # Clause order is text order: SELECT, then the join conditions, then WHERE, then
-        # HAVING, then ORDER BY. Nothing has to remember to splice.
+        # HAVING, then ORDER BY, then LIMIT. Nothing has to remember to splice.
         return (sql, self.p_select + self.p_join + self.p_where + self.p_having
-                + self.p_order)
+                + self.p_order + self.p_limit)
 
 
 class UnionFind:

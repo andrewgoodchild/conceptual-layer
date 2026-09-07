@@ -501,6 +501,25 @@
               }
             }
           }
+        },
+        "limit": {
+          "description": "CCM extension: keep `count` rows after skipping `offset`. Outermost block only; see model.md \u00a74.1.",
+          "type": "object",
+          "required": [
+            "count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
         }
       }
     },

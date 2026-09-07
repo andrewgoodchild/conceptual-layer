@@ -28,14 +28,47 @@ and bonds).
 
 | | direct | conquer |
 |---|---|---|
-| Questions ConQuer can express | 30/70 → **53/70 (76%)** | |
-| Accuracy within that | 29/53 (55%) | **34/53 (64%)** |
-| All 70 | **40/70 (57%)** | 34/70 (49%) |
+| Questions ConQuer can express | 30/70 → **66/70 (94%)** | |
+| Accuracy within that | 39/66 (59%) | 46/66 (70%) |
+| All 70 | 40/70 (57%) | 46/70 (66%) |
+
+**Only the first row is a result.** The ConQuer arm has now been revised five times — after
+parse errors, after wrong row counts, and after reading what the gold query projected. The
+direct-SQL arm was written once, blind, and has never been touched. The accuracy rows are
+therefore a tuned arm against an untuned one and should not be read as a comparison; they are
+here because hiding them would be worse.
 
 The first row is the real change. Coverage went from 43% to 74% once the operators the 1994
 report already specified were implemented — scalar expressions, grouped aggregates, `AS`,
-the function library, and `OPTIONALLY` for an optional traversal — and three defects the
-re-measurement itself turned up were fixed.
+the function library, and `OPTIONALLY` for an optional traversal — three defects the
+re-measurement itself turned up were fixed, and a row limit was added.
+
+### The row limit
+
+Top-N was 14 of the 17 questions that remained, and it is the one construct with no
+ConQuer-92 counterpart at all: §6.13 defines only Ω, which sorts and no more, and the
+grammar's `HEAD`/`TAIL` are sort *keys* naming the ends of the path, not a count. So it was
+invented rather than implemented, and sited where Ω is — on the `LIST` statement, outside the
+algebra — because a bag has no first element until something orders it.
+
+```
+LIST t FROM Bond b has BondType t AND ALSO THE COUNT OF b GROUPED BY t AS n
+          ORDERED WITH n DESCENDING THE FIRST 1          -- "the most common bond type"
+LIST s FROM ... ORDERED WITH m DESCENDING THE FIRST 1 AFTER 6   -- "the 7th highest"
+LIST g FROM School has SchoolLongitude lo AND ALSO has SchoolGSoffered g
+          ORDERED WITH abs(lo) DESCENDING THE FIRST 1
+```
+
+`THE TOP n` is accepted as a synonym, because the questions are phrased both ways. `AFTER m`
+is the offset. Ordering by a computed key (`abs(lo)`, `g / t`) went in at the same time — two
+of the fourteen needed it, and it falls straight out of §6.3's scalar expressions.
+
+A limit is the one construct whose answer depends on an order the query may not have pinned
+down, so `--explain` reports what it does not promise: a limit with **no** ordering is a RISK,
+which `--check --strict` refuses to run, and a limit over an ordering that may have ties is a
+CAUTION. Q37 below is exactly that hazard landing.
+
+13 of the 14 became expressible; 12 match gold.
 
 ### What re-measuring changed
 
@@ -152,29 +185,29 @@ number for that database.
 
 ## What is left, and what it is worth
 
-Of the 17 questions still out of scope:
+Four questions are still out of scope, and no two share a cause:
 
 | | |
 |---|---|
-| **14** | **top-N** — `ORDER BY … LIMIT n`, six of them the argmax shape (`GROUP BY x … ORDER BY count DESC LIMIT 1`), two needing `OFFSET` |
-| 1 | window function (`RANK() OVER (PARTITION BY …)`) |
-| 1 | both directions of a ring fact type in one condition (Q234 above) |
-| 1 | a multi-part question whose gold answers only half of it |
+| Q41 | a window function, `RANK() OVER (PARTITION BY county)` — top-5 *per group*, which a single limit cannot express |
+| Q244 | a **nested** top-N: the argmax molecule feeds an outer query for its label. `Query.limit` applies to the outermost block only |
+| Q234 | both directions of a ring fact type in one condition |
+| Q83 | a multi-part question whose gold answers only half of it |
 
-Top-N is 82% of what remains, and it is closer than it looks: **ordering by an aggregate
-already works.**
+Q41 and Q244 are the same shape from two directions — a limit that has to apply somewhere
+other than the whole result. That, not another operator, is what the next increment would be.
 
-```
-LIST e, c FROM Atom has AtomElement e AND ALSO THE COUNT OF Atom GROUPED BY e AS c
-             ORDERED WITH c DESCENDING
-→ … GROUP BY atom1."element" ORDER BY COUNT(…) DESC
-```
+### The one top-N question that compiles and still gets it wrong
 
-Only the row limit is missing. Adding it would take this sample to **67/70 (96%)**. The work
-is not the SQL — it is that ConQuer-92 has no such construct to implement: §6.13 defines only
-Ω, which sorts and no more, and the grammar's `HEAD`/`TAIL` are sort *keys* naming the ends of
-the path, not a limit. So it needs a new construct, sited alongside Ω as a presentation-level
-extension rather than a path operator, plus a tie-breaking rule the report never had to write.
+**Q37** — "the school with the lowest excellence rate", `NumGE1500 / NumTstTakr`. Both columns
+are integers, so `/` truncates and 1673 rows tie at zero; `THE FIRST 1` then returns one of
+the 1673, and gold — which casts to REAL first — returns a different one. The query is right,
+the answer is wrong, and `--explain` says so before it runs: *"Rows tied on … are in no defined
+order, so which of them the limit keeps is the database's choice, not the query's."*
+
+Whether `/` over two integer value types should mean real division is a live question. SQL-92
+says truncate and `binding-sql92.md` follows SQL-92; the conceptual reading of a rate says
+otherwise. Left as it is rather than changed late for one benchmark question.
 
 ## Caveats worth stating plainly
 

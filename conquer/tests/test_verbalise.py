@@ -146,6 +146,27 @@ CASES = [
  ("ORDERED reads as words",
   "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING",
   says("ordered by s descending")),
+
+ # -- the row limit. It is the one construct whose answer depends on an order the query may
+ # not have pinned down, so what --explain says about it is the whole safety story.
+ ("a limit reads back as words",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 3",
+  says("keeping the first 3")),
+ ("an offset reads back too",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 2 AFTER 1",
+  says("keeping 2 after the first 1")),
+ ("a limit over an ordering warns about ties",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 3",
+  checks("tied on s are in no defined order")),
+ ("a limit with no ordering is a risk, not a caution",
+  "LIST n FROM Employee has EmployeeName n THE FIRST 3", risks(1)),
+ ("and it says what to do about it",
+  "LIST n FROM Employee has EmployeeName n THE FIRST 3", checks("Add ORDERED WITH")),
+ # EmployeeName is mandatory, so nothing else in this query raises a risk: the assertion is
+ # about the limit alone.
+ ("an ordered limit is not a risk",
+  "LIST n FROM Employee has EmployeeName n ORDERED WITH n DESCENDING THE FIRST 3",
+  risks(0)),
 ]
 
 

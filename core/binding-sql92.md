@@ -33,6 +33,7 @@ Rmap first and proceeds against the result.
 | `Invocation` | a correlated subquery, or a `WITH` view of the invoked query |
 | `SetExpr` | `UNION` / `INTERSECT` / `EXCEPT` (`… ALL` when `all`) |
 | `Query.ordering` | `ORDER BY` on the outermost block only |
+| `Query.limit` | `LIMIT ?` on the outermost block, `OFFSET ?` when the offset is non-zero. Bound last, after the ORDER BY parameters, because that is where the placeholders are in the text. |
 | `DerivationRule.storage` | `CREATE VIEW` vs. a materialised table (§7) |
 
 ---

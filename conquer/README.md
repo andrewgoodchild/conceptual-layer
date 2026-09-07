@@ -55,7 +55,8 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `IFF` | §7.5 | |
 | `THE COUNT OF` / `SUM OF` / `MINIMUM` / `MAXIMUM` / `AVERAGE`, `DISTINCT` variants | §6.6 | `THE AVERAGE Employee has EmployeeSalary` |
 | `LIST … FROM …` | B.5 | `LIST n, s FROM Employee has EmployeeName n …` |
-| `ORDERED` / `ORDERED WITH … DESCENDING` | §6.13, [P57]–[P59] | sorts on the head by default; `ORDERED WITH HEAD/TAIL` names the ends of the path, and the direction may be written either side of the key |
+| `ORDERED` / `ORDERED WITH … DESCENDING` | §6.13, [P57]–[P59] | sorts on the head by default; `ORDERED WITH HEAD/TAIL` names the ends of the path, the direction may be written either side of the key, and the key may be a computed expression (`ORDERED WITH abs(lo) DESCENDING`) |
+| `THE FIRST n` / `THE TOP n` / `… AFTER m` | **new** — no ConQuer-92 counterpart | a row limit, with `AFTER m` as the offset. §6.13 defines only Ω, which sorts and no more; `HEAD`/`TAIL` are sort keys, not a count. Sited on the `LIST` statement beside the ordering, outside the algebra, because a bag has no first element until something orders it. `--explain` calls a limit with no ordering a **risk** and one over a possibly-tied ordering a **caution** |
 | `DOES NOT EQUAL` | §7.5 | lowered as `not (P EQUALS Q)`, since the CCM's `SetOp` has no negated match |
 | `DISTINCT` | §6.2 | |
 
@@ -124,11 +125,11 @@ reason, rather than being silently absent or — worse — silently meaning some
 - **Macros** (§6.9) — `f(descriptor, …)`. Unlike the rest, this one needs a model change
   first: `functions` holds scalar functions, and the CCM has no slot to declare a macro over
   descriptors, so there is nothing to refuse *by name* until one can be written down.
-- **Top-N.** ConQuer-92 has nothing for it. §6.13 defines only Ω, which sorts and no more,
-  and says ordering is "merely a presentation issue"; the grammar's `HEAD`/`TAIL` are sort
-  *keys* naming the ends of the path, not a row limit. So `LIMIT` needs a new construct
-  rather than an unimplemented one. It is the single largest remaining gap — 99 of BIRD's
-  500 gold queries.
+- **A limit anywhere but the outermost result.** `THE FIRST n` trims the whole result, which
+  is what `Query.limit` means (`core/model.md` §4.1). Two shapes need more: a limit *per
+  group* ("the top 5 in each county", a window function in SQL) and a **nested** limit whose
+  result feeds an enclosing query ("the label of the molecule with the most double bonds").
+  Both are the same missing idea from different directions.
 - **`UNITED WITH` / `INTERSECTED WITH` / `MINUS`.** The CCM defines the set-operation tree
   for these (`core/model.md` G3); the lowering has not been written, so they raise a message
   saying so. Only the `Fr`-ed forms (`AND ALSO`, `OR OTHERWISE`, `BUT NOT`) are lowered.
@@ -225,8 +226,8 @@ mean, and §6.1a removes the case where it bit in practice.
 | `verbalise.py` | AST → English, plus the interpretation report behind `--explain`. |
 | `conquer.py` | CLI and REPL. |
 | `tests/queries.cq` | 19 queries covering the table above. Run with `run-tests.sh`. |
-| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 110 cases. |
-| `tests/test_verbalise.py` | The sentence and each section of the `--explain` report. What it *says* is the contract, so the assertions name the wording. 34 cases. |
+| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 121 cases. |
+| `tests/test_verbalise.py` | The sentence and each section of the `--explain` report. What it *says* is the contract, so the assertions name the wording. 40 cases. |
 | `tests/test_errors.py` | **What the compiler says when the query, or the model, is wrong.** Asserts the exception class *and* a phrase from the message — a mistyped name, an unbound variable, half-finished input, a mapping that does not hold together. 26 cases. |
 | `tests/cases/*.cases` | Query cases paired with reference SQL, checked row for row. |
 | `tests/compare.py` | Runs both sides and compares the result sets as multisets. |

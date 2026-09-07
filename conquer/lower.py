@@ -887,6 +887,8 @@ def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
                 "id": lo.fresh("pj"), "name": name, "source": as_value(value)})
 
     block["_ordering"] = resolve_ordering(lo, query.ordering, block, head, tail)
+    if query.limit is not None:
+        block["_limit"] = {"count": query.limit.count, "offset": query.limit.offset}
     check_rooted(block)
     return block
 
@@ -966,6 +968,12 @@ def resolve_ordering(lo, items, block, head, tail):
     projected = {p["name"]: p["source"] for p in block.get("projections", [])}
     out = []
     for item in items:
+        if item.expr is not None:
+            # An ordering over a computed value. The calculation goes in the block like any
+            # other; core/validate.py counts `_ordering` as consuming it, so it is not
+            # reported as a value nothing uses.
+            out.append((lo.scalar(block, item.expr), item.direction))
+            continue
         if item.end:
             out.append((as_value(head if item.end == "head" else tail), item.direction))
         elif item.key in lo.vars:

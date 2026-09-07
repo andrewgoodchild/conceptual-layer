@@ -265,6 +265,8 @@ def check_block(block, ancestry, ix, f):
 
     for cond in block.get("conditions", []):
         scan_condition(cond)
+    for v, _ in block.get("_ordering", []):
+        note(v)                              # ordering by a computed value uses it
     for pj in block.get("projections", []):
         note(pj["source"])
         if "target" in pj and pj["target"] not in ix["roles"]:

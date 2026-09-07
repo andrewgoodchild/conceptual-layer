@@ -431,6 +431,49 @@ CASES = [
   "LIST n FROM Employee has EmployeeName n ORDERED WITH DESCENDING",
   refuses("expected something to sort by")),
 
+ # -- THE FIRST / THE TOP: a row limit, the one construct with no ConQuer-92 counterpart ----
+ # §6.13 defines only Ω, which sorts and no more, and HEAD/TAIL are sort keys rather than a
+ # count -- so this is invented, not implemented, and model.md §4.1 says so.
+ ("LIMIT  THE FIRST n over an ordering",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 3",
+  ordered_as("SELECT salary FROM employee WHERE salary IS NOT NULL "
+             "ORDER BY salary DESC LIMIT 3")),
+ ("LIMIT  THE TOP n is the same operator",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE TOP 3",
+  ordered_as("SELECT salary FROM employee WHERE salary IS NOT NULL "
+             "ORDER BY salary DESC LIMIT 3")),
+ ("LIMIT  AFTER m skips m rows first",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 2 AFTER 1",
+  ordered_as("SELECT salary FROM employee WHERE salary IS NOT NULL "
+             "ORDER BY salary DESC LIMIT 2 OFFSET 1")),
+ ("LIMIT  ascending picks the other end",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s ASCENDING THE FIRST 1",
+  ordered_as("SELECT salary FROM employee WHERE salary IS NOT NULL "
+             "ORDER BY salary ASC LIMIT 1")),
+ # The argmax shape -- "the department with the most employees" -- is six of the fourteen
+ # top-N questions in bench/, and the reason a limit was worth adding at all.
+ ("LIMIT  argmax: the group with the largest aggregate",
+  "LIST d, c FROM Employee e has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c ORDERED WITH c DESCENDING THE FIRST 1",
+  ordered_as("SELECT dept_code, COUNT(*) c FROM employee GROUP BY dept_code "
+             "ORDER BY c DESC LIMIT 1")),
+ ("LIMIT  0 keeps nothing",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 0", rows(0)),
+ ("LIMIT  a limit larger than the result keeps all of it",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 999",
+  ordered_as("SELECT salary FROM employee WHERE salary IS NOT NULL ORDER BY salary DESC")),
+ ("LIMIT  without an ordering it still compiles (and --explain calls it a risk)",
+  "LIST n FROM Employee has EmployeeName n THE FIRST 2", rows(2)),
+ ("LIMIT  the count must be a number",
+  "LIST s FROM Employee has EmployeeSalary s THE FIRST many",
+  refuses("needs a number")),
+ ("LIMIT  a fractional count is refused",
+  "LIST s FROM Employee has EmployeeSalary s THE FIRST 2.5",
+  refuses("needs a number")),
+ ("LIMIT  AFTER needs a number too",
+  "LIST s FROM Employee has EmployeeSalary s THE FIRST 2 AFTER",
+  refuses("AFTER needs a number")),
+
  # -- inventory: specified in the grammar, refused with the reason rather than mis-read ----
  ("DOES NOT EQUAL  negates EQUALS",
   "Employee has EmployeeName DOES NOT EQUAL Employee has Department has DepartmentCode",
