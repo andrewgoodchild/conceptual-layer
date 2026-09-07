@@ -28,16 +28,51 @@ and bonds).
 
 | | direct | conquer |
 |---|---|---|
-| Questions ConQuer can express | 30/70 → **50/70 (71%)** | |
-| Accuracy within that | 29/50 (58%) | **31/50 (62%)** |
-| All 70 | **40/70 (57%)** | 31/70 (44%) |
+| Questions ConQuer can express | 30/70 → **52/70 (74%)** | |
+| Accuracy within that | 29/52 (56%) | **33/52 (63%)** |
+| All 70 | **40/70 (57%)** | 33/70 (47%) |
 
-The first row is the real change. Coverage went from 43% to 71% once the operators the 1994
+The first row is the real change. Coverage went from 43% to 74% once the operators the 1994
 report already specified were implemented — scalar expressions, grouped aggregates, `AS`,
 the function library, and `OPTIONALLY` for an optional traversal.
 
+### What re-measuring changed
+
+The models under `models/` had been generated before `standard_functions()` existed and
+carried `functions: []`, so several recorded "cannot express" reasons were stale rather than
+true. Regenerating and re-auditing moved two questions into scope, and both scored correct:
+
+- **Q25** — recorded as needing `GROUP BY` with `HAVING` over an aggregate. That has worked
+  since HAVING routing landed. Its `LIKE 'Riverside%'` is expressible as
+  `substr(dn,1,9) = 'Riverside'`.
+- **Q281** — recorded as needing a pattern on the identifier. `substr` and `length` are in
+  the function library; `substr(a,-1) = '4' AND length(a) = 7` is a direct translation.
+
+Two more reasons were wrong but the questions stay out of scope, now recorded against the
+blocker actually found rather than the one guessed:
+
+- **Q28** — arithmetic inside an aggregate works (`THE AVERAGE (k - a)` compiles). The real
+  blocker is that an aggregate over an expression reusing the enclosing block's variables
+  emits a **FROM-less correlated subquery**, which SQLite rejects as a misuse of `AVG`.
+- **Q234** — `substr` and `concat` cover the identifier matching. The real blocker is
+  needing both directions of the `Connected` ring fact type in one condition. (Its gold is
+  also mis-parenthesised, `A AND B OR C`, and returns 1041 rows for one molecule's bonds.)
+
+Regeneration alone changed no score: the stale library blocked *new* questions rather than
+breaking answered ones.
+
+### A bug the re-measurement found
+
+Writing Q25 exposed a silent wrong-answer defect. A condition mixing a grouped aggregate with
+a plain column — `c > 400 AND substr(dn,1,9) = 'Riverside'` — was routed **whole** into
+`HAVING`, because the conjunction as a unit named an aggregate. SQL does not reject a bare
+column in `HAVING`; it evaluates it against an arbitrary row of each group, so the query
+returned 1 row where the gold returned 6, with no error. Conjunctions are now split and each
+part routed on its own, which is sound because `AND` distributes across the two clauses.
+`conquer/tests/test_operators.py` covers it.
+
 **The accuracy comparison is no longer blind and should not be read as one.** The ConQuer arm
-was revised twice after seeing which queries failed to compile, and rewritten for the twenty
+was revised three times after seeing which queries failed to compile, and rewritten for the twenty
 questions that only became expressible later; the direct-SQL arm was written once, blind, and
 never touched. The one subset where nothing was revised is `california_schools`' original ten:
 there the two arms remain **6 and 6, question for question**, which is the same tie the first
@@ -65,11 +100,12 @@ reading the schema, or a convention of the benchmark.
 | Benchmark identifier conventions | 239, 242 | "atom 19" means `SUBSTR(atom_id,-2) = '19'` across every molecule, not `TR000_19`. |
 | Join-path choice | 27, 207 | Gold uses `LEFT JOIN` where the question does not say so; and for Q207 joins atoms by *molecule* rather than through the bond. |
 
-The one language-specific defect the run exposed did not change any score, because the direct
-arm failed the same question for an unrelated reason: on Q27 the ConQuer arm returned **zero**
-rows because `core/binding-sql92.md` §6.1a makes an `exit` assert the role is filled, and the
-question needs schools that have *no* `ClosedDate`. The CCM supports optional traversal
-(`join: "outer"`); **the surface language has no syntax to ask for it.** That is a real gap.
+The one language-specific defect the first run exposed did not change any score, because the
+direct arm failed the same question for an unrelated reason: on Q27 the ConQuer arm returned
+**zero** rows because `core/binding-sql92.md` §6.1a makes an `exit` assert the role is filled,
+and the question needs schools that have *no* `ClosedDate`. The CCM supported optional
+traversal (`join: "outer"`) but the surface language had no syntax to ask for it. That gap is
+closed: `OPTIONALLY has X` is the prefix B.2 leaves room for, and Q25's answer above uses it.
 
 ## What the first toxicology run exposed
 
@@ -89,8 +125,41 @@ failed to compile; the direct arm was written once and never revised. The revisi
 after seeing a parse error — but the asymmetry is real and the 3/17 figure is the honest blind
 number for that database.
 
+## What is left, and what it is worth
+
+Of the 18 questions still out of scope:
+
+| | |
+|---|---|
+| **14** | **top-N** — `ORDER BY … LIMIT n`, six of them the argmax shape (`GROUP BY x … ORDER BY count DESC LIMIT 1`), two needing `OFFSET` |
+| 1 | window function (`RANK() OVER (PARTITION BY …)`) |
+| 1 | an aggregate over an expression reusing the enclosing block's variables (Q28 above) |
+| 1 | both directions of a ring fact type in one condition (Q234 above) |
+| 1 | a multi-part question whose gold answers only half of it |
+
+Top-N is 78% of what remains, and it is closer than it looks: **ordering by an aggregate
+already works.**
+
+```
+LIST e, c FROM Atom has AtomElement e AND ALSO THE COUNT OF Atom GROUPED BY e AS c
+             ORDERED WITH c DESCENDING
+→ … GROUP BY atom1."element" ORDER BY COUNT(…) DESC
+```
+
+Only the row limit is missing. Adding it would take this sample to **66/70 (94%)**. The work
+is not the SQL — it is that ConQuer-92 has no such construct to implement: §6.13 defines only
+Ω, which sorts and no more, and the grammar's `HEAD`/`TAIL` are sort *keys* naming the ends of
+the path, not a limit. So it needs a new construct, sited alongside Ω as a presentation-level
+extension rather than a path operator, plus a tie-breaking rule the report never had to write.
+
 ## Caveats worth stating plainly
 
+- **Q25's answer was tuned against the gold output.** It was written, run, found to return 1
+  row against gold's 6, and revised twice — once by fixing the WHERE/HAVING split in the
+  compiler, once by adding `OPTIONALLY` so schools with a null funding type survived. The
+  compiler fix stands on its own (it is a defect either way, with its own regression test),
+  but the query itself was fitted to a known answer and should not be read as a blind result.
+  Q281 was written once and matched first time.
 - **One model wrote both arms.** There is no cross-model variance here, and the author of the
   ConQuer implementation wrote the ConQuer. The clean per-question agreement is evidence
   *against* that biasing the result, but it does not eliminate it.

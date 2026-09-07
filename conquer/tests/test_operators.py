@@ -289,6 +289,14 @@ CASES = [
   "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE c > 1",
   same_as("SELECT dept_code, COUNT(*) FROM employee WHERE gender = 'F' "
           "GROUP BY dept_code HAVING COUNT(*) > 1")),
+ # A plain column condition AND-ed with an aggregate one must not be dragged into HAVING:
+ # SQL does not reject a bare column there, it evaluates it against an arbitrary row of the
+ # group, so the query returns wrong rows with no error. Found on BIRD Q25.
+ ("a conjunction splits across WHERE and HAVING",
+  "LIST d, c FROM Employee e [has EmployeeGender g] has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE c > 1 AND g = 'F'",
+  same_as("SELECT dept_code, COUNT(*) FROM employee WHERE gender = 'F' "
+          "GROUP BY dept_code HAVING COUNT(*) > 1")),
  ("literals in SELECT, WHERE and HAVING together",
   "LIST d, c * 2 FROM Employee e [has EmployeeGender: 'F'] has Department has DepartmentCode d "
   "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE c > 1",

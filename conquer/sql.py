@@ -186,10 +186,16 @@ class Context:
             # in HAVING, not WHERE -- SQL rejects an aggregate in WHERE outright. Decided by
             # comparing what the condition names against this block's grouping, never by
             # syntax.
-            grouped = self._names_grouped(cond)
-            with self.binding(self.p_having if grouped else self.p_where):
-                text = self.condition(cond)
-            (self.having if grouped else self.where).append(text)
+            #
+            # A conjunction is split first, so `c > 400 AND substr(name,1,9) = 'X'` puts only
+            # the aggregate half in HAVING. Sending the whole thing there is not an error SQL
+            # reports: a bare column in HAVING is evaluated against an arbitrary row of each
+            # group, so the query returns confidently wrong rows.
+            for part in self._conjuncts(cond):
+                grouped = self._names_grouped(part)
+                with self.binding(self.p_having if grouped else self.p_where):
+                    text = self.condition(part)
+                (self.having if grouped else self.where).append(text)
 
         # Each sub-block carries the FrSetOper that attached it, folded left to match the
         # grammar's associativity. Ignoring it and always ANDing turned OR OTHERWISE into
@@ -326,6 +332,21 @@ class Context:
             yield
         finally:
             self._sink = previous
+
+    @staticmethod
+    def _conjuncts(cond):
+        """Flatten a top-level `and` into the parts that may be routed independently.
+
+        Only `and` distributes across WHERE and HAVING. A disjunction mixing an aggregate
+        with a plain column cannot be split without changing what it means, so anything
+        else is returned whole.
+        """
+        if cond.get("kind") == "logical" and cond.get("op") == "and":
+            out = []
+            for operand in cond.get("operands", []):
+                out.extend(Context._conjuncts(operand))
+            return out
+        return [cond]
 
     def _names_grouped(self, cond) -> bool:
         """Does this condition mention an aggregate grouped in the enclosing block?"""
