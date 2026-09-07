@@ -166,13 +166,14 @@ class Verbaliser:
         if isinstance(ast, cq.Seq):
             here = self.path(ast.parts[0], head_concept)
             for part in ast.parts[1:]:
-                if part[0] == "filter":
+                if isinstance(part, cq.Filter):
                     self.out.sentence.append("[")
-                    self.path(part[1], here)
+                    self.path(part.expr, here)
                     self.out.sentence.append("]")
                     continue
-                _, verb, target = part
-                here = self.step(verb, here, target)
+                if part.optional:
+                    self.out.sentence.append("optionally")
+                here = self.step(part.verb, here, part.target, part.optional)
             return here
 
         if isinstance(ast, cq.SubExpr):
@@ -263,7 +264,7 @@ class Verbaliser:
             return self.starts_at(ast.path, fallback)
         return fallback
 
-    def step(self, verb, here, target):
+    def step(self, verb, here, target, optional=False):
         """Resolve one verb by asking the lowering, so the explanation cannot disagree
         with the compilation.
 
@@ -305,7 +306,11 @@ class Verbaliser:
         # Optionality lives on the role the path ENTERS by: reverse engineering puts the
         # column's nullability on the entity's side of an attribute fact, not the value's.
         gate = entered or to_role
-        if gate and not self.lex.roles[gate].get("isMandatory"):
+        if optional:
+            self.out.note(NOTE, "expanded",
+                          "OPTIONALLY: rows without the %s fact are kept, with empty values."
+                          % self.cname(reached))
+        elif gate and not self.lex.roles[gate].get("isMandatory"):
             reached_name = self.cname(reached)
             article = "an" if reached_name[:1].upper() in "AEIOU" else "a"
             self.out.note(RISK, "requires", 

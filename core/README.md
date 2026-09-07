@@ -56,7 +56,9 @@ dropped correlation, and so on). Nothing here has met a parser or NORMA. Two thi
 happen before the model is trusted:
 
 1. **Validate emitted `.orm` against `ORM2Core.xsd` and open it in NORMA.** XSD validation is
-   **done** for the schema half: `reverse/ormxml.py` emits an `ORMModel` that validates, and
+   **done**, and `reverse/ormcheck.py` now adds the typed-reference and cross-element checks
+   a schema cannot express — which caught a dangling preferred identifier the XSD passed.
+   XSD validation is done for the schema half: `reverse/ormxml.py` emits an `ORMModel` that validates, and
    `run-tests.sh` checks it every run. **NORMA has still not opened one**, and no role-path
    XML has been emitted at all — neither vendored `.orm` file contains a single
    `LeadRolePath`, `PathedRole` or `CalculatedValue` element, and NORMA has no query editor,

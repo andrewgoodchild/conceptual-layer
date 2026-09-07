@@ -45,6 +45,7 @@ semantics are stated, the CCM block is where SQL is one step away.
 | Sub-expression `[ … ]` | §6.7 | `Employee [has Department: !d] has EmployeeSalary` |
 | Value comparison, symbol or words | §7.5 | `has EmployeeSalary > 100000` |
 | `WHERE` + `AND` / `OR` / `NOT` / `SOME` | §6.4 | `WHERE s > 150000 AND s < 180000` |
+| `OPTIONALLY has X` | new; B.2 provides the prefix slot | an outer join — keeps rows where the fact is absent, instead of dropping them |
 | `WHICH ARE ALL IN` / `THAT INCLUDES ALL` / `MATCHING ALL` | §6.2 | relational division, emitted directly |
 | `IS A SUBSET OF` / `IS A SUPERSET OF` / `IS A PROPER SUBSET OF` / `IS A PROPER SUPERSET OF` / `EQUALS` / `IS DISJOINT FROM` / `EXCLUDES` | §6.4, §7.5 | the SetComp family, over two whole head sets |
 | `ONLY` | §6.2 `Fr` | keep the head, discard the tail |
@@ -122,6 +123,10 @@ which is precisely the bug, stated before the query runs.
   grouped aggregate to a variable and projecting it, so `LIST d, c FROM … THE COUNT OF …`
   cannot work.
 - **Recursion.** Not in the model either; see `core/model.md` §4.1.
+- **Descending into a subtype.** A path walks from a subtype up to its supertype's roles, not
+  the other way. Where reverse engineering reads a 1:1 foreign key as subtyping (rule 7's
+  vertical-partitioning trap) the two halves become unreachable from the supertype — which is
+  why BIRD Q27 still cannot be written as gold writes it, even with `OPTIONALLY`.
 - **A variable may not share a name with a type.** `... has TrackName track` reads `track` as
   the entity type `Track`, not as a variable. This is report §7's ambiguity showing through;
   the parser has no way to prefer one reading, so it takes the type.

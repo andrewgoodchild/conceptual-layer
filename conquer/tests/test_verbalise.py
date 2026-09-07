@@ -33,6 +33,7 @@ def requires(s):        return ("requires", s)
 def checks(s):          return ("checks", s)
 def silent(section):    return ("silent", section)
 def risks(n):           return ("risks", n)
+def validates():        return ("validates", None)
 
 
 CASES = [
@@ -157,6 +158,8 @@ def check(interp, expect):
         hit = any(a.lower() in t.lower() and b.lower() in m.lower()
                   for t, m in interp.resolved)
         return hit, "; ".join("%s -> %s" % r for r in interp.resolved) or "(nothing resolved)"
+    if kind == "validates":
+        return (True, "")            # handled by the caller, which has the model
     if kind == "risks":
         return (len(interp.risks) == arg), "%d risk(s): %s" % (
             len(interp.risks), "; ".join(f.message[:60] for f in interp.risks) or "none")

@@ -146,5 +146,19 @@ because `ObjectTypeType`'s own elements come before an extension's; an `Objectif
 requires a `NestedPredicate` reference to the fact type it objectifies; and `SubtypeFact`
 spells it `PreferredIdentificationPath`.
 
-Schema-valid is not the same as accepted. **No NORMA has opened this file.** That is still
-the outstanding trust condition in `core/README.md`.
+`ormcheck.py` covers what the schema cannot. `ORM2Core.xsd` types every `id` as `xs:ID` and
+every `ref` as `xs:IDREF` — but libxml2 does not resolve IDREFs in schema mode, and even where
+a validator does, IDREF only proves the target *exists*, never that it is the right **kind**
+of element. A `RolePlayer` pointing at a `Reading` validates cleanly against the schema; it
+would not survive NORMA. `ormcheck` checks the typed references and the cross-element
+invariants: role players are object types, a reading order names roles of its own fact type,
+a reading's slot count matches its role sequence, an objectified type nests a fact, a
+preferred identifier is a uniqueness constraint that exists.
+
+It found a real defect on its first run: an objectified association's entity type claimed a
+preferred identifier that was never created, in three of four generated models. XSD validation
+had passed all of them.
+
+Schema-valid is still not the same as accepted. **No NORMA has opened one of these files.**
+That remains the outstanding trust condition in `core/README.md`; `ormcheck` narrows the gap
+rather than closing it.

@@ -671,7 +671,7 @@ class Deriver:
         slots = " and ".join("{%d}" % i for i in range(1, len(roles)))
         reading = "{0} has %s" % slots if len(roles) > 1 else "{0}"
         ft = self.fact_type(name, roles, reading)
-        self.uniqueness(ft["id"], [r["id"] for r in ft["roles"]])
+        spanning = self.uniqueness(ft["id"], [r["id"] for r in ft["roles"]])
         self.map_concept(ft["id"], table, table.primary_key)
         for role, (_, fk) in zip(ft["roles"], players):
             self.map_role(role["id"], table, fk.columns)
@@ -681,6 +681,13 @@ class Deriver:
         if extra or referenced:
             # "objectified if anything references it" -- and equally if facts hang off it
             ft["isObjectified"] = True
+            # For an objectified fact type the spanning uniqueness constraint IS the
+            # preferred identifier. Without marking it, the entity type claims an identifier
+            # no constraint provides -- a dangling reference that XSD validation lets pass,
+            # because libxml2 does not resolve IDREFs in schema mode.
+            for k in self.constraints:
+                if k["id"] == spanning:
+                    k["isPreferredIdentifier"] = True
             eid = self._unique_id("et", name, self.by_id)
             self._add({"id": eid, "name": name, "kind": "entity", "identifier":
                        [r["id"] for r in ft["roles"]]})

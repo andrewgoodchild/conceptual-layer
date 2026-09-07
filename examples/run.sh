@@ -28,6 +28,10 @@ r = ET.parse('$out/$name.orm').getroot()
 open('$out/$name-model.xml','wb').write(ET.tostring(r.find('{%s}ORMModel' % ORM), encoding='utf-8'))"
     xmllint --noout --schema "$root/refererence/orm-metamodel/ORM2Core.xsd" "$out/$name-model.xml"
   fi
+  # The schema types ids as xs:ID and refs as xs:IDREF, but libxml2 does not resolve IDREFs
+  # in schema mode -- and even when it does, IDREF cannot check that a reference points at
+  # the right KIND of element. ormcheck covers what the schema cannot.
+  python3 "$root/reverse/ormcheck.py" "$out/$name.orm"
 
   python3 "$root/render/orm_render.py" "$out/$name.ccm.json" -o "$out/$name.html"
   for cases in "$root/conquer/tests/cases/$name.cases" \

@@ -37,10 +37,11 @@ def named_vars(ast, out=None):
             named_vars(ast.denotation, out)
     elif isinstance(ast, cq.Seq):
         for p in ast.parts:
-            if isinstance(p, tuple):
-                target = p[1] if p[0] == "filter" else p[2]
-                if target is not None:
-                    named_vars(target, out)
+            if isinstance(p, cq.Filter):
+                named_vars(p.expr, out)
+            elif isinstance(p, cq.Step):
+                if p.target is not None:
+                    named_vars(p.target, out)
             else:
                 named_vars(p, out)
     elif isinstance(ast, cq.SubExpr):
@@ -81,11 +82,11 @@ def binds_nothing(ast) -> bool:
         return d is None or binds_nothing(d)
     if isinstance(ast, cq.Seq):
         for p in ast.parts:
-            if isinstance(p, tuple):
-                if p[0] == "filter":
-                    if not binds_nothing(p[1]):
-                        return False
-                elif p[2] is not None and not binds_nothing(p[2]):
+            if isinstance(p, cq.Filter):
+                if not binds_nothing(p.expr):
+                    return False
+            elif isinstance(p, cq.Step):
+                if p.target is not None and not binds_nothing(p.target):
                     return False
             elif not binds_nothing(p):
                 return False
@@ -95,6 +96,19 @@ def binds_nothing(ast) -> bool:
     if isinstance(ast, (cq.Constant, cq.ImplicitHead, cq.VarRef, cq.RoleSpec)):
         return True
     return False                    # conditions, comparisons, aggregates: keep them in-block
+
+
+def as_value(x) -> dict:
+    """Node id or Value -> Value. model.md §4.6: a Value is a node, a constant, a calculation
+    or a parameter. Only the first is a node, so the others must not be given fake ones."""
+    return x if isinstance(x, dict) else {"kind": "node", "node": x}
+
+
+def as_node(x, what="this position") -> str:
+    if isinstance(x, dict):
+        raise ParseError("%s needs something the path reaches, but was given a computed "
+                         "value; a calculation has no roles to walk" % what)
+    return x
 
 
 class Lowering:
@@ -141,6 +155,8 @@ class Lowering:
         return to
 
     def unify(self, block, a, b):
+        a = as_node(a, "a unification")
+        b = as_node(b, "a unification")
         if a == b:
             return
         for u in block["unifications"]:
@@ -320,7 +336,7 @@ class Lowering:
         lexical = item.lexical if isinstance(item, cq.Constant) else str(item)
         dt = self.lex.concepts.get(concept, {}).get("dataType")
         if dt is None:
-            # No concept to take a type from -- an aggregate's $scalar, say. Falling back to
+            # No concept to take a type from -- an aggregate's result, say. Falling back to
             # text bound `COUNT(..) > 1` as the string '1', and SQLite orders every integer
             # below every string, so the comparison was always false.
             numeric = isinstance(item, cq.Constant) and item.numeric
@@ -381,28 +397,31 @@ class Lowering:
             return node, node
 
         if isinstance(ast, cq.Constant):
-            node = self.node(block, "$constant")
-            return node, node
+            v = {"kind": "constant",
+                 "dataType": {"name": "numeric" if ast.numeric else "text"},
+                 "lexical": ast.lexical}
+            return v, v
 
         if isinstance(ast, cq.Seq):
             h, t = self.lower(block, ast.parts[0], head)
             for part in ast.parts[1:]:
-                if part[0] == "filter":              # [ ... ] constrains the head, not the tail
-                    if binds_nothing(part[1]):
+                if isinstance(part, cq.Filter):      # [ ... ] constrains the head, not the tail
+                    if binds_nothing(part.expr):
                         sub = self.new_block()
-                        h2, _ = self.lower(sub, part[1], t)
+                        h2, _ = self.lower(sub, part.expr, t)
                         self.unify(sub, t, h2)
                         block["subBlocks"].append(sub)
                     else:
-                        self.lower(block, part[1], t)
+                        self.lower(block, part.expr, t)
                     continue
-                _, verb, target = part
-                concept = self.concept_of(t)
+                verb, target, optional = part.verb, part.target, part.optional
+                concept = self.concept_of(as_node(t, "a verb step"))
                 kind, from_role, to_role = self.resolve_move(verb, concept, target)
+                join = "outer" if optional else "inner"
                 if kind == "enter_exit":
-                    t = self.exit(block, self.enter(block, t, from_role), to_role)
+                    t = self.exit(block, self.enter(block, t, from_role, join), to_role)
                 elif kind == "enter":
-                    t = self.enter(block, t, from_role)
+                    t = self.enter(block, t, from_role, join)
                     if isinstance(target, cq.RoleSpec):
                         target = None            # the role name only said which way to go
                     elif target is not None and isinstance(target, cq.TypeSpec) \
@@ -459,12 +478,12 @@ class Lowering:
         if isinstance(ast, cq.Compare):
             h, t = self.lower(block, ast.left, head)
             if isinstance(ast.right, cq.Constant):
-                right = self.constant_value(ast.right, self.concept_of(t))
+                right = self.constant_value(
+                    ast.right, self.concept_of(t) if not isinstance(t, dict) else None)
             else:
                 rh, _ = self.lower(block, ast.right)
-                right = {"kind": "node", "node": rh}
-            block["conditions"].append(self.compare_condition(
-                ast.op, {"kind": "node", "node": t}, right))
+                right = as_value(rh)
+            block["conditions"].append(self.compare_condition(ast.op, as_value(t), right))
             return h, t
 
         if isinstance(ast, cq.SetCompare):
@@ -534,7 +553,10 @@ class Lowering:
                 # The operand names something the rest of the query may refer to, so it has
                 # to share the block rather than hide in a sub-block.
                 h2, _ = self.lower(block, operand, h)
-                self.unify(block, h, h2)
+                if not isinstance(h2, dict):
+                    self.unify(block, h, h2)
+                # A computed value -- an aggregate, say -- has no head to unify with. It
+                # simply joins the block's calculations and is reached by name.
                 continue
             # Fr proper: the operand can only constrain the head. Merging it would join, and
             # a one-to-many leg would multiply the result -- Fr never does.
@@ -615,13 +637,13 @@ class Lowering:
                                      % (name, name))
                 context.append(self.vars[name])
             calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,
-                    "arguments": [{"kind": "node", "node": it}],
-                    "aggregation": {"context": context, "distinct": ast.distinct}}
-            node = self.node(block, "$scalar")
-            calc["_result"] = node
-            self.agg_names[node] = ast.func
+                    "arguments": [as_value(it)],
+                    "aggregation": {"context": [as_node(c) for c in context],
+                                    "distinct": ast.distinct}}
             block["calculations"].append(calc)
-            return node, node
+            v = {"kind": "calculation", "calculation": calc["id"]}
+            self.agg_names[calc["id"]] = ast.func
+            return v, v
 
         inner = self.new_block()
         _, it = self.lower(inner, ast.path)
@@ -630,23 +652,21 @@ class Lowering:
                 raise ParseError("%r IN names an attribute the path does not bind" % ast.over)
             it = self.vars[ast.over]
         calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,
-                "arguments": [{"kind": "node", "node": it}],
+                "arguments": [as_value(it)],
                 "aggregation": {"context": "universal", "distinct": ast.distinct},
                 "_block": inner}
-        node = self.node(block, "$scalar")
-        calc["_result"] = node
-        self.agg_names[node] = ast.func
         block["calculations"].append(calc)
-        return node, node
+        v = {"kind": "calculation", "calculation": calc["id"]}
+        self.agg_names[calc["id"]] = ast.func
+        return v, v
 
-    def scalar(self, block, ast) -> str:
-        """Section 6.3's f(P1..Pn), as a Calculation whose result is a node."""
+    def scalar(self, block, ast) -> dict:
+        """Section 6.3's f(P1..Pn). The result is a Value of kind `calculation`, not a node:
+        a calculation is not an instance of anything, so it has no place in `nodes`."""
         calc = {"id": self.fresh("calc"), "function": self.function_id(ast),
                 "arguments": [self.scalar_value(block, a) for a in self.scalar_args(ast)]}
-        node = self.node(block, "$scalar")
-        calc["_result"] = node
         block["calculations"].append(calc)
-        return node
+        return {"kind": "calculation", "calculation": calc["id"]}
 
     @staticmethod
     def scalar_args(ast):
@@ -667,11 +687,9 @@ class Lowering:
                     "dataType": {"name": "numeric" if ast.numeric else "text"},
                     "lexical": ast.lexical}
         if isinstance(ast, (cq.Arith, cq.Call)):
-            # A nested calculation is referenced through the node its result is bound to,
-            # so the emitter resolves it the same way as any other value.
-            return {"kind": "node", "node": self.scalar(block, ast)}
+            return self.scalar(block, ast)
         _, t = self.lower(block, ast)
-        return {"kind": "node", "node": t}
+        return as_value(t)
 
     def lower_condition(self, block, cond, head):
         if isinstance(cond, cq.Logical):
@@ -711,16 +729,16 @@ class Lowering:
 
     def value_of(self, block, ast, head, like=None):
         if isinstance(ast, cq.Constant):
-            concept = "$constant"
+            concept = None
             if like and like.get("kind") == "node":
                 concept = self.concept_of(like["node"])
             return self.constant_value(ast, concept)
         if isinstance(ast, cq.VarRef):
-            return {"kind": "node", "node": self.vars[ast.name]}
+            return as_value(self.vars[ast.name])
         if isinstance(ast, cq.TypeSpec) and ast.var and ast.var in self.vars:
-            return {"kind": "node", "node": self.vars[ast.var]}
+            return as_value(self.vars[ast.var])
         _, t = self.lower(block, ast, head)
-        return {"kind": "node", "node": t}
+        return as_value(t)
 
 
 def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
@@ -744,20 +762,21 @@ def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
             else:
                 raise ParseError("%r is neither a variable nor a type in this query" % name)
             block["projections"].append({
-                "id": lo.fresh("pj"), "name": name, "source": {"kind": "node", "node": node}})
+                "id": lo.fresh("pj"), "name": name, "source": as_value(node)})
     else:
-        seen, defaults = set(), []
-        for label, node in (("head", head), ("tail", tail)):
-            if node not in seen:
-                seen.add(node)
-                defaults.append((label, node))
-        for label, node in defaults:
-            concept = lo.concept_of(node)
-            name = lo.agg_names.get(node) or \
-                lo.lex.concepts.get(concept, {}).get("name", label)
+        seen, defaults = [], []
+        for label, value in (("head", head), ("tail", tail)):
+            key = repr(value)
+            if key not in seen:
+                seen.append(key)
+                defaults.append((label, value))
+        for label, value in defaults:
+            if isinstance(value, dict):
+                name = lo.agg_names.get(value.get("calculation"), label)
+            else:
+                name = lo.lex.concepts.get(lo.concept_of(value), {}).get("name", label)
             block["projections"].append({
-                "id": lo.fresh("pj"), "name": name,
-                "source": {"kind": "node", "node": node}})
+                "id": lo.fresh("pj"), "name": name, "source": as_value(value)})
 
     block["_ordering"] = query.ordering
     return block

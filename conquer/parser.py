@@ -83,6 +83,25 @@ class ImplicitHead:
 
 
 @dataclass
+class Step:
+    """One mix-fix step: a verb part, what follows it, and whether the fact is optional.
+
+    `optional` comes from the OPTIONALLY prefix, which B.2 provides a slot for. It makes the
+    traversal an outer join, so the query keeps rows where the fact is absent instead of
+    silently dropping them.
+    """
+    verb: str
+    target: object = None
+    optional: bool = False
+
+
+@dataclass
+class Filter:
+    """A `[ ... ]` sub-expression sitting between path segments (section 6.7)."""
+    expr: object
+
+
+@dataclass
 class Seq:
     parts: List[object]
 
@@ -230,7 +249,7 @@ PHRASES = sorted(
     set(FR_SET) | set(SET_OP) | set(SET_CMP) | set(VALUE_CMP) | set(AGGREGATES) | set(LOGIC)
     | set(UNLOWERED)
     | {"LIST", "FROM", "WHERE", "NOT", "SOME", "DISTINCT", "ONLY", "ORDERED WITH", "ORDERED",
-       "ASCENDING", "DESCENDING", "GROUPED BY", "EACH", "AS", "VIA",
+       "ASCENDING", "DESCENDING", "GROUPED BY", "EACH", "AS", "VIA", "OPTIONALLY",
        "THE", "A", "AN", "AND"},
     key=lambda p: (-len(p.split()), -len(p)))
 
@@ -574,8 +593,9 @@ class Parser:
             # A sub-expression mid-path is a filter on the head reached so far. Section 6.7:
             # "the line of P o R is not disturbed by the sub-expression".
             if self.peek() and self.peek().kind == "punct" and self.peek().text == "[":
-                parts.append(("filter", self.parse_atom()))
+                parts.append(Filter(self.parse_atom()))
                 continue
+            optional = self.try_phrase("OPTIONALLY") is not None
             verb = self.match_phrase(self.lex.verb_phrases)
             if verb is None:
                 self.i = save
@@ -583,7 +603,7 @@ class Parser:
             target = None
             if self._starts_descriptor():
                 target = self.parse_atom()
-            parts.append(("verb", verb, target))
+            parts.append(Step(verb, target, optional))
         return Seq(parts) if len(parts) > 1 else parts[0]
 
     def _starts_descriptor(self) -> bool:
@@ -707,7 +727,9 @@ class Parser:
         raise ParseError("cannot parse %r" % self._context())
 
     def _at_verb(self) -> bool:
+        """Is a verb part next, allowing for a prefix such as OPTIONALLY (B.2's prefix slot)?"""
         save = self.i
+        self.match_phrase(["OPTIONALLY"])
         got = self.match_phrase(self.lex.verb_phrases)
         self.i = save
         return got is not None

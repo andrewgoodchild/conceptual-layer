@@ -50,3 +50,9 @@ python3 "$root/conquer/tests/test_operators.py" \
 
 echo
 python3 "$root/conquer/tests/test_verbalise.py" --model "$work/company.ccm.json"
+
+echo
+python3 "$root/conquer/tests/test_lowered_valid.py" --model "$work/company.ccm.json"
+
+echo
+python3 "$root/reverse/ormcheck.py" "$work/company.orm"
