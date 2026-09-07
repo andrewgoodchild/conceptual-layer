@@ -12,6 +12,7 @@ fact type is absorbed into the entity's own table -- which is what reverse-engin
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sys
@@ -103,13 +104,21 @@ class Context:
         self.froms: List[str] = []
         self.joins: List[Tuple[str, str, str]] = []      # (kind, table AS alias, condition)
         self.where: List[str] = []
-        self.params: list = []
+        # Parameters are bound in the order their placeholders appear in the text, and the
+        # text is assembled out of order -- the SELECT list is rendered after the WHERE it
+        # follows, HAVING after both. Keeping one list per clause and concatenating in clause
+        # order makes the binding correct by construction; three separate ad-hoc corrections
+        # used to do it, and each was a silently-wrong-answer bug when it slipped.
+        self.p_select: list = []
+        self.p_join: list = []
+        self.p_where: list = []
+        self.p_having: list = []
+        self._sink: list = self.p_where
         self.concept: Dict[str, str] = {}
         self.calc_sql: Dict[str, Tuple[str, list]] = {}
         self.optional: set = set()      # fact nodes reached by an outer join
         self.groups: List[str] = []     # GROUP BY terms from in-place aggregates
         self.having: List[str] = []     # conditions over those aggregates
-        self.having_params: list = []   # ...bound after WHERE's, because HAVING follows it
         self.grouped_calcs: set = set()  # calculation ids rendered in place, not as subqueries
 
     # -- construction ------------------------------------------------------
@@ -162,15 +171,10 @@ class Context:
             # in HAVING, not WHERE -- SQL rejects an aggregate in WHERE outright. Decided by
             # comparing what the condition names against this block's grouping, never by
             # syntax.
-            mark = len(self.params)
-            text = self.condition(cond)
-            if self._names_grouped(cond):
-                # HAVING is rendered after WHERE, so its parameters bind after WHERE's.
-                self.having_params.extend(self.params[mark:])
-                del self.params[mark:]
-                self.having.append(text)
-            else:
-                self.where.append(text)
+            grouped = self._names_grouped(cond)
+            with self.binding(self.p_having if grouped else self.p_where):
+                text = self.condition(cond)
+            (self.having if grouped else self.where).append(text)
 
         # Each sub-block carries the FrSetOper that attached it, folded left to match the
         # grammar's associativity. Ignoring it and always ANDing turned OR OTHERWISE into
@@ -204,9 +208,10 @@ class Context:
                     self.optional.add(s["to"])
             else:
                 alias = self.em.alias(self.em.tables[target_table]["name"])
-                cond = " AND ".join(
-                    "%s.%s = %s" % (alias, _quote_ident(c), ref)
-                    for c, ref in zip(cols, src.refs()))
+                with self.binding(self.p_join):
+                    cond = " AND ".join(
+                        "%s.%s = %s" % (alias, _quote_ident(c), ref)
+                        for c, ref in zip(cols, src.refs()))
                 kind = "LEFT JOIN" if s.get("join") == "outer" else "JOIN"
                 if s.get("join") == "outer":
                     self.optional.add(s["to"])
@@ -265,16 +270,25 @@ class Context:
         if restriction.get("values"):
             self.where.append("%s IN (%s)"
                               % (col, ", ".join("?" for _ in restriction["values"])))
-            self.params.extend(restriction["values"])
+            self._sink.extend(restriction["values"])
         for r in restriction.get("ranges", []):
             if r.get("min") is not None:
                 self.where.append("%s >= ?" % col)
-                self.params.append(r["min"])
+                self._sink.append(r["min"])
             if r.get("max") is not None:
                 self.where.append("%s <= ?" % col)
-                self.params.append(r["max"])
+                self._sink.append(r["max"])
 
     # -- values and conditions ---------------------------------------------
+
+    def count_source(self, v) -> str:
+        """What to count. An entity or fact identified by several columns has no single
+        column to count, but counting instances is exactly COUNT(*)."""
+        if v.get("kind") == "node":
+            anchor = self.anchors.get(v["node"])
+            if anchor is not None and len(anchor.columns) > 1:
+                return "*"
+        return self.value(v)
 
     def value(self, v) -> str:
         if v["kind"] == "node":
@@ -283,11 +297,20 @@ class Context:
                 raise SqlError("node %s has no anchor" % v["node"])
             return anchor.scalar()
         if v["kind"] == "constant":
-            self.params.append(_coerce(v))
+            self._sink.append(_coerce(v))
             return "?"
         if v["kind"] == "calculation":
             return self.use_calc(v["calculation"])
         raise SqlError("cannot emit value %r" % v.get("kind"))
+
+    @contextlib.contextmanager
+    def binding(self, sink):
+        """Collect parameters into `sink` while this clause's text is built."""
+        previous, self._sink = self._sink, sink
+        try:
+            yield
+        finally:
+            self._sink = previous
 
     def _names_grouped(self, cond) -> bool:
         """Does this condition mention an aggregate grouped in the enclosing block?"""
@@ -350,7 +373,7 @@ class Context:
 
     def exists(self, block, negated=False) -> str:
         sql, params = self.em.emit(_variant(block, _probe=True), self.anchors)
-        self.params.extend(params)
+        self._sink.extend(params)
         return "%sEXISTS (%s)" % ("NOT " if negated else "", sql)
 
     def set_compare(self, cond) -> str:
@@ -363,7 +386,7 @@ class Context:
             block["projections"] = [{"id": "p", "name": "v",
                                      "source": {"kind": "node", "node": side["node"]}}]
             sql, params = self.em.emit(block, self.anchors)
-            self.params.extend(params)
+            self._sink.extend(params)
             return sql
 
         def not_exists_except(a, b):
@@ -397,9 +420,15 @@ class Context:
             # A grouped aggregate over the enclosing block (binding-sql92.md §4): the
             # aggregate is rendered in the SELECT list and the context nodes become GROUP BY.
             fn = (spec or {}).get("name", calc["function"].split(".")[-1]).upper()
-            src = self.value(calc["arguments"][0])
+            own_agg: list = []
+            arg = calc["arguments"][0]
+            with self.binding(own_agg):
+                src = self.count_source(arg) if fn == "COUNT" else self.value(arg)
+            if src == "*" and agg.get("distinct"):
+                raise SqlError("a distinct count needs a single column, but this instance is "
+                               "identified by several; count one of its roles instead")
             text = "%s(%s%s)" % (fn, "DISTINCT " if agg.get("distinct") else "", src)
-            self.calc_sql[calc["id"]] = (text, [])
+            self.calc_sql[calc["id"]] = (text, own_agg)
             self.grouped_calcs.add(calc["id"])
             for nid in agg.get("context") or []:
                 anchor = self.anchors.get(nid)
@@ -413,8 +442,13 @@ class Context:
         if inner is None:
             # A scalar calculation: rendered in place from its arguments. Section 6.3's
             # f(P1..Pn), and the reason `LIST a * 100 / b FROM ...` can be written at all.
-            args = [self.value(a) for a in calc.get("arguments", [])]
-            self.calc_sql[calc["id"]] = (self.render_call(spec, calc["function"], args), [])
+            # Resolve the arguments into a scratch list rather than the active clause: a
+            # calculation is BUILT here but USED wherever it is spliced, which may be a
+            # different clause. use_calc binds them at that point.
+            own: list = []
+            with self.binding(own):
+                args = [self.value(a) for a in calc.get("arguments", [])]
+            self.calc_sql[calc["id"]] = (self.render_call(spec, calc["function"], args), own)
             node = calc.get("_result")
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
@@ -449,31 +483,32 @@ class Context:
     def use_calc(self, cid: str) -> str:
         """Splice a calculation into the SQL, binding its parameters at that point."""
         sql, params = self.calc_sql[cid]
-        self.params.extend(params)
+        self._sink.extend(params)
         return sql
 
     # -- rendering ---------------------------------------------------------
 
     def render(self, block) -> Tuple[str, list]:
-        # The SELECT list is rendered after the WHERE clauses were collected but appears
-        # before them in the statement, so its parameters are gathered separately and
-        # spliced back in text order.
-        where_params, self.params = self.params, []
         agg = block.get("_aggregate")
         select_items = []
-        if agg:
-            fn, distinct = agg
-            src = self.value(block["projections"][0]["source"])
-            select_items.append("%s(%s%s)" % (fn, "DISTINCT " if distinct else "", src))
-        elif block.get("_probe"):
-            select_items.append("1")
-        else:
-            for p in block.get("projections", []):
-                select_items.append("%s AS %s" % (self.value(p["source"]),
-                                                  _quote_ident(p["name"])))
+        with self.binding(self.p_select):
+            if agg:
+                fn, distinct = agg
+                source = block["projections"][0]["source"]
+                src = self.count_source(source) if fn == "COUNT" else self.value(source)
+                if src == "*" and distinct:
+                    raise SqlError("a distinct count needs a single column, but this "
+                                   "instance is identified by several; count one of its "
+                                   "roles instead")
+                select_items.append("%s(%s%s)" % (fn, "DISTINCT " if distinct else "", src))
+            elif block.get("_probe"):
+                select_items.append("1")
+            else:
+                for p in block.get("projections", []):
+                    select_items.append("%s AS %s" % (self.value(p["source"]),
+                                                      _quote_ident(p["name"])))
         if not select_items:
             select_items = ["1"]
-        self.params = self.params + where_params
 
         # Correlation with an enclosing block needs no clause of its own: the sub-block was
         # built with the outer anchors in scope, so it already references their aliases.
@@ -502,7 +537,6 @@ class Context:
             sql += " GROUP BY " + ", ".join(terms)
         if self.having:
             sql += " HAVING " + " AND ".join(self.having)
-            self.params.extend(self.having_params)
         ordering = block.get("_ordering") or []
         if ordering and not agg:
             names = {p["name"] for p in block.get("projections", [])}
@@ -514,7 +548,9 @@ class Context:
                     terms.append("%s %s" % (_quote_ident(key), direction.upper()))
             if terms:
                 sql += " ORDER BY " + ", ".join(terms)
-        return sql, self.params
+        # Clause order is text order: SELECT, then the join conditions, then WHERE, then
+        # HAVING. Nothing has to remember to splice.
+        return sql, self.p_select + self.p_join + self.p_where + self.p_having
 
 
 class UnionFind:

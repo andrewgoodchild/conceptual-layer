@@ -265,6 +265,44 @@ CASES = [
   same_as("SELECT e.emp_name FROM employee e WHERE e.salary > "
           "(SELECT AVG(x.salary) FROM employee x WHERE x.dept_code = e.dept_code)")),
 
+ # -- counting an instance identified by more than one column -------------------
+ ("COUNT over a composite identity is COUNT(*), not an error",
+  "THE COUNT OF Assignment",
+  same_as("SELECT COUNT(*) FROM assignment")),
+ ("COUNT over a composite identity, filtered",
+  "THE COUNT OF Assignment has Project has ProjectCode: 'APOLLO'",
+  same_as("SELECT COUNT(*) FROM assignment WHERE proj_code = 'APOLLO'")),
+ ("a DISTINCT count of one says so rather than emitting nonsense",
+  "THE DISTINCT COUNT OF Assignment", refuses("identified by several")),
+ ("SUM still needs a single column",
+  "THE SUM OF Assignment", refuses("single column")),
+
+ # -- parameters bind in text order, whatever order the clauses were built in ----
+ ("a literal in SELECT binds before one in WHERE",
+  "LIST n, s * 100 FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE s > 100000",
+  same_as("SELECT emp_name, salary * 100.0 FROM employee WHERE salary > 100000")),
+ ("a literal in HAVING binds after one in WHERE",
+  "LIST d, c FROM Employee e [has EmployeeGender: 'F'] has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE c > 1",
+  same_as("SELECT dept_code, COUNT(*) FROM employee WHERE gender = 'F' "
+          "GROUP BY dept_code HAVING COUNT(*) > 1")),
+ ("literals in SELECT, WHERE and HAVING together",
+  "LIST d, c * 2 FROM Employee e [has EmployeeGender: 'F'] has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE c > 1",
+  same_as("SELECT dept_code, COUNT(*) * 2.0 FROM employee WHERE gender = 'F' "
+          "GROUP BY dept_code HAVING COUNT(*) > 1")),
+ ("a correlated aggregate's literals stay with their own subquery",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "AND ALSO has Department d WHERE s > THE AVERAGE Employee [has Department: !d] "
+  "has EmployeeSalary AND s < 200000",
+  same_as("SELECT e.emp_name FROM employee e WHERE e.salary > "
+          "(SELECT AVG(x.salary) FROM employee x WHERE x.dept_code = e.dept_code) "
+          "AND e.salary < 200000")),
+ ("HAVING over a grouped aggregate compiles at all",
+  "LIST d, c FROM Employee e has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE c > 1", sql_has("HAVING")),
+
  # -- section 6.8 denotations ---------------------------------------------------
  ("denotation  Type: value",
   "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG'",
