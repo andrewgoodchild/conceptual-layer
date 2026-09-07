@@ -1,0 +1,20 @@
+#!/bin/sh
+# Reverse engineer the benchmark databases, then score both arms against the gold SQL.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/.." && pwd)
+bird=${1:-$here/bird}
+dbs="$bird/minidev/MINIDEV/dev_databases"
+
+[ -d "$dbs" ] || "$here/fetch.sh" "$bird"
+mkdir -p "$here/models"
+
+for db in california_schools toxicology; do
+  python3 "$root/reverse/reverse.py" "$dbs/$db/$db.sqlite" -o "$here/models" -n "$db"
+done
+
+for cases in california toxicology; do
+  echo
+  echo "=== $cases ==="
+  python3 "$here/harness.py" "$here/$cases.json" --db-dir "$dbs" --models-dir "$here/models"
+done

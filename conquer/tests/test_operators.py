@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""One test per operator in the ConQuer-92 lexicon.
+
+The table below mirrors the keyword table in `refererence/conquer-92-grammar.ebnf` line for
+line, so spec coverage is readable at a glance: every operator the report defines appears
+here, with an assertion saying either what it computes or why it does not compile.
+
+That second kind matters as much as the first. Two operators were found wired to the wrong
+meaning by reading the spec table against the code -- `EXCLUDING` was bound to disjointness,
+which is a *different* circled-times -- and a refusal that names the reason is what stops
+that recurring silently.
+
+Assertions:
+    same_as(SQL)   run both against the fixture and compare result multisets
+    rows(n)        executes and returns exactly n rows
+    sql_has(s)     the generated SQL contains s
+    refuses(s)     raises ParseError whose message contains s
+    ambiguous(s)   raises Ambiguous whose message contains s
+
+    test_operators.py [-v] [--only SUBSTRING]
+"""
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+
+import conquer as driver          # noqa: E402
+import parser as parser_mod       # noqa: E402
+import sql as sql_mod             # noqa: E402
+
+
+def same_as(sql):   return ("same_as", sql)
+def rows(n):        return ("rows", n)
+def sql_has(s):     return ("sql_has", s)
+def refuses(s):     return ("refuses", s)
+def ambiguous(s):   return ("ambiguous", s)
+
+
+# The fixture is reverse/tests/company.sql: 3 departments, 6 employees (2 of them managers),
+# 3 projects, 7 assignments. Small enough that every expected count is checkable by hand.
+CASES = [
+ # -- section 6.1: the two primitives and concatenation ------------------------
+ ("CONCAT  (juxtaposition)", "Employee has Department",
+  same_as("SELECT emp_nr, dept_code FROM employee")),
+ ("CONCAT through a value", "LIST n FROM Employee has EmployeeName n",
+  same_as("SELECT emp_name FROM employee")),
+ ("REVERSE  THE REVERSE OF", "THE REVERSE OF Employee has Department",
+  refuses("path reversal")),
+ ("inverse reading  is of", "LIST n FROM Department is of Employee has EmployeeName n",
+  same_as("SELECT emp_name FROM employee WHERE dept_code IS NOT NULL")),
+
+ # -- section 6.2: complex operations ------------------------------------------
+ ("Fr  ONLY", "ONLY Employee has EmployeeName", rows(6)),
+ ("Ds  DISTINCT", "LIST d FROM DISTINCT Employee has Department has DepartmentCode d",
+  same_as("SELECT DISTINCT dept_code FROM employee WHERE dept_code IS NOT NULL")),
+ ("PRODUCT  WITH", "Employee WITH Department", refuses("cartesian product")),
+ ("UNION  UNITED WITH", "Employee has EmployeeName UNITED WITH Department has DepartmentName",
+  refuses("combines two whole paths")),
+ ("INTERSECTION  INTERSECTED WITH",
+  "Employee has EmployeeName INTERSECTED WITH Department has DepartmentName",
+  refuses("combines two whole paths")),
+ ("DIFFERENCE  MINUS", "Employee has EmployeeName MINUS Department has DepartmentName",
+  refuses("combines two whole paths")),
+ ("FRONT_INTERSECTION  AND ALSO",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG'",
+  same_as("SELECT emp_name FROM employee WHERE dept_code = 'ENG'")),
+ ("FRONT_UNION  OR OTHERWISE",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG' "
+  "OR OTHERWISE has Department: 'HR'",
+  same_as("SELECT emp_name FROM employee WHERE dept_code IN ('ENG','HR')")),
+ ("FRONT_DIFFERENCE  BUT NOT",
+  "LIST n FROM Employee has EmployeeName n BUT NOT has Department: 'ENG'",
+  same_as("SELECT emp_name FROM employee WHERE dept_code <> 'ENG'")),
+ ("ALL_TAILS_IN  WHICH ARE ALL IN",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "WHICH ARE ALL IN Employee: 4 has Assignment has Project",
+  same_as("SELECT e.emp_name FROM employee e WHERE NOT EXISTS ("
+          " SELECT a.proj_code FROM assignment a WHERE a.emp_nr = e.emp_nr"
+          " EXCEPT SELECT b.proj_code FROM assignment b WHERE b.emp_nr = 4)")),
+ ("INCLUDES_ALL_HEADS  THAT INCLUDES ALL",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "THAT INCLUDES ALL Employee: 2 has Assignment has Project",
+  same_as("SELECT e.emp_name FROM employee e WHERE NOT EXISTS ("
+          " SELECT b.proj_code FROM assignment b WHERE b.emp_nr = 2"
+          " EXCEPT SELECT a.proj_code FROM assignment a WHERE a.emp_nr = e.emp_nr)")),
+ ("MATCHING_ALL  MATCHING ALL",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "MATCHING ALL Employee: 5 has Assignment has Project",
+  sql_has("EXCEPT")),
+ ("MISSING (underlined, path op)", "Employee has Department MISSING Employee: 1 has Department",
+  refuses("complement-of-concatenation")),
+ ("EXCLUDING (underlined, path op)",
+  "Employee has Department EXCLUDING Employee: 1 has Department",
+  refuses("complement-of-concatenation")),
+ ("Path  THE PATH FROM", "THE PATH FROM e TO d OF Employee e has Department d",
+  refuses("path shuffle")),
+ ("sub-expression  [ ... ]",
+  "LIST n FROM Employee [has Department: 'ENG'] has EmployeeName n",
+  same_as("SELECT emp_name FROM employee WHERE dept_code = 'ENG'")),
+
+ # -- value comparisons (section 6.2) ------------------------------------------
+ ("LT  <", "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary < 100000",
+  same_as("SELECT emp_name FROM employee WHERE salary < 100000")),
+ ("LE  <=", "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary <= 98000",
+  same_as("SELECT emp_name FROM employee WHERE salary <= 98000")),
+ ("GT  IS GREATER THAN",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary IS GREATER THAN 170000",
+  same_as("SELECT emp_name FROM employee WHERE salary > 170000")),
+ ("GE  >=", "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary >= 172000",
+  same_as("SELECT emp_name FROM employee WHERE salary >= 172000")),
+ ("EQ  IS EQUAL TO",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeGender IS EQUAL TO 'X'",
+  same_as("SELECT emp_name FROM employee WHERE gender = 'X'")),
+ ("NE  <>", "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeGender <> 'F'",
+  same_as("SELECT emp_name FROM employee WHERE gender <> 'F'")),
+
+ # -- section 6.4 SetComp: comparisons of two whole head sets -------------------
+ ("SUBSET  IS A SUBSET OF",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "IS A SUBSET OF Employee: 4 has Assignment has Project", sql_has("NOT EXISTS")),
+ ("SUPERSET  IS A SUPERSET OF",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "IS A SUPERSET OF Employee: 2 has Assignment has Project", sql_has("NOT EXISTS")),
+ ("PROPER_SUBSET  IS A PROPER SUBSET OF",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "IS A PROPER SUBSET OF Employee: 1 has Assignment has Project", sql_has("EXCEPT")),
+ ("PROPER_SUPERSET  IS A PROPER SUPERSET OF",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "IS A PROPER SUPERSET OF Employee: 4 has Assignment has Project", sql_has("EXCEPT")),
+ ("SET_EQ  EQUALS",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "EQUALS Employee: 5 has Assignment has Project", sql_has("EXCEPT")),
+ ("DISJOINT  IS DISJOINT FROM (plain circled-times)",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "IS DISJOINT FROM Employee: 2 has Assignment has Project", sql_has("INTERSECT")),
+ ("DISJOINT  EXCLUDES",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "EXCLUDES Employee: 2 has Assignment has Project", sql_has("INTERSECT")),
+
+ # -- section 6.4 conditions ----------------------------------------------------
+ ("Where  WHERE",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s WHERE s > 150000",
+  same_as("SELECT emp_name FROM employee WHERE salary > 150000")),
+ ("Some  SOME",
+  "LIST n FROM Employee has EmployeeName n WHERE SOME Department has DepartmentCode: 'ENG'",
+  same_as("SELECT emp_name FROM employee")),
+ ("AND",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE s > 90000 AND s < 170000",
+  same_as("SELECT emp_name FROM employee WHERE salary > 90000 AND salary < 170000")),
+ ("OR",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE s < 90000 OR s > 180000",
+  same_as("SELECT emp_name FROM employee WHERE salary < 90000 OR salary > 180000")),
+ ("NOT",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s WHERE NOT s > 100000",
+  same_as("SELECT emp_name FROM employee WHERE NOT salary > 100000")),
+ ("XOR  EXCLUSIVE OR",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE s > 100000 EXCLUSIVE OR s < 95000",
+  same_as("SELECT emp_name FROM employee WHERE (salary > 100000) <> (salary < 95000)")),
+ ("IMPLIES",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE s > 180000 IMPLIES s > 100000",
+  same_as("SELECT emp_name FROM employee WHERE NOT (salary > 180000) OR (salary > 100000)")),
+ ("IFF",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE s > 100000 IFF s > 150000",
+  same_as("SELECT emp_name FROM employee WHERE (salary > 100000) = (salary > 150000)")),
+
+ # -- section 6.6 group functions ----------------------------------------------
+ ("Count  THE COUNT OF", "THE COUNT OF Employee",
+  same_as("SELECT COUNT(emp_nr) FROM employee")),
+ ("Sum  THE SUM OF", "THE SUM OF Employee has EmployeeSalary",
+  same_as("SELECT SUM(salary) FROM employee")),
+ ("Min  THE MINIMUM", "THE MINIMUM Employee has EmployeeSalary",
+  same_as("SELECT MIN(salary) FROM employee")),
+ ("Max  THE MAXIMUM", "THE MAXIMUM Employee has EmployeeSalary",
+  same_as("SELECT MAX(salary) FROM employee")),
+ ("Avg  THE AVERAGE", "THE AVERAGE Employee has EmployeeSalary",
+  same_as("SELECT AVG(salary) FROM employee")),
+ ("GDsCount  THE DISTINCT COUNT OF", "THE DISTINCT COUNT OF Employee has Department",
+  same_as("SELECT COUNT(DISTINCT dept_code) FROM employee WHERE dept_code IS NOT NULL")),
+ ("GDsSum  THE DISTINCT SUM OF", "THE DISTINCT SUM OF Employee has EmployeeSalary",
+  same_as("SELECT SUM(DISTINCT salary) FROM employee")),
+ # -- section 6.6 grouped aggregates, and B.2's group-accounting syntax ---------
+ ("GCount  THE COUNT OF ... GROUPED BY",
+  "LIST d, c FROM Employee e has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c",
+  same_as("SELECT dept_code, COUNT(*) FROM employee GROUP BY dept_code")),
+ ("GSum  THE SUM OF ... GROUPED BY",
+  "LIST d, t FROM Employee [has EmployeeSalary s] has Department has DepartmentCode d "
+  "AND ALSO THE SUM OF s GROUPED BY d AS t",
+  same_as("SELECT dept_code, SUM(salary) FROM employee GROUP BY dept_code")),
+ ("GAvg  THE AVERAGE ... GROUPED BY",
+  "LIST d, a FROM Employee [has EmployeeSalary s] has Department has DepartmentCode d "
+  "AND ALSO THE AVERAGE s GROUPED BY d AS a",
+  same_as("SELECT dept_code, AVG(salary) FROM employee GROUP BY dept_code")),
+ ("GMax  THE MAXIMUM ... GROUPED BY",
+  "LIST d, m FROM Employee [has EmployeeSalary s] has Department has DepartmentCode d "
+  "AND ALSO THE MAXIMUM s GROUPED BY d AS m",
+  same_as("SELECT dept_code, MAX(salary) FROM employee GROUP BY dept_code")),
+ ("GDsCount  THE DISTINCT COUNT OF ... GROUPED BY",
+  "LIST d, c FROM Employee [has EmployeeGender g] has Department has DepartmentCode d "
+  "AND ALSO THE DISTINCT COUNT OF g GROUPED BY d AS c",
+  same_as("SELECT dept_code, COUNT(DISTINCT gender) FROM employee GROUP BY dept_code")),
+ ("group accounting  <variable> IN <descriptor>",
+  "LIST d, t FROM Employee has Department has DepartmentCode d "
+  "AND ALSO THE SUM OF s IN Employee has EmployeeSalary s GROUPED BY d AS t",
+  sql_has("GROUP BY")),
+ ("AS binds a computed descriptor so it can be projected",
+  "LIST d, c FROM Employee e has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c", sql_has("AS \"c\"")),
+
+ # -- section 6.3 scalar expressions, and B.5's scalar-expression LIST ----------
+ ("scalar  a / b in a projection",
+  "LIST n, s / 12 FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  same_as("SELECT emp_name, salary / 12.0 FROM employee WHERE salary IS NOT NULL")),
+ ("scalar  precedence: * binds tighter than +",
+  "LIST s + 1000 * 2 FROM Employee has EmployeeSalary s",
+  same_as("SELECT salary + 1000.0 * 2.0 FROM employee WHERE salary IS NOT NULL")),
+ ("scalar  parentheses override precedence",
+  "LIST (s + 1000) * 2 FROM Employee has EmployeeSalary s",
+  same_as("SELECT (salary + 1000.0) * 2.0 FROM employee WHERE salary IS NOT NULL")),
+ ("scalar  unary minus",
+  "LIST -s FROM Employee has EmployeeSalary s",
+  same_as("SELECT -salary FROM employee WHERE salary IS NOT NULL")),
+ ("scalar  arithmetic in a comparison (both sides)",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE s / 12 > 10000",
+  same_as("SELECT emp_name FROM employee WHERE salary / 12.0 > 10000")),
+ ("scalar  a percentage, the shape BIRD's evidence notes define",
+  "LIST n, s * 100 / 200000 FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  same_as("SELECT emp_name, salary * 100.0 / 200000.0 FROM employee "
+          "WHERE salary IS NOT NULL")),
+ ("function call from the model's function table",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE abs(s) > 100000",
+  same_as("SELECT emp_name FROM employee WHERE abs(salary) > 100000")),
+ ("a function the model does not declare is refused",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE bogus(s) > 1", refuses("no function")),
+ ("a variable may be named `a` -- an article only precedes a type",
+  "LIST n, a FROM Employee has EmployeeName n AND ALSO has EmployeeSalary a",
+  same_as("SELECT emp_name, salary FROM employee WHERE salary IS NOT NULL")),
+ ("and an article still reads as one before a type",
+  "LIST n FROM each Employee has a EmployeeName n",
+  same_as("SELECT emp_name FROM employee")),
+ ("aggregate over a filtered path, WHERE binding inward",
+  "THE COUNT OF Employee [has EmployeeSalary s] WHERE s > 100000",
+  same_as("SELECT COUNT(*) FROM employee WHERE salary > 100000")),
+ ("aggregate in a comparison",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE s > THE AVERAGE Employee has EmployeeSalary",
+  same_as("SELECT emp_name FROM employee WHERE salary > (SELECT AVG(salary) FROM employee)")),
+ ("correlated aggregate (report section 6.4's own example)",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "AND ALSO has Department d WHERE s > THE AVERAGE Employee [has Department: !d] "
+  "has EmployeeSalary",
+  same_as("SELECT e.emp_name FROM employee e WHERE e.salary > "
+          "(SELECT AVG(x.salary) FROM employee x WHERE x.dept_code = e.dept_code)")),
+
+ # -- section 6.8 denotations ---------------------------------------------------
+ ("denotation  Type: value",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG'",
+  same_as("SELECT emp_name FROM employee WHERE dept_code = 'ENG'")),
+ ("denotation  Type: !x (correlates a sub-query to an outer instance)",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "AND ALSO has Department d WHERE s > THE AVERAGE Employee [has Department: !d] "
+  "has EmployeeSalary",
+  sql_has("dept_code\" = ")),
+ ("denotation on a value type",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeGender: 'X'",
+  same_as("SELECT emp_name FROM employee WHERE gender = 'X'")),
+
+ # -- section B.2 role reference, and the ring it exists for --------------------
+ # A ring fact type: both roles played by Employee. Naming the roles walks it in a chosen
+ # direction -- enter by the employee role, leave by the manager role.
+ ("role reference  enter and exit a ring by name",
+  "LIST n, m FROM Employee [has EmployeeName n] has EmployeeHasManagerEmployee "
+  "has EmployeeHasManagerManager has EmployeeNr m",
+  same_as("SELECT emp_name, manager_nr FROM employee WHERE manager_nr IS NOT NULL")),
+ ("role reference  the other direction",
+  "LIST n, s FROM Employee [has EmployeeName n] has EmployeeHasManagerManager "
+  "has EmployeeHasManagerEmployee has EmployeeNr s",
+  same_as("SELECT m.emp_name, e.emp_nr FROM employee e "
+          "JOIN employee m ON m.emp_nr = e.manager_nr")),
+ ("a ring named by its type resolves through the reading, not by guessing",
+  "LIST n FROM Employee [has EmployeeName n] has Employee has EmployeeNr",
+  same_as("SELECT emp_name FROM employee WHERE manager_nr IS NOT NULL")),
+
+ # -- objectification and subtyping (core/model.md G1, rule 7) ------------------
+ ("path through an objectified fact type",
+  "LIST n, p FROM Employee [has EmployeeName n] has Assignment has Project has ProjectCode p",
+  same_as("SELECT e.emp_name, a.proj_code FROM employee e "
+          "JOIN assignment a ON a.emp_nr = e.emp_nr")),
+ ("fact-instance node carries its own attribute",
+  "LIST n, h FROM Employee [has EmployeeName n] has Assignment has AssignmentHours h",
+  same_as("SELECT e.emp_name, a.hours FROM employee e JOIN assignment a ON a.emp_nr = e.emp_nr")),
+ ("subtype inherits the supertype's roles",
+  "LIST c, n FROM Manager [has ManagerCarSpace c] has EmployeeName n",
+  same_as("SELECT m.car_space, e.emp_name FROM manager m JOIN employee e ON e.emp_nr = m.emp_nr")),
+
+ # -- section 6.13 ordering, and fact existence (binding-sql92 section 6.1a) ----
+ ("ORDER  ORDERED WITH ... DESCENDING",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING",
+  sql_has("ORDER BY")),
+ ("ORDER  ORDERED",
+  "LIST n FROM Employee has EmployeeName n ORDERED", sql_has("ORDER BY")),
+ ("reading an optional role requires it (binding-sql92 section 6.1a)",
+  "LIST n FROM Employee [has EmployeeName n] has EmployeeSalary",
+  same_as("SELECT emp_name FROM employee WHERE salary IS NOT NULL")),
+]
+
+
+def run(model, conn, lexicon, emitter, query, expect, verbose=False):
+    kind, arg = expect
+    try:
+        _, statement, params = driver.transpile(model, query, lexicon, emitter)
+    except parser_mod.Ambiguous as e:
+        if kind == "ambiguous" and arg.lower() in str(e).lower():
+            return True, "ambiguous as expected"
+        return False, "unexpected ambiguity: %s" % e
+    except parser_mod.ParseError as e:
+        if kind == "refuses" and arg.lower() in str(e).lower():
+            return True, "refused as expected"
+        return False, "parse error: %s" % e
+    except sql_mod.SqlError as e:
+        if kind == "refuses" and arg.lower() in str(e).lower():
+            return True, "refused as expected"
+        return False, "cannot compile: %s" % e
+
+    if kind == "refuses":
+        return False, "expected a refusal mentioning %r, but it compiled" % arg
+    if kind == "ambiguous":
+        return False, "expected an ambiguity, but it compiled"
+    if kind == "sql_has":
+        return (arg in statement), ("contains %r" % arg if arg in statement
+                                    else "SQL lacks %r: %s" % (arg, statement))
+    try:
+        got = conn.execute(statement, params).fetchall()
+    except sqlite3.Error as e:
+        return False, "SQL error: %s\n        %s" % (e, statement)
+    if kind == "rows":
+        return (len(got) == arg), "%d rows (expected %d)" % (len(got), arg)
+
+    want = conn.execute(arg).fetchall()
+    norm = lambda rs: sorted(tuple("" if v is None else str(v) for v in r) for r in rs)
+    if norm(got) == norm(want):
+        return True, "%d rows, matches reference" % len(got)
+    return False, ("got %d rows, reference gives %d\n        %s"
+                   % (len(got), len(want), statement))
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--model", default=os.path.join(HERE, ".work", "company.ccm.json"))
+    p.add_argument("--db", default=os.path.join(HERE, ".work", "company.sqlite"))
+    p.add_argument("--only")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    if not os.path.exists(args.model):
+        print("fixture missing: run ./run-tests.sh first (it builds %s)" % args.model)
+        return 2
+
+    model = json.load(open(args.model))
+    conn = sqlite3.connect(args.db)
+    lexicon = parser_mod.Lexicon(model)
+    emitter = sql_mod.Emitter(model)
+
+    cases = [c for c in CASES if not args.only or args.only.lower() in c[0].lower()]
+    passed = 0
+    for name, query, expect in cases:
+        ok, detail = run(model, conn, lexicon, emitter, query, expect, args.verbose)
+        passed += ok
+        if ok:
+            print("ok    %-46s %s" % (name, detail if args.verbose else ""))
+        else:
+            print("FAIL  %s\n        %s\n        %s" % (name, query, detail))
+    print("\n%d passed, %d failed, %d total" % (passed, len(cases) - passed, len(cases)))
+    return 0 if passed == len(cases) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

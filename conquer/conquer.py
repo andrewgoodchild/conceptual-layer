@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""ConQuer-92 to SQL transpiler, and a runner for the result.
+
+    conquer.py MODEL.ccm.json --db company.sqlite "Employee has EmployeeName"
+    conquer.py MODEL.ccm.json --db company.sqlite -f queries.cq
+    conquer.py MODEL.ccm.json --sql-only "Employee has EmployeeSalary > 100000"
+    conquer.py MODEL.ccm.json --db company.sqlite --repl
+    conquer.py MODEL.ccm.json --schema          what the schema lets you say
+
+The pipeline is the one in core/README.md:
+
+    ConQuer-92 text                     parser.py    (schema-driven, grammar appendix B)
+      -> path-expression AST            parser.py    (ConQuer's algebra; verbalisation lives here)
+      -> Common Core Model block        lower.py     (flat, explicit; core/model.md)
+      -> SQL-92                         sql.py       (core/binding-sql92.md)
+      -> rows                           this file
+"""
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import lower as lower_mod      # noqa: E402
+import parser as parser_mod    # noqa: E402
+import sql as sql_mod          # noqa: E402
+import verbalise as verb_mod   # noqa: E402
+
+
+def transpile(model, text, lexicon=None, emitter=None):
+    """Text to (block, SQL, parameters).
+
+    `lexicon` and `emitter` are optional so a caller running many queries against one model
+    builds the indexes once. Without them a single query used to build two Lexicons and an
+    Emitter, all over the same model.
+    """
+    lexicon = lexicon or parser_mod.Lexicon(model)
+    ast = parser_mod.Parser(lexicon, text).parse_query()
+    block = lower_mod.lower(model, ast, lexicon)
+    statement, params = (emitter or sql_mod.Emitter(model)).emit(block)
+    return block, statement, params
+
+
+def describe(model):
+    lex = parser_mod.Lexicon(model)
+    lines = ["Types you can name:", ""]
+    for kind, label in (("entity", "Entity types"), ("value", "Value types")):
+        names = sorted(c["name"] for c in model["concepts"] if c["kind"] == kind)
+        lines += ["  %s (%d): %s" % (label, len(names), ", ".join(names)), ""]
+    lines += ["Predicate readings (the verb parts a path may use):", ""]
+    for c in sorted((c for c in model["concepts"] if c["kind"] == "fact"),
+                    key=lambda c: c["name"]):
+        lines.append("  %-28s %s" % (c["name"], lex.verbalise(c)))
+    lines += ["", "Verb parts in this schema: " + ", ".join(sorted(lex.verbs)), ""]
+    return "\n".join(lines)
+
+
+def render_rows(cursor, limit=None):
+    names = [d[0] for d in cursor.description] if cursor.description else []
+    rows = cursor.fetchall()
+    shown = rows[:limit] if limit else rows
+    if not names:
+        return "(no columns)"
+    widths = [len(n) for n in names]
+    for r in shown:
+        for i, v in enumerate(r):
+            widths[i] = max(widths[i], len("" if v is None else str(v)))
+    out = ["  ".join(n.ljust(w) for n, w in zip(names, widths)),
+           "  ".join("-" * w for w in widths)]
+    for r in shown:
+        out.append("  ".join(("" if v is None else str(v)).ljust(w)
+                             for v, w in zip(r, widths)))
+    tail = "\n(%d row%s)" % (len(rows), "" if len(rows) == 1 else "s")
+    if limit and len(rows) > limit:
+        tail = "\n(%d rows, first %d shown)" % (len(rows), limit)
+    return "\n".join(out) + tail
+
+
+def run_one(model, conn, text, show_sql=False, sql_only=False, show_ccm=False, limit=None,
+            lexicon=None, emitter=None, explain=False):
+    try:
+        block, statement, params = transpile(model, text, lexicon, emitter)
+    except parser_mod.Ambiguous as e:
+        print("ambiguous: %s" % e)
+        return 1
+    except parser_mod.ParseError as e:
+        print("parse error: %s" % e)
+        return 1
+    except sql_mod.SqlError as e:
+        print("cannot compile: %s" % e)
+        return 1
+
+    if explain:
+        try:
+            print(verb_mod.render(verb_mod.explain(model, text, lexicon)))
+        except parser_mod.ParseError as e:
+            print("parse error: %s" % e)
+            return 1
+        return 0
+    if show_ccm:
+        printable = json.loads(json.dumps(block, default=str))
+        print(json.dumps(printable, indent=2))
+    if show_sql or sql_only:
+        print(statement + (";" if sql_only else ""))
+        if params:
+            print("-- parameters: %r" % (params,))
+    if sql_only:
+        return 0
+    if conn is None:
+        print("(no --db given, so nothing was executed)")
+        return 0
+    try:
+        cur = conn.execute(statement, params)
+    except sqlite3.Error as e:
+        print("SQL error: %s\n  %s" % (e, statement))
+        return 1
+    print(render_rows(cur, limit))
+    return 0
+
+
+def repl(model, conn, args, lexicon=None, emitter=None):
+    print("ConQuer-92. Type a query, or \\schema, \\sql on|off, \\ccm on|off, \\q.")
+    show_sql, show_ccm = args.show_sql, args.show_ccm
+    while True:
+        try:
+            line = input("cq> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        if not line:
+            continue
+        if line in ("\\q", "\\quit", "quit", "exit"):
+            return 0
+        if line == "\\schema":
+            print(describe(model))
+            continue
+        if line.startswith("\\sql"):
+            show_sql = not line.endswith("off")
+            print("sql %s" % ("on" if show_sql else "off"))
+            continue
+        if line.startswith("\\ccm"):
+            show_ccm = not line.endswith("off")
+            print("ccm %s" % ("on" if show_ccm else "off"))
+            continue
+        run_one(model, conn, line, show_sql, False, show_ccm, args.limit, lexicon, emitter, args.explain)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("model", help="a .ccm.json model with a relational mapping")
+    p.add_argument("query", nargs="*", help="ConQuer-92 query text")
+    p.add_argument("--db", help="SQLite database to run against")
+    p.add_argument("-f", "--file", help="read queries from a file, one per non-blank line "
+                                        "(# starts a comment)")
+    p.add_argument("--sql-only", action="store_true", help="print SQL, do not execute")
+    p.add_argument("--show-sql", action="store_true", help="print SQL as well as rows")
+    p.add_argument("--show-ccm", action="store_true", help="print the lowered CCM block")
+    p.add_argument("--explain", action="store_true",
+                   help="read the query back in English and report how it was interpreted, "
+                        "without running it")
+    p.add_argument("--schema", action="store_true", help="describe what the schema allows")
+    p.add_argument("--repl", action="store_true")
+    p.add_argument("--limit", type=int, default=50)
+    # parse_intermixed_args so options may follow the query text, which is the natural
+    # order to type: conquer.py model.json "Employee has ..." --db x.sqlite --show-sql
+    args = p.parse_intermixed_args(argv)
+
+    with open(args.model) as fh:
+        model = json.load(fh)
+
+    if args.schema:
+        print(describe(model))
+        return 0
+
+    conn = sqlite3.connect(args.db) if args.db else None
+    lexicon = parser_mod.Lexicon(model)
+    emitter = sql_mod.Emitter(model) if model.get("mapping") else None
+    try:
+        if args.repl:
+            return repl(model, conn, args, lexicon, emitter)
+        if args.file:
+            failures = 0
+            for raw in open(args.file):
+                text = raw.split("#", 1)[0].strip()
+                if not text:
+                    continue
+                print("\n\033[1m%s\033[0m" % text if sys.stdout.isatty() else "\n%s" % text)
+                failures += run_one(model, conn, text, args.show_sql, args.sql_only,
+                                    args.show_ccm, args.limit, lexicon, emitter, args.explain)
+            return 1 if failures else 0
+        if not args.query:
+            p.error("give a query, -f FILE, --repl or --schema")
+        return run_one(model, conn, " ".join(args.query), args.show_sql, args.sql_only,
+                       args.show_ccm, args.limit, lexicon, emitter, args.explain)
+    finally:
+        if conn:
+            conn.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

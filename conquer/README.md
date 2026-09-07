@@ -1,0 +1,227 @@
+# `conquer/` — the ConQuer-92 → SQL transpiler
+
+Compiles ConQuer-92 query text to SQL-92 against a Common Core Model, and runs it.
+
+```
+conquer.py MODEL.ccm.json --db company.sqlite "Employee has EmployeeName"
+conquer.py MODEL.ccm.json --db company.sqlite --repl
+conquer.py MODEL.ccm.json --sql-only "Employee has EmployeeSalary > 100000"
+conquer.py MODEL.ccm.json --schema           # what this schema lets you say
+conquer.py MODEL.ccm.json --db X -f queries.cq --show-sql
+```
+
+The model must carry a relational mapping. `reverse/reverse.py` produces one; a model refined
+in NORMA and re-imported keeps it.
+
+## The pipeline
+
+```
+ConQuer-92 text
+   │  parser.py   schema-driven, grammar appendix B of refererence/conquer-92-grammar.md
+   ▼
+path-expression AST            ConQuer's algebra. Surface operators intact, so §8
+   │                           verbalisation could run here. hd/tl live here.
+   │  lower.py   core/model.md §0: G2 flatten, A1 coerce, A2 denotations, A3 drop hd/tl
+   ▼
+Common Core Model block        flat, fully explicit, exportable
+   │  sql.py     core/binding-sql92.md
+   ▼
+SQL-92  ─────────────────────► rows
+```
+
+The two-level split is the decision recorded in `core/model.md`: the AST is where the report's
+semantics are stated, the CCM block is where SQL is one step away.
+
+## What it supports
+
+| ConQuer-92 | Report | Example |
+|---|---|---|
+| Type specification | B.2 | `Employee`, `Employee e` |
+| Denotation `Type: value` | §6.8 | `Department: 'ENG'`, `Employee: 4` |
+| Abstract denotation `Type: !x` | §6.8 | `Department: !d` inside a correlated sub-query |
+| Mix-fix predicate verbalisation | B.2, §7.1 | `Employee has EmployeeName` |
+| Paths through an objectified fact type | §6.1 + G1 | `Employee has Assignment has Project` |
+| `AND ALSO` / `OR OTHERWISE` / `BUT NOT` | §7.3 FrSetOper | `... AND ALSO has Department: 'ENG'` |
+| Sub-expression `[ … ]` | §6.7 | `Employee [has Department: !d] has EmployeeSalary` |
+| Value comparison, symbol or words | §7.5 | `has EmployeeSalary > 100000` |
+| `WHERE` + `AND` / `OR` / `NOT` / `SOME` | §6.4 | `WHERE s > 150000 AND s < 180000` |
+| `WHICH ARE ALL IN` / `THAT INCLUDES ALL` / `MATCHING ALL` | §6.2 | relational division, emitted directly |
+| `IS A SUBSET OF` / `IS A SUPERSET OF` / `IS A PROPER SUBSET OF` / `IS A PROPER SUPERSET OF` / `EQUALS` / `IS DISJOINT FROM` / `EXCLUDES` | §6.4, §7.5 | the SetComp family, over two whole head sets |
+| `ONLY` | §6.2 `Fr` | keep the head, discard the tail |
+| scalar expressions `a * 100 / b`, `f(x)`, unary `-`, parentheses | §6.3, B.3 | in a `LIST` item (B.5 makes the list a *scalar expression list*) and on either side of a comparison |
+| `THE SUM OF [x IN] P GROUPED BY d, e` | §6.6, B.2 | the group functions, emitted as `GROUP BY` over the enclosing block |
+| `… AS name` | B.2 `<confluence element>` | names a computed descriptor so it can be projected — the only way to put a grouped aggregate beside its group key |
+| `IFF` | §7.5 | |
+| `THE COUNT OF` / `SUM OF` / `MINIMUM` / `MAXIMUM` / `AVERAGE`, `DISTINCT` variants | §6.6 | `THE AVERAGE Employee has EmployeeSalary` |
+| `LIST … FROM …` | B.5 | `LIST n, s FROM Employee has EmployeeName n …` |
+| `ORDERED` / `ORDERED WITH … DESCENDING` | §6.13 | |
+| `DISTINCT` | §6.2 | |
+
+## `--explain`: read the query back before running it
+
+```
+conquer.py MODEL.ccm.json --explain "Track [has TrackName n] has Album has Artist"
+```
+
+Report §8 is thirty pages of verbalisation rules, and `core/model.md` §8 says they belong on
+the AST "where the surface operators still exist". `verbalise.py` is that pass, aimed at the
+problem the BIRD run exposed: **every failure that survived was a misreading, not a
+mis-compilation.** A wrong column, an ambiguous phrase resolved the other way, a join path the
+question did not imply — none of those are visible in the SQL unless you already know the
+schema. All of them are visible here.
+
+It prints the query as a sentence built from the model's own predicate readings, then four
+lists:
+
+| | |
+|---|---|
+| **Resolved** | which fact type each verb picked, and what it reached |
+| **Expanded** | abbreviations the lowering materialised — `Customer: 1` walking the reference scheme, `!x` binding the instance rather than its value |
+| **This query requires** | facts the query silently insists exist, because reading an optional role drops rows where it is absent |
+| **Worth checking** | a verb that could have meant several fact types, a set comparison's quantifier, an aggregate that may be counting fan-out |
+
+The third list is the one that earns its place. On the BIRD question that asked for schools
+"opened after 1991 **or** closed before 2000", the ConQuer arm returned zero rows; `--explain`
+says *"Satscore must actually have a SchoolClosedDate — rows where it is absent are dropped"*,
+which is precisely the bug, stated before the query runs.
+
+## What it does not
+
+- **`THE PATH FROM … VIA … TO …`** (§6.2 `Path`), **macros** (§6.9), **confluence** syntax
+  (§6.5), **`THE REVERSE OF`** (§6.1 reversal), **`WITH`** (cartesian product), and the
+  underlined circled-times of §6.2 spelled **`MISSING`/`EXCLUDING`**. These now *parse* and
+  refuse with the reason rather than being silently absent or, worse, silently meaning
+  something else — `EXCLUDING` had been wired to disjointness, which is the *plain*
+  circled-times of §6.4 (`IS DISJOINT FROM` / `EXCLUDES`), a different operator.
+- **`IF … THEN … ELSE`** (§6.4's conditional `Where`).
+- **Top-N.** ConQuer-92 has nothing for it: §6.13 puts ordering explicitly *outside* the
+  algebra, so `LIMIT` needs a new construct rather than an unimplemented one. It is the
+  single largest remaining gap — 99 of BIRD's 500 gold queries.
+- **`UNITED WITH` / `INTERSECTED WITH` / `MINUS`.** The CCM defines the set-operation tree
+  for these (`core/model.md` G3); the lowering has not been written, so they raise a message
+  saying so. Only the `Fr`-ed forms (`AND ALSO`, `OR OTHERWISE`, `BUT NOT`) are lowered.
+- **Naming an aggregate to list it.** `THE COUNT OF …` works as a whole query and inside a
+  comparison, which covers the report's own examples, but there is no syntax for binding a
+  grouped aggregate to a variable and projecting it, so `LIST d, c FROM … THE COUNT OF …`
+  cannot work.
+- **Recursion.** Not in the model either; see `core/model.md` §4.1.
+- **A variable may not share a name with a type.** `... has TrackName track` reads `track` as
+  the entity type `Track`, not as a variable. This is report §7's ambiguity showing through;
+  the parser has no way to prefer one reading, so it takes the type.
+
+## Ambiguity
+
+Report §7 calls the ConQuer grammar ambiguous, and it is: a verb part like `has` names dozens
+of fact types. The parser resolves by filtering candidates against the type the path has
+reached, then against the type named next, and **raises rather than guessing** when more than
+one survives:
+
+```
+$ conquer.py model.json "Employee has Project"
+ambiguous: 'has' from Employee is ambiguous between EmployeeHasNr, Assignment,
+EmployeeHasName, ... -- name the type it reaches
+```
+
+This is the honest behaviour, but it is not the schema-driven parser report §7 describes,
+which uses the full typing relation 𝕋 and the head/tail combination function 𝕃 to prune. That
+remains the project's largest open design point.
+
+Reverse-engineered schemas make this worse than it needs to be, because every reading is
+`{0} has {1}`. Renaming predicates in NORMA is what makes queries readable *and* unambiguous —
+`Employee works for Department` collides with nothing.
+
+## Worth knowing about the SQL
+
+Two behaviours from `core/binding-sql92.md` show up immediately.
+
+**Absorbed fact types cost nothing** (§3). `Employee has EmployeeName` walks two path steps
+and emits:
+
+```sql
+SELECT employ1.emp_nr AS "Employee", employ1.emp_name AS "EmployeeName"
+FROM employee AS employ1
+```
+
+No join. The model is fully explicit — the reference scheme is real path steps — but the
+mapping puts them in the same table, so nothing reaches the SQL.
+
+**Set comparisons are emitted directly** (§5), not through a `¬∃¬` encoding:
+
+```
+LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project
+           WHICH ARE ALL IN Employee: 4 has Assignment has Project
+```
+```sql
+SELECT employ1.emp_name AS "n" FROM employee AS employ1
+WHERE NOT EXISTS (SELECT assign2.proj_code AS "v" FROM assignment AS assign2
+                  WHERE assign2.emp_nr = employ1.emp_nr
+                  EXCEPT
+                  SELECT assign4.proj_code AS "v" FROM employee AS employ3
+                  JOIN assignment AS assign4 ON assign4.emp_nr = employ3.emp_nr
+                  WHERE employ3.emp_nr = ?)
+```
+
+That is why `setCompare` is first class in the CCM rather than sugar over negation (G4).
+Note it returns employees with *no* assignments too: the empty set is a subset of anything,
+which is what `⊆̲` means.
+
+## Null semantics
+
+Two separate questions, and they now have different answers.
+
+**Fact existence: settled, in the report's favour.** Reading a role asserts the fact instance
+has it filled. Where the fact type is absorbed into an entity's table no join enforces that,
+so the emitter adds `IS NOT NULL` on the mapped columns (`core/binding-sql92.md` §6.1a). Found
+by a real query: `Employee has Employee` — a self-referencing `ReportsTo` — was succeeding for
+employees with no manager, because reading a null column is not an error in SQL. So
+`Track has Album` now returns the 3,503 tracks that have an album, not all 3,503+ rows with
+nulls among them.
+
+**Negation: still SQL's, not the report's.** `NOT (…)` is emitted plainly, so three-valued
+logic applies and `BUT NOT` does not return rows where the compared column is null. The
+report's `¬C` is two-valued and means "the condition does not hold", i.e.
+`NOT (…) OR … IS NULL`. Unchanged, because which is right depends on what the schema's nulls
+mean, and §6.1a removes the case where it bit in practice.
+
+## Layout
+
+| File | |
+|---|---|
+| `parser.py` | Tokeniser, schema lexicon (verb parts come from readings), recursive-descent parser, AST. |
+| `lower.py` | AST → CCM block. Denotation expansion, reference-scheme materialisation, verb resolution. |
+| `sql.py` | CCM block → SQL. Anchors, join elision, set comparisons, aggregates. |
+| `verbalise.py` | AST → English, plus the interpretation report behind `--explain`. |
+| `conquer.py` | CLI and REPL. |
+| `tests/queries.cq` | 19 queries covering the table above. Run with `run-tests.sh`. |
+| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 63 cases. |
+| `tests/test_verbalise.py` | The sentence and each section of the `--explain` report. What it *says* is the contract, so the assertions name the wording. 29 cases. |
+| `tests/cases/*.cases` | Query cases paired with reference SQL, checked row for row. |
+| `tests/compare.py` | Runs both sides and compares the result sets as multisets. |
+
+## `AND ALSO` joins; `[ … ]` filters
+
+The distinction is `Fr`, and it is observable. `[Q]` is `Ds(Fr(Q))` (§6.7): a filter on the
+head, which **cannot multiply the result**. `AND ALSO` is `Fr(P₁) ∩ Fr(P₂)`, but an operand
+that names something has to share the block so the name can be projected — and sharing the
+block means joining, which can multiply.
+
+The implementation splits on exactly that: an operand that binds no variable and no `!x`
+denotation cannot be referred to from outside, so it is lowered as a correlated `EXISTS`;
+one that binds something is merged into the block. Chinook has two playlists named `Music`,
+so the two forms give different row counts and the suite pins both:
+
+```
+Track [is of Playlist has PlaylistName: 'Music'] has TrackName t     3,290 — filter
+Track has TrackName t AND ALSO is of Playlist has PlaylistName p     6,580 — join
+```
+
+Sub-expressions sit *between* path segments, as `P ∘ [Q] ∘ R`, so `[…]` attaches to the tail
+reached so far, not to the head of the whole path.
+
+## Verified against real databases
+
+`examples/run.sh` runs 37 cases against Chinook and Northwind, reverse engineered with no hand
+editing, each ConQuer query checked against reference SQL rather than merely executed. All
+pass; the largest matches on 609,283 rows. The Chinook reference SQL comes from a published
+exercise set, so those results are checked against work done with no knowledge of this
+project. See `examples/README.md`, including the six bugs those schemas found.

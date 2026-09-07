@@ -1,0 +1,935 @@
+"""Derive a draft Common Core Model from a relational catalog.
+
+Implements the rule table in refererence/relational-to-orm-reverse-engineering.md section 6,
+which inverts Halpin's Rmap. Rules 1-6 are sound and applied silently. Rules 7-8 are
+heuristics: applied, and every instance reported. Rules 9-10 are guesses: 10 (naming) is
+applied because a draft needs names and every name is reported; 9 (undeclared foreign keys)
+is off unless asked for, and only ever reported, never applied.
+
+The output is a DRAFT. Halpin, who shipped this in Visio for Enterprise Architects, says so
+himself: "In practice, any draft ORM schema obtained by reverse engineering usually needs many
+refinements." The refinement report this module returns alongside the model is that sentence
+turned into a worklist.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Dict, List, Optional, Tuple
+
+from catalog import Catalog, Table
+
+# --------------------------------------------------------------------------- naming (rule 10)
+
+_WORD = re.compile(r"[^0-9a-zA-Z]+")
+_CAMEL = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+")
+
+
+def words(name: str) -> List[str]:
+    """Split on separators and on CamelCase humps. `InvoiceLineId` -> [Invoice, Line, Id],
+    `dept_code` -> [dept, code], `CustomerTypeID` -> [Customer, Type, ID]."""
+    out = []
+    for chunk in _WORD.split(name):
+        out.extend(_CAMEL.findall(chunk))
+    return out
+
+
+def pascal(name: str) -> str:
+    out = []
+    for w in words(name):
+        out.append(w if (w.isupper() and len(w) <= 3) else w[:1].upper() + w[1:].lower())
+    return "".join(out) or "X"
+
+
+def singular(name: str) -> str:
+    low = name.casefold()
+    for suffix, repl in (("ies", "y"), ("ches", "ch"), ("shes", "sh"),
+                         ("sses", "ss"), ("xes", "x"), ("zes", "z")):
+        if low.endswith(suffix):
+            return name[: -len(suffix)] + repl
+    if low.endswith("s") and not low.endswith("ss") and not low.endswith("us"):
+        return name[:-1]
+    return name
+
+
+def is_abbrev(short: str, long: str) -> bool:
+    """`emp` for `employee` (a prefix), `dept` for `department` (a contraction: d-e-p-t are
+    in order but not contiguous, since `department` starts `depa`).
+
+    Subsequence with a matching first letter, three characters minimum -- below that every
+    column prefix in the schema matches something. Still a rule 10 guess: `dot` is a
+    subsequence of `department` too. Every name this produces is reported.
+    """
+    s, l = short.casefold(), long.casefold()
+    if len(s) < 3 or len(s) >= len(l) or s[0] != l[0]:
+        return False
+    it = iter(l)
+    return all(ch in it for ch in s)
+
+
+def strip_prefix(column: str, table: str) -> str:
+    """Drop the table's name from the head of a column name.
+
+    Three forms, all rule 10 guesses: an exact prefix (`employee_name`), a shared leading
+    run of CamelCase words (`InvoiceLineId` against `InvoiceLine`), and an abbreviation
+    (`dept_code` against `department`)."""
+    c, t = column.casefold(), singular(table).casefold()
+    # With a separator the match is unambiguous at any length (`dept_code` from `dept`).
+    # Without one it is only safe for a table name long enough to be a real prefix: table `p`
+    # would otherwise turn every column into a fragment, `pri` -> `ri`.
+    for candidate in ([t + "_"] + ([t] if len(t) >= 3 else [])):
+        if c.startswith(candidate) and len(c) > len(candidate):
+            return column[len(candidate):].lstrip("_")
+
+    cw, tw = words(column), words(singular(table))
+    shared = 0
+    while shared < len(cw) and shared < len(tw) and shared < len(cw) - 1 \
+            and cw[shared].casefold() == tw[shared].casefold():
+        shared += 1
+    if shared:
+        return "".join(cw[shared:])
+
+    head, _, tail = column.partition("_")
+    if tail and is_abbrev(head, t):
+        return tail
+    return column
+
+
+def strip_key_suffix(column: str) -> str:
+    for suffix in ("_id", "_no", "_nr", "_code", "_key", "_name", "id", "no", "nr"):
+        low = column.casefold()
+        if low.endswith(suffix) and len(low) > len(suffix):
+            return column[: -len(suffix)].rstrip("_")
+    return column
+
+
+# --------------------------------------------------------------------------- functions
+
+# core/model.md §3: the function table is model data, not grammar, so a model that means to
+# be queried has to carry one. Reverse engineering emits the standard library; a modeller can
+# add to it. `isAggregate` is derived from a parameter being a bag, exactly as §3 says.
+def standard_functions() -> List[dict]:
+    def fn(name, symbol=None, boolean=False, params=("a", "b"), bag=()):
+        return {"id": "fn." + name, "name": name,
+                **({"operatorSymbol": symbol} if symbol else {}),
+                "isBoolean": boolean,
+                "isAggregate": bool(bag),
+                "parameters": [{"name": p, "bagInput": p in bag} for p in params]}
+
+    return [
+        # arithmetic (section 6.3 scalar expressions)
+        fn("add", "+"), fn("subtract", "-"), fn("multiply", "*"), fn("divide", "/"),
+        fn("negate", "-", params=("a",)),
+        # group functions (section 6.6)
+        fn("count", params=("bag",), bag=("bag",)),
+        fn("sum", params=("bag",), bag=("bag",)),
+        fn("min", params=("bag",), bag=("bag",)),
+        fn("max", params=("bag",), bag=("bag",)),
+        fn("avg", params=("bag",), bag=("bag",)),
+        # a small library so a model can express what real questions ask
+        fn("abs", params=("a",)), fn("round", params=("a", "digits")),
+        fn("length", params=("a",)), fn("lower", params=("a",)), fn("upper", params=("a",)),
+        fn("substr", params=("a", "start", "count")),
+        fn("concat", "||"),
+        fn("year", params=("a",)), fn("month", params=("a",)), fn("day", params=("a",)),
+    ]
+
+
+# --------------------------------------------------------------------------- report
+
+class Report:
+    def __init__(self):
+        self.blockers: List[dict] = []
+        self.refinements: List[dict] = []
+        self.summary: Dict[str, int] = {}
+
+    def block(self, rule, subject, message, action):
+        self.blockers.append({"rule": rule, "subject": subject,
+                              "message": message, "action": action})
+
+    def refine(self, rule, confidence, subject, message, action):
+        self.refinements.append({"rule": rule, "confidence": confidence, "subject": subject,
+                                 "message": message, "action": action})
+
+    def as_dict(self):
+        return {"summary": self.summary, "blockers": self.blockers,
+                "refinements": self.refinements}
+
+
+# --------------------------------------------------------------------------- classification
+
+ENTITY, FACT, SUBTYPE, UNKEYED, VIEW = "entity", "fact", "subtype", "unkeyed", "view"
+
+
+def classify(catalog: Catalog, table: Table) -> Tuple[str, Optional[dict]]:
+    """Which ORM construct does this table become?
+
+    Rule 1  own primary key                     -> EntityType
+    Rule 4  key is wholly foreign keys (2+)     -> FactType, objectified if anything hangs off it
+    Rule 7  key is a single foreign key to a PK -> subtype candidate (heuristic)
+            no primary key                      -> blocker
+    """
+    if table.is_view:
+        return VIEW, None
+    if not table.primary_key:
+        return UNKEYED, None
+
+    covering = []
+    for fk in table.foreign_keys:
+        if all(table.is_key(c) for c in fk.columns):
+            covering.append(fk)
+    covered = {c.casefold() for fk in covering for c in fk.columns}
+    wholly = covered == {c.casefold() for c in table.primary_key}
+
+    if wholly and len(covering) >= 2:
+        order = {c.casefold(): i for i, c in enumerate(table.primary_key)}
+        covering.sort(key=lambda fk: min(order.get(c.casefold(), 99) for c in fk.columns))
+        return FACT, {"fks": covering}
+    if wholly and len(covering) == 1:
+        fk = covering[0]
+        target = catalog.table(fk.ref_table)
+        if target is not None and {c.casefold() for c in fk.ref_columns} == \
+                {c.casefold() for c in target.primary_key}:
+            return SUBTYPE, {"fk": fk, "supertype": target}
+    return ENTITY, None
+
+
+# --------------------------------------------------------------------------- value restrictions
+
+# The \b and the NOT lookahead together keep `c NOT IN (...)` from being read as a
+# restriction on a column called "not" -- which also suppressed the report that would
+# otherwise have said the CHECK was not understood.
+_IN_RE = re.compile(r"\b(?![\"`\[]?NOT\b)([\"`\[]?(\w+)[\"`\]]?)\s+IN\s*\((.*?)\)",
+                    re.IGNORECASE | re.DOTALL)
+_BETWEEN_RE = re.compile(
+    r"\b(?![\"`\[]?NOT\b)([\"`\[]?(\w+)[\"`\]]?)\s+BETWEEN\s+(\S+)\s+AND\s+(\S+)",
+    re.IGNORECASE)
+_LITERAL_RE = re.compile(r"'((?:[^']|'')*)'|([-+]?\d+(?:\.\d+)?)")
+
+
+def parse_check(expression: str) -> Tuple[Dict[str, dict], bool]:
+    """Rule 6. Recognise `c IN (...)` and `c BETWEEN x AND y`; report anything else."""
+    found: Dict[str, dict] = {}
+    matched_span = False
+
+    for m in _IN_RE.finditer(expression):
+        values = [(a.replace("''", "'") if a is not None else b)
+                  for a, b in _LITERAL_RE.findall(m.group(3))]
+        if values:
+            found.setdefault(m.group(2).casefold(), {})["values"] = values
+            matched_span = True
+
+    for m in _BETWEEN_RE.finditer(expression):
+        lo, hi = m.group(3).strip("'"), m.group(4).strip("'")
+        found.setdefault(m.group(2).casefold(), {}).setdefault("ranges", []).append(
+            {"min": lo, "max": hi})
+        matched_span = True
+
+    return found, matched_span
+
+
+# --------------------------------------------------------------------------- data types
+
+def conceptual_type(sql_type: str) -> dict:
+    t = (sql_type or "").strip()
+    base = re.split(r"[\s(]", t, maxsplit=1)[0].casefold()
+    size = re.search(r"\((\d+)(?:\s*,\s*(\d+))?\)", t)
+    out: dict = {"name": base or "text"}
+    if size:
+        if size.group(2) is not None:
+            out["length"] = int(size.group(1))
+            out["scale"] = int(size.group(2))
+        elif base in ("char", "varchar", "nvarchar", "nchar", "character",
+                      "varying", "text", "binary", "varbinary"):
+            out["length"] = int(size.group(1))
+    return out
+
+
+# --------------------------------------------------------------------------- the derivation
+
+class Deriver:
+    def __init__(self, catalog: Catalog, infer_undeclared_fks: bool = False):
+        self.catalog = catalog
+        self.infer = infer_undeclared_fks
+        self.report = Report()
+
+        self.concepts: List[dict] = []
+        self.constraints: List[dict] = []
+        self.constraint_ids: set = set()         # so naming a constraint stays O(1)
+        self.by_id: Dict[str, dict] = {}
+
+        self.entity_of: Dict[str, str] = {}          # folded table name -> entity concept id
+        self.identity_roles: Dict[str, List[str]] = {}   # entity id -> identifying role ids
+        self.mapping = {"tables": [], "columns": [], "conceptMap": [], "roleMap": []}
+        self.column_id: Dict[Tuple[str, str], str] = {}
+        self.table_id: Dict[str, str] = {}
+        self.value_types: Dict[Tuple[str, str], str] = {}
+        self._checks: Dict[str, tuple] = {}
+
+    # -- small builders ----------------------------------------------------
+
+    def _unique_id(self, prefix: str, name: str, taken) -> str:
+        """`prefix.Name`, with 2, 3, ... appended until it is free in `taken`."""
+        cid, n = "%s.%s" % (prefix, name), 2
+        while cid in taken:
+            cid, n = "%s.%s%d" % (prefix, name, n), n + 1
+        return cid
+
+    def _add(self, concept: dict) -> str:
+        self.concepts.append(concept)
+        self.by_id[concept["id"]] = concept
+        return concept["id"]
+
+    def value_type(self, name: str, sql_type: str, restriction: Optional[dict] = None) -> str:
+        dt = conceptual_type(sql_type)
+        key = (name, dt["name"] + str(dt.get("length", "")) + str(dt.get("scale", "")))
+        if key in self.value_types:
+            existing = self.by_id[self.value_types[key]]
+            if restriction and "restriction" not in existing:
+                existing["restriction"] = restriction
+            return self.value_types[key]
+        cid = self._unique_id("vt", name, self.by_id)
+        concept = {"id": cid, "name": name, "kind": "value", "dataType": dt}
+        if restriction:
+            concept["restriction"] = restriction
+        self.value_types[key] = self._add(concept)
+        return cid
+
+    def fact_type(self, name: str, roles: List[dict], reading: str) -> dict:
+        fid = self._unique_id("ft", name, self.by_id)
+        # Slots come from names, so two roles of one fact type can want the same one --
+        # `country(country)` gives CountryHasCountry two roles both called "country". Left
+        # alone that emits duplicate role ids, and the identifier, the uniqueness
+        # constraints and the role map all collapse onto whichever won.
+        # A player appearing twice means a ring, and then a bare role name (`Atom`) is both
+        # ambiguous between the two roles and shadowed by the object type of the same name.
+        # Qualify those with the fact type's name so each is addressable.
+        seen_players = {}
+        for r in roles:
+            seen_players[r["player"]] = seen_players.get(r["player"], 0) + 1
+        ring_players = {p for p, n in seen_players.items() if n > 1}
+
+        taken = set()
+        for i, r in enumerate(roles):
+            slot = base = r.pop("_slot")
+            n2 = 2
+            while slot in taken:
+                slot, n2 = "%s%d" % (base, n2), n2 + 1
+            taken.add(slot)
+            r["id"] = "r.%s.%s" % (fid[3:], slot)
+            # Name the role. Without a name a ring fact type -- two roles played by one
+            # object type, as in `connected(atom_id, atom_id2)` -- cannot be navigated at
+            # all: nothing in the query text can say which of the two is meant.
+            r["name"] = (name + pascal(slot)) if r["player"] in ring_players \
+                else pascal(slot)
+            r["ordinal"] = i
+        concept = {"id": fid, "name": name, "kind": "fact", "roles": roles,
+                   "readings": [{"id": "rd." + fid[3:], "text": reading,
+                                 "roleSequence": [r["id"] for r in roles]}]}
+        self._add(concept)
+        return concept
+
+    def uniqueness(self, name: str, roles: List[str], preferred: bool = False) -> str:
+        cid = self._unique_id("uc", name, self.constraint_ids)
+        self.constraint_ids.add(cid)
+        self.constraints.append({"id": cid, "kind": "uniqueness", "roleSequences": [roles],
+                                 **({"isPreferredIdentifier": True} if preferred else {})})
+        return cid
+
+    def role_label(self, fk, target_name: str) -> str:
+        """What to call the role facing a foreign key's target. Rule 10, so a guess.
+
+        A foreign key column names the table it points AT, so the owning table's prefix must
+        not be stripped: InvoiceLine.InvoiceId is "Invoice", not "Id". And a composite key's
+        first column names a component rather than the target, so (cust_code, order_seq)
+        points at an Order, not at a "Cust".
+        """
+        label = pascal(strip_key_suffix(fk.columns[0])) or target_name
+        if len(fk.columns) > 1 or label == target_name or is_abbrev(label, target_name):
+            return target_name
+        return label
+
+    # -- mapping -----------------------------------------------------------
+
+    def register_table(self, table: Table):
+        tid = "t." + table.name
+        self.table_id[table.name.casefold()] = tid
+        entry = {"id": tid, "name": table.name}
+        if table.schema:
+            entry["schema"] = table.schema
+        self.mapping["tables"].append(entry)
+        for col in table.columns:
+            cid = "c.%s.%s" % (table.name, col.name)
+            self.column_id[(table.name.casefold(), col.name.casefold())] = cid
+            self.mapping["columns"].append({
+                "id": cid, "table": tid, "name": col.name,
+                "dataType": conceptual_type(col.data_type), "nullable": col.nullable})
+
+    def cols(self, table: Table, names: List[str]) -> List[str]:
+        return [self.column_id[(table.name.casefold(), n.casefold())] for n in names]
+
+    def map_concept(self, concept_id: str, table: Table, identifying: List[str]):
+        self.mapping["conceptMap"].append({
+            "concept": concept_id, "table": self.table_id[table.name.casefold()],
+            "identifyingColumns": self.cols(table, identifying)})
+
+    def map_role(self, role_id: str, table: Table, columns: List[str]):
+        self.mapping["roleMap"].append({
+            "role": role_id, "table": self.table_id[table.name.casefold()],
+            "columns": self.cols(table, columns)})
+
+    # -- passes ------------------------------------------------------------
+
+    def run(self) -> Tuple[dict, Report]:
+        kinds = {}
+        for table in self.catalog.tables:
+            kind, extra = classify(self.catalog, table)
+            kinds[table.name.casefold()] = (kind, extra)
+            if kind == VIEW:
+                self.report.refine(
+                    "book ch.8", "guess", table.name,
+                    "VIEW. Halpin's own chapter concedes marking a view as a fact type "
+                    "\"is not strictly correct, since views are typically not materialized\".",
+                    "Decide whether this is a derived fact type with a derivation rule, or noise.")
+            elif kind == UNKEYED:
+                self.report.block(
+                    "rule 1", table.name,
+                    "No primary key, so there is nothing to identify an entity type with.",
+                    "Declare a primary key, or supply the identifying columns by hand.")
+
+
+        if not any(t.foreign_keys for t in self.catalog.tables if not t.is_view) \
+                and len([t for t in self.catalog.tables if not t.is_view]) > 1:
+            self.report.refine(
+                "rule 4", "blocker-adjacent", "the whole schema",
+                "Not one foreign key is declared anywhere. Rule 4 fails silently on "
+                "undeclared keys, so every association in this schema has been missed and "
+                "each table has become an isolated entity type.",
+                "Declare the foreign keys, or run with --infer-fks and confirm every "
+                "suggestion against the data. Until then the model is a list of tables, "
+                "not a conceptual schema.")
+
+        for table in self.catalog.tables:
+            if not table.is_view:
+                self.register_table(table)
+
+        # Pass 1 - entity types and their reference schemes (rules 1, 2 partly)
+        for table in self.catalog.tables:
+            kind, _ = kinds[table.name.casefold()]
+            if kind in (ENTITY, SUBTYPE):
+                self.make_entity(table)
+
+        # Pass 2 - attributes, foreign keys, associations (rules 2, 3, 4, 5, 6).
+        # Associations first: objectifying one creates an entity type, and a foreign key
+        # onto that table can only resolve once it exists. Interleaved, a table sorting
+        # before the association it references got a spurious rule 3 blocker instead.
+        for table in self.catalog.tables:
+            kind, extra = kinds[table.name.casefold()]
+            if kind == FACT:
+                self.make_association(table, extra["fks"])
+        for table in self.catalog.tables:
+            kind, _ = kinds[table.name.casefold()]
+            if kind in (ENTITY, SUBTYPE):
+                self.make_attributes(table)
+
+        # Pass 3 - subtyping (rule 7) and discriminators (rule 8)
+        for table in self.catalog.tables:
+            kind, extra = kinds[table.name.casefold()]
+            if kind == SUBTYPE:
+                self.make_subtype(table, extra)
+            if kind in (ENTITY, SUBTYPE):
+                self.flag_discriminators(table)
+            if not table.is_view:
+                self.flag_surrogate_association(table)
+                self.flag_mixed_key(table, kind)
+                self.flag_repeating_group(table)
+                self.flag_polymorphic(table)
+
+        if self.infer:
+            self.flag_undeclared_fks()
+        self.flag_naming()
+        self.flag_value_type_merges()
+
+        model = {
+            "ccmVersion": "0.1",
+            "id": "reverse-engineered",
+            "name": "Draft ORM schema (reverse engineered)",
+            "_comment": [
+                "DRAFT. Generated by reverse/reverse.py from a relational catalog using the",
+                "rules in refererence/relational-to-orm-reverse-engineering.md section 6.",
+                "Halpin: \"In practice, any draft ORM schema obtained by reverse engineering",
+                "usually needs many refinements.\" See the accompanying report for the worklist.",
+            ],
+            "concepts": self.concepts,
+            "constraints": self.constraints,
+            "functions": standard_functions(),
+            "mapping": self.mapping,
+        }
+        self.report.summary = {
+            "tables": len([t for t in self.catalog.tables if not t.is_view]),
+            "entityTypes": len([c for c in self.concepts if c["kind"] == "entity"]),
+            "valueTypes": len([c for c in self.concepts if c["kind"] == "value"]),
+            "factTypes": len([c for c in self.concepts if c["kind"] == "fact"]),
+            "constraints": len(self.constraints),
+            "blockers": len(self.report.blockers),
+            "refinements": len(self.report.refinements),
+        }
+        return model, self.report
+
+    # -- rule 1 ------------------------------------------------------------
+
+    def make_entity(self, table: Table):
+        name = pascal(singular(table.name))
+        eid = self._unique_id("et", name, self.by_id)
+        entity = {"id": eid, "name": name, "kind": "entity", "identifier": []}
+        self._add(entity)
+        self.entity_of[table.name.casefold()] = eid
+        self.map_concept(eid, table, table.primary_key)
+
+        key_cols = [table.column(c) for c in table.primary_key]
+        if len(key_cols) == 1 and table.fk_for(key_cols[0].name) is None:
+            # Simple primary key: "displays as the reference mode of the entity type".
+            col = key_cols[0]
+            mode = strip_prefix(col.name, table.name) or "id"
+            entity["referenceMode"] = mode.casefold()
+            vt = self.value_type(name + pascal(mode), col.data_type)
+            ft = self.fact_type(
+                "%sHas%s" % (name, pascal(mode)),
+                [{"_slot": name.lower(), "player": eid, "isMandatory": True},
+                 {"_slot": mode.lower(), "player": vt, "isMandatory": True}],
+                "{0} has {1}")
+            entity["identifier"] = [ft["roles"][0]["id"]]
+            self.identity_roles[eid] = [ft["roles"][0]["id"]]
+            self.uniqueness(ft["id"] + ".pid", [ft["roles"][0]["id"]], preferred=True)
+            self.uniqueness(ft["id"] + ".inv", [ft["roles"][1]["id"]])
+            self.map_concept(ft["id"], table, table.primary_key)
+            self.map_role(ft["roles"][0]["id"], table, table.primary_key)
+            self.map_role(ft["roles"][1]["id"], table, [col.name])
+        else:
+            # Composite key: "appears as a primary, external uniqueness constraint".
+            self.identity_roles[eid] = []
+            if len(table.primary_key) > 1:
+                self.report.refine(
+                    "rule 1", "sound", "%s (%s)" % (table.name, eid),
+                    "Composite primary key over %s, so identification is an external "
+                    "uniqueness constraint spanning several fact types rather than a "
+                    "reference mode." % ", ".join(table.primary_key),
+                    "Confirm the external uniqueness constraint once the key fact types "
+                    "exist; consider whether a simpler reference scheme is the real one.")
+
+    # -- rules 2, 3, 5, 6 --------------------------------------------------
+
+    def restrictions_for(self, table: Table):
+        """Every CHECK on a table, parsed once. Was re-parsed per column in three passes."""
+        key = table.name.casefold()
+        cached = self._checks.get(key)
+        if cached is None:
+            merged, unparsed = {}, []
+            for chk in table.checks:
+                found, matched = parse_check(chk.expression)
+                for col, spec in found.items():
+                    merged.setdefault(col, {}).update(spec)
+                if not matched:
+                    unparsed.append(chk)
+            cached = self._checks[key] = (merged, unparsed)
+        return cached
+
+    def make_attributes(self, table: Table, skip_columns=frozenset()):
+        eid = self.entity_of[table.name.casefold()]
+        entity = self.by_id[eid]
+        ename = entity["name"]
+
+        restrictions, unparsed = self.restrictions_for(table)
+        for check in unparsed:
+            self.report.refine(
+                "rule 6", "sound", "%s CHECK" % table.name,
+                "CHECK constraint not recognised: %s"
+                % (check.expression[:120] + ("..." if len(check.expression) > 120 else "")),
+                "Only `col IN (...)` and `col BETWEEN x AND y` become value restrictions. "
+                "Add the rest by hand, as a value restriction or a textual constraint.")
+
+        simple_pk = len(table.primary_key) == 1 and entity.get("referenceMode")
+        unique_single = {c[0].casefold() for c in table.uniques if len(c) == 1}
+        handled_fks = set()
+
+        for col in table.columns:
+            if simple_pk and table.is_key(col.name):
+                continue                              # already the reference scheme
+            if col.name.casefold() in skip_columns:
+                continue                              # already a role of the objectified fact
+            fk = table.fk_for(col.name)
+
+            if fk is not None:
+                if id(fk) in handled_fks:
+                    continue
+                handled_fks.add(id(fk))
+                if all(table.is_key(c) for c in fk.columns) and \
+                        table.name.casefold() in self.entity_of and \
+                        len(table.primary_key) == len(fk.columns):
+                    continue                          # the subtype's own key; rule 7 handles it
+                identifying = (not simple_pk
+                               and all(table.is_key(c) for c in fk.columns))
+                self.make_fk_fact(table, eid, ename, fk, identifying)
+                continue
+
+            # Rule 2: a non-key, non-FK column is a binary fact type to a value type.
+            label = pascal(strip_prefix(col.name, table.name))
+            restriction = self.restriction_of(restrictions.get(col.name.casefold()))
+            vt = self.value_type(ename + label, col.data_type, restriction)
+            ft = self.fact_type(
+                "%sHas%s" % (ename, label),
+                [{"_slot": ename.lower(), "player": eid,
+                  "isMandatory": not col.nullable and not table.is_key(col.name)},
+                 {"_slot": label.lower(), "player": vt, "isMandatory": True}],
+                "{0} has {1}")
+            self.uniqueness(ft["id"], [ft["roles"][0]["id"]])
+            if col.name.casefold() in unique_single:          # rule 5
+                self.uniqueness(ft["id"] + ".alt", [ft["roles"][1]["id"]])
+            self.map_concept(ft["id"], table, table.primary_key)
+            self.map_role(ft["roles"][0]["id"], table, table.primary_key)
+            self.map_role(ft["roles"][1]["id"], table, [col.name])
+            if table.is_key(col.name) and not simple_pk:
+                self.identity_roles[eid].append(ft["roles"][0]["id"])
+
+        if not simple_pk and self.identity_roles.get(eid):
+            entity["identifier"] = list(self.identity_roles[eid])
+            self.uniqueness(eid + ".pid", entity["identifier"], preferred=True)
+
+        for cols in table.uniques:
+            if len(cols) > 1:
+                self.report.refine(
+                    "rule 5", "sound", "%s (%s)" % (table.name, ", ".join(cols)),
+                    "Composite UNIQUE constraint. It becomes an external uniqueness constraint "
+                    "spanning the fact types for those columns.",
+                    "Add the external uniqueness constraint in NORMA; the generator emits only "
+                    "the single-column case.")
+
+    def restriction_of(self, spec: Optional[dict]) -> Optional[dict]:
+        if not spec:
+            return None
+        out = {}
+        if spec.get("values"):
+            out["values"] = spec["values"]
+        if spec.get("ranges"):
+            out["ranges"] = spec["ranges"]
+        return out or None
+
+    # -- rule 3 ------------------------------------------------------------
+
+    def make_fk_fact(self, table: Table, eid: str, ename: str, fk, identifying: bool = False):
+        target = self.entity_of.get(fk.ref_table.casefold())
+        if target is None:
+            self.report.block(
+                "rule 3", "%s -> %s" % (table.name, fk.ref_table),
+                "Foreign key targets %r, which did not become an entity type."
+                % fk.ref_table,
+                "Usually means the target has no primary key. Fix that first.")
+            return
+        target_name = self.by_id[target]["name"]
+        # A foreign key column names the table it points AT, so the owning table's prefix
+        # must not be stripped: InvoiceLine.InvoiceId is "Invoice", not "Id".
+        label = pascal(strip_key_suffix(fk.columns[0])) or target_name
+        if len(fk.columns) > 1 or label == target_name or is_abbrev(label, target_name):
+            # A composite key's first column names a component, not the target: the pair
+            # (cust_code, order_seq) points at an Order, not at a Cust.
+            label = target_name
+        mandatory = all(not table.column(c).nullable for c in fk.columns)
+        ft = self.fact_type(
+            "%sHas%s" % (ename, label),
+            [{"_slot": ename.lower(), "player": eid, "isMandatory": mandatory},
+             {"_slot": label.lower(), "player": target, "isMandatory": False}],
+            "{0} has {1}")
+        self.uniqueness(ft["id"], [ft["roles"][0]["id"]])
+        self.map_concept(ft["id"], table, table.primary_key)
+        self.map_role(ft["roles"][0]["id"], table, table.primary_key)
+        self.map_role(ft["roles"][1]["id"], table, fk.columns)
+        if identifying:
+            # A weak entity is identified partly by its parent, so the role facing the parent
+            # belongs in the preferred identifier. Without this the identifier silently loses
+            # a component and the entity is under-identified.
+            self.identity_roles[eid].append(ft["roles"][0]["id"])
+
+    # -- rule 4 ------------------------------------------------------------
+
+    def make_association(self, table: Table, fks):
+        name = pascal(singular(table.name))
+        roles, players = [], []
+        for fk in fks:
+            target = self.entity_of.get(fk.ref_table.casefold())
+            if target is None:
+                self.report.block(
+                    "rule 4", table.name,
+                    "Association leg targets %r, which did not become an entity type."
+                    % fk.ref_table,
+                    "Give %r a primary key." % fk.ref_table)
+                return
+            target_name = self.by_id[target]["name"]
+            label = self.role_label(fk, target_name)
+            roles.append({"_slot": label.lower(), "player": target, "isMandatory": True})
+            players.append((label, fk))
+
+        slots = " and ".join("{%d}" % i for i in range(1, len(roles)))
+        reading = "{0} has %s" % slots if len(roles) > 1 else "{0}"
+        ft = self.fact_type(name, roles, reading)
+        self.uniqueness(ft["id"], [r["id"] for r in ft["roles"]])
+        self.map_concept(ft["id"], table, table.primary_key)
+        for role, (_, fk) in zip(ft["roles"], players):
+            self.map_role(role["id"], table, fk.columns)
+
+        extra = [c for c in table.columns if not table.is_key(c.name)]
+        referenced = self.catalog.referencing(table.name)
+        if extra or referenced:
+            # "objectified if anything references it" -- and equally if facts hang off it
+            ft["isObjectified"] = True
+            eid = self._unique_id("et", name, self.by_id)
+            self._add({"id": eid, "name": name, "kind": "entity", "identifier":
+                       [r["id"] for r in ft["roles"]]})
+            self.entity_of[table.name.casefold()] = eid
+            self.map_concept(eid, table, table.primary_key)
+            why = []
+            if extra:
+                why.append("it carries non-key columns (%s)"
+                           % ", ".join(c.name for c in extra))
+            if referenced:
+                why.append("it is referenced by %s"
+                           % ", ".join(t.name for t in referenced))
+            self.report.refine(
+                "rule 4", "sound", "%s (%s)" % (table.name, ft["id"]),
+                "Objectified because %s." % " and ".join(why),
+                "Check the objectified type's name -- %r is the table's name, not necessarily "
+                "the concept's." % name)
+            self.make_attributes(
+                table, skip_columns={c.casefold() for _, fk in players for c in fk.columns})
+
+    # -- rule 7 ------------------------------------------------------------
+
+    def make_subtype(self, table: Table, extra):
+        sub = self.entity_of.get(table.name.casefold())
+        sup = self.entity_of.get(extra["supertype"].name.casefold())
+        if not sub or not sup:
+            return
+        self.by_id[sub].setdefault("supertypes", []).append(sup)
+        self.by_id[sub]["identifier"] = list(self.by_id[sup].get("identifier", []))
+        self.report.refine(
+            "rule 7", "heuristic", "%s -> %s" % (table.name, extra["supertype"].name),
+            "One-to-one foreign key between two primary keys, read as subtyping: %s is a "
+            "subtype of %s." % (self.by_id[sub]["name"], self.by_id[sup]["name"]),
+            "Confirm. The same shape is also how a plain 1:1 association or vertical "
+            "partitioning looks. If it is subtyping, add the subtype derivation rule; "
+            "if not, replace the SubtypeFact with a one-to-one fact type.")
+
+    # -- rule 8 ------------------------------------------------------------
+
+    def flag_discriminators(self, table: Table):
+        nullable = [c for c in table.columns
+                    if c.nullable and not table.is_key(c.name) and table.fk_for(c.name) is None]
+        if len(nullable) < 2:
+            return
+        for col in table.columns:
+            if table.is_key(col.name) or col.nullable:
+                continue
+            looks_like = re.search(r"(type|kind|category|status|class|discriminator)$",
+                                   col.name, re.IGNORECASE)
+            restricted = bool(self.restrictions_for(table)[0]
+                              .get(col.name.casefold(), {}).get("values"))
+            if looks_like or restricted:
+                self.report.refine(
+                    "rule 8", "heuristic", "%s.%s" % (table.name, col.name),
+                    "Looks like a discriminator (%s) alongside %d nullable columns (%s). "
+                    "That is the shape of subtypes flattened into one table."
+                    % ("enumerated by a CHECK" if restricted else "named like a type column",
+                       len(nullable), ", ".join(c.name for c in nullable[:6])),
+                    "If these are subtypes, split them out and give each a subtype derivation "
+                    "rule over this column. Not applied automatically.")
+
+    # -- shapes the rule table does not cover ------------------------------
+    #
+    # Four patterns common in real schemas that rules 1-10 get silently wrong rather than
+    # loudly wrong. None is applied; each is reported, because each has an innocent reading
+    # as well as the suspicious one.
+
+    def flag_surrogate_association(self, table: Table):
+        """An association table given a surrogate key stops looking like an association.
+
+        Rule 4 keys off "the primary key is wholly foreign keys". Add an `id` column and that
+        test fails, so the association becomes an entity type and the fact type is lost. The
+        giveaway is a UNIQUE constraint covering exactly the foreign key columns -- the
+        natural key the surrogate replaced.
+        """
+        if len(table.primary_key) != 1 or table.fk_for(table.primary_key[0]) is not None:
+            return
+        if len(table.foreign_keys) < 2:
+            return
+        fk_cols = {c.casefold() for fk in table.foreign_keys for c in fk.columns}
+        for cols in table.uniques:
+            if {c.casefold() for c in cols} == fk_cols:
+                payload = [c.name for c in table.columns
+                           if not table.is_key(c.name) and table.fk_for(c.name) is None]
+                self.report.refine(
+                    "rule 4b", "heuristic", table.name,
+                    "Primary key is a surrogate, but UNIQUE (%s) covers exactly the foreign "
+                    "key columns. That is an association table wearing a surrogate key, so "
+                    "rule 4 did not fire and it became an entity type instead of a %s fact "
+                    "type."
+                    % (", ".join(cols), "n-ary" if len(table.foreign_keys) > 2 else "binary"),
+                    "If it is an association, make it a fact type over %s%s. If the surrogate "
+                    "is genuinely referenced elsewhere as an identity, leave it as an entity "
+                    "type and objectify instead."
+                    % (" and ".join(fk.ref_table for fk in table.foreign_keys),
+                       ", objectified to carry %s" % ", ".join(payload) if payload else ""))
+                return
+
+    def flag_mixed_key(self, table: Table, kind: str):
+        """A primary key that is part foreign key and part something else.
+
+        Weak entities, versioned relationships and multi-valued attributes all land here, and
+        all three are usually a fact type rather than an entity type. Rule 4 only fires when
+        the key is *wholly* foreign keys, so none of them is caught.
+        """
+        if kind not in (ENTITY, SUBTYPE) or len(table.primary_key) < 2:
+            return
+        fk_part = [c for c in table.primary_key if table.fk_for(c) is not None]
+        rest = [c for c in table.primary_key if table.fk_for(c) is None]
+        if not fk_part or not rest:
+            return
+        rest_cols = [table.column(c) for c in rest]
+        kinds = {(c.data_type or "").split("(")[0].casefold() for c in rest_cols if c}
+        if kinds & {"date", "datetime", "timestamp"}:
+            reading = ("a relationship versioned by %s -- conceptually a fact type with a "
+                       "date role, not an entity type" % ", ".join(rest))
+        elif all(re.search(r"(seq|no|num|line|idx|order)$", c, re.IGNORECASE) for c in rest):
+            reading = ("a weak entity: %s only sequences the parent's children, so this is "
+                       "usually a multi-valued fact type about %s"
+                       % (", ".join(rest), fk_part[0]))
+        else:
+            reading = ("part foreign key, part %s, which is the shape of an objectified or "
+                       "multi-valued fact type" % ", ".join(rest))
+        self.report.refine(
+            "rule 4c", "heuristic", table.name,
+            "Primary key (%s) is %s." % (", ".join(table.primary_key), reading),
+            "Decide whether this is really an entity type in its own right. If it is not, "
+            "replace it with a fact type and let its identification come from the parent.")
+
+    _SEQ = re.compile(r"^(.*?)[_ ]?(\d+)$")
+
+    def flag_repeating_group(self, table: Table):
+        """phone1, phone2, phone3: one multi-valued fact spread across numbered columns."""
+        groups = {}
+        for col in table.columns:
+            m = self._SEQ.match(col.name)
+            if not m or not m.group(1):
+                continue
+            key = (m.group(1).casefold(), (col.data_type or "").casefold())
+            groups.setdefault(key, []).append(col.name)
+        for (stem, _), cols in sorted(groups.items()):
+            if len(cols) >= 2:
+                self.report.refine(
+                    "rule 2b", "heuristic", "%s (%s)" % (table.name, ", ".join(sorted(cols))),
+                    "%d columns share the stem %r and a data type, differing only by a "
+                    "number. That is one multi-valued fact spread across columns, and it has "
+                    "become %d unrelated single-valued fact types."
+                    % (len(cols), stem, len(cols)),
+                    "Replace them with one fact type %s has %s, with no uniqueness on the %s "
+                    "role." % (pascal(singular(table.name)), pascal(stem),
+                               pascal(singular(table.name))))
+
+    def flag_polymorphic(self, table: Table):
+        """owner_type + owner_id: a reference no foreign key can express."""
+        names = {c.name.casefold(): c for c in table.columns}
+        for col in table.columns:
+            m = re.match(r"^(.*?)[_ ]?(type|kind|class)$", col.name, re.IGNORECASE)
+            if not m or not m.group(1):
+                continue
+            stem = m.group(1)
+            partner = next((names[k] for k in
+                            (stem.casefold() + "_id", stem.casefold() + "id",
+                             stem.casefold() + "_key", stem.casefold() + "_no")
+                            if k in names), None)
+            if partner is None or table.fk_for(partner.name) is not None:
+                continue
+            values = self.restrictions_for(table)[0].get(
+                col.name.casefold(), {}).get("values") or []
+            self.report.refine(
+                "rule 3b", "heuristic",
+                "%s (%s, %s)" % (table.name, col.name, partner.name),
+                "%r selects a table and %r holds a key into it, with no foreign key declared "
+                "and none possible. A polymorphic reference like this cannot be a single fact "
+                "type.%s" % (col.name, partner.name,
+                             " The discriminator admits %s." % ", ".join(values)
+                             if values else ""),
+                "In ORM this is usually a supertype: give the referenced types a common "
+                "supertype and make one fact type to it. Nothing here can be derived "
+                "automatically.")
+
+    # -- rule 9 ------------------------------------------------------------
+
+    def flag_undeclared_fks(self):
+        pk_index = {}
+        for table in self.catalog.tables:
+            if len(table.primary_key) == 1 and not table.is_view:
+                pk_index.setdefault(table.primary_key[0].casefold(), []).append(table)
+
+        for table in self.catalog.tables:
+            if table.is_view:
+                continue
+            for col in table.columns:
+                if table.fk_for(col.name) is not None or table.is_key(col.name):
+                    continue
+                for target in pk_index.get(col.name.casefold(), []):
+                    if target.name.casefold() == table.name.casefold():
+                        continue
+                    self.report.refine(
+                        "rule 9", "guess", "%s.%s -> %s.%s"
+                        % (table.name, col.name, target.name, target.primary_key[0]),
+                        "Column name matches the primary key of %s, but no foreign key is "
+                        "declared." % target.name,
+                        "Confirm against the data before adding a fact type. Name coincidence "
+                        "is not a reference; this is a guess, never applied automatically.")
+
+    # -- rule 10 and Halpin's named refinements ----------------------------
+
+    def flag_naming(self):
+        facts = [c for c in self.concepts if c["kind"] == "fact"]
+        if facts:
+            self.report.refine(
+                "rule 10", "guess", "all %d fact types" % len(facts),
+                "Every predicate reading is a placeholder generated from table and column "
+                "names (\"{0} has {1}\"). None of them came from the database.",
+                "Renaming predicates is the first refinement Halpin's chapter 8 names. Do it "
+                "in NORMA before the model is used for anything.")
+        entities = [c for c in self.concepts if c["kind"] == "entity"]
+        if entities:
+            self.report.refine(
+                "rule 10", "guess", "all %d entity types" % len(entities),
+                "Entity type names are singularised table names, by suffix rules that do not "
+                "know English.",
+                "Check them, especially irregular plurals and abbreviations.")
+        self.report.refine(
+            "book ch.8", "guess", "the whole model",
+            "Missing constraints. The catalog declares uniqueness, nullability and referential "
+            "integrity; it does not declare frequency, ring, subset, equality, exclusion or "
+            "value comparison constraints, so none are present.",
+            "Add them in NORMA. Halpin lists this among the refinements a draft always needs.")
+
+    def flag_value_type_merges(self):
+        by_shape: Dict[str, List[dict]] = {}
+        for c in self.concepts:
+            if c["kind"] != "value":
+                continue
+            dt = c["dataType"]
+            suffix = re.sub(r"^[A-Z][a-z]+", "", c["name"]) or c["name"]
+            by_shape.setdefault("%s|%s|%s" % (suffix, dt["name"], dt.get("length", "")),
+                                []).append(c)
+        for group in [g for _, g in sorted(by_shape.items())]:
+            if len(group) > 1:
+                self.report.refine(
+                    "book ch.8", "heuristic", ", ".join(c["name"] for c in group),
+                    "%d value types share a name suffix and data type. They may be one value "
+                    "type." % len(group),
+                    "\"Consolidate redundant value types\" is a refinement chapter 8 names. "
+                    "Merge only where they really are the same domain -- PersonName and "
+                    "CompanyName usually are not.")
+
+
+def derive(catalog: Catalog, infer_undeclared_fks: bool = False):
+    return Deriver(catalog, infer_undeclared_fks).run()

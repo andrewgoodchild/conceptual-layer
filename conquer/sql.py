@@ -1,0 +1,538 @@
+"""Emit SQL-92 from a Common Core Model query block.
+
+This is core/binding-sql92.md. The mapping does the work: a node's value is
+(alias, columns) under the RelationalMapping, so a step is a join only when the mapping
+says the fact type lives in a different table from the node it came from.
+
+Section 2 of that document is the part that matters here. An `enter` is at most one join;
+an `exit` is never a join, it reads another column of the row already in hand; and when the
+fact type is absorbed into the entity's own table -- which is what reverse-engineering rules
+1 and 2 produce for every attribute -- neither step emits anything at all.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from typing import Dict, List, Optional, Tuple
+
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from core.ccm import Index                                            # noqa: E402
+
+
+class SqlError(Exception):
+    pass
+
+
+class Anchor:
+    """Where a node's value lives: an alias and the columns in it."""
+
+    def __init__(self, alias: Optional[str], columns: List[str], table: Optional[str] = None):
+        self.alias, self.columns, self.table = alias, columns, table
+
+    def refs(self) -> List[str]:
+        return ["%s.%s" % (self.alias, _quote_ident(c)) for c in self.columns] \
+            if self.alias else []
+
+    def scalar(self) -> str:
+        r = self.refs()
+        if len(r) != 1:
+            raise SqlError("expected a single column, got %d" % len(r))
+        return r[0]
+
+
+class _ScalarAnchor(Anchor):
+    """A node whose value is a scalar subquery (an aggregate), not a column."""
+
+    def __init__(self, ctx, calc_id: str):
+        super().__init__(None, [])
+        self.ctx, self.calc_id = ctx, calc_id
+
+    def scalar(self) -> str:
+        return self.ctx.use_calc(self.calc_id)
+
+
+class Emitter:
+    def __init__(self, model: dict, index=None):
+        self.model = model
+        mapping = model.get("mapping")
+        if not mapping:
+            raise SqlError(
+                "this model carries no relational mapping, so there is nothing to query. "
+                "core/model.md §6: without one the compiler must run a default Rmap first.")
+        self.tables = {t["id"]: t for t in mapping["tables"]}
+        self.columns = {c["id"]: c for c in mapping["columns"]}
+        self.concept_map = {m["concept"]: m for m in mapping["conceptMap"]}
+        self.role_map = {m["role"]: m for m in mapping["roleMap"]}
+        self.functions = {f["id"]: f for f in model.get("functions", [])}
+        ix = index or Index(model)
+        self.roles, self.role_owner = ix.roles, ix.role_owner
+        self.alias_n = 0
+
+    # -- naming ------------------------------------------------------------
+
+    def alias(self, hint: str) -> str:
+        # Aliases are generated, so strip anything needing quotes -- Northwind's
+        # "Order Details" would otherwise produce the alias `order 1`.
+        self.alias_n += 1
+        clean = re.sub(r"[^A-Za-z0-9]", "", hint).lower()[:6]
+        return "%s%d" % (clean or "t", self.alias_n)
+
+    def table_name(self, tid: str) -> str:
+        t = self.tables[tid]
+        name = _quote_ident(t["name"])
+        return "%s.%s" % (_quote_ident(t["schema"]), name) if t.get("schema") else name
+
+    def col_names(self, ids: List[str]) -> List[str]:
+        return [self.columns[i]["name"] for i in ids]
+
+    # -- the main entry ----------------------------------------------------
+
+    def emit(self, block: dict, outer: Optional[Dict[str, Anchor]] = None) -> Tuple[str, list]:
+        ctx = Context(self, outer or {})
+        ctx.build(block)
+        return ctx.render(block)
+
+
+class Context:
+    def __init__(self, em: Emitter, outer: Dict[str, Anchor]):
+        self.em = em
+        self.anchors: Dict[str, Anchor] = dict(outer)
+        self.froms: List[str] = []
+        self.joins: List[Tuple[str, str, str]] = []      # (kind, table AS alias, condition)
+        self.where: List[str] = []
+        self.params: list = []
+        self.concept: Dict[str, str] = {}
+        self.calc_sql: Dict[str, Tuple[str, list]] = {}
+        self.optional: set = set()      # fact nodes reached by an outer join
+        self.groups: List[str] = []     # GROUP BY terms from in-place aggregates
+
+    # -- construction ------------------------------------------------------
+
+    def build(self, block: dict):
+        for n in block.get("nodes", []):
+            self.concept[n["id"]] = n["concept"]
+
+        union = UnionFind()
+        for u in block.get("unifications", []):
+            for other in u["nodes"][1:]:
+                union.join(u["nodes"][0], other)
+
+        for s in block.get("steps", []):
+            self.step(s, union)
+
+        for nid in self.concept:
+            root = union.find(nid)
+            if root in self.anchors and nid not in self.anchors:
+                self.anchors[nid] = self.anchors[root]
+
+        for nid, c in self.concept.items():
+            if nid in self.anchors:
+                continue
+            entry = self.em.concept_map.get(c)
+            if entry is None:
+                continue                                  # a value node reached only by exit
+            alias = self.em.alias(self.em.tables[entry["table"]]["name"])
+            self.froms.append("%s AS %s" % (self.em.table_name(entry["table"]), alias))
+            self.anchors[nid] = Anchor(alias,
+                                       self.em.col_names(entry["identifyingColumns"]),
+                                       entry["table"])
+            self.anchors[union.find(nid)] = self.anchors[nid]
+
+        for u in block.get("unifications", []):
+            present = [self.anchors[n] for n in u["nodes"] if n in self.anchors]
+            for other in present[1:]:
+                self.equate(present[0], other)
+
+        for n in block.get("nodes", []):
+            if n.get("restriction") and n["id"] in self.anchors:
+                self.restrict(self.anchors[n["id"]], n["restriction"])
+
+        # Calculations first: a condition may name one.
+        for calc in block.get("calculations", []):
+            self.calculation(calc, block)
+
+        for cond in block.get("conditions", []):
+            self.where.append(self.condition(cond))
+
+        # Each sub-block carries the FrSetOper that attached it, folded left to match the
+        # grammar's associativity. Ignoring it and always ANDing turned OR OTHERWISE into
+        # AND ALSO -- silently, and with the opposite answer.
+        expr = None
+        for sub in block.get("subBlocks", []):
+            term = self.exists(sub, negated=sub.get("negated", False))
+            expr = term if expr is None else \
+                "(%s %s %s)" % (expr, "OR" if sub.get("_frOp") == "or" else "AND", term)
+        if expr is not None:
+            self.where.append(expr)
+
+    def step(self, s, union):
+        rmap = self.em.role_map.get(s["role"])
+        if rmap is None:
+            raise SqlError("role %s has no relational mapping" % s["role"])
+        target_table = rmap["table"]
+        cols = self.em.col_names(rmap["columns"])
+
+        if s["kind"] == "enter":
+            src = self.anchor_for(s["from"], union)
+
+            fact_entry = self.em.concept_map.get(self.em.role_owner[s["role"]])
+            identity = self.em.col_names(fact_entry["identifyingColumns"]) \
+                if fact_entry else cols
+
+            if src.table == target_table and src.columns == cols:
+                # Absorbed: the fact type lives in the entity's own table (binding-sql92 §2).
+                self.anchors[s["to"]] = Anchor(src.alias, identity, target_table)
+                if s.get("join") == "outer":
+                    self.optional.add(s["to"])
+            else:
+                alias = self.em.alias(self.em.tables[target_table]["name"])
+                cond = " AND ".join(
+                    "%s.%s = %s" % (alias, _quote_ident(c), ref)
+                    for c, ref in zip(cols, src.refs()))
+                kind = "LEFT JOIN" if s.get("join") == "outer" else "JOIN"
+                if s.get("join") == "outer":
+                    self.optional.add(s["to"])
+                self.joins.append((kind, "%s AS %s" % (self.em.table_name(target_table), alias),
+                                   cond))
+                self.anchors[s["to"]] = Anchor(alias, identity, target_table)
+            self.anchors[union.find(s["to"])] = self.anchors[s["to"]]
+        else:
+            fact = self.anchor_for(s["from"], union)
+            # An exit is a column read in the row already in hand: never a join.
+            anchor = Anchor(fact.alias, cols, fact.table)
+
+            # ...but reading a role asserts the fact instance HAS that role filled. When the
+            # fact type is absorbed into the entity's table, no join enforces that, so a NULL
+            # foreign key would otherwise pass as though the fact existed. ConQuer's semantics
+            # are total (binding-sql92.md section 6); SQL's are not.
+            if s["from"] not in self.optional:
+                for cid in rmap["columns"]:
+                    col = self.em.columns.get(cid)
+                    if col is not None and col.get("nullable", True):
+                        self.where.append("%s.%s IS NOT NULL"
+                                          % (fact.alias, _quote_ident(col["name"])))
+            existing = self.anchors.get(s["to"]) or self.anchors.get(union.find(s["to"]))
+            if existing is not None and existing.alias is not None:
+                self.equate(existing, anchor)
+            else:
+                self.anchors[s["to"]] = anchor
+                self.anchors[union.find(s["to"])] = anchor
+
+    def anchor_for(self, node_id, union) -> Anchor:
+        """The anchor for a node, creating one from the mapping if this is where the query
+        starts. Steps are processed before the root pass, so either end of a step may be the
+        first mention of its node."""
+        existing = self.anchors.get(node_id) or self.anchors.get(union.find(node_id))
+        if existing is not None:
+            return existing
+        entry = self.em.concept_map.get(self.concept.get(node_id))
+        if entry is None:
+            raise SqlError("cannot anchor node %s: its concept has no table in the mapping"
+                           % node_id)
+        alias = self.em.alias(self.em.tables[entry["table"]]["name"])
+        self.froms.append("%s AS %s" % (self.em.table_name(entry["table"]), alias))
+        anchor = Anchor(alias, self.em.col_names(entry["identifyingColumns"]), entry["table"])
+        self.anchors[node_id] = anchor
+        self.anchors[union.find(node_id)] = anchor
+        return anchor
+
+    def equate(self, a: Anchor, b: Anchor):
+        if a.alias == b.alias and a.columns == b.columns:
+            return
+        for x, y in zip(a.refs(), b.refs()):
+            self.where.append("%s = %s" % (x, y))
+
+    def restrict(self, anchor: Anchor, restriction):
+        col = anchor.scalar()
+        if restriction.get("values"):
+            self.where.append("%s IN (%s)"
+                              % (col, ", ".join("?" for _ in restriction["values"])))
+            self.params.extend(restriction["values"])
+        for r in restriction.get("ranges", []):
+            if r.get("min") is not None:
+                self.where.append("%s >= ?" % col)
+                self.params.append(r["min"])
+            if r.get("max") is not None:
+                self.where.append("%s <= ?" % col)
+                self.params.append(r["max"])
+
+    # -- values and conditions ---------------------------------------------
+
+    def value(self, v) -> str:
+        if v["kind"] == "node":
+            anchor = self.anchors.get(v["node"])
+            if anchor is None:
+                raise SqlError("node %s has no anchor" % v["node"])
+            return anchor.scalar()
+        if v["kind"] == "constant":
+            self.params.append(_coerce(v))
+            return "?"
+        if v["kind"] == "calculation":
+            return self.use_calc(v["calculation"])
+        raise SqlError("cannot emit value %r" % v.get("kind"))
+
+    def condition(self, cond) -> str:
+        kind = cond["kind"]
+        if kind == "compare":
+            return "%s %s %s" % (self.value(cond["left"]), cond["op"], self.value(cond["right"]))
+        if kind == "logical":
+            joiner = {"and": " AND ", "or": " OR "}.get(cond["op"])
+            if joiner:
+                return "(%s)" % joiner.join(self.condition(o) for o in cond["operands"])
+            # Both are chains, not strictly binary: the parser builds `A op B op C` as one
+            # flat operand list, so folding is what keeps C from being dropped in silence.
+            parts = [self.condition(o) for o in cond.get("operands", [])]
+            if not parts:
+                raise SqlError("logical %r has no operands" % cond["op"])
+            if cond["op"] == "implies":
+                return "(%s)" % parts[0] if len(parts) == 1 else \
+                    _fold(parts, lambda a, b: "(NOT (%s) OR (%s))" % (a, b))
+            if cond["op"] == "iff":
+                # `parts` above already rendered the operands and collected their parameters;
+                # rendering them again here duplicated every bound value.
+                return "(%s)" % parts[0] if len(parts) == 1 else \
+                    _fold(parts, lambda a, b: "((%s) = (%s))" % (a, b))
+            if cond["op"] == "xor":
+                return "(%s)" % parts[0] if len(parts) == 1 else \
+                    _fold(parts, lambda a, b: "((%s) <> (%s))" % (a, b))
+        if kind == "not":
+            return "NOT (%s)" % self.condition(cond["operand"])
+        if kind == "exists":
+            return self.exists(cond["block"])
+        if kind == "restriction":
+            anchor = self.anchors[cond["node"]]
+            saved = len(self.where)
+            self.restrict(anchor, cond["restriction"])
+            taken = self.where[saved:]
+            del self.where[saved:]
+            return "(%s)" % " AND ".join(taken)
+        if kind == "setCompare":
+            return self.set_compare(cond)
+        raise SqlError("cannot emit condition %r" % kind)
+
+    def exists(self, block, negated=False) -> str:
+        sql, params = self.em.emit(_variant(block, _probe=True), self.anchors)
+        self.params.extend(params)
+        return "%sEXISTS (%s)" % ("NOT " if negated else "", sql)
+
+    def set_compare(self, cond) -> str:
+        """binding-sql92.md §5: emitted directly, not through a negation encoding."""
+        left, right = cond["left"], cond["right"]
+        op = cond["op"]
+
+        def bag(side):
+            block = dict(side["block"])
+            block["projections"] = [{"id": "p", "name": "v",
+                                     "source": {"kind": "node", "node": side["node"]}}]
+            sql, params = self.em.emit(block, self.anchors)
+            self.params.extend(params)
+            return sql
+
+        def not_exists_except(a, b):
+            return "NOT EXISTS (%s EXCEPT %s)" % (bag(a), bag(b))
+
+        if op == "subset":
+            return not_exists_except(left, right)
+        if op == "superset":
+            return not_exists_except(right, left)
+        if op == "match":
+            return "(%s AND %s)" % (not_exists_except(left, right),
+                                    not_exists_except(right, left))
+        if op == "properSubset":
+            return "(%s AND NOT %s)" % (not_exists_except(left, right),
+                                        not_exists_except(right, left))
+        if op == "properSuperset":
+            return "(%s AND NOT %s)" % (not_exists_except(right, left),
+                                        not_exists_except(left, right))
+        if op == "disjoint":
+            return "NOT EXISTS (%s INTERSECT %s)" % (bag(left), bag(right))
+        raise SqlError("unknown set comparison %r" % op)
+
+    # -- aggregates --------------------------------------------------------
+
+    def calculation(self, calc, block):
+        spec = self.em.functions.get(calc["function"])
+        agg = calc.get("aggregation") or {}
+        inner = calc.get("_block")
+
+        if inner is None and agg:
+            # A grouped aggregate over the enclosing block (binding-sql92.md §4): the
+            # aggregate is rendered in the SELECT list and the context nodes become GROUP BY.
+            fn = (spec or {}).get("name", calc["function"].split(".")[-1]).upper()
+            src = self.value(calc["arguments"][0])
+            text = "%s(%s%s)" % (fn, "DISTINCT " if agg.get("distinct") else "", src)
+            self.calc_sql[calc["id"]] = (text, [])
+            for nid in agg.get("context") or []:
+                anchor = self.anchors.get(nid)
+                if anchor is not None:
+                    self.groups.extend(anchor.refs())
+            node = calc.get("_result")
+            if node:
+                self.anchors[node] = _ScalarAnchor(self, calc["id"])
+            return
+
+        if inner is None:
+            # A scalar calculation: rendered in place from its arguments. Section 6.3's
+            # f(P1..Pn), and the reason `LIST a * 100 / b FROM ...` can be written at all.
+            args = [self.value(a) for a in calc.get("arguments", [])]
+            self.calc_sql[calc["id"]] = (self.render_call(spec, calc["function"], args), [])
+            node = calc.get("_result")
+            if node:
+                self.anchors[node] = _ScalarAnchor(self, calc["id"])
+            return
+
+        fn = (spec or {}).get("name", calc["function"].split(".")[-1]).upper()
+
+        sub = dict(inner)
+        arg = calc["arguments"][0]
+        sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
+        sub["_aggregate"] = (fn, agg.get("distinct", False))
+        sql, params = self.em.emit(sub, self.anchors)
+        # The parameters belong where the subquery's text lands, not where it was built:
+        # calculations are built before the conditions that name them, so binding them here
+        # would put them ahead of parameters whose placeholders come earlier in the SQL.
+        self.calc_sql[calc["id"]] = ("(%s)" % sql, params)
+        node = calc.get("_result")
+        if node:
+            self.anchors[node] = _ScalarAnchor(self, calc["id"])
+
+    def render_call(self, spec, fid, args):
+        """Infix for a two-argument operator, prefix for a one-argument one, else a call.
+        `operatorSymbol` and the parameter list come from the model (model.md §3)."""
+        symbol = (spec or {}).get("operatorSymbol")
+        if symbol and len(args) == 2:
+            return "(%s %s %s)" % (args[0], symbol, args[1])
+        if symbol and len(args) == 1:
+            return "(%s%s)" % (symbol, args[0])
+        name = (spec or {}).get("name") or fid.split(".")[-1]
+        return "%s(%s)" % (name.upper(), ", ".join(args))
+
+    def use_calc(self, cid: str) -> str:
+        """Splice a calculation into the SQL, binding its parameters at that point."""
+        sql, params = self.calc_sql[cid]
+        self.params.extend(params)
+        return sql
+
+    # -- rendering ---------------------------------------------------------
+
+    def render(self, block) -> Tuple[str, list]:
+        # The SELECT list is rendered after the WHERE clauses were collected but appears
+        # before them in the statement, so its parameters are gathered separately and
+        # spliced back in text order.
+        where_params, self.params = self.params, []
+        agg = block.get("_aggregate")
+        select_items = []
+        if agg:
+            fn, distinct = agg
+            src = self.value(block["projections"][0]["source"])
+            select_items.append("%s(%s%s)" % (fn, "DISTINCT " if distinct else "", src))
+        elif block.get("_probe"):
+            select_items.append("1")
+        else:
+            for p in block.get("projections", []):
+                select_items.append("%s AS %s" % (self.value(p["source"]),
+                                                  _quote_ident(p["name"])))
+        if not select_items:
+            select_items = ["1"]
+        self.params = self.params + where_params
+
+        # Correlation with an enclosing block needs no clause of its own: the sub-block was
+        # built with the outer anchors in scope, so it already references their aliases.
+        distinct = " DISTINCT" if block.get("distinct") and not agg else ""
+        sql = "SELECT%s %s" % (distinct, ", ".join(select_items))
+        froms, joins = list(self.froms), list(self.joins)
+        if not froms and joins:
+            # Nothing to anchor the FROM: promote the first inner join, moving its condition
+            # to WHERE. Happens in a correlated sub-block, where every node it touches is
+            # anchored in the enclosing query.
+            kind, table, cond = joins.pop(0)
+            froms.append(table)
+            self.where.insert(0, cond)
+        if froms or joins:
+            sql += " FROM " + ", ".join(froms)
+            for kind, table, cond in joins:
+                sql += " %s %s ON %s" % (kind, table, cond)
+        if self.where:
+            sql += " WHERE " + " AND ".join(self.where)
+        if self.groups:
+            seen, terms = set(), []
+            for g in self.groups:
+                if g not in seen:
+                    seen.add(g)
+                    terms.append(g)
+            sql += " GROUP BY " + ", ".join(terms)
+        ordering = block.get("_ordering") or []
+        if ordering and not agg:
+            names = {p["name"] for p in block.get("projections", [])}
+            terms = []
+            for name, direction in ordering:
+                key = name if name in names else (
+                    block["projections"][0]["name"] if block.get("projections") else None)
+                if key:
+                    terms.append("%s %s" % (_quote_ident(key), direction.upper()))
+            if terms:
+                sql += " ORDER BY " + ", ".join(terms)
+        return sql, self.params
+
+
+class UnionFind:
+    def __init__(self):
+        self.parent: Dict[str, str] = {}
+
+    def find(self, x):
+        self.parent.setdefault(x, x)
+        while self.parent[x] != x:
+            self.parent[x] = self.parent[self.parent[x]]
+            x = self.parent[x]
+        return x
+
+    def join(self, a, b):
+        ra, rb = self.find(a), self.find(b)
+        if ra != rb:
+            self.parent[rb] = ra
+
+
+def _fold(parts, combine):
+    """Left-fold a flat operand chain, matching the parser's left associativity."""
+    out = parts[0]
+    for part in parts[1:]:
+        out = combine(out, part)
+    return out
+
+
+def _variant(block, **overrides):
+    """A shallow copy of a block carrying emitter-only directives.
+
+    These keys never reach a stored model -- they say how to render this one block -- but
+    they do ride inside the IR dict, which is why they are underscore-prefixed.
+    """
+    out = dict(block)
+    out.update(overrides)
+    return out
+
+
+def _quote_ident(name: str) -> str:
+    return '"%s"' % name.replace('"', '""')
+
+
+def _coerce(v):
+    dt = (v.get("dataType") or {}).get("name", "")
+    lex = v["lexical"]
+    if dt in ("int", "integer", "bigint", "smallint"):
+        try:
+            return int(lex)
+        except ValueError:
+            return lex
+    if dt in ("decimal", "numeric", "real", "float", "double"):
+        try:
+            return float(lex)
+        except ValueError:
+            return lex
+    return lex
+
+
+def emit(model: dict, block: dict) -> Tuple[str, list]:
+    return Emitter(model).emit(block)

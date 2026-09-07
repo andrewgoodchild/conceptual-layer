@@ -1,0 +1,52 @@
+#!/bin/sh
+# Rebuild the fixture database, reverse engineer it, and run every query against the result.
+# The whole pipeline, from CREATE TABLE to rows, in one command.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+root=$here
+work=${1:-$here/.work}
+
+mkdir -p "$work"
+# Clear the previous run's outputs too. reverse.py exits 1 on blockers and this schema has
+# one by design, so its failure is tolerated below -- with stale files left in place, a
+# genuine crash would have been masked by the last good run's output.
+rm -f "$work/company.sqlite" "$work/company.ccm.json" "$work/company.orm" \
+      "$work/company.report.md" "$work/model-only.xml"
+python3 -c "
+import sqlite3, sys
+c = sqlite3.connect('$work/company.sqlite')
+c.executescript(open('$root/reverse/tests/company.sql').read())
+c.commit()"
+
+python3 "$root/reverse/reverse.py" "$work/company.sqlite" -o "$work" -n company || true
+python3 "$root/core/validate.py" "$work/company.ccm.json"
+
+# Validate the generated .orm against the vendored XSD. ORM2Core declares ORMModel as a
+# global element; the ORM2 document root lives in the ORMRoot namespace, so validate the
+# model element on its own.
+if command -v xmllint >/dev/null 2>&1; then
+  python3 -c "
+import sys, xml.etree.ElementTree as ET
+ORM = 'http://schemas.neumont.edu/ORM/2006-04/ORMCore'
+ET.register_namespace('orm', ORM)
+root = ET.parse('$work/company.orm').getroot()
+open('$work/model-only.xml','wb').write(ET.tostring(root.find('{%s}ORMModel' % ORM), encoding='utf-8'))"
+  xmllint --noout --schema "$root/refererence/orm-metamodel/ORM2Core.xsd" "$work/model-only.xml"
+else
+  echo "xmllint not found: skipping .orm schema validation"
+fi
+python3 "$root/conquer/conquer.py" "$work/company.ccm.json" --db "$work/company.sqlite" \
+        -f "$root/conquer/tests/queries.cq"
+
+echo
+python3 "$root/reverse/tests/test_scenarios.py"
+
+echo
+python3 "$root/reverse/tests/test_rules.py"
+
+echo
+python3 "$root/conquer/tests/test_operators.py" \
+        --model "$work/company.ccm.json" --db "$work/company.sqlite"
+
+echo
+python3 "$root/conquer/tests/test_verbalise.py" --model "$work/company.ccm.json"

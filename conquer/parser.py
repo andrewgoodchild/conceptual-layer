@@ -1,0 +1,777 @@
+"""ConQuer-92 surface parser.
+
+The grammar is the one transcribed in refererence/conquer-92-grammar.{md,ebnf}, appendix B,
+and the keyword table there is reproduced below verbatim. The parser is schema-driven, as
+appendix B requires: a mix-fix predicate verbalisation is only a verb part plus an
+information descriptor, and which fact type a verb part names can only be decided by looking
+at the schema and at what the path has reached so far.
+
+Report section 7 calls this out as an ambiguous grammar. This parser resolves ambiguity by
+filtering candidate fact types against the current head's type, then against the type named
+next, and raises Ambiguous when more than one candidate survives -- it never guesses silently.
+
+Supported subset (see conquer/README.md for the full list of what is not here):
+    LIST <items> FROM <descriptor>          bare <descriptor> also parses
+    Type, Type var, Type: denotation        type specification with instance reference
+    <path> <verb part> <path>               mix-fix predicate verbalisation
+    AND ALSO / OR OTHERWISE / BUT NOT       FrSetOper
+    UNITED WITH / INTERSECTED WITH / MINUS  SetOper
+    WHICH ARE ALL IN / THAT INCLUDES ALL / MATCHING ALL / EXCLUDING
+    = <> < <= > >= and their word forms     ValueComp
+    WHERE <condition>, AND / OR / NOT / SOME
+    THE COUNT OF / SUM OF / MINIMUM / MAXIMUM / AVERAGE, and DISTINCT COUNT/SUM
+    [ ... ] sub-expression, ( ... ) grouping
+    DISTINCT, ORDERED [WITH] ...
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from dataclasses import dataclass, field
+from typing import List, Optional, Tuple
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from core.ccm import Index                                            # noqa: E402
+
+
+class ParseError(Exception):
+    pass
+
+
+class Ambiguous(ParseError):
+    pass
+
+
+# --------------------------------------------------------------------------- AST
+
+@dataclass
+class TypeSpec:
+    concept: str
+    var: Optional[str] = None
+    denotation: Optional[object] = None
+
+
+@dataclass
+class Predicate:
+    """One mix-fix step: a verb part resolved to a fact type, plus what follows it."""
+    fact: str
+    from_role: str
+    to_role: str
+    verb: str
+    target: Optional[object] = None
+
+
+@dataclass
+class RoleSpec:
+    """Appendix B.2 <role reference>: naming a role rather than the type that plays it."""
+    roles: List[str]
+    text: str
+
+
+@dataclass
+class VarRef:
+    name: str
+
+
+@dataclass
+class ImplicitHead:
+    """The head an operand inherits. `A AND ALSO has B` -- the right operand continues from
+    the same head, which is what makes AND ALSO an intersection of fronts (Fr) rather than a
+    concatenation."""
+
+
+@dataclass
+class Seq:
+    parts: List[object]
+
+
+@dataclass
+class Binary:
+    op: str
+    left: object
+    right: object
+
+
+@dataclass
+class Compare:
+    op: str
+    left: object
+    right: object
+
+
+@dataclass
+class SetCompare:
+    op: str
+    left: object
+    right: object
+
+
+@dataclass
+class Where:
+    path: object
+    condition: object
+
+
+@dataclass
+class Logical:
+    op: str
+    operands: List[object]
+
+
+@dataclass
+class Not:
+    operand: object
+
+
+@dataclass
+class Some:
+    path: object
+
+
+@dataclass
+class Aggregate:
+    func: str
+    path: object
+    distinct: bool = False
+    group_by: List[str] = field(default_factory=list)
+    over: Optional[str] = None      # B.2's `<variable> IN`: which attribute is aggregated
+
+
+@dataclass
+class Arith:
+    """Appendix B.3 <scalar expression>: `a * 100 / b`, `f(x)`."""
+    op: str
+    left: object
+    right: object
+
+
+@dataclass
+class Call:
+    name: str
+    args: List[object]
+
+
+@dataclass
+class Constant:
+    lexical: str
+    numeric: bool = False
+
+
+@dataclass
+class SubExpr:
+    parts: List[object]
+
+
+@dataclass
+class Named:
+    """B.2 <confluence element>: `<information descriptor> AS <variable name>` -- the only
+    way to give a computed descriptor, such as a grouped aggregate, a name to project."""
+    path: object
+    name: str
+
+
+@dataclass
+class Distinct:
+    path: object
+
+
+@dataclass
+class Front:
+    """Section 6.2's Fr: keep the head, discard the tail. Keyword ONLY."""
+    path: object
+
+
+@dataclass
+class Query:
+    body: object
+    projections: List[Tuple[str, object]] = field(default_factory=list)
+    ordering: List[Tuple[str, str]] = field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- keywords
+
+FR_SET = {"AND ALSO": "and", "OR OTHERWISE": "or", "BUT NOT": "butnot"}
+SET_OP = {"UNITED WITH": "union", "INTERSECTED WITH": "intersect", "MINUS": "except"}
+# Section 6.2's underlined comparators: filter the heads of P by how P's tails sit against
+# Q's heads. Each keeps its keyword so section 8 verbalisation can read it back.
+SET_CMP = {"WHICH ARE ALL IN": "subset", "THAT INCLUDES ALL": "superset",
+           "MATCHING ALL": "match",
+           # Section 6.4/7.5's SetComp: a comparison of two whole head sets. Same machinery,
+           # uncorrelated bags. `EXCLUDES` and `IS DISJOINT FROM` are the PLAIN circled-times;
+           # `MISSING`/`EXCLUDING` are the underlined one, a path operator (see UNLOWERED).
+           "IS A PROPER SUBSET OF": "properSubset", "IS A SUBSET OF": "subset",
+           "IS A PROPER SUPERSET OF": "properSuperset", "IS A SUPERSET OF": "superset",
+           "EQUALS": "match", "IS DISJOINT FROM": "disjoint", "EXCLUDES": "disjoint"}
+
+# In the grammar, parse, and refuse with the reason rather than silently meaning something
+# else. Each maps to a construct the CCM can hold but the lowering does not build yet.
+UNLOWERED = {
+    "MISSING": "the complement-of-concatenation path operator of section 6.2",
+    "EXCLUDING": "the complement-of-concatenation path operator of section 6.2",
+    "THE REVERSE OF": "path reversal (section 6.1)",
+    "WITH": "the cartesian product of two paths (section 6.2)",
+    "THE PATH FROM": "the path shuffle / projection operator (section 6.2)",
+}
+VALUE_CMP = {"IS EQUAL TO": "=", "IS NOT EQUAL TO": "<>", "IS LESS THAN OR EQUAL TO": "<=",
+             "IS LESS THAN": "<", "IS GREATER THAN OR EQUAL TO": ">=",
+             "IS GREATER THAN": ">", "=": "=", "<>": "<>", "!=": "<>",
+             "<=": "<=", ">=": ">=", "<": "<", ">": ">"}
+AGGREGATES = {"THE COUNT OF": ("count", False), "THE DISTINCT COUNT OF": ("count", True),
+              "THE SUM OF": ("sum", False), "THE DISTINCT SUM OF": ("sum", True),
+              "THE MINIMUM": ("min", False), "THE MAXIMUM": ("max", False),
+              "THE AVERAGE": ("avg", False)}
+LOGIC = {"AND": "and", "OR": "or", "EXCLUSIVE OR": "xor", "IMPLIES": "implies",
+         "IFF": "iff", "&": "and", "|": "or", "||": "xor", "=>": "implies", "<=>": "iff"}
+
+# Longest first, so "AND ALSO" wins over "AND" and "IS LESS THAN OR EQUAL TO" over "IS LESS THAN".
+PHRASES = sorted(
+    set(FR_SET) | set(SET_OP) | set(SET_CMP) | set(VALUE_CMP) | set(AGGREGATES) | set(LOGIC)
+    | set(UNLOWERED)
+    | {"LIST", "FROM", "WHERE", "NOT", "SOME", "DISTINCT", "ONLY", "ORDERED WITH", "ORDERED",
+       "ASCENDING", "DESCENDING", "GROUPED BY", "EACH", "AS", "VIA",
+       "THE", "A", "AN", "AND"},
+    key=lambda p: (-len(p.split()), -len(p)))
+
+NOISE = {"A", "AN", "EACH"}          # articles the report's examples use freely
+
+# An article cannot meaningfully follow a type specification, so it must not block a
+# variable of the same name: `has EmployeeSalary a` names a variable, not an article.
+NAMEABLE_BLOCKERS = [p for p in PHRASES if p.upper() not in NOISE]
+
+_PHRASE_ORDER = {}                   # keyword tuple -> longest-first order, built once
+
+
+# --------------------------------------------------------------------------- tokens
+
+@dataclass
+class Token:
+    kind: str          # word | string | number | punct | phrase
+    text: str
+    pos: int
+
+
+_TOKEN_RE = re.compile(r"""
+    (?P<string>'(?:[^']|'')*'|"(?:[^"]|"")*")
+  | (?P<number>\d+(?:\.\d+)?)
+  | (?P<punct><=>|<=|>=|<>|!=|\|\||=>|[()\[\],:!<>=&|+\-*/.])
+  | (?P<word>[A-Za-z_][A-Za-z0-9_]*)
+  | (?P<space>\s+)
+""", re.VERBOSE)
+
+
+def tokenize(text: str) -> List[Token]:
+    out, i = [], 0
+    while i < len(text):
+        m = _TOKEN_RE.match(text, i)
+        if not m:
+            raise ParseError("unexpected character %r at %d" % (text[i], i))
+        i = m.end()
+        if m.lastgroup == "space":
+            continue
+        if m.lastgroup == "string":
+            body = m.group()[1:-1].replace("''", "'").replace('""', '"')
+            out.append(Token("string", body, m.start()))
+        elif m.lastgroup == "number":
+            out.append(Token("number", m.group(), m.start()))
+        elif m.lastgroup == "punct":
+            out.append(Token("punct", m.group(), m.start()))
+        else:
+            out.append(Token("word", m.group(), m.start()))
+    return out
+
+
+# --------------------------------------------------------------------------- lexicon
+
+class Lexicon(Index):
+    """What the parser needs on top of the shared model index: the verb vocabulary.
+
+    A verb part comes from a reading -- "{0} has {1}" contributes "has" stepping from
+    roleSequence[0] to roleSequence[1]. Readings are ORM's spelling of ConQuer's mix-fix
+    MFix, so this is the report's own construction; Index.reading_slots does the splitting.
+    """
+
+    def __init__(self, model: dict):
+        super().__init__(model)
+
+        # verb part -> [(fact id, from role, to role)]
+        self.verbs: dict = {}
+        for c in model["concepts"]:
+            if c["kind"] != "fact":
+                continue
+            for verb, a, b in self.reading_slots(c):
+                self.verbs.setdefault(verb.casefold(), []).append((c["id"], a, b))
+                inverse = self._inverse_of(verb)
+                if inverse:
+                    self.verbs.setdefault(inverse, []).append((c["id"], b, a))
+        self.verb_phrases = sorted(self.verbs, key=lambda v: (-len(v.split()), -len(v)))
+
+        # Appendix B.2's <role reference>: a role may be named directly. This is the only way
+        # to navigate a ring fact type, where both roles are played by the same object type
+        # and naming the type says nothing about which role is meant.
+        self.role_names: dict = {}
+        for rid, r in self.roles.items():
+            if r.get("name"):
+                self.role_names.setdefault(r["name"].casefold(), []).append(rid)
+
+    @staticmethod
+    def _inverse_of(verb: str) -> Optional[str]:
+        # A stopgap: reverse engineering emits one reading per fact type, never the inverse
+        # reading order ORM normally carries, so a path can only be walked one way. Emitting
+        # both orders in reverse/derive.py would remove this.
+        v = verb.strip().casefold()
+        return {"has": "is of", "have": "is of"}.get(v)
+
+
+# --------------------------------------------------------------------------- parser
+
+class Parser:
+    def __init__(self, lexicon: Lexicon, text: str):
+        self.lex = lexicon
+        self.text = text
+        self.toks = tokenize(text)
+        self.i = 0
+        self.declared = set()          # variables bound earlier in this query text
+        self.forward_refs = False      # inside LIST, a name may be bound later in the path
+
+    # -- token helpers -----------------------------------------------------
+
+    def eof(self) -> bool:
+        return self.i >= len(self.toks)
+
+    def peek(self, k=0) -> Optional[Token]:
+        return self.toks[self.i + k] if self.i + k < len(self.toks) else None
+
+    def match_phrase(self, phrases) -> Optional[str]:
+        """Longest phrase match at the cursor, over multi-word keyword phrases."""
+        for phrase in phrases:
+            words = phrase.split()
+            if all(self.peek(n) is not None
+                   and self.peek(n).text.casefold() == w.casefold()
+                   and self.peek(n).kind in ("word", "punct")
+                   for n, w in enumerate(words)):
+                self.i += len(words)
+                return phrase
+        return None
+
+    @staticmethod
+    def _longest_first(phrases):
+        # Cached: at_phrase(*PHRASES) runs on every atom, and PHRASES is already in this
+        # order, so re-sorting fifty keywords per token was pure overhead.
+        key = phrases if isinstance(phrases, tuple) else tuple(phrases)
+        try:
+            return _PHRASE_ORDER[key]
+        except KeyError:
+            ordered = sorted(key, key=lambda p: (-len(p.split()), -len(p)))
+            _PHRASE_ORDER[key] = ordered
+            return ordered
+
+    def try_phrase(self, *phrases) -> Optional[str]:
+        save = self.i
+        got = self.match_phrase(self._longest_first(phrases))
+        if got is None:
+            self.i = save
+        return got
+
+    def at_phrase(self, *phrases) -> bool:
+        save = self.i
+        got = self.match_phrase(self._longest_first(phrases))
+        self.i = save
+        return got is not None
+
+    def expect_punct(self, ch):
+        t = self.peek()
+        if t is None or t.kind != "punct" or t.text != ch:
+            raise ParseError("expected %r near %r" % (ch, self._context()))
+        self.i += 1
+
+    def _context(self) -> str:
+        t = self.peek()
+        return self.text[t.pos:t.pos + 40] if t else "<end of input>"
+
+    def skip_noise(self):
+        # Not inside a projection list: there an article is never meant, and skipping one
+        # swallows any variable named `a`, `an` or `each`.
+        if self.forward_refs:
+            return
+        # An article only counts as noise when it actually precedes a type -- "a Person".
+        # Skipping it unconditionally swallowed any variable named `a`, `an` or `each`,
+        # which is a name people reach for constantly.
+        while not self.eof() and self.peek().kind == "word" \
+                and self.peek().text.upper() in NOISE:
+            nxt = self.peek(1)
+            if nxt is None or nxt.kind != "word" or (
+                    nxt.text.casefold() not in self.lex.by_name
+                    and nxt.text.casefold() not in self.lex.role_names
+                    and nxt.text.upper() not in NOISE):
+                return
+            self.i += 1
+
+    # -- entry point -------------------------------------------------------
+
+    def parse_query(self) -> Query:
+        projections = []
+        if self.try_phrase("LIST"):
+            save = self.i
+            items = self._try_projection_list()
+            if items is not None and self.try_phrase("FROM"):
+                projections = items
+            else:
+                self.i = save
+        body = self.parse_descriptor()
+        ordering = self.parse_ordering()
+        if not self.eof():
+            raise ParseError("unconsumed input near %r" % self._context())
+        return Query(body=body, projections=projections, ordering=ordering)
+
+    def _try_projection_list(self):
+        """B.5: LIST <scalar expression list> FROM ... -- so a column may be computed.
+
+        Parsed before the path that binds the names, so a bare name here is a forward
+        reference; lowering resolves it once the path has run.
+        """
+        items = []
+        self.forward_refs = True
+        try:
+            while True:
+                start = self.i
+                if self.peek() is None:
+                    return None
+                try:
+                    expr = self.parse_scalar()
+                except ParseError:
+                    return None
+                label = " ".join(t.text for t in self.toks[start:self.i])
+                items.append((label, None if isinstance(expr, VarRef) else expr))
+                if self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
+                    self.i += 1
+                    continue
+                return items
+        finally:
+            self.forward_refs = False
+
+    def _direction(self):
+        """ASCENDING is the default, so the token is consumed only to move past it."""
+        if self.try_phrase("DESCENDING"):
+            return "desc"
+        self.try_phrase("ASCENDING")
+        return "asc"
+
+    def parse_ordering(self):
+        out = []
+        if self.try_phrase("ORDERED WITH"):
+            while True:
+                t = self.peek()
+                if t is None or t.kind != "word":
+                    break
+                name = t.text
+                self.i += 1
+                direction = self._direction()
+                out.append((name, direction))
+                if self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
+                    self.i += 1
+                    continue
+                break
+        elif self.try_phrase("ORDERED"):
+            direction = self._direction()
+            out.append(("HEAD", direction))
+        return out
+
+    # -- descriptors -------------------------------------------------------
+
+    def parse_descriptor(self):
+        node = self.parse_set_level()
+        if self.try_phrase("WHERE"):
+            node = Where(node, self.parse_condition())
+        return node
+
+    def parse_set_level(self):
+        left = self.parse_fr_level()
+        while True:
+            op = self.try_phrase(*SET_OP)
+            if op is None:
+                return left
+            left = Binary(SET_OP[op], left, self.parse_fr_level())
+
+    def parse_fr_level(self):
+        left = self.parse_comparison()
+        while True:
+            op = self.try_phrase(*FR_SET)
+            if op is None:
+                return left
+            left = Binary(FR_SET[op], left, self.parse_comparison())
+
+    def parse_comparison(self):
+        # parse_scalar falls through to parse_path when no arithmetic operator follows, so
+        # this stays a path comparison unless the text actually computes something.
+        left = self.parse_scalar()
+        if self.try_phrase("AS"):
+            t = self.peek()
+            if t is None or t.kind != "word":
+                raise ParseError("AS must be followed by a variable name")
+            self.i += 1
+            self.declared.add(t.text)
+            left = Named(left, t.text)
+        infix = self.try_phrase(*UNLOWERED)
+        if infix is not None:
+            raise ParseError("%r is %s, which this transpiler parses but does not compile"
+                             % (infix, UNLOWERED[infix]))
+        op = self.try_phrase(*SET_CMP)
+        if op is not None:
+            return SetCompare(SET_CMP[op], left, self.parse_path())
+        op = self.try_phrase(*VALUE_CMP)
+        if op is not None:
+            return Compare(VALUE_CMP[op], left, self.parse_scalar())
+        return left
+
+    def parse_path(self):
+        """A linear path: a head, then mix-fix verb parts each pulling in a descriptor."""
+        self.skip_noise()
+
+        if self.try_phrase("DISTINCT"):
+            return Distinct(self.parse_path())
+        if self.try_phrase("ONLY"):
+            return Front(self.parse_path())
+        unlowered = self.try_phrase(*UNLOWERED)
+        if unlowered is not None:
+            raise ParseError("%r is %s, which this transpiler parses but does not compile"
+                             % (unlowered, UNLOWERED[unlowered]))
+        agg = self.try_phrase(*AGGREGATES)
+        if agg is not None:
+            func, distinct = AGGREGATES[agg]
+            # B.2: <group function> [ <variable> 'IN' ] <information descriptor>. The
+            # variable names the attribute aggregated -- the `a` of GSum(P, X, a).
+            over = None
+            t, nxt = self.peek(), self.peek(1)
+            if t is not None and t.kind == "word" and nxt is not None \
+                    and nxt.kind == "word" and nxt.text.upper() == "IN" \
+                    and t.text.casefold() not in self.lex.by_name:
+                over = t.text
+                self.i += 2
+            inner = self.parse_path()
+            # `THE COUNT OF X WHERE C` filters X: the condition belongs inside the aggregate,
+            # where the variables X binds are in scope. Parsed here because WHERE otherwise
+            # attaches at descriptor level, outside.
+            if self.try_phrase("WHERE"):
+                inner = Where(inner, self.parse_condition())
+            group = []
+            if self.try_phrase("GROUPED BY"):
+                while self.peek() and self.peek().kind == "word":
+                    group.append(self.peek().text)
+                    self.i += 1
+                    if self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
+                        self.i += 1
+                        continue
+                    break
+            return Aggregate(func, inner, distinct, group, over)
+
+        parts = [ImplicitHead() if self._at_verb() and not self._starts_descriptor()
+                 else self.parse_atom()]
+        while True:
+            save = self.i
+            self.skip_noise()
+            # A sub-expression mid-path is a filter on the head reached so far. Section 6.7:
+            # "the line of P o R is not disturbed by the sub-expression".
+            if self.peek() and self.peek().kind == "punct" and self.peek().text == "[":
+                parts.append(("filter", self.parse_atom()))
+                continue
+            verb = self.match_phrase(self.lex.verb_phrases)
+            if verb is None:
+                self.i = save
+                break
+            target = None
+            if self._starts_descriptor():
+                target = self.parse_atom()
+            parts.append(("verb", verb, target))
+        return Seq(parts) if len(parts) > 1 else parts[0]
+
+    def _starts_descriptor(self) -> bool:
+        save = self.i
+        self.skip_noise()
+        t = self.peek()
+        ok = t is not None and (
+            t.kind in ("string", "number")
+            or (t.kind == "word" and (t.text.casefold() in self.lex.by_name
+                                      or t.text.casefold() in self.lex.role_names))
+            or (t.kind == "punct" and t.text in "(["))
+        self.i = save
+        return ok
+
+    ARITH = {"add": "+", "subtract": "-", "multiply": "*", "divide": "/"}
+
+    def parse_scalar(self):
+        """<scalar expression> ::= ... | <scalar> <bin operator> <scalar> | '(' <scalar> ')'"""
+        left = self.parse_scalar_term()
+        while True:
+            t = self.peek()
+            if t is None or t.kind != "punct" or t.text not in ("+", "-"):
+                return left
+            self.i += 1
+            left = Arith("add" if t.text == "+" else "subtract", left,
+                         self.parse_scalar_term())
+
+    def parse_scalar_term(self):
+        left = self.parse_scalar_factor()
+        while True:
+            t = self.peek()
+            if t is None or t.kind != "punct" or t.text not in ("*", "/"):
+                return left
+            self.i += 1
+            left = Arith("multiply" if t.text == "*" else "divide", left,
+                         self.parse_scalar_factor())
+
+    def parse_scalar_factor(self):
+        t = self.peek()
+        if t is not None and t.kind == "punct" and t.text == "-":
+            self.i += 1
+            return Call("negate", [self.parse_scalar_factor()])
+        if t is not None and t.kind == "punct" and t.text == "(":
+            save = self.i
+            self.i += 1
+            try:
+                inner = self.parse_scalar()
+                self.expect_punct(")")
+                return inner
+            except ParseError:
+                self.i = save
+        # `name(args)` is a function call; anything else falls back to a path.
+        if t is not None and t.kind == "word":
+            nxt = self.peek(1)
+            if nxt is not None and nxt.kind == "punct" and nxt.text == "(" \
+                    and t.text.casefold() not in self.lex.by_name:
+                name = t.text
+                self.i += 2
+                args = [self.parse_scalar()]
+                while self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
+                    self.i += 1
+                    args.append(self.parse_scalar())
+                self.expect_punct(")")
+                return Call(name, args)
+        return self.parse_path()
+
+    def parse_atom(self):
+        self.skip_noise()
+        t = self.peek()
+        if t is None:
+            raise ParseError("unexpected end of input")
+
+        if t.kind == "string":
+            self.i += 1
+            return Constant(t.text)
+        if t.kind == "number":
+            self.i += 1
+            return Constant(t.text, numeric=True)
+        if t.kind == "punct" and t.text == "(":
+            self.i += 1
+            inner = self.parse_descriptor()
+            self.expect_punct(")")
+            return inner
+        if t.kind == "punct" and t.text == "[":
+            self.i += 1
+            parts = [self.parse_descriptor()]
+            while self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
+                self.i += 1
+                parts.append(self.parse_descriptor())
+            self.expect_punct("]")
+            return SubExpr(parts)
+
+        if t.kind == "word":
+            cid = self.lex.by_name.get(t.text.casefold())
+            if cid is None:
+                if t.text in self.declared or self.forward_refs:
+                    self.i += 1
+                    return VarRef(t.text)
+                roles = self.lex.role_names.get(t.text.casefold())
+                if roles:
+                    self.i += 1
+                    return RoleSpec(roles, t.text)
+                raise ParseError("%r is neither a type in this schema nor a variable bound "
+                                 "earlier in this query (near %r)"
+                                 % (t.text, self._context()))
+            self.i += 1
+            spec = TypeSpec(cid)
+            nxt = self.peek()
+            if nxt is not None and nxt.kind == "punct" and nxt.text == ":":
+                self.i += 1
+                spec.denotation = self.parse_denotation()
+            elif nxt is not None and nxt.kind == "word" \
+                    and nxt.text.casefold() not in self.lex.by_name \
+                    and not self.at_phrase(*NAMEABLE_BLOCKERS) \
+                    and not self._at_verb():
+                spec.var = nxt.text
+                self.declared.add(nxt.text)
+                self.i += 1
+            return spec
+
+        raise ParseError("cannot parse %r" % self._context())
+
+    def _at_verb(self) -> bool:
+        save = self.i
+        got = self.match_phrase(self.lex.verb_phrases)
+        self.i = save
+        return got is not None
+
+    def parse_denotation(self):
+        t = self.peek()
+        if t is not None and t.kind == "punct" and t.text == "!":
+            self.i += 1
+            name = self.peek()
+            if name is None or name.kind != "word":
+                raise ParseError("expected a variable name after '!'")
+            self.i += 1
+            return ("!", name.text)
+        if t is not None and t.kind == "punct" and t.text == "(":
+            self.i += 1
+            items = [self.parse_denotation()]
+            while self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
+                self.i += 1
+                items.append(self.parse_denotation())
+            self.expect_punct(")")
+            return tuple(items)
+        return self.parse_atom()
+
+    # -- conditions --------------------------------------------------------
+
+    # Tighter binds first. A flat left-associative chain read `a OR b AND c` as
+    # `(a OR b) AND c`, which is not what either the report or anyone typing it means.
+    # NOT binds tightest (handled in parse_condition_atom), then AND, XOR, OR, IMPLIES,
+    # with IFF loosest -- the usual ordering for the connectives of section 7.5.
+    LOGIC_PRECEDENCE = {"and": 4, "xor": 3, "or": 2, "implies": 1, "iff": 0}
+
+    def parse_condition(self, min_precedence=0):
+        left = self.parse_condition_atom()
+        while True:
+            save = self.i
+            op = self.try_phrase(*LOGIC)
+            if op is None:
+                return left
+            key = LOGIC[op]
+            precedence = self.LOGIC_PRECEDENCE.get(key)
+            if precedence is None:
+                raise ParseError("%r has no defined precedence; the keyword table and the "
+                                 "precedence table disagree" % op)
+            if precedence < min_precedence:
+                self.i = save                      # binds looser than the caller's level
+                return left
+            right = self.parse_condition(precedence + 1)
+            if isinstance(left, Logical) and left.op == key:
+                left.operands.append(right)
+            else:
+                left = Logical(key, [left, right])
+
+    def parse_condition_atom(self):
+        if self.try_phrase("NOT"):
+            return Not(self.parse_condition_atom())
+        if self.try_phrase("SOME"):
+            return Some(self.parse_descriptor())
+        if self.peek() and self.peek().kind == "punct" and self.peek().text == "(":
+            self.i += 1
+            inner = self.parse_condition()
+            self.expect_punct(")")
+            return inner
+        return self.parse_fr_level()
+
+
+def parse(model: dict, text: str) -> Query:
+    return Parser(Lexicon(model), text).parse_query()

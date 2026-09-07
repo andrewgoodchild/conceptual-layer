@@ -1,0 +1,229 @@
+# ConQuer: the complete record, and what became of it
+
+Added 4 September 2026. Sources fetched directly: all three ConQuer
+papers, Halpin's ORM white paper, DBLP for both authors, the Wayback
+Machine for infomodelers.com.
+
+## 1. There was never a ConQuer-III
+
+**Three publications, ever. The last is 1998.**
+
+| Title | Authors | Venue | Year |
+|---|---|---|---|
+| ConQuer: A Conceptual Query Language | Bloesch & Halpin | ER'96, LNCS **1157**, pp. 121–133 | 1996 |
+| Conceptual Queries using ConQuer–II | Bloesch & Halpin | ER'97, LNCS **1331**, pp. 113–126 | 1997 |
+| Conceptual Queries | Halpin (sole) | *Database Newsletter* 26(2), Mar/Apr | **1998** |
+
+The 1998 item is a practitioner summary of ConQuer–II, not a new version.
+Negative evidence: **DBLP** for Halpin (106 entries, 1989–2021) and
+Bloesch (6 entries, record **ends 1999**) list only the two ER papers;
+**OpenAlex** full-text search returns only those two; and Halpin's own
+curated *Conceptual Queries* page at orm.net lists exactly these three.
+
+## 1b. There IS a full ConQuer specification — with BNF grammars
+
+Not from Bloesch or Halpin, and not where anyone looks:
+
+> **H. A. Proper, "ConQuer-92 — Revised report on the conceptual query
+> language LISA-D", Asymetrix Report 94-5** (marked *Confidential*),
+> Asymetrix Research Laboratory, Dept of Computer Science, University of
+> Queensland. 87 pages. Public since 2021: **arXiv:2105.11926**
+
+Verified — downloaded and read. Its abstract:
+
+> *"the conceptual query language ConQuer-92 is introduced. This query
+> language serves as the backbone of **InfoAssistant's** query
+> facilities… This report is solely concerned with a formal definition."*
+
+**It contains Appendix A "Grammar of Path Expressions" and Appendix B
+"Grammar of ConQuer-92" — concrete syntax in BNF**, with hierarchical
+record structures for storing expressions, plus ORM formalisation,
+multisets, a multiset relational algebra, denotational semantics,
+verbalisation rules, parsing and ambiguity handling, and normalisation.
+
+⚠️ `pdftotext` drops the operator glyphs from the grammar productions —
+the non-terminals (`<group function>`, `<logical connector>`,
+`<set comparitor>`) extract fine but the terminals are empty. **Read the
+PDF visually to use the grammar.**
+
+Its layered architecture is a compiler stack:
+
+```
+        ConQuer-92           <- concrete syntax, parsing, verbalisation
+   Path Expression Queries   <- abstract language
+ Multiset Relational Algebra <- semantics          --> SQL-92 (implementation)
+          NULLs              <- multisets, populations
+```
+
+**The SQL-92 mapping was promised and never delivered.** The report says
+*"The implementation of ConQuer-92 in SQL-92 will be treated in a
+separate report"* — that report does not appear in Proper's own
+publication list and cannot be found. So the *language* is fully
+specified in public; the *SQL compiler* never was.
+
+This also corrects the lineage. ER'96's acknowledgements thank **Erik
+Proper** for *"formalizing an alternative version of the language and…
+suggesting the name 'ConQuer'."* The real chain is:
+
+**LISA-D → ConQuer-92 (Proper, Asymetrix, 1994) → ConQuer-I (ER'96) →
+ConQuer-II (ER'97)**
+
+Companion Asymetrix reports, all free on arXiv: Query By Navigation
+(2105.09562), Spider Queries (2105.10349), Point to Point Queries
+(2102.01411), Computer Supported Query Formulation (2105.09009),
+Proper & Halpin Conceptual Schema Optimisation (2105.12647).
+
+## 1c. ActiveQuery itself — no manual survives
+
+Searched thoroughly and found nothing: the Wayback Machine holds only 59
+infomodelers.com URLs, all crawled *before* ActiveQuery shipped, with
+zero hits for "ActiveQuery" or "ConQuer"; asymetrix.com's tool pages
+exist only as 404 stubs; visio.com has no product pages; archive.org's
+software collection has no InfoAssistant, ActiveQuery or VisioModeler.
+
+Two primary sources nevertheless exceed the ER papers:
+
+**How it actually shipped** — Bloesch's own *Journal of Conceptual
+Modeling* column, June 1998:
+
+> *"Visio's Preferred Customer Edition of InfoModeler includes the
+> prototype tool ActiveQuery. ActiveQuery is an **Excel add-in and an
+> ActiveX control** that can be used to build English like database
+> queries from your InfoModeler models."*
+
+**The engine mechanism** — **US Patent 5,590,322**, *"Method and
+apparatus for the modeling and query of database structures using natural
+language-like constructs"*, Harding & McCormack, assignee **Asymetrix**
+(later Visio), filed 1995, issued 1996; continuation of US 5,495,604
+(1993). 36 pages, 27 claims. Specifies the **Fact Compiler / Tree
+Interpreter / Query Mapper**, the fact-tree outline query form, and a
+recursive **`Node.ToSQL`** mapping algorithm. It never says "ConQuer",
+but it is the patent covering that engine. No ConQuer or ActiveQuery
+patent exists (Google Patents: "Terry Halpin" → 0 hits; WIPO applicant
+`InfoModelers` → 0).
+
+## 2. What happened — Halpin's own account
+
+From *"Object-Role Modeling: an overview"* (Halpin, **Microsoft
+Corporation**), orm.net/pdf/ORMwhitePaper.pdf:
+
+> "In 1997, InfoModelers Inc. released a restricted version of a powerful
+> ORM query tool, named 'ActiveQuery' … **With the acquisition of
+> InfoModelers by Visio Corporation, which in turn was acquired by
+> Microsoft Corporation, the ActiveQuery product is no longer available.**
+> However Microsoft has made VisioModeler available as a free download,
+> and it is possible that the technology underlying ActiveQuery may
+> appear in some later tool."
+
+The chain:
+
+- **Asymetrix Corporation** (Paul Allen) Database Division → spun off
+  **October 1996 as InfoModelers, Inc.**, Bellevue WA. InfoModeler
+  shipped February 1994; **InfoAssistant** was the ConQuer–I tool.
+- **ActiveQuery** = the ConQuer–II tool, due *"late-1997 … as an OLE
+  control for Windows applications"* — shipped as an **Excel add-in and
+  ActiveX control** bundled with Visio's Preferred Customer Edition of
+  InfoModeler, never as a standalone product.
+- **20 January 1998**: Visio agrees to acquire *"substantially all the
+  assets of InfoModelers, **including its InfoModeler and ActiveQuery
+  technology**"*; 15 employees including Halpin transfer.
+- **13 May 1997**: InfoModelers–Visio partnership. By 1998 both authors
+  are at Visio — Halpin *Director of Database Strategy*, **Bloesch
+  *Director of Database Software Modeling***.
+- **2000**: Microsoft acquires Visio. Halpin's affiliation becomes
+  Microsoft.
+- **ActiveQuery never shipped in a Microsoft product.** Halpin's 2001
+  three-part series on Visio for Enterprise Architects describes VEA's
+  ORM support in detail; the string "quer" appears **once**, noting only
+  that nested object types generate derived predicates "mainly designed
+  to facilitate conceptual queries." The hook survived; the tool did not.
+  Separately: *"Although automatic translation from ConQuer to SQL is
+  provided in ActiveQuery, VisioModeler does not currently support this."*
+- **VEA** shipped with Visual Studio .NET (2002), .NET 2003 and **VS 2005**,
+  and not after — the last build with a real ORM source model. Visio 2010
+  was the last with the legacy DB solution; Microsoft removed it in
+  **Visio 2013**.
+- **NORMA**, Halpin's current open-source ORM tool, has **no usable query
+  capability** — internally it carries a relationally complete
+  `QueryBase`/`Subquery`/`QueryParameter` role-path algebra, but only to
+  serve derivation rules: no editor, no execution, 0 of 114 sample `.orm`
+  files use it, and zero occurrences of "quer" in 18 years of release
+  notes. ORM 2 Technical Report 1 (2005) promised *"ORM queries"* in a
+  planned textual language; never delivered.
+- **Closest living successor**: Clifford Heath's **CQL / ActiveFacts**
+  (github.com/cjheath/activefacts) — executes multi-hop conceptual joins
+  as natural-language paths, but SQL generation for queries was never
+  finished and it has been dormant since ~2018. Halpin endorses it on
+  orm.net. It claims no ConQuer lineage.
+- **Bloesch's path**: UQ PhD 1993 (automated theorem proving) → SVRC
+  Cogito → Asymetrix → **VP Engineering, InfoModelers** → Visio 1998 →
+  **Microsoft** via the 2000 acquisition, where his patents show work on
+  **"Oslo" / the M language / SQL Server Modeling**, later **Microsoft
+  Graph**. On ORM programme committees until 2013.
+
+**Where the query story actually went: datalog.** "Mapping ORM to
+Datalog" (Halpin et al., OTM 2010), then the 14-part *Logical Data
+Modeling* series using **LogiQL**, *"a leading edge deductive database
+language based on extended datalog"*, explicitly *"using a single
+language to both create and query data models."* The irony is exact:
+datalog supplies the recursion ConQuer–II was documented as lacking.
+
+Third-party successors: Clifford Heath's **Constellation Query Language**
+(OTM 2009) and *A Simple Metamodel for Fact-Based Queries* (OTM 2013).
+
+⚠️ Unverified: an "Anthony Bloesch" appears on WIPO **WO2016176160**,
+*"Aggregation and federation of distributed service entities and
+associations"*, with known Microsoft engineers — consistent with a move
+to Microsoft via Visio, but the patent databases blocked verification.
+
+## 3. Expressive power, measured against our benchmarks
+
+Corrected capability set from all three papers. ConQuer–II **has**:
+aggregation (count/sum/avg/max/min), grouping via for-clauses, HAVING,
+correlated subqueries of arbitrary complexity, named subqueries (= CTEs),
+negation, `maybe` (left outer join), subtyping, arbitrary arithmetic
+expressions, quantifiers, and query reuse as derived predicates.
+
+It **lacks**, per the papers themselves: **ORDER BY and top-k** (never
+mentioned in any of the three), user-level **set operations** (and/or give
+*internal* union/intersection only), **recursion**, and **collection
+types**.
+
+| query model | BIRD dev | BIRD train | Spider |
+|---|---|---|---|
+| ~~conjunctive SPJ (my first, wrong reading)~~ | ~~19.0%~~ | ~~23.2%~~ | ~~23.6%~~ |
+| **ConQuer–II as published** | **57.1%** | **64.8%** | **69.3%** |
+| + ORDER BY / LIMIT | 74.0% | 82.6% | 92.5% |
+| + CAST / CASE / string functions | 95.3% | 99.6% | 92.5% |
+
+**ConQuer–II expresses roughly two-thirds of these benchmarks as
+published**, and 74–93% with ordering and top-k — which it omitted as
+presentation concerns, not expressiveness limits.
+
+Its own stated ceiling, ER'97: *"The main extension planned … is
+recursive completeness. First-order languages like ConQuer–II lack the
+expressive power of recursive languages."* Never delivered. And the 1998
+article is blunt about the practical bound: *"ActiveQuery was designed to
+translate ConQuer queries into a sequence of SQL statements on the back
+end DBMS, and hence is limited in practice by the power of the chosen SQL
+back end."*
+
+## 4. Federation — the gap this thesis actually filled
+
+Grepping all three ConQuer papers for `federat`, `heterogen`, `multiple
+database`, `multi-database`, `distributed`, `integration`: **zero hits in
+all three.** ConQuer is single-model, single-backend by design — the
+engine targets one of eleven SQL dialects at a time (Informix, Oracle,
+DB2, SQL Server, Sybase, Access, FoxPro, Paradox, dBase, SQL Anywhere,
+ODBC) via an abstract SQL intermediate representation.
+
+Halpin did later work on **"Modeling Data Federations in ORM"** (Balsters
+& Halpin, OTM 2007) — a global schema over heterogeneous component
+schemas via exact views — but it contains **no mention of ConQuer**. He
+never connected his federation work back to his query language.
+
+**So the multi-database extension of ConQuer exists only in this thesis.**
+That is a genuine, verifiable gap in the Bloesch/Halpin line, and the
+1998 thesis is on the correct side of it: it took ConQuer's query model
+and asked which of many databases could answer it — a question ConQuer
+itself never posed.

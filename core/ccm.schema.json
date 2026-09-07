@@ -1,0 +1,1280 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://conquer-core/ccm/0.1/ccm.schema.json",
+  "title": "Common Core Model",
+  "description": "Conceptual schema, query/derivation language and relational mapping for the ConQuer-92 to SQL compiler. Normative prose: core/model.md.",
+  "type": "object",
+  "required": [
+    "ccmVersion",
+    "id",
+    "concepts"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "ccmVersion": {
+      "const": "0.1"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "type": "string"
+    },
+    "concepts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/concept"
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/constraint"
+      }
+    },
+    "functions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/function"
+      }
+    },
+    "queries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/query"
+      }
+    },
+    "derivationRules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/derivationRule"
+      }
+    },
+    "mapping": {
+      "$ref": "#/$defs/relationalMapping"
+    },
+    "_comment": {
+      "description": "Free-form note; ignored by the compiler.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dataType": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "valueRestriction": {
+      "description": "Ranges and/or enumerated values. An empty restriction is invalid.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "ranges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "min": {
+                "type": "string"
+              },
+              "max": {
+                "type": "string"
+              },
+              "minInclusive": {
+                "type": "boolean",
+                "default": true
+              },
+              "maxInclusive": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "conceptCommon": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "kind": {
+          "enum": [
+            "value",
+            "entity",
+            "fact"
+          ]
+        }
+      }
+    },
+    "concept": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/valueType"
+        },
+        {
+          "$ref": "#/$defs/entityType"
+        },
+        {
+          "$ref": "#/$defs/factType"
+        }
+      ]
+    },
+    "valueType": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/conceptCommon"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "dataType"
+      ],
+      "properties": {
+        "kind": {
+          "const": "value"
+        },
+        "dataType": {
+          "$ref": "#/$defs/dataType"
+        },
+        "restriction": {
+          "$ref": "#/$defs/valueRestriction"
+        }
+      }
+    },
+    "entityType": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/conceptCommon"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "properties": {
+        "kind": {
+          "const": "entity"
+        },
+        "referenceMode": {
+          "type": "string"
+        },
+        "identifier": {
+          "description": "Preferred identifier role sequence. ConQuer's Idf(x).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ref"
+          }
+        },
+        "supertypes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ref"
+          }
+        },
+        "isIndependent": {
+          "type": "boolean",
+          "default": false
+        },
+        "derivation": {
+          "$ref": "#/$defs/ref"
+        }
+      }
+    },
+    "factType": {
+      "description": "A fact type is a Concept and may type a path node whether or not it is objectified (model.md G1).",
+      "allOf": [
+        {
+          "$ref": "#/$defs/conceptCommon"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "roles"
+      ],
+      "properties": {
+        "kind": {
+          "const": "fact"
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/role"
+          }
+        },
+        "readings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reading"
+          }
+        },
+        "isObjectified": {
+          "type": "boolean",
+          "default": false
+        },
+        "isImplied": {
+          "type": "boolean",
+          "default": false
+        },
+        "derivation": {
+          "$ref": "#/$defs/ref"
+        }
+      }
+    },
+    "role": {
+      "type": "object",
+      "required": [
+        "id",
+        "player",
+        "ordinal"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "player": {
+          "$ref": "#/$defs/ref"
+        },
+        "isMandatory": {
+          "type": "boolean",
+          "default": false
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "reading": {
+      "description": "ConQuer's MFix in ORM's positional-slot spelling. Slot {n} binds roleSequence[n].",
+      "type": "object",
+      "required": [
+        "id",
+        "text",
+        "roleSequence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "text": {
+          "type": "string"
+        },
+        "roleSequence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ref"
+          }
+        }
+      }
+    },
+    "constraint": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "uniqueness",
+            "mandatory",
+            "frequency",
+            "ring",
+            "subset",
+            "equality",
+            "exclusion",
+            "valueComparison"
+          ]
+        },
+        "roleSequences": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ref"
+            }
+          }
+        },
+        "isPreferredIdentifier": {
+          "type": "boolean",
+          "default": false
+        },
+        "minFrequency": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxFrequency": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ringKind": {
+          "type": "string"
+        },
+        "comparisonOperator": {
+          "enum": [
+            "<",
+            "<=",
+            "=",
+            "<>",
+            ">=",
+            ">"
+          ]
+        }
+      }
+    },
+    "function": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "operatorSymbol": {
+          "type": "string"
+        },
+        "isBoolean": {
+          "type": "boolean",
+          "default": false
+        },
+        "isAggregate": {
+          "type": "boolean",
+          "default": false
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "bagInput": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "body"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "concept"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "concept": {
+                "$ref": "#/$defs/ref"
+              }
+            }
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/queryExpr"
+        },
+        "ordering": {
+          "description": "Presentation only; outside the query body (model.md A6).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "projection",
+              "direction"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "projection": {
+                "$ref": "#/$defs/ref"
+              },
+              "direction": {
+                "enum": [
+                  "asc",
+                  "desc"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "queryExpr": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/block"
+        },
+        {
+          "$ref": "#/$defs/setExpr"
+        }
+      ]
+    },
+    "setExpr": {
+      "description": "Set operations between independently rooted blocks (model.md G3).",
+      "type": "object",
+      "required": [
+        "nodeType",
+        "op",
+        "operands"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "nodeType": {
+          "const": "setExpr"
+        },
+        "op": {
+          "enum": [
+            "union",
+            "intersect",
+            "except"
+          ]
+        },
+        "all": {
+          "type": "boolean",
+          "default": false
+        },
+        "operands": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/queryExpr"
+          }
+        }
+      }
+    },
+    "block": {
+      "description": "A conjunctive query. Flat by construction: no composition operator exists (model.md G2).",
+      "type": "object",
+      "required": [
+        "nodeType",
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "nodeType": {
+          "const": "block"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "invocations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/invocation"
+          }
+        },
+        "unifications": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/unification"
+          }
+        },
+        "calculations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/calculation"
+          }
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        },
+        "subBlocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/block"
+          }
+        },
+        "combinator": {
+          "enum": [
+            "and",
+            "or",
+            "xor"
+          ],
+          "default": "and"
+        },
+        "negated": {
+          "type": "boolean",
+          "default": false
+        },
+        "projections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/projection"
+          }
+        },
+        "distinct": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "node": {
+      "description": "concept may reference a fact type. name is diagnostic only; correlation is by unification.",
+      "type": "object",
+      "required": [
+        "id",
+        "concept"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "concept": {
+          "$ref": "#/$defs/ref"
+        },
+        "name": {
+          "type": "string"
+        },
+        "restriction": {
+          "$ref": "#/$defs/valueRestriction"
+        }
+      }
+    },
+    "step": {
+      "description": "enter = ConQuer role-entry p (Player -> Rel); exit = role-exit p-reversed (Rel -> Player).",
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "role",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "enter",
+            "exit"
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/ref"
+        },
+        "from": {
+          "$ref": "#/$defs/ref"
+        },
+        "to": {
+          "$ref": "#/$defs/ref"
+        },
+        "join": {
+          "enum": [
+            "inner",
+            "outer"
+          ],
+          "default": "inner"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "exit"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "join": {
+            "const": "inner"
+          }
+        }
+      }
+    },
+    "unification": {
+      "description": "The CCM's variable: an equivalence class of node occurrences. May span nesting levels.",
+      "type": "object",
+      "required": [
+        "id",
+        "nodes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/ref"
+          }
+        }
+      }
+    },
+    "invocation": {
+      "type": "object",
+      "required": [
+        "id",
+        "query"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "query": {
+          "$ref": "#/$defs/ref"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "parameter",
+              "value"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "parameter": {
+                "$ref": "#/$defs/ref"
+              },
+              "value": {
+                "$ref": "#/$defs/value"
+              }
+            }
+          }
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "projection",
+              "node"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "projection": {
+                "$ref": "#/$defs/ref"
+              },
+              "node": {
+                "$ref": "#/$defs/ref"
+              }
+            }
+          }
+        }
+      }
+    },
+    "calculation": {
+      "type": "object",
+      "required": [
+        "id",
+        "function"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "function": {
+          "$ref": "#/$defs/ref"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/value"
+          }
+        },
+        "aggregation": {
+          "description": "Present exactly when the function is an aggregate. context is ConQuer's grouping set X.",
+          "type": "object",
+          "required": [
+            "context"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "context": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ref"
+                  }
+                },
+                {
+                  "const": "universal"
+                }
+              ]
+            },
+            "distinct": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        }
+      }
+    },
+    "value": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "node"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "node"
+            },
+            "node": {
+              "$ref": "#/$defs/ref"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "dataType",
+            "lexical"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "constant"
+            },
+            "dataType": {
+              "$ref": "#/$defs/dataType"
+            },
+            "lexical": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "calculation"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "calculation"
+            },
+            "calculation": {
+              "$ref": "#/$defs/ref"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "parameter"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "parameter"
+            },
+            "parameter": {
+              "$ref": "#/$defs/ref"
+            }
+          }
+        }
+      ]
+    },
+    "bag": {
+      "description": "The multiset of values taken by `node` over `block`. May correlate with an enclosing block.",
+      "type": "object",
+      "required": [
+        "block",
+        "node"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "$ref": "#/$defs/block"
+        },
+        "node": {
+          "$ref": "#/$defs/ref"
+        }
+      }
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "op",
+            "left",
+            "right"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "compare"
+            },
+            "op": {
+              "enum": [
+                "<",
+                "<=",
+                "=",
+                "<>",
+                ">=",
+                ">"
+              ]
+            },
+            "left": {
+              "$ref": "#/$defs/value"
+            },
+            "right": {
+              "$ref": "#/$defs/value"
+            }
+          }
+        },
+        {
+          "description": "First-class relational division etc. (model.md G4). disjoint is the report's PLAIN circled-times of 6.4, not the underlined path operator of 6.2.",
+          "type": "object",
+          "required": [
+            "kind",
+            "op",
+            "left",
+            "right"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "setCompare"
+            },
+            "op": {
+              "enum": [
+                "subset",
+                "properSubset",
+                "superset",
+                "properSuperset",
+                "match",
+                "disjoint"
+              ]
+            },
+            "left": {
+              "$ref": "#/$defs/bag"
+            },
+            "right": {
+              "$ref": "#/$defs/bag"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "block"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "exists"
+            },
+            "block": {
+              "$ref": "#/$defs/block"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "operand"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "not"
+            },
+            "operand": {
+              "$ref": "#/$defs/condition"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "op",
+            "operands"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "logical"
+            },
+            "op": {
+              "enum": [
+                "and",
+                "or",
+                "xor",
+                "implies"
+              ]
+            },
+            "operands": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "$ref": "#/$defs/condition"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "node",
+            "restriction"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "restriction"
+            },
+            "node": {
+              "$ref": "#/$defs/ref"
+            },
+            "restriction": {
+              "$ref": "#/$defs/valueRestriction"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "function"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "call"
+            },
+            "function": {
+              "$ref": "#/$defs/ref"
+            },
+            "arguments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/value"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "projection": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "source"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/value"
+        },
+        "target": {
+          "description": "Set when the block populates a derived fact type; references one of its roles.",
+          "$ref": "#/$defs/ref"
+        }
+      }
+    },
+    "derivationRule": {
+      "type": "object",
+      "required": [
+        "id",
+        "target",
+        "body"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "target": {
+          "type": "object",
+          "required": [
+            "kind",
+            "ref"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "factType",
+                "subtype",
+                "valueType"
+              ]
+            },
+            "ref": {
+              "$ref": "#/$defs/ref"
+            }
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/queryExpr"
+        },
+        "completeness": {
+          "enum": [
+            "fullyDerived",
+            "partiallyDerived"
+          ],
+          "default": "fullyDerived"
+        },
+        "storage": {
+          "enum": [
+            "notStored",
+            "stored"
+          ],
+          "default": "notStored"
+        }
+      }
+    },
+    "relationalMapping": {
+      "description": "No ORMCore counterpart (model.md A5). Optional; absent, the compiler runs a default Rmap.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "table",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "table": {
+                "$ref": "#/$defs/ref"
+              },
+              "name": {
+                "type": "string"
+              },
+              "dataType": {
+                "$ref": "#/$defs/dataType"
+              },
+              "nullable": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        },
+        "conceptMap": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "concept",
+              "table"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "concept": {
+                "$ref": "#/$defs/ref"
+              },
+              "table": {
+                "$ref": "#/$defs/ref"
+              },
+              "identifyingColumns": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ref"
+                }
+              }
+            }
+          }
+        },
+        "roleMap": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "role",
+              "table",
+              "columns"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "$ref": "#/$defs/ref"
+              },
+              "table": {
+                "$ref": "#/$defs/ref"
+              },
+              "columns": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/ref"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

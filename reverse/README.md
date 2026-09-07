@@ -1,0 +1,150 @@
+# `reverse/` — relational catalog → draft ORM model
+
+Reads an existing database and derives a **draft** conceptual schema from it, so the
+ConQuer-92 compiler has something to compile against without anyone facing a blank page in
+NORMA.
+
+```
+reverse.py DB.sqlite -o out/                 SQLite, stdlib only
+reverse.py --json catalog.json -o out/       a fixture, for tests
+reverse.py --dsn "postgresql://..." -o out/  a live server's information_schema
+```
+
+Three files come out:
+
+| File | What it is |
+|---|---|
+| `<name>.ccm.json` | The draft Common Core Model — **including the relational mapping** |
+| `<name>.orm` | The same schema as a NORMA file, for refinement |
+| `<name>.report.md` | The worklist: what was guessed, what was skipped, what is blocked |
+
+Exit status is 1 when there are blockers, so it drops into a build script.
+
+## Why it emits CCM and not `.orm` directly
+
+`relational-to-orm-reverse-engineering.md` §7 originally sketched catalog → `.orm` → human →
+compiler. Going through the CCM instead is strictly better for one reason: **reverse
+engineering is the only step that knows the relational mapping.** It has just read
+`information_schema`; it knows that `Employee` is `EMPLOYEE.EMP_NR` and that
+`EmployeeHasSalary` is absorbed into `EMPLOYEE.SALARY`. ORMCore cannot carry any of that
+(`core/model.md` §6, A5) — so emitting `.orm` alone would throw the mapping away and force
+the compiler to re-derive it by guessing Rmap in reverse.
+
+The `.orm` file is still produced, because refinement happens in NORMA. It is the branch of
+the pipeline a human edits; the `.ccm.json` is the branch the compiler reads.
+
+```
+information_schema ─► derive ─┬─► draft .orm ─► NORMA / Boston ─► refined .orm
+                              │                                        │
+                              └─► .ccm.json (schema + mapping) ◄───────┘
+                                        │                        re-import
+                                        ▼
+                                 ConQuer compiler ─► SQL ─► rows
+```
+
+## The rules
+
+From `refererence/relational-to-orm-reverse-engineering.md` §6, which inverts Halpin's Rmap.
+The confidence column is the whole point: only the first six are recoverable from the catalog
+alone.
+
+| # | Catalog | ORM | Confidence | Applied? |
+|---|---|---|---|---|
+| 1 | Table with its own primary key | `EntityType`; simple key becomes the reference mode, composite key an external uniqueness constraint | sound | yes |
+| 2 | Non-key, non-FK column | binary fact type to a value type; mandatory iff `NOT NULL` | sound | yes |
+| 3 | Foreign key | binary fact type to the referenced entity type | sound | yes |
+| 4 | Key wholly foreign keys (2+) | n-ary fact type; objectified if it carries non-key columns or anything references it | sound *if keys are declared* | yes |
+| 5 | `UNIQUE` on one column | uniqueness constraint on that role | sound | yes (composite reported) |
+| 6 | `CHECK (c IN …)`, `CHECK (c BETWEEN …)` | value restriction | sound | yes (anything else reported) |
+| 7 | Key is a single FK to another PK | subtype | heuristic | yes, **reported** |
+| 8 | Discriminator column + nullable groups | subtypes flattened into one table | heuristic | **reported only** |
+| 9 | Column name matches another table's PK, no FK declared | fact type | guess | **reported only**, and only with `--infer-fks` |
+| 10 | Names: singularisation, prefix stripping, abbreviations, readings | every name in the model | guess | yes, **all reported** |
+
+Rule 4 is the one hard prerequisite. It fails **silently** on a database with no declared
+foreign keys — an association table just looks like an entity with a composite key. A schema
+that declares none at all gets one report saying so.
+
+### Four shapes the rule table does not cover
+
+Added after running the scenarios in `tests/scenarios/`. Each is common, each is a shape rules
+1–10 get *silently* wrong rather than loudly wrong, and each has an innocent reading as well
+as a suspicious one — so all four are reported, none applied.
+
+| # | Shape | Why rule 4 misses it |
+|---|---|---|
+| 4b | Association table given a surrogate key | The key is no longer "wholly foreign keys", so it becomes an entity type. The tell is a `UNIQUE` covering exactly the foreign key columns — the natural key the surrogate replaced. |
+| 4c | Primary key part foreign key, part something else | Weak entities, relationships versioned by a date, and multi-valued attributes all land here, and all three are usually fact types. The report distinguishes the three readings from what the non-key part looks like. |
+| 2b | `phone1, phone2, phone3` | One multi-valued fact spread across numbered columns becomes *n* unrelated single-valued facts. |
+| 3b | `owner_type` + `owner_id` | A polymorphic reference. No foreign key is declared and none is possible; in ORM it is usually a supertype. |
+
+## What the draft is not
+
+It is a draft. Halpin shipped this in Visio for Enterprise Architects and says so himself:
+
+> "In practice, any draft ORM schema obtained by reverse engineering usually needs many
+> refinements."
+
+Concretely, in the fixture schema (`tests/company.sql`, 7 tables) the generator emits 6 entity
+types, 19 value types, 22 fact types and 27 constraints, along with one blocker and fourteen
+refinements. The refinements are not noise — every predicate reading is `{0} has {1}`, because
+a relational catalog records no verbs at all. Renaming them is the first thing Halpin's chapter
+8 tells you to do.
+
+## Layout
+
+| File | |
+|---|---|
+| `catalog.py` | The normalised catalog, and the three backends. The rules never see a database. |
+| `derive.py` | The rules, and the refinement report. |
+| `ormxml.py` | CCM → `.orm`, per `core/binding-ormcore.md` §1. |
+| `reverse.py` | CLI. |
+| `tests/company.sql` | A fixture chosen to exercise every rule, including the ones that must fail: a table with no primary key (blocker), a view, a 1:1 subtype candidate, an objectified association, and a discriminator-shaped table. |
+| `tests/scenarios/*.sql` | Seven fixtures of real-world messiness: no declared foreign keys at all, reserved words, soft deletes, polymorphic references, EAV, surrogate-keyed associations, repeating groups, composite and self-referencing foreign keys, ternary associations, recursive many-to-many, and a 1:1 pair that is vertical partitioning rather than subtyping. Three of them render **the same conceptual model several ways** — subtypes three ways, keys two ways, a multi-valued fact three ways — so the derivation can be compared against itself. |
+| `tests/test_rules.py` | **One case per derivation rule**, each on a minimal DDL that exercises that rule and nothing else, so a failure names the rule rather than the scenario. Covers rules 1-10, the four added shapes, both blockers, the naming functions and the relational mapping. 35 cases. |
+| `tests/test_scenarios.py` | Asserts what comes out *and* what gets reported, including things that must **not** be reported. For the heuristic rules the report is the deliverable: a rule that silently guesses wrong is worse than one that says it guessed. |
+
+## What the scenarios showed
+
+Running them found four bugs and three gaps:
+
+- **A composite identifier silently lost its foreign-key roles.** `n_order`, keyed
+  `(cust_code, order_seq)`, was derived with a one-role identifier. Every weak entity, EAV
+  table and versioned relationship was under-identified.
+- **A composite foreign key was named after its first column.** `(cust_code, order_seq)`
+  points at an Order, not at a "Cust".
+- **"No declared foreign keys" was reported per table**, so a lookup table that legitimately
+  has none produced the same warning as a schema that has none anywhere — burying the signal
+  in the one fixture where it mattered.
+- **A single-column key was described as composite** when that column happened to be a
+  foreign key.
+- The three gaps became rules 4b, 4c, 2b and 3b above.
+
+Two results worth keeping in mind about the same model rendered several ways: subtyping is
+recovered from a 1:1 foreign key (A), only *suspected* from a discriminator (B), and leaves
+**no trace at all** when each concrete class gets its own table (C). And `flight_extra` is
+vertical partitioning, not subtyping — but in the catalog the two are indistinguishable, so
+rule 7 fires and says so. That is the correct behaviour, not a bug.
+
+## Known limits
+
+- Composite `UNIQUE` and composite primary keys are reported rather than turned into external
+  uniqueness constraints.
+- `CHECK` parsing recognises `IN` and `BETWEEN`. Everything else is reported verbatim.
+- Views are reported, never modelled. Chapter 8 concedes that treating a view as a fact type
+  "is not strictly correct".
+- The `information_schema` backend is written to the standard and tested only against the
+  SQLite backend's output shape. It has not been run against a live PostgreSQL or SQL Server.
+
+## On the `.orm` output
+
+The generated `ORMModel` element **validates against the vendored `ORM2Core.xsd`**, and
+`run-tests.sh` checks it on every run (via `xmllint`, skipped if absent). Getting there took
+four corrections that only mechanical validation would have caught: the attribute is
+`IsIndependent`, not `_IsIndependent`; `PlayedRoles` must precede `PreferredIdentifier`,
+because `ObjectTypeType`'s own elements come before an extension's; an `ObjectifiedType`
+requires a `NestedPredicate` reference to the fact type it objectifies; and `SubtypeFact`
+spells it `PreferredIdentificationPath`.
+
+Schema-valid is not the same as accepted. **No NORMA has opened this file.** That is still
+the outstanding trust condition in `core/README.md`.

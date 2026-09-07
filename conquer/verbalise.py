@@ -1,0 +1,327 @@
+"""Read a parsed ConQuer-92 query back as English, and report how it was interpreted.
+
+Report section 8 is thirty pages of verbalisation rules, and `core/model.md` §8 says they
+belong on the AST, "where the surface operators still exist". This is that pass, in the
+service of a practical problem the BIRD run exposed: **every failure that survived was a
+misreading, not a mis-compilation** -- the wrong column, an ambiguous phrase resolved the
+other way, a join path the question did not imply. None of those show up in the SQL unless
+you already know the schema. All of them show up here.
+
+Two outputs, from one walk of the AST:
+
+  verbalise(...)   the query as a sentence, built from the schema's own predicate readings
+  report(...)      what each name resolved to, what got expanded, and what to check --
+                   including facts the query silently requires to exist
+
+The second is the useful one. It is written to be read by whoever wrote the query, human or
+otherwise, *before* the SQL runs.
+"""
+
+from __future__ import annotations
+
+from typing import List
+
+import lower as lowering
+import parser as cq
+
+
+class Interpretation:
+    """What the compiler understood, in the order a reader wants it."""
+
+    def __init__(self):
+        self.sentence: List[str] = []
+        self.resolved: List[tuple] = []      # (what was typed, what it resolved to)
+        self.expanded: List[str] = []        # abbreviations the lowering materialised
+        self.requires: List[str] = []        # facts the query silently insists exist
+        self.checks: List[str] = []          # things worth a second look
+
+    def text(self) -> str:
+        out = " ".join(w for w in self.sentence if w)
+        for a, b in ((" ,", ","), ("[ ", "["), (" ]", "]"), ("  ", " ")):
+            out = out.replace(a, b)
+        return out.strip()
+
+
+class Verbaliser:
+    def __init__(self, lexicon: cq.Lexicon):
+        self.lex = lexicon
+        self.resolver = lowering.Lowering(lexicon)
+        self.out = Interpretation()
+
+    # -- naming ------------------------------------------------------------
+
+    def cname(self, cid) -> str:
+        return self.lex.concepts.get(cid, {}).get("name", cid)
+
+    def reading_for(self, fact_id, from_role, to_role) -> str:
+        """The verb part that steps from one role to the other, as the model words it."""
+        fact = self.lex.concepts[fact_id]
+        for verb, a, b in self.lex.reading_slots(fact):
+            if a == from_role and b == to_role:
+                return verb
+            if a == to_role and b == from_role:
+                inv = self.lex.__class__._inverse_of(verb)
+                if inv:
+                    return inv
+        return "is related to"
+
+    # -- the walk ----------------------------------------------------------
+
+    def query(self, q: cq.Query) -> Interpretation:
+        if q.projections:
+            self.out.sentence.append("List")
+            self.out.sentence.append(", ".join(n for n, _ in q.projections))
+            self.out.sentence.append("for each")
+        self.path(q.body, None)
+        for name, direction in q.ordering:
+            self.out.sentence.append(", ordered by %s %s"
+                                     % (name, "descending" if direction == "desc" else
+                                        "ascending"))
+        return self.out
+
+    def path(self, ast, head_concept):
+        """Walk the AST, appending words and recording every resolution. Returns the concept
+        the path has reached, so the next verb can be resolved the way the lowering will."""
+        if isinstance(ast, cq.TypeSpec):
+            name = self.cname(ast.concept)
+            kind = self.lex.concepts.get(ast.concept, {}).get("kind")
+            if head_concept is None or not self.lex.compatible(head_concept, ast.concept):
+                if not (self.out.sentence
+                        and self.out.sentence[-1].split()[-1:] in (["each"], ["the"])):
+                    self.out.sentence.append("the" if head_concept else "each")
+            self.out.sentence.append(name)
+            if ast.var:
+                self.out.sentence.append("(called %s)" % ast.var)
+            if ast.denotation is not None:
+                self.denotation(ast, name, kind)
+            return ast.concept
+
+        if isinstance(ast, cq.RoleSpec):
+            role = self.lex.roles[ast.roles[0]]
+            owner = self.cname(self.lex.rel(ast.roles[0]))
+            self.out.resolved.append((ast.text, "the %s role of %s, played by %s"
+                                      % (role.get("name") or "?", owner,
+                                         self.cname(role["player"]))))
+            self.out.sentence.append("its %s" % (role.get("name") or "role"))
+            return role["player"]
+
+        if isinstance(ast, cq.Constant):
+            self.out.sentence.append("'%s'" % ast.lexical)
+            return None
+
+        if isinstance(ast, cq.VarRef):
+            self.out.sentence.append(ast.name)
+            return None
+
+        if isinstance(ast, cq.ImplicitHead):
+            return head_concept
+
+        if isinstance(ast, cq.Seq):
+            here = self.path(ast.parts[0], head_concept)
+            for part in ast.parts[1:]:
+                if part[0] == "filter":
+                    self.out.sentence.append("[")
+                    self.path(part[1], here)
+                    self.out.sentence.append("]")
+                    continue
+                _, verb, target = part
+                here = self.step(verb, here, target)
+            return here
+
+        if isinstance(ast, cq.SubExpr):
+            here = head_concept
+            for i, p in enumerate(ast.parts):
+                if i:
+                    self.out.sentence.append("and")
+                self.path(p, head_concept)
+            return here
+
+        if isinstance(ast, cq.Binary):
+            words = {"and": "and also", "or": "or otherwise", "butnot": "but not",
+                     "union": "united with", "intersect": "intersected with",
+                     "except": "minus"}
+            here = self.path(ast.left, head_concept)
+            self.out.sentence.append(words.get(ast.op, ast.op))
+            self.path(ast.right, here)
+            return here
+
+        if isinstance(ast, cq.Compare):
+            here = self.path(ast.left, head_concept)
+            self.out.sentence.append({"=": "is", "<>": "is not", "<": "is less than",
+                                      "<=": "is at most", ">": "is greater than",
+                                      ">=": "is at least"}.get(ast.op, ast.op))
+            self.path(ast.right, here)
+            return here
+
+        if isinstance(ast, cq.SetCompare):
+            words = {"subset": "which are all among", "superset": "which include all of",
+                     "match": "which are exactly", "disjoint": "which share none of",
+                     "properSubset": "which are strictly among",
+                     "properSuperset": "which strictly include all of"}
+            here = self.path(ast.left, head_concept)
+            self.out.sentence.append(words.get(ast.op, ast.op))
+            self.path(ast.right, head_concept)
+            self.out.checks.append(
+                "The %s comparison is a set test: it holds for a head only when the whole "
+                "set on the left stands in that relation to the whole set on the right."
+                % words.get(ast.op, ast.op))
+            return here
+
+        if isinstance(ast, cq.Where):
+            here = self.path(ast.path, head_concept)
+            self.out.sentence.append("where")
+            self.condition(ast.condition, here)
+            return here
+
+        if isinstance(ast, cq.Distinct):
+            self.out.sentence.append("the distinct")
+            return self.path(ast.path, head_concept)
+
+        if isinstance(ast, cq.Front):
+            self.out.sentence.append("only the start of")
+            return self.path(ast.path, head_concept)
+
+        if isinstance(ast, cq.Aggregate):
+            self.out.sentence.append({"count": "the number of", "sum": "the total",
+                                      "min": "the smallest", "max": "the largest",
+                                      "avg": "the average"}.get(ast.func, ast.func))
+            if ast.distinct:
+                self.out.sentence.append("distinct")
+            here = self.path(ast.path, head_concept)
+            self.out.checks.append(
+                "The %s is computed over every row the path reaches. If a step on the way "
+                "fans out, each value is counted once per row, not once per instance."
+                % ast.func)
+            return here
+
+        self.out.sentence.append("...")
+        return head_concept
+
+    def step(self, verb, here, target):
+        """Resolve one verb by asking the lowering, so the explanation cannot disagree
+        with the compilation.
+
+        Reimplementing the candidate search here was a bug: it answered `Employee has
+        Assignment` with the wrong fact type, because it did not know about the enter-only
+        shape an objectified fact type takes. An explanation that differs from what runs is
+        worse than none, so resolution has exactly one implementation and this borrows it.
+        """
+        if here is None:
+            self.out.sentence.append(verb)
+            return None
+
+        self.out.sentence.append(verb)
+        try:
+            kind, from_role, to_role = self.resolver.resolve_move(verb, here, target)
+        except cq.Ambiguous as e:
+            self.out.checks.append("%s The first reading would be taken." % e)
+            self.out.sentence.append("???")
+            return None
+        except cq.ParseError as e:
+            self.out.checks.append(str(e))
+            self.out.sentence.append("???")
+            return None
+
+        entered = from_role if kind in ("enter", "enter_exit") else None
+        if kind == "enter":
+            reached = self.lex.rel(from_role)
+            role_name = (self.lex.roles[from_role].get("name") or "").strip()
+            how = "the fact type %s itself, entered by its %s role of %s" % (
+                self.cname(reached), role_name or "?",
+                self.cname(self.lex.roles[from_role]["player"])) if role_name \
+                else "the fact type %s itself" % self.cname(reached)
+        else:
+            reached = self.lex.roles[to_role]["player"]
+            how = "the fact type %s, reaching %s" % (
+                self.cname(self.lex.rel(to_role)), self.cname(reached))
+        self.out.resolved.append(("%s %s" % (self.cname(here), verb), how))
+
+        # Optionality lives on the role the path ENTERS by: reverse engineering puts the
+        # column's nullability on the entity's side of an attribute fact, not the value's.
+        gate = entered or to_role
+        if gate and not self.lex.roles[gate].get("isMandatory"):
+            reached_name = self.cname(reached)
+            article = "an" if reached_name[:1].upper() in "AEIOU" else "a"
+            self.out.requires.append(
+                "%s must actually have %s %s -- rows where it is absent are dropped."
+                % (self.cname(here), article, reached_name))
+
+        if target is not None and not isinstance(target, cq.RoleSpec):
+            self.path(target, reached)
+        return reached
+
+    def denotation(self, ast, name, kind):
+        d = ast.denotation
+        if isinstance(d, tuple) and d and d[0] == "!":
+            self.out.sentence.append("(called %s)" % d[1])
+            self.out.expanded.append(
+                "%s: !%s binds %s to the %s itself, not to its identifying value."
+                % (name, d[1], d[1], name))
+            return
+        items = list(d) if isinstance(d, tuple) else [d]
+        self.out.sentence.append("=")
+        for it in items:
+            self.path(it, None)
+        if kind == "entity":
+            # The identifier names the entity's own role in its reference-scheme fact; the
+            # value the query is really compared against is the OTHER role's player.
+            ident = self.lex.concepts[ast.concept].get("identifier") or []
+            via = []
+            for r in ident:
+                fact = self.lex.concepts.get(self.lex.rel(r) or "", {})
+                for other in fact.get("roles", []):
+                    if other["id"] != r:
+                        via.append(self.cname(other["player"]))
+            via = ", ".join(via)
+            self.out.expanded.append(
+                "%s: <value> was expanded through its reference scheme%s, so the comparison "
+                "is against the identifying value, not the entity."
+                % (name, " (%s)" % via if via else ""))
+
+    def condition(self, cond, here):
+        if isinstance(cond, cq.Logical):
+            for i, operand in enumerate(cond.operands):
+                if i:
+                    self.out.sentence.append(cond.op)
+                self.condition(operand, here)
+        elif isinstance(cond, cq.Not):
+            self.out.sentence.append("not")
+            self.condition(cond.operand, here)
+        elif isinstance(cond, cq.Some):
+            self.out.sentence.append("there is some")
+            self.path(cond.path, None)
+            self.out.checks.append(
+                "SOME is an existence test on its own path; it is tied to the enclosing "
+                "query only through variables it names.")
+        else:
+            self.path(cond, here)
+
+
+def explain(model: dict, text: str, lexicon=None) -> Interpretation:
+    lex = lexicon or cq.Lexicon(model)
+    ast = cq.Parser(lex, text).parse_query()
+    return Verbaliser(lex).query(ast)
+
+
+def render(interp: Interpretation) -> str:
+    lines = ["  " + interp.text(), ""]
+    if interp.resolved:
+        lines.append("  Resolved")
+        for typed, meaning in interp.resolved:
+            lines.append("    %-34s -> %s" % (typed, meaning))
+        lines.append("")
+    if interp.expanded:
+        lines.append("  Expanded")
+        for e in interp.expanded:
+            lines.append("    - %s" % e)
+        lines.append("")
+    if interp.requires:
+        lines.append("  This query requires")
+        for r in dict.fromkeys(interp.requires):
+            lines.append("    - %s" % r)
+        lines.append("")
+    if interp.checks:
+        lines.append("  Worth checking")
+        for c in dict.fromkeys(interp.checks):
+            lines.append("    - %s" % c)
+    return "\n".join(lines)

@@ -1,0 +1,144 @@
+"""Shared access to a Common Core Model.
+
+`model.md` §2.3 names the functions a consumer of a CCM needs — `Roles(f)`, `Rel(r)`,
+`Player(r)`, `Idf(x)`, `x ∼ y`, `RootsOf(x)` — and says they are computed, not stored. This
+module is that API. Before it existed the index was rebuilt in six modules and type
+relatedness was written twice, in two versions that disagreed about objectified twins.
+
+Import from a sibling package with:
+
+    import os, sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from core.ccm import Index
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Dict, List, Optional
+
+_SLOT = re.compile(r"\{(\d+)\}")
+
+
+class Index:
+    """Id-addressed view of a model, plus the derived schema functions.
+
+    Built once and passed around: `Lexicon`, `Emitter`, the validator, the exporter and the
+    renderer all need the same three dicts, and a cached closure is only useful if there is
+    one index to cache it on.
+    """
+
+    def __init__(self, model: dict):
+        self.model = model
+        self.concepts: Dict[str, dict] = {}
+        self.roles: Dict[str, dict] = {}
+        self.role_owner: Dict[str, str] = {}      # role id -> owning fact type id = Rel(r)
+        self.by_name: Dict[str, str] = {}
+        self.roles_by_player: Dict[str, List[str]] = {}
+
+        for c in model.get("concepts", []):
+            self.concepts[c["id"]] = c
+            self.by_name.setdefault(c["name"].casefold(), c["id"])
+            for alias in c.get("aliases", []):
+                self.by_name.setdefault(alias.casefold(), c["id"])
+            for r in c.get("roles", []):
+                self.roles[r["id"]] = r
+                self.role_owner[r["id"]] = c["id"]
+                self.roles_by_player.setdefault(r["player"], []).append(r["id"])
+
+        # An objectified fact type and the entity type objectifying it are one concept in ORM
+        # (model.md §2.1); the CCM keeps them as two elements, paired here by name so no
+        # consumer has to scan for the partner.
+        self.twin: Dict[str, str] = {}
+        grouped: Dict[str, list] = {}
+        for c in model.get("concepts", []):
+            grouped.setdefault(c["name"], []).append(c)
+        for group in grouped.values():
+            fact = next((c for c in group
+                         if c["kind"] == "fact" and c.get("isObjectified")), None)
+            entity = next((c for c in group if c["kind"] == "entity"), None)
+            if fact and entity:
+                self.twin[fact["id"]] = entity["id"]
+                self.twin[entity["id"]] = fact["id"]
+
+        self._closure: Dict[str, frozenset] = {}
+
+    # -- model.md §2.3 -----------------------------------------------------
+
+    def player(self, role_id: str) -> Optional[str]:
+        role = self.roles.get(role_id)
+        return role["player"] if role else None
+
+    def rel(self, role_id: str) -> Optional[str]:
+        return self.role_owner.get(role_id)
+
+    def supertypes(self, cid: str) -> frozenset:
+        """`cid` and everything above it. Cached: closures are static per model."""
+        cached = self._closure.get(cid)
+        if cached is not None:
+            return cached
+        seen, stack = set(), [cid]
+        while stack:
+            x = stack.pop()
+            if x in seen:
+                continue
+            seen.add(x)
+            stack.extend(self.concepts.get(x, {}).get("supertypes", []))
+        # An objectified fact type and its entity twin are the same instances, so a path that
+        # reaches one may continue through the other.
+        result = frozenset(seen | {self.twin[x] for x in seen if x in self.twin})
+        self._closure[cid] = result
+        return result
+
+    def compatible(self, a: str, b: str) -> bool:
+        """ConQuer's type relatedness `x ∼ y`: a and b share a root."""
+        return a == b or bool(self.supertypes(a) & self.supertypes(b))
+
+    def roots_of(self, cid: str) -> List[str]:
+        return sorted(x for x in self.supertypes(cid)
+                      if not self.concepts.get(x, {}).get("supertypes"))
+
+    def fact_behind(self, cid: str) -> Optional[str]:
+        """The fact type a concept denotes: itself if it is one, else the fact it objectifies."""
+        c = self.concepts.get(cid)
+        if c is None:
+            return None
+        if c["kind"] == "fact":
+            return cid
+        twin = self.twin.get(cid)
+        return twin if twin and self.concepts[twin]["kind"] == "fact" else None
+
+    # -- readings ----------------------------------------------------------
+
+    def verbalise(self, fact: dict) -> str:
+        """A reading with its slots filled by role-player names: `Employee has Department`."""
+        readings = fact.get("readings") or []
+        if not readings:
+            return fact.get("name", "")
+        rd = readings[0]
+        seq = rd.get("roleSequence", [])
+
+        def fill(m):
+            i = int(m.group(1))
+            if i >= len(seq):
+                return m.group(0)
+            player = self.concepts.get(self.player(seq[i]) or "", {})
+            return player.get("name", "?")
+
+        return _SLOT.sub(fill, rd.get("text", "")) or fact.get("name", "")
+
+    def reading_slots(self, fact: dict):
+        """Yield (verb text, from role, to role) for each gap between two slots of a reading.
+
+        This is ConQuer's mix-fix `MFix` read off ORM's positional-slot spelling: the text
+        between `{i}` and `{j}` is the verb part that steps from role i to role j.
+        """
+        for rd in fact.get("readings", []):
+            seq = rd.get("roleSequence", [])
+            pieces = _SLOT.split(rd.get("text", ""))
+            # pieces alternate: literal, index, literal, index, ..., literal
+            for k in range(1, len(pieces) - 2, 2):
+                verb = pieces[k + 1].strip()
+                a, b = int(pieces[k]), int(pieces[k + 2])
+                if verb and a < len(seq) and b < len(seq):
+                    yield verb, seq[a], seq[b]

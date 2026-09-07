@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Tests for `--explain`: the sentence, and each section of the interpretation report.
+
+The report exists to be read before a query runs, so what it *says* is the contract, not just
+that it says something. Each case asserts on one section:
+
+    says(s)       the verbalised sentence contains s
+    resolved(a,b) some resolution line mentions both a and b
+    expands(s)    the Expanded list mentions s
+    requires(s)   the Requires list mentions s
+    checks(s)     the Worth-checking list mentions s
+    silent(sec)   that section is empty -- guards against warning on everything
+
+    test_verbalise.py [-v] [--only SUBSTRING]
+"""
+
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+
+import parser as parser_mod      # noqa: E402
+import verbalise as verb_mod     # noqa: E402
+
+
+def says(s):            return ("sentence", s)
+def resolved(a, b):     return ("resolved", (a, b))
+def expands(s):         return ("expanded", s)
+def requires(s):        return ("requires", s)
+def checks(s):          return ("checks", s)
+def silent(section):    return ("silent", section)
+
+
+CASES = [
+ ("a plain path reads as a sentence",
+  "Employee has EmployeeName", says("each Employee has EmployeeName")),
+
+ ("LIST names the columns first",
+  "LIST n FROM Employee has EmployeeName n", says("List n for each Employee")),
+
+ ("a variable is named in the sentence",
+  "LIST n FROM Employee has EmployeeName n", says("(called n)")),
+
+ ("a sub-expression reads as a bracketed aside",
+  "LIST n FROM Employee [has Department: 'ENG'] has EmployeeName n",
+  says("[has Department")),
+
+ ("each verb reports the fact type it resolved to",
+  "Employee has Department",
+  resolved("Employee has", "EmployeeHasDepartment")),
+
+ ("and what that fact type reaches",
+  "Employee has Department", resolved("Employee has", "reaching Department")),
+
+ ("a multi-hop path reports every step",
+  "Employee has Assignment has Project",
+  resolved("Assignment has", "Project")),
+
+ ("a role reference reports which role of which fact type",
+  "Employee has EmployeeHasManagerEmployee",
+  resolved("Employee has", "EmployeeHasManagerEmployee role")),
+
+ # -- Expanded: the abbreviations the lowering silently materialises -----------
+ ("a denotation reports that the reference scheme was walked",
+  "Employee has Department: 'ENG'", expands("reference scheme")),
+
+ ("and names the value the comparison is really against",
+  "Employee has Department: 'ENG'", expands("DepartmentCode")),
+
+ ("an abstract denotation reports that it binds the instance, not the value",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Department d "
+  "AND ALSO has EmployeeSalary s WHERE s > THE AVERAGE Employee [has Department: !d] "
+  "has EmployeeSalary",
+  expands("not to its identifying value")),
+
+ # -- Requires: the reason the BIRD query silently returned nothing ------------
+ ("reading an optional role is reported as a requirement",
+  "Employee has EmployeeSalary", requires("must actually have")),
+
+ ("and names the role, so the reader can judge it",
+  "Employee has EmployeeSalary", requires("EmployeeSalary")),
+
+ ("a mandatory role is not reported -- the list stays short enough to read",
+  "Employee has EmployeeName", silent("requires")),
+
+ ("a path through an optional foreign key is reported",
+  "Employee has EmployeeHasManagerEmployee has EmployeeHasManagerManager",
+  requires("must actually have")),
+
+ # -- Worth checking ----------------------------------------------------------
+ ("an aggregate warns about fan-out",
+  "THE AVERAGE Employee has EmployeeSalary", checks("fans out")),
+
+ ("a set comparison explains its quantifier",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "WHICH ARE ALL IN Employee: 4 has Assignment has Project",
+  checks("whole set")),
+
+ ("SOME explains that it is not correlated by position",
+  "LIST n FROM Employee has EmployeeName n WHERE SOME Department has DepartmentCode: 'ENG'",
+  checks("tied to the enclosing query only through variables")),
+
+ ("a plain path warns about nothing",
+  "Employee has EmployeeName", silent("checks")),
+
+ # -- operators read back in words --------------------------------------------
+ ("AND ALSO", "Employee has EmployeeName AND ALSO has Department", says("and also")),
+ ("BUT NOT", "Employee has EmployeeName BUT NOT has Department", says("but not")),
+ ("OR OTHERWISE",
+  "Employee has Department: 'ENG' OR OTHERWISE has Department: 'HR'", says("or otherwise")),
+ ("DISTINCT", "DISTINCT Employee has Department", says("the distinct")),
+ ("ONLY (Fr)", "ONLY Employee has EmployeeName", says("only the start of")),
+ ("a comparison reads as words",
+  "Employee has EmployeeSalary > 100000", says("is greater than")),
+ ("WHICH ARE ALL IN reads as a quantifier",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "WHICH ARE ALL IN Employee: 4 has Assignment has Project",
+  says("which are all among")),
+ ("IS DISJOINT FROM reads as a quantifier",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
+  "IS DISJOINT FROM Employee: 2 has Assignment has Project",
+  says("which share none of")),
+ ("an aggregate reads as words", "THE COUNT OF Employee", says("the number of")),
+ ("ORDERED reads as words",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING",
+  says("ordered by s descending")),
+]
+
+
+def check(interp, expect):
+    kind, arg = expect
+    if kind == "sentence":
+        return (arg.lower() in interp.text().lower()), interp.text()
+    if kind == "resolved":
+        a, b = arg
+        hit = any(a.lower() in t.lower() and b.lower() in m.lower()
+                  for t, m in interp.resolved)
+        return hit, "; ".join("%s -> %s" % r for r in interp.resolved) or "(nothing resolved)"
+    if kind == "silent":
+        got = {"requires": interp.requires, "checks": interp.checks,
+               "expanded": interp.expanded}[arg]
+        return (not got), ("empty" if not got else "; ".join(got))
+    got = {"expanded": interp.expanded, "requires": interp.requires,
+           "checks": interp.checks}[kind]
+    hit = any(arg.lower() in g.lower() for g in got)
+    return hit, "; ".join(got) or "(empty)"
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--model", default=os.path.join(HERE, ".work", "company.ccm.json"))
+    p.add_argument("--only")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    if not os.path.exists(args.model):
+        print("fixture missing: run ./run-tests.sh first (it builds %s)" % args.model)
+        return 2
+    model = json.load(open(args.model))
+    lexicon = parser_mod.Lexicon(model)
+
+    cases = [c for c in CASES if not args.only or args.only.lower() in c[0].lower()]
+    passed = 0
+    for name, query, expect in cases:
+        try:
+            interp = verb_mod.explain(model, query, lexicon)
+            ok, detail = check(interp, expect)
+        except Exception as e:
+            ok, detail = False, "%s: %s" % (type(e).__name__, e)
+        passed += ok
+        if ok:
+            print("ok    %-56s %s" % (name, detail[:60] if args.verbose else ""))
+        else:
+            print("FAIL  %s\n        %s\n        got: %s" % (name, query, detail[:400]))
+    print("\n%d passed, %d failed, %d total" % (passed, len(cases) - passed, len(cases)))
+    return 0 if passed == len(cases) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

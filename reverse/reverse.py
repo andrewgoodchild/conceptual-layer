@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Reverse engineer an ORM model from a relational database.
+
+    reverse.py DB.sqlite -o out/                 SQLite file
+    reverse.py --json catalog.json -o out/       fixture
+    reverse.py --dsn "postgresql://..." -o out/  live server (needs a DB-API driver)
+
+Writes three things into the output directory:
+
+    <name>.ccm.json   the draft Common Core Model, including the relational mapping
+    <name>.orm        the same schema as a NORMA file, for refinement
+    <name>.report.md  the worklist -- what was guessed, what was skipped, what is blocked
+
+The model is a DRAFT. See refererence/relational-to-orm-reverse-engineering.md.
+"""
+
+import argparse
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import catalog as catalog_mod          # noqa: E402
+import derive as derive_mod            # noqa: E402
+import ormxml                          # noqa: E402
+
+CONFIDENCE_ORDER = {"blocker-adjacent": 0, "guess": 1, "heuristic": 2, "sound": 3}
+
+
+def render_report(report, source) -> str:
+    s = report.summary
+    lines = [
+        "# Reverse engineering report",
+        "",
+        "Source: `%s`" % source,
+        "",
+        "> \"In practice, any draft ORM schema obtained by reverse engineering usually needs",
+        "> many refinements.\"",
+        ">",
+        "> — Halpin, Evans, Hallock & MacLean, *Database Modeling with Microsoft Visio for",
+        "> Enterprise Architects* (2003), ch. 8",
+        "",
+        "## What was derived",
+        "",
+        "| | |",
+        "|---|---|",
+        "| Tables read | %d |" % s["tables"],
+        "| Entity types | %d |" % s["entityTypes"],
+        "| Value types | %d |" % s["valueTypes"],
+        "| Fact types | %d |" % s["factTypes"],
+        "| Constraints | %d |" % s["constraints"],
+        "",
+    ]
+
+    if report.blockers:
+        lines += ["## Blockers", "",
+                  "These stopped part of the derivation. Fix them and re-run.", ""]
+        for b in report.blockers:
+            lines += ["### `%s` — %s" % (b["subject"], b["rule"]),
+                      "", b["message"], "", "**Do:** %s" % b["action"], ""]
+    else:
+        lines += ["## Blockers", "", "None.", ""]
+
+    if report.refinements:
+        lines += [
+            "## Refinements", "",
+            "Ordered least trustworthy first. Confidence is the column from the rule table in",
+            "`refererence/relational-to-orm-reverse-engineering.md` §6: **sound** rules are",
+            "recoverable from the catalog alone, **heuristic** rules are a reading of a shape",
+            "that has other explanations, **guess** rules are name-based and prove nothing.",
+            "",
+        ]
+        ordered = sorted(report.refinements,
+                         key=lambda r: (CONFIDENCE_ORDER.get(r["confidence"], 9), r["rule"]))
+        current = None
+        for r in ordered:
+            if r["confidence"] != current:
+                current = r["confidence"]
+                lines += ["### %s" % current.replace("-", " ").title(), ""]
+            lines += ["- **`%s`** *(%s)* — %s" % (r["subject"], r["rule"], r["message"]),
+                      "  **Do:** %s" % r["action"], ""]
+
+    lines += [
+        "## Next",
+        "",
+        "1. Open the `.orm` file in NORMA (or FactEngine Boston) and work through the list above.",
+        "2. Renaming predicates first: every reading here is `{0} has {1}`, generated from",
+        "   column names, and nothing in the database records what the fact actually says.",
+        "3. Keep the `.ccm.json`. It carries the relational mapping, which the `.orm` file",
+        "   cannot hold (`core/model.md` §6) and which the compiler needs to reach the data.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("sqlite", nargs="?", help="path to a SQLite database file")
+    src.add_argument("--json", help="a catalog fixture in JSON")
+    src.add_argument("--dsn", help="a database URL for a live server")
+    p.add_argument("--schema", default="public", help="server schema for --dsn")
+    p.add_argument("-o", "--out", default=".", help="output directory")
+    p.add_argument("-n", "--name", help="base name for the output files")
+    p.add_argument("--infer-fks", action="store_true",
+                   help="report undeclared foreign keys guessed from column names (rule 9); "
+                        "always reported, never applied")
+    args = p.parse_args(argv)
+
+    if args.sqlite:
+        cat, source = catalog_mod.from_sqlite(args.sqlite), args.sqlite
+        default_name = os.path.splitext(os.path.basename(args.sqlite))[0]
+    elif args.json:
+        cat, source = catalog_mod.from_json(args.json), args.json
+        default_name = os.path.splitext(os.path.basename(args.json))[0]
+    else:
+        try:
+            import sqlalchemy
+            conn = sqlalchemy.create_engine(args.dsn).raw_connection()
+        except ImportError:
+            p.error("--dsn needs SQLAlchemy, or open the connection yourself and call "
+                    "catalog.from_dbapi()")
+        cat, source = catalog_mod.from_dbapi(conn, args.schema), args.dsn
+        default_name = args.schema
+
+    name = args.name or default_name
+    model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks)
+    model["id"] = name
+    model["name"] = "%s (draft, reverse engineered)" % name
+
+    os.makedirs(args.out, exist_ok=True)
+    ccm_path = os.path.join(args.out, name + ".ccm.json")
+    orm_path = os.path.join(args.out, name + ".orm")
+    rep_path = os.path.join(args.out, name + ".report.md")
+
+    with open(ccm_path, "w") as fh:
+        json.dump(model, fh, indent=2)
+        fh.write("\n")
+    with open(orm_path, "wb") as fh:
+        fh.write(ormxml.export(model))
+    with open(rep_path, "w") as fh:
+        fh.write(render_report(report, source))
+
+    s = report.summary
+    print("%s: %d tables -> %d entity types, %d value types, %d fact types, %d constraints"
+          % (name, s["tables"], s["entityTypes"], s["valueTypes"], s["factTypes"],
+             s["constraints"]))
+    print("  %s" % ccm_path)
+    print("  %s" % orm_path)
+    print("  %s   (%d blockers, %d refinements)"
+          % (rep_path, s["blockers"], s["refinements"]))
+    return 1 if report.blockers else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

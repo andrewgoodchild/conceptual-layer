@@ -1,0 +1,763 @@
+"""Lower a parsed ConQuer-92 path expression to a Common Core Model query block.
+
+This is the pass core/model.md section 0 describes: the AST keeps ConQuer's algebra, where
+the report's typing rules apply and where verbalisation would run; the CCM block is flat,
+fully explicit, and one step from SQL.
+
+What this pass does, in the language of that table:
+  G2  flattens concatenation into nodes + steps + unifications
+  A1  materialises HdCoerce/TlCoerce -- comparing an entity to a literal walks its
+      reference scheme as real enter/exit steps
+  A2  expands denotations Type: 'value' through Idf(x), including composite identifiers
+  A3  drops hd/tl: they live here, as the (head, tail) pair each lowering returns, and
+      become Projections
+"""
+
+from __future__ import annotations
+
+import contextlib
+from typing import Dict, List, Optional, Tuple
+
+import parser as cq
+from parser import Ambiguous, ParseError
+
+
+def named_vars(ast, out=None):
+    """Variables an expression names explicitly, as in `Track t` or `Genre g`.
+
+    Not `!x` denotations: those bind only when the name is free and otherwise refer to an
+    enclosing binding, so hiding them would break correlation, which is the whole point of
+    writing `!x`.
+    """
+    out = set() if out is None else out
+    if isinstance(ast, cq.TypeSpec):
+        if ast.var:
+            out.add(ast.var)
+        if ast.denotation is not None and not isinstance(ast.denotation, tuple):
+            named_vars(ast.denotation, out)
+    elif isinstance(ast, cq.Seq):
+        for p in ast.parts:
+            if isinstance(p, tuple):
+                target = p[1] if p[0] == "filter" else p[2]
+                if target is not None:
+                    named_vars(target, out)
+            else:
+                named_vars(p, out)
+    elif isinstance(ast, cq.SubExpr):
+        for p in ast.parts:
+            named_vars(p, out)
+    elif isinstance(ast, (cq.Binary, cq.Compare, cq.SetCompare)):
+        named_vars(ast.left, out)
+        named_vars(ast.right, out)
+    elif isinstance(ast, cq.Where):
+        named_vars(ast.path, out)
+    elif isinstance(ast, cq.Named):
+        out.add(ast.name)
+        named_vars(ast.path, out)
+    elif isinstance(ast, (cq.Distinct, cq.Front, cq.Aggregate)):
+        named_vars(ast.path, out)
+    elif isinstance(ast, cq.Arith):
+        named_vars(ast.left, out)
+        named_vars(ast.right, out)
+    elif isinstance(ast, cq.Call):
+        for a in ast.args:
+            named_vars(a, out)
+    return out
+
+
+def binds_nothing(ast) -> bool:
+    """Does this operand name anything the rest of the query could refer to?
+
+    A variable (`Genre g`), an abstract denotation (`Genre: !g`), or a nested aggregate all
+    make an operand referable, so it has to share the block. An operand that names nothing
+    can only filter, which is exactly Fr.
+    """
+    if isinstance(ast, cq.TypeSpec):
+        if ast.var:
+            return False
+        d = ast.denotation
+        if isinstance(d, tuple):          # a composite or !x denotation names something
+            return False
+        return d is None or binds_nothing(d)
+    if isinstance(ast, cq.Seq):
+        for p in ast.parts:
+            if isinstance(p, tuple):
+                if p[0] == "filter":
+                    if not binds_nothing(p[1]):
+                        return False
+                elif p[2] is not None and not binds_nothing(p[2]):
+                    return False
+            elif not binds_nothing(p):
+                return False
+        return True
+    if isinstance(ast, cq.SubExpr):
+        return all(binds_nothing(p) for p in ast.parts)
+    if isinstance(ast, (cq.Constant, cq.ImplicitHead, cq.VarRef, cq.RoleSpec)):
+        return True
+    return False                    # conditions, comparisons, aggregates: keep them in-block
+
+
+class Lowering:
+    def __init__(self, lexicon: cq.Lexicon):
+        self.lex = lexicon
+        self.n = 0
+        self.vars: Dict[str, str] = {}
+        self.by_concept: Dict[str, List[str]] = {}
+        self.agg_names: Dict[str, str] = {}
+        self.node_concept: Dict[str, str] = {}   # global: a sub-block may name a parent's node
+
+    def fresh(self, prefix: str) -> str:
+        self.n += 1
+        return "%s%d" % (prefix, self.n)
+
+    # -- block construction ------------------------------------------------
+
+    def new_block(self) -> dict:
+        return {"nodeType": "block", "id": self.fresh("b"), "nodes": [], "steps": [],
+                "unifications": [], "conditions": [], "calculations": [],
+                "subBlocks": [], "projections": []}
+
+    def node(self, block, concept, name=None) -> str:
+        nid = self.fresh("n")
+        entry = {"id": nid, "concept": concept}
+        if name:
+            entry["name"] = name
+        block["nodes"].append(entry)
+        self.node_concept[nid] = concept
+        self.by_concept.setdefault(concept, []).append(nid)
+        return nid
+
+    def enter(self, block, from_node, role, join="inner") -> str:
+        fact = self.lex.role_owner[role]
+        to = self.node(block, fact)
+        block["steps"].append({"id": self.fresh("s"), "kind": "enter", "role": role,
+                               "from": from_node, "to": to, "join": join})
+        return to
+
+    def exit(self, block, fact_node, role) -> str:
+        to = self.node(block, self.lex.roles[role]["player"])
+        block["steps"].append({"id": self.fresh("s"), "kind": "exit", "role": role,
+                               "from": fact_node, "to": to, "join": "inner"})
+        return to
+
+    def unify(self, block, a, b):
+        if a == b:
+            return
+        for u in block["unifications"]:
+            if a in u["nodes"] or b in u["nodes"]:
+                u["nodes"] = sorted(set(u["nodes"]) | {a, b})
+                return
+        block["unifications"].append({"id": self.fresh("u"), "nodes": [a, b]})
+
+    # -- verb resolution (the schema-driven, ambiguous part) ---------------
+
+    def resolve_move(self, verb, head_concept, target):
+        """Which step does this verb part mean, given where the path already is?
+
+        Three shapes, because an ORM fact type is also a Concept (core/model.md G1):
+          ("enter_exit", from, to)  the ordinary traversal  p then q-reversed
+          ("enter", from, None)     the path stops at the fact instance itself --
+                                    `Employee has Assignment`, where Assignment is the
+                                    objectified fact type, not a role player
+          ("exit", None, to)        the path is already at a fact instance and reads another
+                                    of its roles -- `... Assignment has Project`
+        """
+        head_fact = self.lex.fact_behind(head_concept)
+        if head_fact is not None and head_concept != head_fact:
+            head_concept = head_fact
+        if head_fact is not None:
+            viable = list(self.lex.concepts[head_fact]["roles"]) \
+                if self.verb_names(verb, head_fact) else []
+            if isinstance(target, cq.RoleSpec):
+                named = [r for r in viable if r["id"] in target.roles]
+                if named:
+                    viable = named
+            elif target is not None and isinstance(target, cq.TypeSpec):
+                # If none of this fact type's own roles reaches the named target, the verb
+                # is not an exit at all -- it starts a new fact type hanging off the
+                # objectified one. Fall through rather than picking a wrong role.
+                viable = [r for r in viable
+                          if self.lex.compatible(r["player"], target.concept)]
+                if len(viable) > 1:
+                    # A ring: several roles of this fact type are played by the named type.
+                    # A role whose own name is what was typed is the one meant.
+                    typed = self.lex.concepts[target.concept]["name"].casefold()
+                    exact = [r for r in viable if (r.get("name") or "").casefold() == typed]
+                    if exact:
+                        viable = exact
+            if len(viable) == 1:
+                return ("exit", None, viable[0]["id"])
+            if len(viable) > 1:
+                raise Ambiguous(
+                    "%r from %s could reach %s -- name the type it reaches"
+                    % (verb, self.lex.concepts[head_concept]["name"],
+                       ", ".join(self.lex.concepts[r["player"]]["name"] for r in viable)))
+
+        if isinstance(target, cq.RoleSpec):
+            # Appendix B.2 <role reference>: the name says which role to enter by, which is
+            # the only way to walk into a ring fact type.
+            enter = [self.lex.roles[rid] for rid in target.roles
+                     if self.lex.compatible(self.lex.roles[rid]["player"], head_concept)]
+            if len(enter) == 1:
+                return ("enter", enter[0]["id"], None)
+            if len(enter) > 1:
+                raise Ambiguous("%r names %d roles reachable from %s"
+                                % (target.text, len(enter),
+                                   self.lex.concepts[head_concept]["name"]))
+            raise ParseError("%r is not a role %s can play"
+                             % (target.text, self.lex.concepts[head_concept]["name"]))
+
+        if target is not None and isinstance(target, cq.TypeSpec):
+            target_fact = self.lex.fact_behind(target.concept)
+            if target_fact is not None:
+                entries = [r for r in self.lex.concepts[target_fact]["roles"]
+                           if self.lex.compatible(r["player"], head_concept)]
+                if len(entries) == 1:
+                    return ("enter", entries[0]["id"], None)
+                if len(entries) > 1:
+                    raise Ambiguous(
+                        "%s plays %d roles in %s; say which"
+                        % (self.lex.concepts[head_concept]["name"], len(entries),
+                           self.lex.concepts[target_fact]["name"]))
+
+        _, from_role, to_role = self.resolve_verb(verb, head_concept, target)
+        return ("enter_exit", from_role, to_role)
+
+    def verb_names(self, verb, fact) -> bool:
+        """Does this verb part name `fact` at all?
+
+        Which role it exits by is deliberately not asked: section 6.1's role-exit p-reversed
+        is defined for every role of the fact type, and a reading says how to verbalise the
+        fact, not which exits exist. The target type narrows it; if nothing narrows it,
+        resolve_move raises rather than guessing.
+        """
+        return any(f == fact for f, _, _ in self.lex.verbs.get(verb.casefold(), []))
+
+    def resolve_verb(self, verb: str, head_concept: str, target) -> Tuple[str, str, str]:
+        candidates = self.lex.verbs.get(verb.casefold(), [])
+        viable = [c for c in candidates
+                  if self.lex.compatible(self.lex.roles[c[1]]["player"], head_concept)]
+        if target is not None and isinstance(target, cq.TypeSpec):
+            narrowed = [c for c in viable
+                        if self.lex.compatible(self.lex.roles[c[2]]["player"], target.concept)]
+            if narrowed:
+                viable = narrowed
+        if not viable:
+            name = self.lex.concepts[head_concept]["name"]
+            raise ParseError(
+                "no fact type reads %r starting from %s%s"
+                % (verb, name,
+                   "" if target is None or not isinstance(target, cq.TypeSpec)
+                   else " and reaching %s" % self.lex.concepts[target.concept]["name"]))
+        if len(viable) > 1:
+            names = [self.lex.concepts[c[0]]["name"] for c in viable]
+            hint = " -- name the type it reaches"
+            if target is not None and isinstance(target, cq.TypeSpec):
+                wanted = self.lex.concepts[target.concept]["name"]
+                inverse = [v for verb2, cands in self.lex.verbs.items() for v in cands
+                           if self.lex.compatible(self.lex.roles[v[2]]["player"],
+                                                  target.concept)
+                           and self.lex.compatible(self.lex.roles[v[1]]["player"],
+                                                   head_concept)]
+                hint = (" and none of them reaches %s; the fact type may read the other way "
+                        "round, so try the inverse verb (\"is of\")" % wanted) \
+                    if not inverse else hint
+            raise Ambiguous(
+                "%r from %s is ambiguous between %s%s"
+                % (verb, self.lex.concepts[head_concept]["name"],
+                   ", ".join(names[:8]) + (", ..." if len(names) > 8 else ""), hint))
+        return viable[0]
+
+    # -- denotations (A2) --------------------------------------------------
+
+    def apply_denotation(self, block, node, concept, denotation):
+        """Type: 'value'. Walk Idf(x) and compare the identifying values to the literals."""
+        concept_def = self.lex.concepts[concept]
+
+        # Type: !x binds x to the abstract instance (section 6.8), whatever the type's kind.
+        # This has to come before the value-type branch or !x is read as a literal.
+        if isinstance(denotation, tuple) and denotation and denotation[0] == "!":
+            name = denotation[1]
+            if name in self.vars:
+                self.unify(block, self.vars[name], node)
+            else:
+                self.vars[name] = node
+            return
+
+        if concept_def["kind"] == "value":
+            block["conditions"].append(self.compare_condition(
+                "=", {"kind": "node", "node": node}, self.constant_value(denotation, concept)))
+            return
+
+        identifier = concept_def.get("identifier") or []
+        if not identifier:
+            raise ParseError("%s has no preferred identifier, so %s: ... cannot be expanded"
+                             % (concept_def["name"], concept_def["name"]))
+
+        items = list(denotation) if isinstance(denotation, tuple) else [denotation]
+        if len(items) != len(identifier):
+            raise ParseError("%s is identified by %d role(s); %d denotation(s) given"
+                             % (concept_def["name"], len(identifier), len(items)))
+
+        for role_id, item in zip(identifier, items):
+            fact = self.lex.role_owner[role_id]
+            others = [r for r in self.lex.concepts[fact]["roles"] if r["id"] != role_id]
+            if not others:
+                raise ParseError("identifying fact type %s has no other role"
+                                 % self.lex.concepts[fact]["name"])
+            fact_node = self.enter(block, node, role_id)
+            value_node = self.exit(block, fact_node, others[0]["id"])
+            target_concept = others[0]["player"]
+            if isinstance(item, cq.Constant):
+                block["conditions"].append(self.compare_condition(
+                    "=", {"kind": "node", "node": value_node},
+                    self.constant_value(item, target_concept)))
+            else:
+                h, _ = self.lower(block, item)
+                self.unify(block, value_node, h)
+
+    def constant_value(self, item, concept) -> dict:
+        lexical = item.lexical if isinstance(item, cq.Constant) else str(item)
+        dt = self.lex.concepts.get(concept, {}).get("dataType")
+        if dt is None:
+            # No concept to take a type from -- an aggregate's $scalar, say. Falling back to
+            # text bound `COUNT(..) > 1` as the string '1', and SQLite orders every integer
+            # below every string, so the comparison was always false.
+            numeric = isinstance(item, cq.Constant) and item.numeric
+            dt = {"name": ("decimal" if "." in lexical else "integer") if numeric else "text"}
+        return {"kind": "constant", "dataType": dt, "lexical": lexical}
+
+    @staticmethod
+    def compare_condition(op, left, right) -> dict:
+        return {"kind": "compare", "op": op, "left": left, "right": right}
+
+    # -- the recursion -----------------------------------------------------
+
+    def lower(self, block, ast, head: Optional[str] = None) -> Tuple[str, str]:
+        """Return (head node, tail node) for `ast`, adding to `block`."""
+
+        if isinstance(ast, cq.RoleSpec):
+            # A bare role reference in a value position means the role's player.
+            player = self.lex.roles[ast.roles[0]]["player"]
+            node = head if (head is not None and self._reusable(block, head, player)) \
+                else self.node(block, player)
+            return node, node
+
+        if isinstance(ast, cq.VarRef):
+            if ast.name not in self.vars:
+                raise ParseError("%r is not bound anywhere in this query" % ast.name)
+            node = self.vars[ast.name]
+            return node, node
+
+        if isinstance(ast, cq.ImplicitHead):
+            if head is None:
+                raise ParseError("a path starting with a verb needs something to continue "
+                                 "from; put a type before it")
+            return head, head
+
+        if isinstance(ast, cq.TypeSpec):
+            if ast.var and ast.var in self.vars:
+                node = self.vars[ast.var]
+                if head is not None:
+                    self.unify(block, head, node)
+            elif head is not None and self._reusable(block, head, ast.concept):
+                # "... has EmployeeName" names the type the path just reached; that is a
+                # restatement of the node, not a second one to join to it.
+                node = head
+                if ast.var:
+                    self.vars[ast.var] = node
+            else:
+                node = self.node(block, ast.concept, ast.var)
+                if ast.var:
+                    self.vars[ast.var] = node
+                if head is not None:
+                    self.unify(block, head, node)
+            if ast.denotation is not None:
+                self.apply_denotation(block, node, ast.concept, ast.denotation)
+            return node, node
+
+        if isinstance(ast, (cq.Arith, cq.Call)):
+            node = self.scalar(block, ast)
+            return node, node
+
+        if isinstance(ast, cq.Constant):
+            node = self.node(block, "$constant")
+            return node, node
+
+        if isinstance(ast, cq.Seq):
+            h, t = self.lower(block, ast.parts[0], head)
+            for part in ast.parts[1:]:
+                if part[0] == "filter":              # [ ... ] constrains the head, not the tail
+                    if binds_nothing(part[1]):
+                        sub = self.new_block()
+                        h2, _ = self.lower(sub, part[1], t)
+                        self.unify(sub, t, h2)
+                        block["subBlocks"].append(sub)
+                    else:
+                        self.lower(block, part[1], t)
+                    continue
+                _, verb, target = part
+                concept = self.concept_of(t)
+                kind, from_role, to_role = self.resolve_move(verb, concept, target)
+                if kind == "enter_exit":
+                    t = self.exit(block, self.enter(block, t, from_role), to_role)
+                elif kind == "enter":
+                    t = self.enter(block, t, from_role)
+                    if isinstance(target, cq.RoleSpec):
+                        target = None            # the role name only said which way to go
+                    elif target is not None and isinstance(target, cq.TypeSpec) \
+                            and target.denotation is None and target.var is None:
+                        target = None            # the target only named where to stop
+                else:
+                    t = self.exit(block, t, to_role)
+                if target is not None:
+                    if isinstance(target, cq.Constant):
+                        block["conditions"].append(self.compare_condition(
+                            "=", {"kind": "node", "node": t},
+                            self.constant_value(target, self.concept_of(t))))
+                    else:
+                        th, _ = self.lower(block, target, t)
+                        self.unify(block, t, th)
+            return h, t
+
+        if isinstance(ast, cq.SubExpr):
+            base = head if head is not None else None
+            first_h = None
+            for part in ast.parts:
+                h, _ = self.lower(block, part, base)
+                if first_h is None:
+                    first_h = h
+                    base = h
+                else:
+                    self.unify(block, first_h, h)
+            return first_h, first_h
+
+        if isinstance(ast, cq.Named):
+            h, t = self.lower(block, ast.path, head)
+            self.vars[ast.name] = t
+            return h, t
+
+        if isinstance(ast, cq.Front):
+            # Fr sets tl = hd: the path becomes a filter on its own head.
+            h, _ = self.lower(block, ast.path, head)
+            return h, h
+
+        if isinstance(ast, cq.Distinct):
+            h, t = self.lower(block, ast.path, head)
+            block["distinct"] = True
+            return h, t
+
+        if isinstance(ast, cq.Where):
+            h, t = self.lower(block, ast.path, head)
+            cond = self.lower_condition(block, ast.condition, h)
+            block["conditions"].append(cond)
+            return h, t
+
+        if isinstance(ast, cq.Binary):
+            return self.lower_binary(block, ast, head)
+
+        if isinstance(ast, cq.Compare):
+            h, t = self.lower(block, ast.left, head)
+            if isinstance(ast.right, cq.Constant):
+                right = self.constant_value(ast.right, self.concept_of(t))
+            else:
+                rh, _ = self.lower(block, ast.right)
+                right = {"kind": "node", "node": rh}
+            block["conditions"].append(self.compare_condition(
+                ast.op, {"kind": "node", "node": t}, right))
+            return h, t
+
+        if isinstance(ast, cq.SetCompare):
+            return self.lower_set_compare(block, ast, head)
+
+        if isinstance(ast, cq.Aggregate):
+            return self.lower_aggregate(block, ast)
+
+        raise ParseError("cannot lower %s" % type(ast).__name__)
+
+    def _reusable(self, block, head, concept) -> bool:
+        """May a TypeSpec restate the head rather than adding a node of its own?
+
+        Only within one block. Across a boundary -- a bag or an existential sub-block, which
+        inherit the enclosing head so an implicit head has something to continue from -- the
+        node has to be new, or the subquery selects from an alias it never declares. The
+        unification the caller adds is what correlates the two.
+        """
+        if not any(n["id"] == head for n in block["nodes"]):
+            return False
+        try:
+            return self.lex.compatible(self.concept_of(head), concept)
+        except ParseError:
+            return False
+
+    def concept_of(self, node_id) -> str:
+        try:
+            return self.node_concept[node_id]
+        except KeyError:
+            raise ParseError("unknown node %s" % node_id)
+
+    FR_OPS = ("and", "or", "butnot")
+
+    @classmethod
+    def fr_chain(cls, ast):
+        """Flatten a left-leaning FrSetOper tree into (leftmost operand, [(op, operand)]).
+
+        `A AND ALSO B OR OTHERWISE C` parses left-associatively, and section 7.3 reads it as
+        one chain of filters over a single head: A supplies the head, B and C constrain it.
+        Keeping the tree shape would make A's filter part of the head, which is what turned
+        OR OTHERWISE into a no-op.
+        """
+        rest = []
+        while isinstance(ast, cq.Binary) and ast.op in cls.FR_OPS:
+            rest.append((ast.op, ast.right))
+            ast = ast.left
+        rest.reverse()
+        return ast, rest
+
+    def lower_binary(self, block, ast, head):
+        if ast.op in ("union", "intersect", "except"):
+            raise ParseError(
+                "%s combines two whole paths; the transpiler lowers only the AND ALSO / "
+                "OR OTHERWISE / BUT NOT forms so far (core/model.md G3 has the set-operation "
+                "tree the CCM defines for it)" % ast.op.upper())
+        if ast.op not in self.FR_OPS:
+            raise ParseError("unknown operator %r" % ast.op)
+
+        base, rest = self.fr_chain(ast)
+        h, _ = self.lower(block, base, head)       # the leftmost operand supplies the head
+        # Once any operand is OR-ed, none of them may be merged into the block: a merged
+        # operand is a hard filter that no later alternative could widen.
+        disjunctive = any(op == "or" for op, _ in rest)
+
+        for op, operand in rest:
+            if op == "and" and not disjunctive and not binds_nothing(operand):
+                # The operand names something the rest of the query may refer to, so it has
+                # to share the block rather than hide in a sub-block.
+                h2, _ = self.lower(block, operand, h)
+                self.unify(block, h, h2)
+                continue
+            # Fr proper: the operand can only constrain the head. Merging it would join, and
+            # a one-to-many leg would multiply the result -- Fr never does.
+            sub = self.new_block()
+            if op == "butnot":
+                sub["negated"] = True
+            # The operator rides on the sub-block, not a list parallel to subBlocks: filter
+            # sub-expressions add blocks of their own, so positions do not line up.
+            sub["_frOp"] = "or" if op == "or" else "and"
+            h2, _ = self.lower(sub, operand, h)
+            self.unify(sub, h, h2)
+            block["subBlocks"].append(sub)
+        return h, h                                # Fr: the tail is the head
+
+    @contextlib.contextmanager
+    def rebinding(self, ast):
+        """Lower `ast` as if its own variable names were fresh.
+
+        A bag block re-expresses a path that may already have been lowered into the enclosing
+        block, so its `Track t` must become a new node in the bag, not a reference to the one
+        outside -- otherwise the subquery selects a column from an alias it does not declare.
+        Names bound further out are left alone, so `!x` correlation still works.
+        """
+        names = named_vars(ast)
+        saved = {n: self.vars[n] for n in names if n in self.vars}
+        for n in names:
+            self.vars.pop(n, None)
+        try:
+            yield
+        finally:
+            for n in names:
+                self.vars.pop(n, None)
+            self.vars.update(saved)
+
+    def lower_set_compare(self, block, ast, head):
+        # P (subset) Q keeps the head/tail pairs of P whose tails all appear as heads of Q,
+        # so P is both the result and the left bag. When the comparison is the whole query
+        # there is no enclosing head yet, so establish one from P first.
+        if head is None:
+            head, _ = self.lower(block, ast.left, None)
+        h = head
+        left_block = self.new_block()
+        with self.rebinding(ast.left):
+            lh, lt = self.lower(left_block, ast.left, h)
+        self.unify(left_block, lh, h)
+        right_block = self.new_block()
+        with self.rebinding(ast.right):
+            _, rt = self.lower(right_block, ast.right)
+        block["conditions"].append(self.set_compare_condition(ast, left_block, lt,
+                                                              right_block, rt))
+        return h, h
+
+    @staticmethod
+    def set_compare_condition(ast, left_block, lt, right_block, rt) -> dict:
+        return {"kind": "setCompare", "op": ast.op,
+                "left": {"block": left_block, "node": lt},
+                "right": {"block": right_block, "node": rt}}
+
+    def lower_aggregate(self, block, ast, _head=None):
+        """Section 6.6's group functions.
+
+        Without GROUPED BY the aggregate is a scalar over its own path, so it lowers into a
+        block of its own and the emitter renders it as a subquery. With GROUPED BY the path
+        is grouped *within the enclosing query*, so it has to share that block -- there is no
+        other way for the grouping attributes and the aggregate to appear side by side.
+        """
+        if ast.group_by:
+            _, it = self.lower(block, ast.path)
+            if ast.over:
+                if ast.over not in self.vars:
+                    raise ParseError("%r IN names an attribute the path does not bind"
+                                     % ast.over)
+                it = self.vars[ast.over]
+            context = []
+            for name in ast.group_by:
+                if name not in self.vars:
+                    raise ParseError("GROUPED BY %r, but %r is not bound by this query"
+                                     % (name, name))
+                context.append(self.vars[name])
+            calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,
+                    "arguments": [{"kind": "node", "node": it}],
+                    "aggregation": {"context": context, "distinct": ast.distinct}}
+            node = self.node(block, "$scalar")
+            calc["_result"] = node
+            self.agg_names[node] = ast.func
+            block["calculations"].append(calc)
+            return node, node
+
+        inner = self.new_block()
+        _, it = self.lower(inner, ast.path)
+        if ast.over:
+            if ast.over not in self.vars:
+                raise ParseError("%r IN names an attribute the path does not bind" % ast.over)
+            it = self.vars[ast.over]
+        calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,
+                "arguments": [{"kind": "node", "node": it}],
+                "aggregation": {"context": "universal", "distinct": ast.distinct},
+                "_block": inner}
+        node = self.node(block, "$scalar")
+        calc["_result"] = node
+        self.agg_names[node] = ast.func
+        block["calculations"].append(calc)
+        return node, node
+
+    def scalar(self, block, ast) -> str:
+        """Section 6.3's f(P1..Pn), as a Calculation whose result is a node."""
+        calc = {"id": self.fresh("calc"), "function": self.function_id(ast),
+                "arguments": [self.scalar_value(block, a) for a in self.scalar_args(ast)]}
+        node = self.node(block, "$scalar")
+        calc["_result"] = node
+        block["calculations"].append(calc)
+        return node
+
+    @staticmethod
+    def scalar_args(ast):
+        return [ast.left, ast.right] if isinstance(ast, cq.Arith) else ast.args
+
+    def function_id(self, ast) -> str:
+        name = ast.op if isinstance(ast, cq.Arith) else ast.name.casefold()
+        fid = "fn." + name
+        if self.lex.model.get("functions") and \
+                not any(f["id"] == fid for f in self.lex.model["functions"]):
+            raise ParseError("no function %r in this model; model.md §3 keeps the function "
+                             "table as model data, so add it there" % name)
+        return fid
+
+    def scalar_value(self, block, ast) -> dict:
+        if isinstance(ast, cq.Constant):
+            return {"kind": "constant",
+                    "dataType": {"name": "numeric" if ast.numeric else "text"},
+                    "lexical": ast.lexical}
+        if isinstance(ast, (cq.Arith, cq.Call)):
+            # A nested calculation is referenced through the node its result is bound to,
+            # so the emitter resolves it the same way as any other value.
+            return {"kind": "node", "node": self.scalar(block, ast)}
+        _, t = self.lower(block, ast)
+        return {"kind": "node", "node": t}
+
+    def lower_condition(self, block, cond, head):
+        if isinstance(cond, cq.Logical):
+            return {"kind": "logical", "op": cond.op,
+                    "operands": [self.lower_condition(block, o, head) for o in cond.operands]}
+        if isinstance(cond, cq.Not):
+            return {"kind": "not", "operand": self.lower_condition(block, cond.operand, head)}
+        if isinstance(cond, cq.Some):
+            # C[Some(P)] = P is non-empty (section 6.4). Nothing ties P's head to the
+            # enclosing path: correlation happens only through variables P names, such as
+            # a Type: !x denotation. Unifying the heads here silently ANDs in a join that
+            # the query never asked for.
+            sub = self.new_block()
+            self.lower(sub, cond.path)
+            return {"kind": "exists", "block": sub}
+        if isinstance(cond, cq.Compare):
+            left = self.value_of(block, cond.left, head)
+            right = self.value_of(block, cond.right, head, like=left)
+            return self.compare_condition(cond.op, left, right)
+        if isinstance(cond, cq.SetCompare):
+            # lower_set_compare appends to block["conditions"]; here the caller wants the
+            # condition itself, so take back the one it just added.
+            self.lower_set_compare(block, cond, head)
+            return block["conditions"].pop()
+        if isinstance(cond, (cq.Seq, cq.TypeSpec, cq.Binary, cq.Distinct,
+                             cq.SubExpr, cq.VarRef, cq.ImplicitHead)):
+            # A bare path used as a condition asserts the path is non-empty -- the same
+            # reading as SOME, but correlated to the head the WHERE hangs off. The parser
+            # accepts this form (parse_condition_atom falls through to parse_fr_level), so
+            # refusing to lower it made `WHERE Employee has Department: 'ENG'` a hard error.
+            sub = self.new_block()
+            h2, _ = self.lower(sub, cond, head)
+            if head is not None:
+                self.unify(sub, head, h2)
+            return {"kind": "exists", "block": sub}
+        raise ParseError("cannot lower condition %s" % type(cond).__name__)
+
+    def value_of(self, block, ast, head, like=None):
+        if isinstance(ast, cq.Constant):
+            concept = "$constant"
+            if like and like.get("kind") == "node":
+                concept = self.concept_of(like["node"])
+            return self.constant_value(ast, concept)
+        if isinstance(ast, cq.VarRef):
+            return {"kind": "node", "node": self.vars[ast.name]}
+        if isinstance(ast, cq.TypeSpec) and ast.var and ast.var in self.vars:
+            return {"kind": "node", "node": self.vars[ast.var]}
+        _, t = self.lower(block, ast, head)
+        return {"kind": "node", "node": t}
+
+
+def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
+    lo = Lowering(lexicon or cq.Lexicon(model))
+    block = lo.new_block()
+    head, tail = lo.lower(block, query.body)
+
+    if query.projections:
+        for name, spec in query.projections:
+            node = None
+            if isinstance(spec, (cq.Arith, cq.Call)):
+                node = lo.scalar(block, spec)
+            elif name in lo.vars:
+                node = lo.vars[name]
+            elif spec is not None and isinstance(spec, cq.TypeSpec):
+                found = lo.by_concept.get(spec.concept, [])
+                if not found:
+                    raise ParseError("%r is not reached by this query, so it cannot be listed"
+                                     % name)
+                node = found[0]
+            else:
+                raise ParseError("%r is neither a variable nor a type in this query" % name)
+            block["projections"].append({
+                "id": lo.fresh("pj"), "name": name, "source": {"kind": "node", "node": node}})
+    else:
+        seen, defaults = set(), []
+        for label, node in (("head", head), ("tail", tail)):
+            if node not in seen:
+                seen.add(node)
+                defaults.append((label, node))
+        for label, node in defaults:
+            concept = lo.concept_of(node)
+            name = lo.agg_names.get(node) or \
+                lo.lex.concepts.get(concept, {}).get("name", label)
+            block["projections"].append({
+                "id": lo.fresh("pj"), "name": name,
+                "source": {"kind": "node", "node": node}})
+
+    block["_ordering"] = query.ordering
+    return block

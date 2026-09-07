@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""One test per derivation rule, on a schema written to isolate it.
+
+`test_scenarios.py` runs whole messy schemas and asserts what comes out. This is the other
+half: each rule in the table of `refererence/relational-to-orm-reverse-engineering.md` §6 gets
+a minimal DDL that exercises it and nothing else, so a failure names the rule rather than the
+scenario. The naming rules (rule 10) get the same treatment, because they are pure functions
+and were the source of several bugs.
+
+    test_rules.py [-v] [--only SUBSTRING]
+"""
+
+import argparse
+import os
+import sqlite3
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+
+import catalog as catalog_mod    # noqa: E402
+import derive as derive_mod      # noqa: E402
+
+
+def build(ddl):
+    path = tempfile.mktemp(suffix=".sqlite")
+    conn = sqlite3.connect(path)
+    conn.executescript(ddl)
+    conn.commit()
+    conn.close()
+    try:
+        return derive_mod.derive(catalog_mod.from_sqlite(path))
+    finally:
+        os.unlink(path)
+
+
+class Model:
+    """Query helpers, so an assertion reads like the rule it is testing."""
+
+    def __init__(self, model, report):
+        self.model, self.report = model, report
+        self.by_id = {c["id"]: c for c in model["concepts"]}
+
+    def concept(self, name, kind=None):
+        for c in self.model["concepts"]:
+            if c["name"] == name and (kind is None or c["kind"] == kind):
+                return c
+        return None
+
+    def fact(self, name):
+        return self.concept(name, "fact")
+
+    def players(self, fact_name):
+        f = self.fact(fact_name)
+        return [self.by_id[r["player"]]["name"] for r in f["roles"]] if f else None
+
+    def identifier(self, entity_name):
+        e = self.concept(entity_name, "entity")
+        return len(e.get("identifier", [])) if e else None
+
+    def mandatory(self, fact_name, ordinal=0):
+        f = self.fact(fact_name)
+        return bool(f["roles"][ordinal].get("isMandatory")) if f else None
+
+    def restriction(self, value_name):
+        v = self.concept(value_name, "value")
+        return (v or {}).get("restriction")
+
+    def reported(self, rule, needle=""):
+        return any(r["rule"] == rule and needle.lower() in
+                   (r["subject"] + " " + r["message"]).lower()
+                   for r in self.report.refinements)
+
+    def mapped_columns(self, role_suffix):
+        for m in self.model.get("mapping", {}).get("roleMap", []):
+            if m["role"].endswith(role_suffix):
+                cols = {c["id"]: c for c in self.model["mapping"]["columns"]}
+                return [cols[c]["name"] for c in m["columns"]]
+        return None
+
+
+# Each case: (rule, what it should do, DDL, assertion over the derived Model)
+CASES = [
+ ("rule 1", "a simple primary key becomes the reference mode",
+  "CREATE TABLE person (person_id INTEGER PRIMARY KEY, person_name VARCHAR(40));",
+  lambda m: m.concept("Person", "entity")["referenceMode"] == "id"
+            and m.identifier("Person") == 1),
+
+ ("rule 1", "a composite key identifies through several roles",
+  "CREATE TABLE seat (row_no INTEGER NOT NULL, seat_no INTEGER NOT NULL,"
+  " occupied CHAR(1), PRIMARY KEY (row_no, seat_no));",
+  lambda m: m.identifier("Seat") == 2 and m.reported("rule 1", "composite")),
+
+ ("rule 2", "a non-key column becomes a binary fact type to a value type",
+  "CREATE TABLE person (person_id INTEGER PRIMARY KEY, nickname VARCHAR(40));",
+  lambda m: m.players("PersonHasNickname") == ["Person", "PersonNickname"]),
+
+ ("rule 2", "NOT NULL makes the entity's role mandatory",
+  "CREATE TABLE person (person_id INTEGER PRIMARY KEY, a VARCHAR(9) NOT NULL, b VARCHAR(9));",
+  lambda m: m.mandatory("PersonHasA") and not m.mandatory("PersonHasB")),
+
+ ("rule 3", "a foreign key becomes a fact type to the referenced entity type",
+  "CREATE TABLE dept (dept_id INTEGER PRIMARY KEY);"
+  "CREATE TABLE emp (emp_id INTEGER PRIMARY KEY, dept_id INTEGER REFERENCES dept(dept_id));",
+  lambda m: m.players("EmpHasDept") == ["Emp", "Dept"]),
+
+ ("rule 3", "a foreign key column names its target, not its own table",
+  "CREATE TABLE invoice (InvoiceId INTEGER PRIMARY KEY);"
+  "CREATE TABLE InvoiceLine (InvoiceLineId INTEGER PRIMARY KEY,"
+  " InvoiceId INTEGER REFERENCES invoice(InvoiceId));",
+  lambda m: m.fact("InvoiceLineHasInvoice") is not None),
+
+ ("rule 3", "two foreign keys to one table stay separate fact types",
+  "CREATE TABLE airport (iata CHAR(3) PRIMARY KEY);"
+  "CREATE TABLE flight (id INTEGER PRIMARY KEY,"
+  " origin CHAR(3) REFERENCES airport(iata), destination CHAR(3) REFERENCES airport(iata));",
+  lambda m: m.players("FlightHasOrigin") == ["Flight", "Airport"]
+            and m.players("FlightHasDestination") == ["Flight", "Airport"]),
+
+ ("rule 4", "a key of wholly foreign keys becomes an n-ary fact type",
+  "CREATE TABLE a (a_id INTEGER PRIMARY KEY);CREATE TABLE b (b_id INTEGER PRIMARY KEY);"
+  "CREATE TABLE ab (a_id INTEGER REFERENCES a(a_id), b_id INTEGER REFERENCES b(b_id),"
+  " PRIMARY KEY (a_id, b_id));",
+  lambda m: m.players("Ab") == ["A", "B"] and not m.fact("Ab").get("isObjectified")),
+
+ ("rule 4", "an association carrying a payload is objectified",
+  "CREATE TABLE a (a_id INTEGER PRIMARY KEY);CREATE TABLE b (b_id INTEGER PRIMARY KEY);"
+  "CREATE TABLE ab (a_id INTEGER REFERENCES a(a_id), b_id INTEGER REFERENCES b(b_id),"
+  " qty INTEGER, PRIMARY KEY (a_id, b_id));",
+  lambda m: m.fact("Ab").get("isObjectified") and m.concept("Ab", "entity") is not None),
+
+ ("rule 4", "a ternary association keeps all three roles",
+  "CREATE TABLE a (a_id INTEGER PRIMARY KEY);CREATE TABLE b (b_id INTEGER PRIMARY KEY);"
+  "CREATE TABLE c (c_id INTEGER PRIMARY KEY);"
+  "CREATE TABLE abc (a_id INTEGER REFERENCES a(a_id), b_id INTEGER REFERENCES b(b_id),"
+  " c_id INTEGER REFERENCES c(c_id), PRIMARY KEY (a_id, b_id, c_id));",
+  lambda m: m.players("Abc") == ["A", "B", "C"]),
+
+ ("rule 4", "a recursive many-to-many gives one fact type with both roles on one player",
+  "CREATE TABLE part (part_no VARCHAR(9) PRIMARY KEY);"
+  "CREATE TABLE bom (parent VARCHAR(9) REFERENCES part(part_no),"
+  " child VARCHAR(9) REFERENCES part(part_no), PRIMARY KEY (parent, child));",
+  lambda m: m.players("Bom") == ["Part", "Part"]),
+
+ ("rule 5", "a single-column UNIQUE becomes a uniqueness constraint on that role",
+  "CREATE TABLE person (person_id INTEGER PRIMARY KEY, email VARCHAR(80) UNIQUE);",
+  lambda m: any(k["kind"] == "uniqueness" and
+                any("PersonHasEmail.email" in r for s in k.get("roleSequences", []) for r in s)
+                for k in m.model["constraints"])),
+
+ ("rule 5", "a composite UNIQUE is reported, not silently dropped",
+  "CREATE TABLE s (id INTEGER PRIMARY KEY, a INTEGER, b INTEGER, UNIQUE (a, b));",
+  lambda m: m.reported("rule 5", "composite unique")),
+
+ ("rule 6", "CHECK ... IN becomes an enumerated value restriction",
+  "CREATE TABLE person (id INTEGER PRIMARY KEY,"
+  " sex CHAR(1) CHECK (sex IN ('M','F','X')));",
+  lambda m: m.restriction("PersonSex")["values"] == ["M", "F", "X"]),
+
+ ("rule 6", "CHECK ... BETWEEN becomes a range restriction",
+  "CREATE TABLE p (id INTEGER PRIMARY KEY, pri INTEGER CHECK (pri BETWEEN 1 AND 5));",
+  lambda m: m.restriction("PPri")["ranges"] == [{"min": "1", "max": "5"}]),
+
+ ("rule 6", "a negated CHECK is reported, not read as a restriction on a column called NOT",
+  "CREATE TABLE p (id INTEGER PRIMARY KEY, s CHAR(1) CHECK (s NOT IN ('x','y')));",
+  lambda m: m.restriction("PS") is None and m.reported("rule 6", "not recognised")),
+
+ ("rule 7", "a one-to-one key-to-key foreign key is read as subtyping, and reported",
+  "CREATE TABLE party (party_id INTEGER PRIMARY KEY);"
+  "CREATE TABLE person (party_id INTEGER PRIMARY KEY REFERENCES party(party_id),"
+  " dob DATE);",
+  lambda m: m.concept("Person", "entity").get("supertypes")
+            and m.reported("rule 7", "person")),
+
+ ("rule 8", "a discriminator beside nullable groups is reported, never applied",
+  "CREATE TABLE party (id INTEGER PRIMARY KEY,"
+  " party_type VARCHAR(8) NOT NULL CHECK (party_type IN ('p','o')),"
+  " dob DATE, abn VARCHAR(11));",
+  lambda m: m.reported("rule 8", "party_type")
+            and not m.concept("Party", "entity").get("supertypes")),
+
+ ("rule 4b", "an association wearing a surrogate key is reported",
+  "CREATE TABLE a (a_id INTEGER PRIMARY KEY);CREATE TABLE b (b_id INTEGER PRIMARY KEY);"
+  "CREATE TABLE ab (id INTEGER PRIMARY KEY, a_id INTEGER NOT NULL REFERENCES a(a_id),"
+  " b_id INTEGER NOT NULL REFERENCES b(b_id), UNIQUE (a_id, b_id));",
+  lambda m: m.reported("rule 4b", "ab")),
+
+ ("rule 4c", "a key that is part foreign key, part sequence is reported as a weak entity",
+  "CREATE TABLE ord (ord_id INTEGER PRIMARY KEY);"
+  "CREATE TABLE ord_line (ord_id INTEGER REFERENCES ord(ord_id), line_no INTEGER,"
+  " qty INTEGER, PRIMARY KEY (ord_id, line_no));",
+  lambda m: m.reported("rule 4c", "weak entity") and m.identifier("OrdLine") == 2),
+
+ ("rule 4c", "a key versioned by a date is reported as such",
+  "CREATE TABLE p (p_id INTEGER PRIMARY KEY);CREATE TABLE s (s_id INTEGER PRIMARY KEY);"
+  "CREATE TABLE price (p_id INTEGER REFERENCES p(p_id), s_id INTEGER REFERENCES s(s_id),"
+  " effective DATE, amount DECIMAL(9,2), PRIMARY KEY (p_id, s_id, effective));",
+  lambda m: m.reported("rule 4c", "versioned")),
+
+ ("rule 2b", "numbered columns are reported as one multi-valued fact",
+  "CREATE TABLE c (id INTEGER PRIMARY KEY, phone1 VARCHAR(20), phone2 VARCHAR(20),"
+  " phone3 VARCHAR(20));",
+  lambda m: m.reported("rule 2b", "phone")),
+
+ ("rule 3b", "a polymorphic reference is reported",
+  "CREATE TABLE note (id INTEGER PRIMARY KEY,"
+  " owner_type VARCHAR(8) NOT NULL CHECK (owner_type IN ('a','b')), owner_id INTEGER);",
+  lambda m: m.reported("rule 3b", "owner_type")),
+
+ ("blocker", "a table with no primary key blocks, naming the table",
+  "CREATE TABLE log (at VARCHAR(19), note VARCHAR(80));"
+  "CREATE TABLE k (id INTEGER PRIMARY KEY);",
+  lambda m: any(b["subject"] == "log" for b in m.report.blockers)),
+
+ ("blocker", "a schema with no foreign keys at all is reported once, not per table",
+  "CREATE TABLE a (id INTEGER PRIMARY KEY, x INTEGER);"
+  "CREATE TABLE b (id INTEGER PRIMARY KEY, y INTEGER);"
+  "CREATE TABLE c (id INTEGER PRIMARY KEY, z INTEGER);",
+  lambda m: sum(1 for r in m.report.refinements
+                if r["rule"] == "rule 4" and "whole schema" in r["subject"]) == 1),
+
+ ("rule 10", "CamelCase is preserved, not flattened",
+  "CREATE TABLE InvoiceLine (InvoiceLineId INTEGER PRIMARY KEY, MediaType VARCHAR(9));",
+  lambda m: m.concept("InvoiceLine", "entity") is not None),
+
+ ("rule 10", "an abbreviated table prefix is stripped from its columns",
+  "CREATE TABLE department (dept_code VARCHAR(8) PRIMARY KEY, dept_name VARCHAR(40));",
+  lambda m: m.concept("Department", "entity")["referenceMode"] == "code"
+            and m.concept("DepartmentName", "value") is not None),
+
+ ("rule 10", "a plural table name is singularised",
+  "CREATE TABLE categories (id INTEGER PRIMARY KEY);",
+  lambda m: m.concept("Category", "entity") is not None),
+
+ ("rule 10", "ring roles are qualified so each is addressable",
+  "CREATE TABLE part (part_no VARCHAR(9) PRIMARY KEY);"
+  "CREATE TABLE bom (parent VARCHAR(9) REFERENCES part(part_no),"
+  " child VARCHAR(9) REFERENCES part(part_no), PRIMARY KEY (parent, child));",
+  lambda m: len({r["name"] for r in m.fact("Bom")["roles"]}) == 2
+            and all(n.startswith("Bom") for n in {r["name"] for r in m.fact("Bom")["roles"]})),
+
+ ("rule 10", "every generated name is reported as a guess",
+  "CREATE TABLE person (id INTEGER PRIMARY KEY, nickname VARCHAR(9));",
+  lambda m: m.reported("rule 10", "predicate reading")
+            and m.reported("rule 10", "entity type names")),
+
+ ("mapping", "an absorbed attribute maps the entity role to the key and the value to its column",
+  "CREATE TABLE person (person_id INTEGER PRIMARY KEY, nickname VARCHAR(40));",
+  lambda m: m.mapped_columns("PersonHasNickname.person") == ["person_id"]
+            and m.mapped_columns("PersonHasNickname.nickname") == ["nickname"]),
+
+ ("mapping", "a composite foreign key maps all its columns to the one role",
+  "CREATE TABLE f (a CHAR(2), b INTEGER, PRIMARY KEY (a, b));"
+  "CREATE TABLE g (a CHAR(2), b INTEGER, note VARCHAR(9), PRIMARY KEY (a, b),"
+  " FOREIGN KEY (a, b) REFERENCES f(a, b));",
+  lambda m: m.concept("G", "entity") is not None),
+
+ ("catalog", "an implicit foreign key target is ordered by the key, not by column position",
+  "CREATE TABLE parent (b TEXT, a TEXT, PRIMARY KEY (a, b));"
+  "CREATE TABLE child (x TEXT, y TEXT, PRIMARY KEY (x, y),"
+  " FOREIGN KEY (x, y) REFERENCES parent);",
+  lambda m: m.concept("Child", "entity") is not None),
+
+ ("catalog", "a partial unique index is not read as an unconditional constraint",
+  "CREATE TABLE t (id INTEGER PRIMARY KEY, code VARCHAR(9), active INTEGER);"
+  "CREATE UNIQUE INDEX ix ON t(code) WHERE active = 1;",
+  lambda m: not any(k["kind"] == "uniqueness" and
+                    any("THasCode.code" in r for s in k.get("roleSequences", []) for r in s)
+                    for k in m.model["constraints"])),
+
+ ("view", "a view is reported and not modelled as a fact type",
+  "CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER);"
+  "CREATE VIEW v AS SELECT id FROM t;",
+  lambda m: m.reported("book ch.8", "view") and m.concept("V", "entity") is None),
+]
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--only")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    cases = [c for c in CASES
+             if not args.only or args.only.lower() in (c[0] + " " + c[1]).lower()]
+    passed = 0
+    for rule, what, ddl, check in cases:
+        try:
+            model, report = build(ddl)
+            ok = bool(check(Model(model, report)))
+            detail = ""
+        except Exception as e:                       # a rule that raises is a failure
+            ok, detail = False, "%s: %s" % (type(e).__name__, e)
+        passed += ok
+        print("%s  %-9s %s%s" % ("ok  " if ok else "FAIL", rule, what,
+                                 "\n        " + detail if detail else ""))
+    print("\n%d passed, %d failed, %d total" % (passed, len(cases) - passed, len(cases)))
+    return 0 if passed == len(cases) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
