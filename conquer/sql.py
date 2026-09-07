@@ -108,6 +108,9 @@ class Context:
         self.calc_sql: Dict[str, Tuple[str, list]] = {}
         self.optional: set = set()      # fact nodes reached by an outer join
         self.groups: List[str] = []     # GROUP BY terms from in-place aggregates
+        self.having: List[str] = []     # conditions over those aggregates
+        self.having_params: list = []   # ...bound after WHERE's, because HAVING follows it
+        self.grouped_calcs: set = set()  # calculation ids rendered in place, not as subqueries
 
     # -- construction ------------------------------------------------------
 
@@ -155,7 +158,19 @@ class Context:
             self.calculation(calc, block)
 
         for cond in block.get("conditions", []):
-            self.where.append(self.condition(cond))
+            # binding-sql92.md §4: a condition over an aggregate grouped in this block belongs
+            # in HAVING, not WHERE -- SQL rejects an aggregate in WHERE outright. Decided by
+            # comparing what the condition names against this block's grouping, never by
+            # syntax.
+            mark = len(self.params)
+            text = self.condition(cond)
+            if self._names_grouped(cond):
+                # HAVING is rendered after WHERE, so its parameters bind after WHERE's.
+                self.having_params.extend(self.params[mark:])
+                del self.params[mark:]
+                self.having.append(text)
+            else:
+                self.where.append(text)
 
         # Each sub-block carries the FrSetOper that attached it, folded left to match the
         # grammar's associativity. Ignoring it and always ANDing turned OR OTHERWISE into
@@ -274,6 +289,26 @@ class Context:
             return self.use_calc(v["calculation"])
         raise SqlError("cannot emit value %r" % v.get("kind"))
 
+    def _names_grouped(self, cond) -> bool:
+        """Does this condition mention an aggregate grouped in the enclosing block?"""
+        if not self.grouped_calcs:
+            return False
+        found = []
+
+        def walk(node):
+            if isinstance(node, dict):
+                if node.get("kind") == "calculation" \
+                        and node.get("calculation") in self.grouped_calcs:
+                    found.append(True)
+                for v in node.values():
+                    walk(v)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v)
+
+        walk(cond)
+        return bool(found)
+
     def condition(self, cond) -> str:
         kind = cond["kind"]
         if kind == "compare":
@@ -365,6 +400,7 @@ class Context:
             src = self.value(calc["arguments"][0])
             text = "%s(%s%s)" % (fn, "DISTINCT " if agg.get("distinct") else "", src)
             self.calc_sql[calc["id"]] = (text, [])
+            self.grouped_calcs.add(calc["id"])
             for nid in agg.get("context") or []:
                 anchor = self.anchors.get(nid)
                 if anchor is not None:
@@ -464,6 +500,9 @@ class Context:
                     seen.add(g)
                     terms.append(g)
             sql += " GROUP BY " + ", ".join(terms)
+        if self.having:
+            sql += " HAVING " + " AND ".join(self.having)
+            self.params.extend(self.having_params)
         ordering = block.get("_ordering") or []
         if ordering and not agg:
             names = {p["name"] for p in block.get("projections", [])}

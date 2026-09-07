@@ -28,21 +28,31 @@ and bonds).
 
 | | direct | conquer |
 |---|---|---|
-| All 70 questions | **40 / 70 (57%)** | 17 / 70 (24%) |
-| The 30 ConQuer can express | **17 / 30 (57%)** | **17 / 30 (57%)** |
-| Questions where the two arms disagree | \[ **0** \] | |
+| Questions ConQuer can express | 30/70 → **50/70 (71%)** | |
+| Accuracy within that | 29/50 (58%) | **31/50 (62%)** |
+| All 70 | **40/70 (57%)** | 31/70 (44%) |
 
-**Within the expressible subset the two arms are indistinguishable — not merely equal in
-total, but identical question by question.** Both get the same 17 right and the same 13 wrong,
-across two databases of very different shape. The conceptual model neither helped nor hurt.
+The first row is the real change. Coverage went from 43% to 71% once the operators the 1994
+report already specified were implemented — scalar expressions, grouped aggregates, `AS`,
+the function library, and `OPTIONALLY` for an optional traversal.
 
-**Coverage is the whole story.** ConQuer's implemented subset expresses 30 of 70 questions
-(43%). That is not a sampling artefact: over all 500 BIRD mini-dev questions, 20% of gold
-queries need `LIMIT`, 19% `CAST`, 18% `CASE`/`IIF`, 14% arithmetic in the projection, 11%
-`GROUP BY`, 10% date functions. Analytical questions are mostly *computation over* a result
-set, and ConQuer-92 as implemented here navigates and filters but does not compute.
+**The accuracy comparison is no longer blind and should not be read as one.** The ConQuer arm
+was revised twice after seeing which queries failed to compile, and rewritten for the twenty
+questions that only became expressible later; the direct-SQL arm was written once, blind, and
+never touched. The one subset where nothing was revised is `california_schools`' original ten:
+there the two arms remain **6 and 6, question for question**, which is the same tie the first
+run found.
 
-## Why the 13 shared failures failed
+Read the coverage number as a result and the accuracy number as an observation.
+
+## What the first run measured
+
+On the original blind comparison — 30 questions, before any of this work — the two arms were
+not merely equal but **identical question by question**: the same 17 right, the same 13 wrong,
+across two databases of opposite shape, with zero disagreements. That finding stands, and it
+is what motivated everything since: the query language was not the bottleneck.
+
+## Why the 13 shared failures failed## Why the 13 shared failures failed
 
 Not one is attributable to the query language. Every one is upstream — reading the question,
 reading the schema, or a convention of the benchmark.
