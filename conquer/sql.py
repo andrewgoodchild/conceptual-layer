@@ -132,6 +132,7 @@ class Context:
         self.concept: Dict[str, str] = {}
         self.calc_sql: Dict[str, Tuple[str, list]] = {}
         self.optional: set = set()      # fact nodes reached by an outer join
+        self.join_keys: Dict[tuple, str] = {}   # functional join -> the alias already joined
         self.groups: List[str] = []     # GROUP BY terms from in-place aggregates
         self.having: List[str] = []     # conditions over those aggregates
         self.grouped_calcs: set = set()  # calculation ids rendered in place, not as subqueries
@@ -228,16 +229,28 @@ class Context:
                 if s.get("join") == "outer":
                     self.optional.add(s["to"])
             else:
-                alias = self.em.alias(self.em.table(target_table)["name"])
-                with self.binding(self.p_join):
-                    cond = " AND ".join(
-                        "%s.%s = %s" % (alias, _quote_ident(c), ref)
-                        for c, ref in zip(cols, src.refs()))
                 kind = "LEFT JOIN" if s.get("join") == "outer" else "JOIN"
                 if s.get("join") == "outer":
                     self.optional.add(s["to"])
-                self.joins.append((kind, "%s AS %s" % (self.em.table_name(target_table), alias),
-                                   cond))
+                # Two paths reaching the same fact from the same row -- `Satscore
+                # [has FrpmDistrictName dn] has FrpmCharterFundingType ft` -- used to join
+                # `frpm` twice under different aliases. Reuse the first join when the target
+                # is reached by its own identifying columns, which makes the join functional:
+                # at most one row matches, so a second copy adds nothing. Without that test
+                # the join could fan out, and dropping a copy would change the multiset.
+                key = ((kind, target_table, tuple(cols), tuple(src.refs()))
+                       if cols == identity else None)
+                alias = self.join_keys.get(key) if key is not None else None
+                if alias is None:
+                    alias = self.em.alias(self.em.table(target_table)["name"])
+                    with self.binding(self.p_join):
+                        cond = " AND ".join(
+                            "%s.%s = %s" % (alias, _quote_ident(c), ref)
+                            for c, ref in zip(cols, src.refs()))
+                    self.joins.append((kind, "%s AS %s" % (self.em.table_name(target_table),
+                                                           alias), cond))
+                    if key is not None:
+                        self.join_keys[key] = alias
                 self.anchors[s["to"]] = Anchor(alias, identity, target_table)
             self.anchors[union.find(s["to"])] = self.anchors[s["to"]]
         else:

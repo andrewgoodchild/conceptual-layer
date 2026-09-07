@@ -104,6 +104,27 @@ def as_value(x) -> dict:
     return x if isinstance(x, dict) else {"kind": "node", "node": x}
 
 
+def remap_nodes(thing, idmap):
+    """Deep-copy `thing`, rewriting every node reference through `idmap`."""
+    if isinstance(thing, dict):
+        out = {}
+        for k, v in thing.items():
+            if k == "node" and isinstance(v, str):
+                out[k] = idmap.get(v, v)
+            elif k in ("from", "to") and isinstance(v, str):
+                out[k] = idmap.get(v, v)
+            elif k == "nodes" and isinstance(v, list) and all(isinstance(i, str) for i in v):
+                out[k] = [idmap.get(i, i) for i in v]
+            elif k == "context" and isinstance(v, list):
+                out[k] = [idmap.get(i, i) for i in v]
+            else:
+                out[k] = remap_nodes(v, idmap)
+        return out
+    if isinstance(thing, list):
+        return [remap_nodes(v, idmap) for v in thing]
+    return thing
+
+
 def as_node(x, what="this position") -> str:
     if isinstance(x, dict):
         raise ParseError("%s needs something the path reaches, but was given a computed "
@@ -652,6 +673,7 @@ class Lowering:
             if ast.over not in self.vars:
                 raise ParseError("%r IN names an attribute the path does not bind" % ast.over)
             it = self.vars[ast.over]
+        it = self.ground_aggregate(inner, block, it)
         calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,
                 "arguments": [as_value(it)],
                 "aggregation": {"context": "universal", "distinct": ast.distinct},
@@ -660,6 +682,91 @@ class Lowering:
         v = {"kind": "calculation", "calculation": calc["id"]}
         self.agg_names[calc["id"]] = ast.func
         return v, v
+
+    def ground_aggregate(self, inner, outer, it):
+        """Give an ungrouped aggregate a bag of its own to range over.
+
+        `THE AVERAGE (k - a)` aggregates an expression over variables the *enclosing* block
+        bound, so lowering it walks no path and the inner block ends up with no nodes. The
+        emitter then produced `(SELECT AVG(outer_alias.x - outer_alias.y))` -- a subquery with
+        no FROM, aggregating the enclosing row. SQLite rejects that outright ("misuse of
+        aggregate"), so it failed loudly rather than silently, but it failed.
+
+        Without GROUPED BY the aggregate is uncorrelated: it ranges over the bag the enclosing
+        block derives. So mirror that derivation into the inner block under fresh ids and
+        point the argument at the copies. Conditions come too -- "the average difference for
+        locally funded schools" has to keep the funding-type filter or it averages the wrong
+        population.
+
+        Nothing to do when the path walked somewhere of its own, which is the common case.
+        """
+        own = {n["id"] for n in inner["nodes"]}
+        wanted = {nid for nid in self._nodes_named(inner["calculations"]) | self._nodes_named(it)
+                  if nid not in own}
+        if not wanted:
+            return it
+
+        idmap = {}
+        for n in outer["nodes"]:
+            copy = dict(n)
+            copy["id"] = idmap[n["id"]] = self.fresh("n")
+            inner["nodes"].append(copy)
+            self.node_concept[copy["id"]] = copy["concept"]
+        for st in outer["steps"]:
+            copy = dict(st)
+            copy["id"] = self.fresh("s")
+            copy["from"], copy["to"] = idmap.get(st["from"], st["from"]), idmap.get(st["to"], st["to"])
+            inner["steps"].append(copy)
+        for u in outer["unifications"]:
+            inner["unifications"].append({"id": self.fresh("u"),
+                                          "nodes": [idmap.get(n, n) for n in u["nodes"]]})
+        # A condition naming a calculation is skipped: the calculation lives in the enclosing
+        # block, and copying it could pull in another aggregate and recurse.
+        for cond in outer["conditions"]:
+            if not self._names_calculation(cond):
+                inner["conditions"].append(remap_nodes(cond, idmap))
+        for sub in outer["subBlocks"]:
+            inner["subBlocks"].append(remap_nodes(sub, idmap))
+
+        inner["calculations"] = [remap_nodes(c, idmap) for c in inner["calculations"]]
+        if isinstance(it, str):
+            return idmap.get(it, it)
+        return remap_nodes(it, idmap)
+
+    @staticmethod
+    def _nodes_named(thing):
+        """Every node id `thing` mentions, at any depth."""
+        found = set()
+
+        def walk(x):
+            if isinstance(x, dict):
+                if x.get("kind") == "node":
+                    found.add(x["node"])
+                for v in x.values():
+                    walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+            elif isinstance(x, str):
+                found.add(x)
+        walk(thing)
+        return found
+
+    @staticmethod
+    def _names_calculation(thing):
+        found = []
+
+        def walk(x):
+            if isinstance(x, dict):
+                if x.get("kind") == "calculation":
+                    found.append(True)
+                for v in x.values():
+                    walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+        walk(thing)
+        return bool(found)
 
     def scalar(self, block, ast) -> dict:
         """Section 6.3's f(P1..Pn). The result is a Value of kind `calculation`, not a node:
@@ -780,7 +887,66 @@ def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
                 "id": lo.fresh("pj"), "name": name, "source": as_value(value)})
 
     block["_ordering"] = resolve_ordering(lo, query.ordering, block, head, tail)
+    check_rooted(block)
     return block
+
+
+def check_rooted(block, ancestry=()):
+    """Every node a block declares must be reached by something in it (model.md §7.2).
+
+    A node nothing reaches is a second, independent range over its concept, and the emitter
+    renders that faithfully -- as a cartesian product. `LIST e, c FROM Atom has AtomElement e
+    AND ALSO THE COUNT OF Atom GROUPED BY e AS c` counted (atoms with element e) × (all
+    atoms) and said nothing, because the author wrote `Atom` where they meant a variable
+    bound to the one already in hand.
+
+    `core/validate.py` has always rejected this; the compiler was emitting SQL for IR its own
+    validator failed. The rule is enforced here so the refusal arrives with the query text
+    rather than at the far end of a pipeline. Aggregate blocks hang off a calculation's
+    `_block`, which the validator does not walk either: a lone node is the whole point of
+    `THE COUNT OF Employee`, so they are left alone here too.
+    """
+    visible = {n["id"] for b in ancestry for n in b.get("nodes", [])}
+    own = {n["id"] for n in block.get("nodes", [])}
+    bound = set(visible)
+    for st in block.get("steps", []):
+        bound.update((st["from"], st["to"]))
+    for u in block.get("unifications", []):
+        bound.update(u["nodes"])
+    for inv in block.get("invocations", []):
+        bound.update(r["node"] for r in inv.get("results", []))
+
+    for n in block.get("nodes", []):
+        if n["id"] not in bound:
+            concept = n["concept"].split(".")[-1]
+            raise ParseError(
+                "%s is named here but joined to nothing, so it ranges over every %s "
+                "independently and multiplies the answer. Bind a variable to the one you "
+                "mean and use that -- `%s x ... THE COUNT OF x` rather than "
+                "`... THE COUNT OF %s`" % (concept, concept, concept, concept))
+
+    inner = list(ancestry) + [block]
+    for sub in block.get("subBlocks", []):
+        check_rooted(sub, inner)
+    for cond in block.get("conditions", []):
+        for nested in nested_blocks(cond):
+            check_rooted(nested, inner)
+
+
+def nested_blocks(cond):
+    """The blocks a condition nests -- the same set core/validate.py walks."""
+    kind = cond.get("kind")
+    if kind == "exists":
+        yield cond["block"]
+    elif kind == "setCompare":
+        for side in ("left", "right"):
+            if isinstance(cond.get(side), dict) and "block" in cond[side]:
+                yield cond[side]["block"]
+    elif kind == "not":
+        yield from nested_blocks(cond["operand"])
+    else:
+        for operand in cond.get("operands", []):
+            yield from nested_blocks(operand)
 
 
 def resolve_ordering(lo, items, block, head, tail):

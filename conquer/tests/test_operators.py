@@ -15,6 +15,7 @@ Assertions:
     ordered_as(SQL) as same_as, but row ORDER must match too -- the only way to test ORDER BY
     rows(n)        executes and returns exactly n rows
     sql_has(s)     the generated SQL contains s
+    sql_has_count(s, n) the generated SQL contains s exactly n times
     refuses(s)     raises ParseError whose message contains s
     ambiguous(s)   raises Ambiguous whose message contains s
 
@@ -39,6 +40,7 @@ def same_as(sql):   return ("same_as", sql)
 def ordered_as(sql): return ("ordered_as", sql)
 def rows(n):        return ("rows", n)
 def sql_has(s):     return ("sql_has", s)
+def sql_has_count(s, n): return ("sql_has_count", (s, n))
 def refuses(s):     return ("refuses", s)
 def ambiguous(s):   return ("ambiguous", s)
 
@@ -289,6 +291,49 @@ CASES = [
   "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE c > 1",
   same_as("SELECT dept_code, COUNT(*) FROM employee WHERE gender = 'F' "
           "GROUP BY dept_code HAVING COUNT(*) > 1")),
+ # -- three defects the BIRD re-measurement turned up -------------------------------
+ # An ungrouped aggregate over an expression built from the enclosing block's variables has
+ # no path of its own to walk, so its block came out empty and the emitter wrote a subquery
+ # with no FROM -- aggregating the enclosing row. It now ranges over a copy of the enclosing
+ # bag, conditions included, which is what "the average of" means without a GROUPED BY.
+ ("an aggregate over an expression gets a bag of its own",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "AND ALSO THE AVERAGE (s * 2) AS m WHERE s * 2 > m",
+  same_as("SELECT emp_name FROM employee WHERE salary * 2 > "
+          "(SELECT AVG(salary * 2) FROM employee WHERE salary IS NOT NULL)")),
+ ("that bag keeps the enclosing block's filters",
+  "LIST n FROM Employee [has EmployeeGender: 'F'] has EmployeeName n "
+  "AND ALSO has EmployeeSalary s AND ALSO THE AVERAGE (s) AS m WHERE s > m",
+  same_as("SELECT emp_name FROM employee WHERE gender = 'F' AND salary > "
+          "(SELECT AVG(salary) FROM employee WHERE gender = 'F' AND salary IS NOT NULL)")),
+
+ # Two paths reaching the same fact from the same row joined its table twice, under two
+ # aliases. Sound but wasteful, and a fan-out risk if the target were not reached by its own
+ # identifying columns -- which is exactly the test that guards the reuse.
+ ("one join, not two, for two attributes of the same entity",
+  "LIST b, dn FROM Employee has Department has DepartmentBudget b "
+  "AND ALSO has Department has DepartmentName dn",
+  sql_has_count('JOIN "department"', 1)),
+ ("and it still returns what two joins returned",
+  "LIST b, dn FROM Employee has Department has DepartmentBudget b "
+  "AND ALSO has Department has DepartmentName dn",
+  same_as("SELECT d.budget, d.dept_name FROM employee e JOIN department d "
+          "ON d.dept_code = e.dept_code WHERE d.budget IS NOT NULL")),
+
+ # A node nothing joins to is a second independent range over its concept, which the emitter
+ # renders as a cartesian product. core/validate.py always rejected it; the compiler emitted
+ # SQL for it anyway, so the count came back multiplied and silent.
+ ("a node joined to nothing is refused, not multiplied",
+  "LIST d, c FROM Employee has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF Employee GROUPED BY d AS c",
+  refuses("joined to nothing")),
+ ("the correlated form of the same query is fine",
+  "LIST d, c FROM Employee e has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c",
+  same_as("SELECT dept_code, COUNT(*) FROM employee GROUP BY dept_code")),
+ ("a lone node is still the whole point of a bare aggregate",
+  "THE COUNT OF Employee", rows(1)),
+
  # A plain column condition AND-ed with an aggregate one must not be dragged into HAVING:
  # SQL does not reject a bare column there, it evaluates it against an arbitrary row of the
  # group, so the query returns wrong rows with no error. Found on BIRD Q25.
@@ -436,6 +481,11 @@ def run(model, conn, lexicon, emitter, query, expect, verbose=False):
     if kind == "sql_has":
         return (arg in statement), ("contains %r" % arg if arg in statement
                                     else "SQL lacks %r: %s" % (arg, statement))
+    if kind == "sql_has_count":
+        needle, want_n = arg
+        got_n = statement.count(needle)
+        return (got_n == want_n), ("%r appears %d time(s), expected %d: %s"
+                                   % (needle, got_n, want_n, statement))
     try:
         got = conn.execute(statement, params).fetchall()
     except sqlite3.Error as e:

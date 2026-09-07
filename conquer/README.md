@@ -225,7 +225,7 @@ mean, and §6.1a removes the case where it bit in practice.
 | `verbalise.py` | AST → English, plus the interpretation report behind `--explain`. |
 | `conquer.py` | CLI and REPL. |
 | `tests/queries.cq` | 19 queries covering the table above. Run with `run-tests.sh`. |
-| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 102 cases. |
+| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 110 cases. |
 | `tests/test_verbalise.py` | The sentence and each section of the `--explain` report. What it *says* is the contract, so the assertions name the wording. 34 cases. |
 | `tests/test_errors.py` | **What the compiler says when the query, or the model, is wrong.** Asserts the exception class *and* a phrase from the message — a mistyped name, an unbound variable, half-finished input, a mapping that does not hold together. 26 cases. |
 | `tests/cases/*.cases` | Query cases paired with reference SQL, checked row for row. |

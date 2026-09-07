@@ -28,13 +28,14 @@ and bonds).
 
 | | direct | conquer |
 |---|---|---|
-| Questions ConQuer can express | 30/70 → **52/70 (74%)** | |
-| Accuracy within that | 29/52 (56%) | **33/52 (63%)** |
-| All 70 | **40/70 (57%)** | 33/70 (47%) |
+| Questions ConQuer can express | 30/70 → **53/70 (76%)** | |
+| Accuracy within that | 29/53 (55%) | **34/53 (64%)** |
+| All 70 | **40/70 (57%)** | 34/70 (49%) |
 
 The first row is the real change. Coverage went from 43% to 74% once the operators the 1994
 report already specified were implemented — scalar expressions, grouped aggregates, `AS`,
-the function library, and `OPTIONALLY` for an optional traversal.
+the function library, and `OPTIONALLY` for an optional traversal — and three defects the
+re-measurement itself turned up were fixed.
 
 ### What re-measuring changed
 
@@ -48,12 +49,15 @@ true. Regenerating and re-auditing moved two questions into scope, and both scor
 - **Q281** — recorded as needing a pattern on the identifier. `substr` and `length` are in
   the function library; `substr(a,-1) = '4' AND length(a) = 7` is a direct translation.
 
-Two more reasons were wrong but the questions stay out of scope, now recorded against the
-blocker actually found rather than the one guessed:
+A third, **Q28**, was recorded as needing arithmetic inside an aggregate — which works. The
+real blocker was a defect: an aggregate over an expression reusing the enclosing block's
+variables emitted a **FROM-less correlated subquery**, rejected by SQLite as a misuse of
+`AVG`. Fixed (below); Q28 is now in scope and scored correct on the first attempt, with no
+tuning.
 
-- **Q28** — arithmetic inside an aggregate works (`THE AVERAGE (k - a)` compiles). The real
-  blocker is that an aggregate over an expression reusing the enclosing block's variables
-  emits a **FROM-less correlated subquery**, which SQLite rejects as a misuse of `AVG`.
+One reason was wrong while the question stays out of scope, now recorded against the blocker
+actually found rather than the one guessed:
+
 - **Q234** — `substr` and `concat` cover the identifier matching. The real blocker is
   needing both directions of the `Connected` ring fact type in one condition. (Its gold is
   also mis-parenthesised, `A AND B OR C`, and returns 1041 rows for one molecule's bonds.)
@@ -61,15 +65,36 @@ blocker actually found rather than the one guessed:
 Regeneration alone changed no score: the stale library blocked *new* questions rather than
 breaking answered ones.
 
-### A bug the re-measurement found
+### Three bugs the re-measurement found
 
-Writing Q25 exposed a silent wrong-answer defect. A condition mixing a grouped aggregate with
+**A conjunction routed whole into `HAVING`.** A condition mixing a grouped aggregate with
 a plain column — `c > 400 AND substr(dn,1,9) = 'Riverside'` — was routed **whole** into
 `HAVING`, because the conjunction as a unit named an aggregate. SQL does not reject a bare
 column in `HAVING`; it evaluates it against an arbitrary row of each group, so the query
 returned 1 row where the gold returned 6, with no error. Conjunctions are now split and each
 part routed on its own, which is sound because `AND` distributes across the two clauses.
 `conquer/tests/test_operators.py` covers it.
+
+**An ungrouped aggregate with no bag to range over.** `THE AVERAGE (k - a)` aggregates an
+expression over variables the *enclosing* block bound, so lowering walked no path and the
+aggregate's block came out empty — the emitter wrote `(SELECT AVG(outer.x - outer.y))`, a
+subquery with no `FROM`, aggregating the enclosing row. Without a `GROUPED BY` an aggregate
+is uncorrelated, so it now ranges over a copy of the enclosing block's derivation, conditions
+included: "the average difference for locally funded schools" has to keep the funding-type
+filter or it averages the wrong population. This is what moved Q28 into scope.
+
+**A node joined to nothing, rendered as a cartesian product.** `LIST e, c FROM Atom has
+AtomElement e AND ALSO THE COUNT OF Atom GROUPED BY e AS c` emitted `FROM atom AS atom1, atom
+AS atom2` with no join condition, counting (atoms with element e) × (all atoms) and saying
+nothing. `core/validate.py` has always rejected this as `rooted`; the compiler was emitting
+SQL for IR its own validator failed, because `test_lowered_valid.py` only checks a fixed list
+of queries and this shape was not among them. The invariant is now enforced at lowering, so
+the refusal names the fix — bind a variable and count that.
+
+A fourth, smaller one: two paths reaching the same fact from the same row joined its table
+twice under two aliases. Sound but wasteful; the join is now reused when the target is
+reached by its own identifying columns, which is what makes it functional and the second copy
+redundant.
 
 **The accuracy comparison is no longer blind and should not be read as one.** The ConQuer arm
 was revised three times after seeing which queries failed to compile, and rewritten for the twenty
@@ -127,17 +152,16 @@ number for that database.
 
 ## What is left, and what it is worth
 
-Of the 18 questions still out of scope:
+Of the 17 questions still out of scope:
 
 | | |
 |---|---|
 | **14** | **top-N** — `ORDER BY … LIMIT n`, six of them the argmax shape (`GROUP BY x … ORDER BY count DESC LIMIT 1`), two needing `OFFSET` |
 | 1 | window function (`RANK() OVER (PARTITION BY …)`) |
-| 1 | an aggregate over an expression reusing the enclosing block's variables (Q28 above) |
 | 1 | both directions of a ring fact type in one condition (Q234 above) |
 | 1 | a multi-part question whose gold answers only half of it |
 
-Top-N is 78% of what remains, and it is closer than it looks: **ordering by an aggregate
+Top-N is 82% of what remains, and it is closer than it looks: **ordering by an aggregate
 already works.**
 
 ```
@@ -146,7 +170,7 @@ LIST e, c FROM Atom has AtomElement e AND ALSO THE COUNT OF Atom GROUPED BY e AS
 → … GROUP BY atom1."element" ORDER BY COUNT(…) DESC
 ```
 
-Only the row limit is missing. Adding it would take this sample to **66/70 (94%)**. The work
+Only the row limit is missing. Adding it would take this sample to **67/70 (96%)**. The work
 is not the SQL — it is that ConQuer-92 has no such construct to implement: §6.13 defines only
 Ω, which sorts and no more, and the grammar's `HEAD`/`TAIL` are sort *keys* naming the ends of
 the path, not a limit. So it needs a new construct, sited alongside Ω as a presentation-level
