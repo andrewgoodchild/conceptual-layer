@@ -113,6 +113,7 @@ class Context:
         self.p_join: list = []
         self.p_where: list = []
         self.p_having: list = []
+        self.p_order: list = []
         self._sink: list = self.p_where
         self.concept: Dict[str, str] = {}
         self.calc_sql: Dict[str, Tuple[str, list]] = {}
@@ -537,20 +538,19 @@ class Context:
             sql += " GROUP BY " + ", ".join(terms)
         if self.having:
             sql += " HAVING " + " AND ".join(self.having)
+        # Sort keys were resolved to values during lowering (lower.resolve_ordering), which
+        # is the only place that can tell a mistyped key from a real one. Ordering by a value
+        # the query does not list is legal -- see [P57], which sorts on the path head.
         ordering = block.get("_ordering") or []
         if ordering and not agg:
-            names = {p["name"] for p in block.get("projections", [])}
-            terms = []
-            for name, direction in ordering:
-                key = name if name in names else (
-                    block["projections"][0]["name"] if block.get("projections") else None)
-                if key:
-                    terms.append("%s %s" % (_quote_ident(key), direction.upper()))
-            if terms:
-                sql += " ORDER BY " + ", ".join(terms)
+            with self.binding(self.p_order):
+                terms = ["%s %s" % (self.value(v), direction.upper())
+                         for v, direction in ordering]
+            sql += " ORDER BY " + ", ".join(terms)
         # Clause order is text order: SELECT, then the join conditions, then WHERE, then
-        # HAVING. Nothing has to remember to splice.
-        return sql, self.p_select + self.p_join + self.p_where + self.p_having
+        # HAVING, then ORDER BY. Nothing has to remember to splice.
+        return (sql, self.p_select + self.p_join + self.p_where + self.p_having
+                + self.p_order)
 
 
 class UnionFind:

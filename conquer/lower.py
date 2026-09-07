@@ -611,9 +611,10 @@ class Lowering:
 
     @staticmethod
     def set_compare_condition(ast, left_block, lt, right_block, rt) -> dict:
-        return {"kind": "setCompare", "op": ast.op,
+        cond = {"kind": "setCompare", "op": ast.op,
                 "left": {"block": left_block, "node": lt},
                 "right": {"block": right_block, "node": rt}}
+        return {"kind": "not", "operand": cond} if getattr(ast, "negated", False) else cond
 
     def lower_aggregate(self, block, ast, _head=None):
         """Section 6.6's group functions.
@@ -778,5 +779,36 @@ def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
             block["projections"].append({
                 "id": lo.fresh("pj"), "name": name, "source": as_value(value)})
 
-    block["_ordering"] = query.ordering
+    block["_ordering"] = resolve_ordering(lo, query.ordering, block, head, tail)
     return block
+
+
+def resolve_ordering(lo, items, block, head, tail):
+    """Resolve each sort key of section 6.13's Ω to the value it names.
+
+    [P59] binds the v_i to *variables in the descriptor*, and [P57]/[P58] sort on the path's
+    hd -- neither has to be a listed column, and SQL is equally happy to order by something
+    it does not select. So a key resolves against, in order: the path's two ends (HEAD and
+    TAIL), the variables the query binds, and the names of the listed results, which is what
+    lets `ORDERED WITH "s * 100"` sort by a computed column.
+
+    A key matching none of those is refused. The emitter used to match written names against
+    projection names and silently fall back to the first projection, so `ORDERED WITH TAIL`
+    sorted by the head and a typo sorted by whatever was listed first -- both wrong rows, no
+    error.
+    """
+    projected = {p["name"]: p["source"] for p in block.get("projections", [])}
+    out = []
+    for item in items:
+        if item.end:
+            out.append((as_value(head if item.end == "head" else tail), item.direction))
+        elif item.key in lo.vars:
+            out.append((as_value(lo.vars[item.key]), item.direction))
+        elif item.key in projected:
+            out.append((projected[item.key], item.direction))
+        else:
+            known = sorted(set(lo.vars) | set(projected))
+            raise ParseError("cannot sort by %r: it is neither a variable this query binds "
+                             "nor one of its results (%s)"
+                             % (item.key, ", ".join(known) or "nothing"))
+    return out

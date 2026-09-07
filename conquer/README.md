@@ -55,7 +55,8 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `IFF` | §7.5 | |
 | `THE COUNT OF` / `SUM OF` / `MINIMUM` / `MAXIMUM` / `AVERAGE`, `DISTINCT` variants | §6.6 | `THE AVERAGE Employee has EmployeeSalary` |
 | `LIST … FROM …` | B.5 | `LIST n, s FROM Employee has EmployeeName n …` |
-| `ORDERED` / `ORDERED WITH … DESCENDING` | §6.13 | |
+| `ORDERED` / `ORDERED WITH … DESCENDING` | §6.13, [P57]–[P59] | sorts on the head by default; `ORDERED WITH HEAD/TAIL` names the ends of the path, and the direction may be written either side of the key |
+| `DOES NOT EQUAL` | §7.5 | lowered as `not (P EQUALS Q)`, since the CCM's `SetOp` has no negated match |
 | `DISTINCT` | §6.2 | |
 
 ## `--explain` and `--check`: read the query back before running it
@@ -105,23 +106,32 @@ which is precisely the bug, stated before the query runs.
 
 ## What it does not
 
-- **`THE PATH FROM … VIA … TO …`** (§6.2 `Path`), **macros** (§6.9), **confluence** syntax
-  (§6.5), **`THE REVERSE OF`** (§6.1 reversal), **`WITH`** (cartesian product), and the
-  underlined circled-times of §6.2 spelled **`MISSING`/`EXCLUDING`**. These now *parse* and
-  refuse with the reason rather than being silently absent or, worse, silently meaning
-  something else — `EXCLUDING` had been wired to disjointness, which is the *plain*
-  circled-times of §6.4 (`IS DISJOINT FROM` / `EXCLUDES`), a different operator.
-- **`IF … THEN … ELSE`** (§6.4's conditional `Where`).
-- **Top-N.** ConQuer-92 has nothing for it: §6.13 puts ordering explicitly *outside* the
-  algebra, so `LIMIT` needs a new construct rather than an unimplemented one. It is the
-  single largest remaining gap — 99 of BIRD's 500 gold queries.
+Everything below is in the grammar and not compiled. Each *parses* and refuses with the
+reason, rather than being silently absent or — worse — silently meaning something else:
+`EXCLUDING` had been wired to disjointness, which is the *plain* circled-times of §6.4
+(`IS DISJOINT FROM` / `EXCLUDES`), a different operator.
+
+- **`THE PATH FROM … VIA … TO …`** (§6.2 `Path`), **`THE REVERSE OF`** (§6.1 reversal),
+  **`WITH`** (cartesian product), and the underlined circled-times of §6.2 spelled
+  **`MISSING`/`EXCLUDING`**.
+- **Confluence**, `Q1 AS a1 VIA x1, … EACH P` (§6.5, B.2) — side paths gathered onto a base
+  path with a left outer join. `EACH` stays usable as an article (the report's examples use
+  it that way, and `NOISE` lets it through before a type); only the operator position, after
+  a complete descriptor, refuses.
+- **The `selection` production** (B.2, [P36]–[P38]): `IF c THEN d ELSE d`, and the
+  alternatives sequence `d IF c; d IF c OTHERWISE d`. Both branch on which *bag* is
+  returned, so neither is a SQL `CASE` expression.
+- **Macros** (§6.9) — `f(descriptor, …)`. Unlike the rest, this one needs a model change
+  first: `functions` holds scalar functions, and the CCM has no slot to declare a macro over
+  descriptors, so there is nothing to refuse *by name* until one can be written down.
+- **Top-N.** ConQuer-92 has nothing for it. §6.13 defines only Ω, which sorts and no more,
+  and says ordering is "merely a presentation issue"; the grammar's `HEAD`/`TAIL` are sort
+  *keys* naming the ends of the path, not a row limit. So `LIMIT` needs a new construct
+  rather than an unimplemented one. It is the single largest remaining gap — 99 of BIRD's
+  500 gold queries.
 - **`UNITED WITH` / `INTERSECTED WITH` / `MINUS`.** The CCM defines the set-operation tree
   for these (`core/model.md` G3); the lowering has not been written, so they raise a message
   saying so. Only the `Fr`-ed forms (`AND ALSO`, `OR OTHERWISE`, `BUT NOT`) are lowered.
-- **Naming an aggregate to list it.** `THE COUNT OF …` works as a whole query and inside a
-  comparison, which covers the report's own examples, but there is no syntax for binding a
-  grouped aggregate to a variable and projecting it, so `LIST d, c FROM … THE COUNT OF …`
-  cannot work.
 - **Recursion.** Not in the model either; see `core/model.md` §4.1.
 - **Descending into a subtype.** A path walks from a subtype up to its supertype's roles, not
   the other way. Where reverse engineering reads a 1:1 foreign key as subtyping (rule 7's
@@ -215,7 +225,7 @@ mean, and §6.1a removes the case where it bit in practice.
 | `verbalise.py` | AST → English, plus the interpretation report behind `--explain`. |
 | `conquer.py` | CLI and REPL. |
 | `tests/queries.cq` | 19 queries covering the table above. Run with `run-tests.sh`. |
-| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 63 cases. |
+| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 102 cases. |
 | `tests/test_verbalise.py` | The sentence and each section of the `--explain` report. What it *says* is the contract, so the assertions name the wording. 29 cases. |
 | `tests/cases/*.cases` | Query cases paired with reference SQL, checked row for row. |
 | `tests/compare.py` | Runs both sides and compares the result sets as multisets. |

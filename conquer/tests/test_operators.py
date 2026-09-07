@@ -12,6 +12,7 @@ that recurring silently.
 
 Assertions:
     same_as(SQL)   run both against the fixture and compare result multisets
+    ordered_as(SQL) as same_as, but row ORDER must match too -- the only way to test ORDER BY
     rows(n)        executes and returns exactly n rows
     sql_has(s)     the generated SQL contains s
     refuses(s)     raises ParseError whose message contains s
@@ -35,6 +36,7 @@ import sql as sql_mod             # noqa: E402
 
 
 def same_as(sql):   return ("same_as", sql)
+def ordered_as(sql): return ("ordered_as", sql)
 def rows(n):        return ("rows", n)
 def sql_has(s):     return ("sql_has", s)
 def refuses(s):     return ("refuses", s)
@@ -345,11 +347,57 @@ CASES = [
   same_as("SELECT m.car_space, e.emp_name FROM manager m JOIN employee e ON e.emp_nr = m.emp_nr")),
 
  # -- section 6.13 ordering, and fact existence (binding-sql92 section 6.1a) ----
+ # Ω is the one operator whose whole effect is row order, so these use `ordered_as`:
+ # `same_as` sorts both sides and would pass no matter what the ORDER BY said.
  ("ORDER  ORDERED WITH ... DESCENDING",
   "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING",
-  sql_has("ORDER BY")),
- ("ORDER  ORDERED",
-  "LIST n FROM Employee has EmployeeName n ORDERED", sql_has("ORDER BY")),
+  ordered_as("SELECT salary FROM employee WHERE salary IS NOT NULL ORDER BY salary DESC")),
+ ("ORDER  direction first, the [P59] spelling",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH DESCENDING s",
+  ordered_as("SELECT salary FROM employee WHERE salary IS NOT NULL ORDER BY salary DESC")),
+ ("ORDER  ORDERED sorts on the head, [P57]",
+  "LIST n FROM Employee has EmployeeName n ORDERED",
+  ordered_as("SELECT emp_name FROM employee ORDER BY emp_nr ASC")),
+ ("ORDER  HEAD names the head of the path",
+  "Employee has EmployeeName ORDERED WITH HEAD DESCENDING",
+  ordered_as("SELECT emp_nr, emp_name FROM employee ORDER BY emp_nr DESC")),
+ # The one that catches the old bug: TAIL used to sort by the head, silently.
+ ("ORDER  TAIL names the tail, not the head",
+  "Employee has EmployeeName ORDERED WITH TAIL DESCENDING",
+  ordered_as("SELECT emp_nr, emp_name FROM employee ORDER BY emp_name DESC")),
+ ("ORDER  a bound variable need not be listed ([P59] binds v_i in I, not in the result)",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s ORDERED WITH s DESCENDING",
+  ordered_as("SELECT emp_name FROM employee WHERE salary IS NOT NULL ORDER BY salary DESC")),
+ ("ORDER  a variable named `head` beats the HEAD terminal",
+  "LIST head FROM Employee has EmployeeName head ORDERED WITH head DESCENDING",
+  ordered_as("SELECT emp_name FROM employee ORDER BY emp_name DESC")),
+ ("ORDER  an unknown sort key is refused, not silently swapped",
+  "LIST n FROM Employee has EmployeeName n ORDERED WITH typo DESCENDING",
+  refuses("neither a variable this query binds")),
+ ("ORDER  a sort key with nothing to sort by",
+  "LIST n FROM Employee has EmployeeName n ORDERED WITH DESCENDING",
+  refuses("expected something to sort by")),
+
+ # -- inventory: specified in the grammar, refused with the reason rather than mis-read ----
+ ("DOES NOT EQUAL  negates EQUALS",
+  "Employee has EmployeeName DOES NOT EQUAL Employee has Department has DepartmentCode",
+  same_as("SELECT emp_nr FROM employee")),
+ ("EQUALS  the complement of the above",
+  "Employee has EmployeeName EQUALS Employee has Department has DepartmentCode",
+  rows(0)),
+ ("EACH  confluence is refused",
+  "LIST n FROM Employee has EmployeeName n EACH Employee",
+  refuses("confluence operation")),
+ ("EACH  confluence with a side-path list is refused too",
+  "LIST n, d FROM Employee has EmployeeName n AS a, "
+  "Employee has Department has DepartmentCode d AS b EACH Employee",
+  refuses("confluence operation")),
+ ("IF  the conditional descriptor is refused",
+  "IF Employee has EmployeeSalary > 100000 THEN Employee has EmployeeName",
+  refuses("conditional descriptor")),
+ ("OTHERWISE  the alternatives sequence is refused",
+  "Employee has EmployeeName IF Employee has EmployeeSalary > 1 OTHERWISE Employee",
+  refuses("conditional descriptor")),
  ("reading an optional role requires it (binding-sql92 section 6.1a)",
   "LIST n FROM Employee [has EmployeeName n] has EmployeeSalary",
   same_as("SELECT emp_name FROM employee WHERE salary IS NOT NULL")),
@@ -388,8 +436,9 @@ def run(model, conn, lexicon, emitter, query, expect, verbose=False):
         return (len(got) == arg), "%d rows (expected %d)" % (len(got), arg)
 
     want = conn.execute(arg).fetchall()
-    norm = lambda rs: sorted(tuple("" if v is None else str(v) for v in r) for r in rs)
-    if norm(got) == norm(want):
+    row = lambda r: tuple("" if v is None else str(v) for v in r)
+    norm = (list if kind == "ordered_as" else sorted)
+    if norm([row(r) for r in got]) == norm([row(r) for r in want]):
         return True, "%d rows, matches reference" % len(got)
     return False, ("got %d rows, reference gives %d\n        %s"
                    % (len(got), len(want), statement))

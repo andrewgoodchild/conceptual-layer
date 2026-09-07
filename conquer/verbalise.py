@@ -120,10 +120,15 @@ class Verbaliser:
             self.out.sentence.append(", ".join(n for n, _ in q.projections))
             self.out.sentence.append("for each")
         self.path(q.body, None)
-        for name, direction in q.ordering:
-            self.out.sentence.append(", ordered by %s %s"
-                                     % (name, "descending" if direction == "desc" else
-                                        "ascending"))
+        for item in q.ordering:
+            # HEAD and TAIL name the ends of the path rather than a variable, and reading
+            # them back as "the first/last thing named" is what lets a user catch the
+            # difference between the two before running the query.
+            key = {"head": "the first thing named", "tail": "the last thing named"}.get(
+                item.end, item.key)
+            self.out.sentence.append(
+                ", ordered by %s %s"
+                % (key, "descending" if item.direction == "desc" else "ascending"))
         return self.out
 
     def path(self, ast, head_concept):

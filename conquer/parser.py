@@ -125,6 +125,7 @@ class SetCompare:
     op: str
     left: object
     right: object
+    negated: bool = False        # `DOES NOT EQUAL`: the CCM has no notMatch, so wrap in `not`
 
 
 @dataclass
@@ -203,10 +204,20 @@ class Front:
 
 
 @dataclass
+class OrderItem:
+    """One item of B.2's <order list>. `end` is set for the grammar's HEAD and TAIL
+    terminals, which name the two distinguished ends of the path result -- section 6.13's
+    hd and tl attributes -- rather than a variable bound in the query."""
+    key: Optional[str]
+    direction: str
+    end: Optional[str] = None
+
+
+@dataclass
 class Query:
     body: object
     projections: List[Tuple[str, object]] = field(default_factory=list)
-    ordering: List[Tuple[str, str]] = field(default_factory=list)
+    ordering: List["OrderItem"] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- keywords
@@ -222,7 +233,12 @@ SET_CMP = {"WHICH ARE ALL IN": "subset", "THAT INCLUDES ALL": "superset",
            # `MISSING`/`EXCLUDING` are the underlined one, a path operator (see UNLOWERED).
            "IS A PROPER SUBSET OF": "properSubset", "IS A SUBSET OF": "subset",
            "IS A PROPER SUPERSET OF": "properSuperset", "IS A SUPERSET OF": "superset",
-           "EQUALS": "match", "IS DISJOINT FROM": "disjoint", "EXCLUDES": "disjoint"}
+           "EQUALS": "match", "IS DISJOINT FROM": "disjoint", "EXCLUDES": "disjoint",
+           "DOES NOT EQUAL": "match"}
+
+# The grammar spells `DOES NOT EQUAL` as its own set comparator, but the CCM's SetOp has no
+# negated match (model.md section 6.4), so it lowers as `not (P match Q)`.
+SET_CMP_NEGATED = {"DOES NOT EQUAL"}
 
 # In the grammar, parse, and refuse with the reason rather than silently meaning something
 # else. Each maps to a construct the CCM can hold but the lowering does not build yet.
@@ -232,7 +248,19 @@ UNLOWERED = {
     "THE REVERSE OF": "path reversal (section 6.1)",
     "WITH": "the cartesian product of two paths (section 6.2)",
     "THE PATH FROM": "the path shuffle / projection operator (section 6.2)",
+    # B.2 <selection>, rules [P36]-[P38]: a descriptor chosen by a condition. Both the
+    # `IF c THEN d ELSE d` form and the `d IF c; d IF c OTHERWISE d` alternatives sequence
+    # branch on which *bag* is returned, so neither is a SQL CASE expression.
+    "IF": "section 7.5's conditional descriptor, IF <condition> THEN ... [ELSE ...]",
+    "OTHERWISE": "the alternatives sequence of section 7.5, ... IF ...; ... OTHERWISE ...",
 }
+
+# B.2 <confluence>. Unlike the entries above, `EACH` cannot simply be listed there: the
+# report's own examples also use "each" as an article ("LIST n FROM each Employee ..."), and
+# NOISE already lets it through in that position. Only the operator position -- after a
+# complete descriptor -- is refused, by `_refuse_confluence`.
+CONFLUENCE_REASON = ("section 6.5's confluence operation, `Q1 AS a1 VIA x1, ... EACH P`, "
+                     "which gathers side paths onto a base path")
 VALUE_CMP = {"IS EQUAL TO": "=", "IS NOT EQUAL TO": "<>", "IS LESS THAN OR EQUAL TO": "<=",
              "IS LESS THAN": "<", "IS GREATER THAN OR EQUAL TO": ">=",
              "IS GREATER THAN": ">", "=": "=", "<>": "<>", "!=": "<>",
@@ -393,6 +421,25 @@ class Parser:
             self.i = save
         return got
 
+    def _each_ahead(self) -> bool:
+        """Is there an `EACH` in the unconsumed remainder, in operator rather than article
+        position? An article precedes a type, so an EACH at the very end of the input, or one
+        followed by punctuation, is the operator by elimination; otherwise fall back to
+        letting `skip_noise` have decided."""
+        save = self.i
+        try:
+            while not self.eof():
+                if self.at_phrase("EACH"):
+                    return True
+                self.i += 1
+            return False
+        finally:
+            self.i = save
+
+    def _refuse_confluence(self):
+        raise ParseError("'EACH' is %s, which this transpiler parses but does not compile"
+                         % CONFLUENCE_REASON)
+
     def at_phrase(self, *phrases) -> bool:
         save = self.i
         got = self.match_phrase(self._longest_first(phrases))
@@ -441,6 +488,10 @@ class Parser:
         body = self.parse_descriptor()
         ordering = self.parse_ordering()
         if not self.eof():
+            # A confluence list leaves its comma unconsumed here rather than at the operator,
+            # so look ahead for the EACH before falling back to the generic message.
+            if self._each_ahead():
+                self._refuse_confluence()
             raise ParseError("unconsumed input near %r" % self._context())
         return Query(body=body, projections=projections, ordering=ordering)
 
@@ -470,31 +521,50 @@ class Parser:
         finally:
             self.forward_refs = False
 
-    def _direction(self):
-        """ASCENDING is the default, so the token is consumed only to move past it."""
+    def _direction(self, default="asc"):
+        """ASCENDING is the default, so the token is consumed only to move past it.
+        With `default=None` the caller can tell "no direction was written" apart from
+        "ascending was written", which is what lets an item put its direction first."""
         if self.try_phrase("DESCENDING"):
             return "desc"
-        self.try_phrase("ASCENDING")
-        return "asc"
+        if self.try_phrase("ASCENDING"):
+            return "asc"
+        return default
 
     def parse_ordering(self):
+        """B.2's <order specification>. Two spellings of an order item are accepted: the
+        grammar writes `<name> ASCENDING`, while rule [P59] prints the direction first,
+        `ASCENDING <name>`. The report uses both, so both parse.
+
+        Bare `ORDERED ASCENDING` sorts on the head ([P57]/[P58]).
+        """
         out = []
         if self.try_phrase("ORDERED WITH"):
             while True:
+                leading = self._direction(default=None)
                 t = self.peek()
                 if t is None or t.kind != "word":
-                    break
+                    if leading is None and not out:
+                        raise ParseError("ORDERED WITH needs at least one thing to sort by")
+                    raise ParseError("ORDERED WITH expected something to sort by near %r"
+                                     % self._context())
                 name = t.text
                 self.i += 1
-                direction = self._direction()
-                out.append((name, direction))
+                direction = leading or self._direction()
+                # HEAD and TAIL are terminals in the grammar, but a query is free to bind a
+                # variable of either name; a bound variable is the more specific reading and
+                # wins. `forward_refs` is not in play here -- ordering is parsed last, so
+                # every variable the query binds is already known.
+                end = name.lower() if name.upper() in ("HEAD", "TAIL") else None
+                if end and name in self.declared:
+                    end = None
+                out.append(OrderItem(key=None if end else name, direction=direction, end=end))
                 if self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
                     self.i += 1
                     continue
                 break
         elif self.try_phrase("ORDERED"):
-            direction = self._direction()
-            out.append(("HEAD", direction))
+            out.append(OrderItem(key=None, direction=self._direction(), end="head"))
         return out
 
     # -- descriptors -------------------------------------------------------
@@ -536,9 +606,12 @@ class Parser:
         if infix is not None:
             raise ParseError("%r is %s, which this transpiler parses but does not compile"
                              % (infix, UNLOWERED[infix]))
+        if self.at_phrase("EACH"):
+            self._refuse_confluence()
         op = self.try_phrase(*SET_CMP)
         if op is not None:
-            return SetCompare(SET_CMP[op], left, self.parse_path())
+            return SetCompare(SET_CMP[op], left, self.parse_path(),
+                              negated=op in SET_CMP_NEGATED)
         op = self.try_phrase(*VALUE_CMP)
         if op is not None:
             return Compare(VALUE_CMP[op], left, self.parse_scalar())
