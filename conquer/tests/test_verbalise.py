@@ -32,6 +32,7 @@ def expands(s):         return ("expanded", s)
 def requires(s):        return ("requires", s)
 def checks(s):          return ("checks", s)
 def silent(section):    return ("silent", section)
+def risks(n):           return ("risks", n)
 
 
 CASES = [
@@ -106,6 +107,23 @@ CASES = [
  ("a plain path warns about nothing",
   "Employee has EmployeeName", silent("checks")),
 
+ # -- severity: what makes the report actionable rather than merely readable ---
+ ("a dropped optional fact is a risk, not a note",
+  "Employee has EmployeeSalary", risks(1)),
+
+ ("a query with nothing optional carries no risk",
+  "Employee has EmployeeName", risks(0)),
+
+ ("an aggregate's fan-out warning is a caution, not a risk",
+  "THE COUNT OF Employee", risks(0)),
+
+ ("but averaging an optional value is a risk -- the absent rows are dropped",
+  "THE AVERAGE Employee has EmployeeSalary", risks(1)),
+
+ ("AND ALSO resumes at the head, so its operand resolves against the right type",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  resolved("Employee has", "EmployeeHasSalary")),
+
  # -- operators read back in words --------------------------------------------
  ("AND ALSO", "Employee has EmployeeName AND ALSO has Department", says("and also")),
  ("BUT NOT", "Employee has EmployeeName BUT NOT has Department", says("but not")),
@@ -139,6 +157,9 @@ def check(interp, expect):
         hit = any(a.lower() in t.lower() and b.lower() in m.lower()
                   for t, m in interp.resolved)
         return hit, "; ".join("%s -> %s" % r for r in interp.resolved) or "(nothing resolved)"
+    if kind == "risks":
+        return (len(interp.risks) == arg), "%d risk(s): %s" % (
+            len(interp.risks), "; ".join(f.message[:60] for f in interp.risks) or "none")
     if kind == "silent":
         got = {"requires": interp.requires, "checks": interp.checks,
                "expanded": interp.expanded}[arg]

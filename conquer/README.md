@@ -57,10 +57,13 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `ORDERED` / `ORDERED WITH … DESCENDING` | §6.13 | |
 | `DISTINCT` | §6.2 | |
 
-## `--explain`: read the query back before running it
+## `--explain` and `--check`: read the query back before running it
 
 ```
 conquer.py MODEL.ccm.json --explain "Track [has TrackName n] has Album has Artist"
+conquer.py MODEL.ccm.json --db X.sqlite --check           "..."   # report, then run
+conquer.py MODEL.ccm.json --db X.sqlite --check --strict  "..."   # refuse if risky
+conquer.py MODEL.ccm.json --explain --json                "..."   # for a caller to act on
 ```
 
 Report §8 is thirty pages of verbalisation rules, and `core/model.md` §8 says they belong on
@@ -79,6 +82,20 @@ lists:
 | **Expanded** | abbreviations the lowering materialised — `Customer: 1` walking the reference scheme, `!x` binding the instance rather than its value |
 | **This query requires** | facts the query silently insists exist, because reading an optional role drops rows where it is absent |
 | **Worth checking** | a verb that could have meant several fact types, a set comparison's quantifier, an aggregate that may be counting fan-out |
+
+Every finding carries a **severity**, which is what makes the report actionable rather than
+merely readable:
+
+| | |
+|---|---|
+| `!` **risk** | the query will silently return the wrong rows — a dropped optional fact, or a verb ambiguity resolved by taking the first reading |
+| `?` **caution** | worth a look, usually fine — fan-out under an aggregate, a set comparison's quantifier |
+| `-` **note** | an abbreviation the lowering expanded, recorded so it is not a surprise |
+
+`--check` prints the report and then runs. `--check --strict` refuses to run while any risk
+stands, exiting non-zero — so a caller writing queries can loop: write, read the
+interpretation, revise, run. `--json` gives the same thing as a structure, with a
+`risk_count` to branch on.
 
 The third list is the one that earns its place. On the BIRD question that asked for schools
 "opened after 1991 **or** closed before 2000", the ConQuer arm returned zero rows; `--explain`

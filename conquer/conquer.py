@@ -79,8 +79,32 @@ def render_rows(cursor, limit=None):
     return "\n".join(out) + tail
 
 
+def interpret(model, text, lexicon, as_json=False):
+    """Return (rendered report, risk count), or (None, 0) if it will not parse."""
+    interp = verb_mod.explain(model, text, lexicon)
+    if as_json:
+        return json.dumps(interp.as_dict(), indent=2), len(interp.risks)
+    return verb_mod.render(interp), len(interp.risks)
+
+
 def run_one(model, conn, text, show_sql=False, sql_only=False, show_ccm=False, limit=None,
-            lexicon=None, emitter=None, explain=False):
+            lexicon=None, emitter=None, explain=False, check=False, strict=False,
+            as_json=False):
+    if explain or check:
+        try:
+            report, risks = interpret(model, text, lexicon, as_json)
+        except parser_mod.ParseError as e:
+            print("parse error: %s" % e)
+            return 1
+        print(report)
+        if explain:
+            return 0
+        if strict and risks:
+            print("\n  not run: %d risk%s above. Re-read them, or drop --strict to run anyway."
+                  % (risks, "" if risks == 1 else "s"))
+            return 1
+        print("")
+
     try:
         block, statement, params = transpile(model, text, lexicon, emitter)
     except parser_mod.Ambiguous as e:
@@ -93,13 +117,6 @@ def run_one(model, conn, text, show_sql=False, sql_only=False, show_ccm=False, l
         print("cannot compile: %s" % e)
         return 1
 
-    if explain:
-        try:
-            print(verb_mod.render(verb_mod.explain(model, text, lexicon)))
-        except parser_mod.ParseError as e:
-            print("parse error: %s" % e)
-            return 1
-        return 0
     if show_ccm:
         printable = json.loads(json.dumps(block, default=str))
         print(json.dumps(printable, indent=2))
@@ -122,8 +139,10 @@ def run_one(model, conn, text, show_sql=False, sql_only=False, show_ccm=False, l
 
 
 def repl(model, conn, args, lexicon=None, emitter=None):
-    print("ConQuer-92. Type a query, or \\schema, \\sql on|off, \\ccm on|off, \\q.")
+    print("ConQuer-92. Type a query, or \\schema, \\explain <query>, "
+          "\\sql|\\ccm|\\check|\\strict on|off, \\q.")
     show_sql, show_ccm = args.show_sql, args.show_ccm
+    check, strict = args.check, args.strict
     while True:
         try:
             line = input("cq> ").strip()
@@ -145,6 +164,17 @@ def repl(model, conn, args, lexicon=None, emitter=None):
             show_ccm = not line.endswith("off")
             print("ccm %s" % ("on" if show_ccm else "off"))
             continue
+        if line.startswith("\\check"):
+            check = not line.endswith("off")
+            print("check %s" % ("on" if check else "off"))
+            continue
+        if line.startswith("\\strict"):
+            strict = not line.endswith("off")
+            print("strict %s" % ("on" if strict else "off"))
+            continue
+        if line.startswith("\\explain "):
+            print(interpret(model, line[9:].strip(), lexicon)[0])
+            continue
         run_one(model, conn, line, show_sql, False, show_ccm, args.limit, lexicon, emitter, args.explain)
 
 
@@ -162,6 +192,14 @@ def main(argv=None):
     p.add_argument("--explain", action="store_true",
                    help="read the query back in English and report how it was interpreted, "
                         "without running it")
+    p.add_argument("--check", action="store_true",
+                   help="print the interpretation, then run -- the check-then-run loop")
+    p.add_argument("--strict", action="store_true",
+                   help="with --check, refuse to run when the interpretation carries a risk: "
+                        "a silently dropped optional fact, or an ambiguity resolved by taking "
+                        "the first reading")
+    p.add_argument("--json", action="store_true",
+                   help="with --explain or --check, emit the interpretation as JSON")
     p.add_argument("--schema", action="store_true", help="describe what the schema allows")
     p.add_argument("--repl", action="store_true")
     p.add_argument("--limit", type=int, default=50)
@@ -190,12 +228,14 @@ def main(argv=None):
                     continue
                 print("\n\033[1m%s\033[0m" % text if sys.stdout.isatty() else "\n%s" % text)
                 failures += run_one(model, conn, text, args.show_sql, args.sql_only,
-                                    args.show_ccm, args.limit, lexicon, emitter, args.explain)
+                                    args.show_ccm, args.limit, lexicon, emitter,
+                                    args.explain, args.check, args.strict, args.json)
             return 1 if failures else 0
         if not args.query:
             p.error("give a query, -f FILE, --repl or --schema")
         return run_one(model, conn, " ".join(args.query), args.show_sql, args.sql_only,
-                       args.show_ccm, args.limit, lexicon, emitter, args.explain)
+                       args.show_ccm, args.limit, lexicon, emitter,
+                       args.explain, args.check, args.strict, args.json)
     finally:
         if conn:
             conn.close()

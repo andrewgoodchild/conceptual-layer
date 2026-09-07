@@ -25,21 +25,68 @@ import lower as lowering
 import parser as cq
 
 
+RISK, CAUTION, NOTE = "risk", "caution", "note"
+
+
+class Finding:
+    """One thing the compiler understood that the author might not have intended.
+
+    `severity` is what makes the report actionable rather than merely readable:
+      risk     the query will silently return the wrong rows -- a dropped optional fact,
+               an ambiguity resolved by taking the first reading
+      caution  worth a look, usually fine -- fan-out under an aggregate, a quantifier
+      note     an abbreviation the lowering expanded, recorded so it is not a surprise
+    """
+
+    __slots__ = ("severity", "section", "message")
+
+    def __init__(self, severity, section, message):
+        self.severity, self.section, self.message = severity, section, message
+
+    def as_dict(self):
+        return {"severity": self.severity, "section": self.section, "message": self.message}
+
+
 class Interpretation:
     """What the compiler understood, in the order a reader wants it."""
 
-    def __init__(self):
-        self.sentence: List[str] = []
-        self.resolved: List[tuple] = []      # (what was typed, what it resolved to)
-        self.expanded: List[str] = []        # abbreviations the lowering materialised
-        self.requires: List[str] = []        # facts the query silently insists exist
-        self.checks: List[str] = []          # things worth a second look
+    def __init__(self, query=""):
+        self.query = query
+        self.sentence = []
+        self.resolved = []                   # (what was typed, what it resolved to)
+        self.findings = []
 
-    def text(self) -> str:
+    def note(self, severity, section, message):
+        self.findings.append(Finding(severity, section, message))
+
+    def _section(self, name):
+        seen, out = set(), []
+        for f in self.findings:
+            if f.section == name and f.message not in seen:
+                seen.add(f.message)
+                out.append(f.message)
+        return out
+
+    # kept as lists so callers and tests can read a section directly
+    expanded = property(lambda self: self._section("expanded"))
+    requires = property(lambda self: self._section("requires"))
+    checks = property(lambda self: self._section("checks"))
+
+    @property
+    def risks(self):
+        return [f for f in self.findings if f.severity == RISK]
+
+    def text(self):
         out = " ".join(w for w in self.sentence if w)
         for a, b in ((" ,", ","), ("[ ", "["), (" ]", "]"), ("  ", " ")):
             out = out.replace(a, b)
         return out.strip()
+
+    def as_dict(self):
+        return {"query": self.query, "reads_as": self.text(),
+                "resolved": [{"typed": t, "means": m} for t, m in self.resolved],
+                "findings": [f.as_dict() for f in self.findings],
+                "risk_count": len(self.risks)}
 
 
 class Verbaliser:
@@ -140,10 +187,15 @@ class Verbaliser:
             words = {"and": "and also", "or": "or otherwise", "butnot": "but not",
                      "union": "united with", "intersect": "intersected with",
                      "except": "minus"}
-            here = self.path(ast.left, head_concept)
+            tail = self.path(ast.left, head_concept)
             self.out.sentence.append(words.get(ast.op, ast.op))
-            self.path(ast.right, here)
-            return here
+            # AND ALSO / OR OTHERWISE / BUT NOT are Fr: the right operand continues from the
+            # HEAD, not from where the left operand ended. Passing the tail made every such
+            # operand resolve against a value type and fail.
+            resume = self.starts_at(ast.left, head_concept) \
+                if ast.op in ("and", "or", "butnot") else tail
+            self.path(ast.right, resume)
+            return tail if ast.op not in ("and", "or", "butnot") else resume
 
         if isinstance(ast, cq.Compare):
             here = self.path(ast.left, head_concept)
@@ -161,7 +213,7 @@ class Verbaliser:
             here = self.path(ast.left, head_concept)
             self.out.sentence.append(words.get(ast.op, ast.op))
             self.path(ast.right, head_concept)
-            self.out.checks.append(
+            self.out.note(CAUTION, "checks", 
                 "The %s comparison is a set test: it holds for a head only when the whole "
                 "set on the left stands in that relation to the whole set on the right."
                 % words.get(ast.op, ast.op))
@@ -188,7 +240,7 @@ class Verbaliser:
             if ast.distinct:
                 self.out.sentence.append("distinct")
             here = self.path(ast.path, head_concept)
-            self.out.checks.append(
+            self.out.note(CAUTION, "checks", 
                 "The %s is computed over every row the path reaches. If a step on the way "
                 "fans out, each value is counted once per row, not once per instance."
                 % ast.func)
@@ -196,6 +248,20 @@ class Verbaliser:
 
         self.out.sentence.append("...")
         return head_concept
+
+    def starts_at(self, ast, fallback):
+        """The concept a path begins from, which is what an Fr operand resumes at."""
+        if isinstance(ast, cq.TypeSpec):
+            return ast.concept
+        if isinstance(ast, cq.Seq):
+            return self.starts_at(ast.parts[0], fallback)
+        if isinstance(ast, (cq.Distinct, cq.Front, cq.Named)):
+            return self.starts_at(ast.path, fallback)
+        if isinstance(ast, (cq.Binary, cq.Compare, cq.SetCompare)):
+            return self.starts_at(ast.left, fallback)
+        if isinstance(ast, cq.Where):
+            return self.starts_at(ast.path, fallback)
+        return fallback
 
     def step(self, verb, here, target):
         """Resolve one verb by asking the lowering, so the explanation cannot disagree
@@ -214,11 +280,11 @@ class Verbaliser:
         try:
             kind, from_role, to_role = self.resolver.resolve_move(verb, here, target)
         except cq.Ambiguous as e:
-            self.out.checks.append("%s The first reading would be taken." % e)
+            self.out.note(RISK, "checks", "%s The first reading would be taken." % e)
             self.out.sentence.append("???")
             return None
         except cq.ParseError as e:
-            self.out.checks.append(str(e))
+            self.out.note(CAUTION, "checks", str(e))
             self.out.sentence.append("???")
             return None
 
@@ -242,7 +308,7 @@ class Verbaliser:
         if gate and not self.lex.roles[gate].get("isMandatory"):
             reached_name = self.cname(reached)
             article = "an" if reached_name[:1].upper() in "AEIOU" else "a"
-            self.out.requires.append(
+            self.out.note(RISK, "requires", 
                 "%s must actually have %s %s -- rows where it is absent are dropped."
                 % (self.cname(here), article, reached_name))
 
@@ -254,7 +320,7 @@ class Verbaliser:
         d = ast.denotation
         if isinstance(d, tuple) and d and d[0] == "!":
             self.out.sentence.append("(called %s)" % d[1])
-            self.out.expanded.append(
+            self.out.note(NOTE, "expanded", 
                 "%s: !%s binds %s to the %s itself, not to its identifying value."
                 % (name, d[1], d[1], name))
             return
@@ -273,7 +339,7 @@ class Verbaliser:
                     if other["id"] != r:
                         via.append(self.cname(other["player"]))
             via = ", ".join(via)
-            self.out.expanded.append(
+            self.out.note(NOTE, "expanded", 
                 "%s: <value> was expanded through its reference scheme%s, so the comparison "
                 "is against the identifying value, not the entity."
                 % (name, " (%s)" % via if via else ""))
@@ -290,7 +356,7 @@ class Verbaliser:
         elif isinstance(cond, cq.Some):
             self.out.sentence.append("there is some")
             self.path(cond.path, None)
-            self.out.checks.append(
+            self.out.note(CAUTION, "checks", 
                 "SOME is an existence test on its own path; it is tied to the enclosing "
                 "query only through variables it names.")
         else:
@@ -300,7 +366,12 @@ class Verbaliser:
 def explain(model: dict, text: str, lexicon=None) -> Interpretation:
     lex = lexicon or cq.Lexicon(model)
     ast = cq.Parser(lex, text).parse_query()
-    return Verbaliser(lex).query(ast)
+    v = Verbaliser(lex)
+    v.out.query = text
+    return v.query(ast)
+
+
+MARK = {RISK: "!", CAUTION: "?", NOTE: "-"}
 
 
 def render(interp: Interpretation) -> str:
@@ -313,15 +384,15 @@ def render(interp: Interpretation) -> str:
     if interp.expanded:
         lines.append("  Expanded")
         for e in interp.expanded:
-            lines.append("    - %s" % e)
+            lines.append("    -  %s" % e)
         lines.append("")
     if interp.requires:
         lines.append("  This query requires")
-        for r in dict.fromkeys(interp.requires):
-            lines.append("    - %s" % r)
+        for r in interp.requires:
+            lines.append("    !  %s" % r)
         lines.append("")
     if interp.checks:
         lines.append("  Worth checking")
-        for c in dict.fromkeys(interp.checks):
-            lines.append("    - %s" % c)
+        for c in interp.checks:
+            lines.append("    ?  %s" % c)
     return "\n".join(lines)
