@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""What the compiler says when the query, or the model, is wrong.
+
+`test_operators.py` covers what each operator *computes*, and refuses the handful the report
+specifies but this transpiler does not build. Neither is the same as checking that ordinary
+mistakes -- a mistyped type name, an unbound variable, a half-finished query, a model whose
+mapping does not hold together -- are reported in terms the person who made the mistake can
+act on.
+
+Two things are asserted per case: the exception *class*, because a ParseError and a SqlError
+mean different things to a caller and callers switch on them; and a phrase from the message,
+because "cannot lower Seq" would satisfy the class and help nobody. A raw KeyError escaping
+from a half-built model is the failure this file exists to catch -- one was, from an
+incomplete relational mapping, and the case is below.
+
+    test_errors.py [-v] [--only SUBSTRING] [--model M]
+"""
+
+import argparse
+import copy
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+
+import conquer as driver          # noqa: E402
+import parser as parser_mod       # noqa: E402
+import sql as sql_mod             # noqa: E402
+
+ParseError, Ambiguous, SqlError = parser_mod.ParseError, parser_mod.Ambiguous, sql_mod.SqlError
+
+
+# -- a bad query against a good model ---------------------------------------------------
+QUERY_CASES = [
+ # (name, query, expected exception, phrase the message must contain)
+
+ # naming things that are not there
+ ("a mistyped type name",
+  "Employe has EmployeeName", ParseError, "neither a type in this schema"),
+ ("a verb the head cannot follow",
+  "Employee has EmployeeFoo", ParseError, "unconsumed input"),
+ ("an unbound variable in a condition",
+  "Employee has EmployeeName n WHERE q > 1", ParseError, "neither a type in this schema"),
+ ("listing something the query never reaches",
+  "LIST z FROM Employee has EmployeeName n", ParseError, "neither a variable nor a type"),
+ ("a role reference the head cannot play",
+  "Manager has Carspace", ParseError, "is not a role Manager can play"),
+ ("a function the model does not define",
+  "LIST wibble(s) FROM Employee has EmployeeSalary s", ParseError, "no function"),
+
+ # ambiguity, which must be reported rather than silently resolved
+ ("a verb with several readings from the same head",
+  "Employee has", Ambiguous, "is ambiguous between"),
+
+ # half-finished input
+ ("a comparison with nothing on the right",
+  "Employee has EmployeeSalary > ", ParseError, "unexpected end of input"),
+ ("an unclosed parenthesis",
+  "(Employee has EmployeeName", ParseError, "expected ')'"),
+ ("an unclosed sub-expression",
+  "Employee has EmployeeName [", ParseError, "unexpected end of input"),
+ ("AS with no name after it",
+  "Employee has EmployeeName AS", ParseError, "AS must be followed by a variable name"),
+ ("an abstract denotation with no variable",
+  "EmployeeName: !", ParseError, "expected a variable name after '!'"),
+ ("a character the lexer does not know",
+  "Employee has EmployeeName #", ParseError, "unexpected character"),
+ ("trailing input nothing consumed",
+  "Employee has EmployeeName n extra", ParseError, "unconsumed input"),
+ ("a path that starts with a verb",
+  "has EmployeeName", ParseError, "needs something to continue from"),
+
+ # denotations
+ ("more denotations than the identifier has roles",
+  "Department: 'ENG','X'", ParseError, "unconsumed input"),
+ ("a denotation on a type with no preferred identifier",
+  "Assignment: 4", ParseError, "has no preferred identifier"),
+
+ # grouping and aggregation
+ ("GROUPED BY something the query does not bind",
+  "LIST d, c FROM Employee e has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY zz AS c", ParseError, "is not bound by this query"),
+ ("`x IN` naming an attribute the path does not bind",
+  "THE COUNT OF x IN Employee has Department", ParseError,
+  "names an attribute the path does not bind"),
+ ("walking a verb off a computed value",
+  "LIST n FROM Employee has EmployeeName n AND ALSO THE COUNT OF Employee AS c "
+  "WHERE c has EmployeeName", ParseError, "was given a computed value"),
+
+ # ordering, whose failure mode used to be silent (see test_operators.py)
+ ("sorting by a name the query does not have",
+  "LIST n FROM Employee has EmployeeName n ORDERED WITH typo DESCENDING", ParseError,
+  "neither a variable this query binds"),
+]
+
+
+# -- a good query against a bad model ---------------------------------------------------
+# Each mutation breaks the relational mapping the way a hand-edited or partially generated
+# model plausibly would. model.md §6 makes the mapping mandatory for a query to compile.
+
+def drop_mapping(m):
+    m.pop("mapping")
+
+
+def empty_role_map(m):
+    m["mapping"]["roleMap"] = []
+
+
+def empty_concept_map(m):
+    m["mapping"]["conceptMap"] = []
+
+
+def empty_tables(m):
+    m["mapping"]["tables"] = []
+
+
+def empty_columns(m):
+    m["mapping"]["columns"] = []
+
+
+MODEL_CASES = [
+ # (name, mutation, query, expected exception, phrase)
+ ("no relational mapping at all",
+  drop_mapping, "Employee has EmployeeName", SqlError, "carries no relational mapping"),
+ ("a role with no mapping",
+  empty_role_map, "Employee has EmployeeName", SqlError, "has no relational mapping"),
+ ("a concept with no table",
+  empty_concept_map, "Employee has EmployeeName", SqlError, "has no table in the mapping"),
+ # Both of these used to escape as a bare KeyError carrying nothing but an internal id.
+ ("a conceptMap naming a table the mapping never declares",
+  empty_tables, "Employee has EmployeeName", SqlError, "which it does not declare"),
+ ("a conceptMap naming columns the mapping never declares",
+  empty_columns, "Employee has EmployeeName", SqlError, "which it does not declare"),
+]
+
+
+def attempt(model, query):
+    """Compile, and report what came back out. Anything that is not one of the compiler's
+    own exception types is a failure in itself -- that is the point of the file."""
+    try:
+        driver.transpile(model, query)
+        return None, "it compiled"
+    except (ParseError, Ambiguous, SqlError) as e:
+        return type(e), str(e)
+    except Exception as e:                     # noqa: BLE001 -- deliberately broad
+        return type(e), "%s: %s" % (type(e).__name__, e)
+
+
+def check(got_type, got_message, want_type, phrase):
+    if got_type is None:
+        return False, "expected %s, but the query compiled" % want_type.__name__
+    if got_type is not want_type:
+        return False, ("expected %s, got %s -- %s"
+                       % (want_type.__name__, got_type.__name__, got_message[:90]))
+    if phrase.lower() not in got_message.lower():
+        return False, ("%s did not mention %r: %s"
+                       % (want_type.__name__, phrase, got_message[:90]))
+    return True, got_message[:72]
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--model", default=os.path.join(HERE, ".work", "company.ccm.json"))
+    p.add_argument("--only")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    model = json.load(open(args.model))
+    passed = failed = 0
+
+    cases = []
+    for name, query, want, phrase in QUERY_CASES:
+        cases.append((name, model, query, want, phrase))
+    for name, mutate, query, want, phrase in MODEL_CASES:
+        broken = copy.deepcopy(model)
+        mutate(broken)
+        cases.append((name, broken, query, want, phrase))
+
+    for name, m, query, want, phrase in cases:
+        if args.only and args.only.lower() not in name.lower():
+            continue
+        ok, note = check(*attempt(m, query), want, phrase)
+        if ok:
+            passed += 1
+            if args.verbose:
+                print("ok    %-52s %s" % (name, note))
+        else:
+            failed += 1
+            print("FAIL  %s\n        %s\n        %s" % (name, query, note))
+
+    print("\n%d passed, %d failed, %d total" % (passed, failed, passed + failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

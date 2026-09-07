@@ -103,6 +103,7 @@ a relational catalog records no verbs at all. Renaming them is the first thing H
 | `tests/scenarios/*.sql` | Seven fixtures of real-world messiness: no declared foreign keys at all, reserved words, soft deletes, polymorphic references, EAV, surrogate-keyed associations, repeating groups, composite and self-referencing foreign keys, ternary associations, recursive many-to-many, and a 1:1 pair that is vertical partitioning rather than subtyping. Three of them render **the same conceptual model several ways** — subtypes three ways, keys two ways, a multi-valued fact three ways — so the derivation can be compared against itself. |
 | `tests/test_rules.py` | **One case per derivation rule**, each on a minimal DDL that exercises that rule and nothing else, so a failure names the rule rather than the scenario. Covers rules 1-10, the four added shapes, both blockers, the naming functions and the relational mapping. 35 cases. |
 | `tests/test_scenarios.py` | Asserts what comes out *and* what gets reported, including things that must **not** be reported. For the heuristic rules the report is the deliverable: a rule that silently guesses wrong is worse than one that says it guessed. |
+| `tests/test_ormcheck.py` | **One deliberately broken `.orm` per check in `ormcheck.py`.** `examples/run.sh` proves the generator is clean today; these prove the checker would notice if it stopped being. `xmllint --schema` passes every one of them, which is the whole reason ormcheck exists. 15 cases. |
 
 ## What the scenarios showed
 

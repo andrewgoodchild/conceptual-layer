@@ -13,6 +13,7 @@ transcriptions and working notes, kept as evidence and never as instructions to 
 | `ccm.py` | Shared access to a model: the id indexes, and the derived schema functions §2.3 names — `Rel(r)`, `Player(r)`, `x ∼ y`, `RootsOf(x)`, plus reading verbalisation. Every other package imports this rather than rebuilding the indexes. |
 | `validate.py` | Both validation passes: JSON Schema, then the semantic checks of `model.md` §7.2. `python3 validate.py [FILE …]`, defaulting to `examples/`. Needs `jsonschema` for pass 1; runs pass 2 without it. |
 | `examples/presidents.ccm.json` | A worked model: the report's own presidents-and-hobbies example, encoding §6.2's *"WHICH ARE ALL IN"* query. |
+| `tests/test_validate.py` | **One deliberately broken model per check in `validate.py`.** Each starts from the example, breaks exactly one thing, and names the check that must fire; the control asserts the unbroken model is clean. Asserting only that good models pass would leave a check that silently stopped firing green. 31 cases. |
 
 ## Why a core model at all, rather than just using ORMCore
 

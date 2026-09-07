@@ -81,12 +81,26 @@ class Emitter:
         clean = re.sub(r"[^A-Za-z0-9]", "", hint).lower()[:6]
         return "%s%d" % (clean or "t", self.alias_n)
 
+    def table(self, tid: str) -> dict:
+        """The one place a table id is resolved. A conceptMap or roleMap entry may name a
+        table the mapping never declares; say so, rather than letting a bare KeyError out
+        with nothing in it but an id."""
+        t = self.tables.get(tid)
+        if t is None:
+            raise SqlError("the mapping refers to table %r, which it does not declare; the "
+                           "model's conceptMap and tables disagree" % tid)
+        return t
+
     def table_name(self, tid: str) -> str:
-        t = self.tables[tid]
+        t = self.table(tid)
         name = _quote_ident(t["name"])
         return "%s.%s" % (_quote_ident(t["schema"]), name) if t.get("schema") else name
 
     def col_names(self, ids: List[str]) -> List[str]:
+        missing = [i for i in ids if i not in self.columns]
+        if missing:
+            raise SqlError("the mapping refers to column(s) %s, which it does not declare"
+                           % ", ".join(repr(i) for i in missing))
         return [self.columns[i]["name"] for i in ids]
 
     # -- the main entry ----------------------------------------------------
@@ -147,7 +161,7 @@ class Context:
             entry = self.em.concept_map.get(c)
             if entry is None:
                 continue                                  # a value node reached only by exit
-            alias = self.em.alias(self.em.tables[entry["table"]]["name"])
+            alias = self.em.alias(self.em.table(entry["table"])["name"])
             self.froms.append("%s AS %s" % (self.em.table_name(entry["table"]), alias))
             self.anchors[nid] = Anchor(alias,
                                        self.em.col_names(entry["identifyingColumns"]),
@@ -208,7 +222,7 @@ class Context:
                 if s.get("join") == "outer":
                     self.optional.add(s["to"])
             else:
-                alias = self.em.alias(self.em.tables[target_table]["name"])
+                alias = self.em.alias(self.em.table(target_table)["name"])
                 with self.binding(self.p_join):
                     cond = " AND ".join(
                         "%s.%s = %s" % (alias, _quote_ident(c), ref)
@@ -253,7 +267,7 @@ class Context:
         if entry is None:
             raise SqlError("cannot anchor node %s: its concept has no table in the mapping"
                            % node_id)
-        alias = self.em.alias(self.em.tables[entry["table"]]["name"])
+        alias = self.em.alias(self.em.table(entry["table"])["name"])
         self.froms.append("%s AS %s" % (self.em.table_name(entry["table"]), alias))
         anchor = Anchor(alias, self.em.col_names(entry["identifyingColumns"]), entry["table"])
         self.anchors[node_id] = anchor

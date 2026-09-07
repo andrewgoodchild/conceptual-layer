@@ -55,4 +55,13 @@ echo
 python3 "$root/conquer/tests/test_lowered_valid.py" --model "$work/company.ccm.json"
 
 echo
+python3 "$root/conquer/tests/test_errors.py" --model "$work/company.ccm.json"
+
+echo
+python3 "$root/core/tests/test_validate.py"
+
+echo
+python3 "$root/reverse/tests/test_ormcheck.py"
+
+echo
 python3 "$root/reverse/ormcheck.py" "$work/company.orm"
