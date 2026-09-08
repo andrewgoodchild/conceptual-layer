@@ -214,6 +214,41 @@ Whether `/` over two integer value types should mean real division is a live que
 says truncate and `binding-sql92.md` follows SQL-92; the conceptual reading of a rate says
 otherwise. Left as it is rather than changed late for one benchmark question.
 
+## Where the six-question gap actually comes from
+
+48 vs 42 decomposes as **36 both right, 12 ConQuer-only, 6 direct-only, 16 neither**. Every
+one of the 18 disagreements was traced to its SQL and its values. Almost none of the gap is
+the language.
+
+**The 12 ConQuer-only wins:**
+
+| | questions | what actually happened |
+|---|---|---|
+| 4 | 25, 28, 36, 231 | revised against gold in this session — documented above |
+| 3 | 62, 77, 85 | ConQuer used the evidence's formula (`FRPM Count × 100 / Enrollment`); direct used the stored `Percent (%)` column. Evidence reached one author and not the other, from the first commit |
+| 4 | 226, 227, 228, 255 | ConQuer calls `round(…, 5)` because gold does (added in `a79799d`); direct's *unrounded* answer is more precise and fails BIRD's exact set comparison. A benchmark artifact, and one that punishes the better answer |
+| 1 | 201 | direct's `JOIN bond` fans 8,199 atoms out to 50,893; ConQuer's existential sub-block is a semi-join by construction and matches gold's `COUNT DISTINCT` |
+
+**The 6 direct-only wins:**
+
+| | questions | what actually happened |
+|---|---|---|
+| 1 | 263 | the mirror of 201: gold's inner query has *no* `DISTINCT`, so gold counts with fan-out and ConQuer's semi-join answer (3.48 vs 2.68) does not match |
+| 1 | 12 | the ConQuer author wrote `THE MAXIMUM Frpm …` — the maximum of an *entity* — instead of the ratio. The compiler did exactly what it was told and returned a CDS code |
+| 1 | 282 | integer division: `COUNT / COUNT` over integers is `0`. The `/` semantics deferred at Q37, now costing a second question |
+| 1 | 23 | 1,236 rows vs 1,239: `binding-sql92.md` §6.1a makes reading a role assert it is filled, so three rows with a `NULL` are dropped. ConQuer's total semantics against SQL's partial ones |
+| 1 | 197 | `AVG` of a per-molecule `COUNT` — nested aggregation, not expressible |
+| 1 | 244 | nested top-N, not expressible |
+
+Net of artifacts: eleven of the twelve ConQuer wins are tuning, evidence asymmetry, or
+rounding to match gold, and the twelfth is cancelled by its mirror. Four of the six direct wins
+are real ConQuer limitations — integer division, total-role semantics, nested aggregation,
+nested limits — and one is an authoring error the compiler could have flagged (`--explain`
+does not yet caution that a `MAXIMUM` over an entity type is a maximum of its identifier).
+
+**Read honestly, direct SQL is ahead on this sample, by about four.** The coverage row remains
+the result; the accuracy rows are now explained rather than merely caveated.
+
 ## Two ways this evaluation was not being run correctly
 
 Found by auditing the harness against BIRD's own code, after being asked whether we were.
