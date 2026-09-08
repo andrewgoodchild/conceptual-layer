@@ -166,13 +166,15 @@ def classify(catalog: Catalog, table: Table) -> Tuple[str, Optional[dict]]:
 
     Rule 1  own primary key                     -> EntityType
     Rule 4  key is wholly foreign keys (2+)     -> FactType, objectified if anything hangs off it
+    Rule 4d no key, but every column is a FK    -> FactType; the shape identifies it, not a key
+    Rule 1b no key, 2+ FKs and other columns    -> FactType objectified by the rest (heuristic)
     Rule 7  key is a single foreign key to a PK -> subtype candidate (heuristic)
-            no primary key                      -> blocker
+            no primary key and no association shape -> blocker
     """
     if table.is_view:
         return VIEW, None
     if not table.primary_key:
-        return UNKEYED, None
+        return classify_keyless(table)
 
     covering = []
     for fk in table.foreign_keys:
@@ -192,6 +194,38 @@ def classify(catalog: Catalog, table: Table) -> Tuple[str, Optional[dict]]:
                 {c.casefold() for c in target.primary_key}:
             return SUBTYPE, {"fk": fk, "supertype": target}
     return ENTITY, None
+
+
+def classify_keyless(table: Table) -> Tuple[str, Optional[dict]]:
+    """A table with no declared primary key.
+
+    Bird's extraction methodology (§3.3.2 of the 1997 thesis) processes *keys*, with primary
+    keys merely marked as primary. A table without one is still a relationship type; what is
+    missing is knowledge of its uniqueness constraint, not the table's meaning. Treating the
+    absence as fatal is what lost `academic.cite(cited, citing)` -- two foreign keys to
+    `publication`, an ordinary many-to-many association -- from the model entirely, along with
+    102 other tables across 47 of 206 Spider databases.
+
+    Two shapes are recoverable without inventing a key:
+
+    Rule 4d, sound: every column belongs to a foreign key. The fact type's roles *are* those
+    foreign keys, and a relation is a set of tuples, so the whole row identifies the instance.
+    No key needs to be assumed because none is used.
+
+    Rule 1b, heuristic: two or more foreign keys plus other columns. The same association with
+    attributes hanging off it, so it objectifies -- but identifying it by the foreign keys is
+    an assumption about uniqueness the catalog does not make, and the report says so.
+
+    Anything else -- fewer than two foreign keys -- is still a blocker. There is no shape to
+    read, and inventing an identifier from column names would be the "unrealistic assumption"
+    Bird names as this literature's failure mode.
+    """
+    fks = list(table.foreign_keys)
+    if len(fks) < 2:
+        return UNKEYED, None
+    covered = {c.casefold() for fk in fks for c in fk.columns}
+    every = {c.name.casefold() for c in table.columns}
+    return FACT, {"fks": fks, "keyless": True, "wholly": covered == every}
 
 
 # --------------------------------------------------------------------------- value restrictions
@@ -260,6 +294,7 @@ class Deriver:
 
         self.entity_of: Dict[str, str] = {}          # folded table name -> entity concept id
         self.identity_roles: Dict[str, List[str]] = {}   # entity id -> identifying role ids
+        self.identity_columns: Dict[str, List[str]] = {}  # folded table -> identifying columns
         self.mapping = {"tables": [], "columns": [], "conceptMap": [], "roleMap": []}
         self.column_id: Dict[Tuple[str, str], str] = {}
         self.table_id: Dict[str, str] = {}
@@ -368,6 +403,17 @@ class Deriver:
     def cols(self, table: Table, names: List[str]) -> List[str]:
         return [self.column_id[(table.name.casefold(), n.casefold())] for n in names]
 
+    def identifying_columns(self, table: Table) -> List[str]:
+        """The columns that identify an instance of this table's entity type.
+
+        Usually the primary key. A keyless association objectified under rule 1b or 4d has
+        none, and is identified instead by the foreign-key columns its roles are mapped to --
+        recorded here when the association was built. Every attribute that hangs off the
+        objectified type has to be mapped through the same columns, or its role maps to
+        nothing and the model fails its own schema.
+        """
+        return list(table.primary_key) or self.identity_columns.get(table.name.casefold(), [])
+
     def map_concept(self, concept_id: str, table: Table, identifying: List[str]):
         self.mapping["conceptMap"].append({
             "concept": concept_id, "table": self.table_id[table.name.casefold()],
@@ -394,8 +440,31 @@ class Deriver:
             elif kind == UNKEYED:
                 self.report.block(
                     "rule 1", table.name,
-                    "No primary key, so there is nothing to identify an entity type with.",
+                    "No primary key, and fewer than two foreign keys, so there is no shape "
+                    "to read and nothing to identify an entity type with.",
                     "Declare a primary key, or supply the identifying columns by hand.")
+            elif kind == FACT and extra.get("keyless"):
+                if extra.get("wholly"):
+                    self.report.refine(
+                        "rule 4d", "sound", table.name,
+                        "No primary key, but every column belongs to a foreign key. Read as "
+                        "an association whose roles are those foreign keys; a relation is a "
+                        "set of tuples, so the whole row identifies the instance and no key "
+                        "had to be assumed.",
+                        "Confirm the reading. If the table is allowed to hold duplicate rows "
+                        "it is a bag, not a fact type, and the spanning uniqueness constraint "
+                        "is wrong.")
+                else:
+                    self.report.refine(
+                        "rule 1b", "heuristic", table.name,
+                        "No primary key. Read as an association over its %d foreign keys, "
+                        "objectified by the remaining columns. Identifying it by those "
+                        "foreign keys is an assumption: the catalog does not say the "
+                        "combination is unique."
+                        % len(extra["fks"]),
+                        "Confirm that the foreign keys together identify a row -- Bird's 1997 "
+                        "thesis §3.3.9 mines this from the data, but only where the population "
+                        "is significant. Otherwise declare the real key.")
 
 
         if not any(t.foreign_keys for t in self.catalog.tables if not t.is_view) \
@@ -426,7 +495,7 @@ class Deriver:
         for table in self.catalog.tables:
             kind, extra = kinds[table.name.casefold()]
             if kind == FACT:
-                self.make_association(table, extra["fks"])
+                self.make_association(table, extra["fks"], extra)
         for table in self.catalog.tables:
             kind, _ = kinds[table.name.casefold()]
             if kind in (ENTITY, SUBTYPE):
@@ -502,8 +571,9 @@ class Deriver:
             self.identity_roles[eid] = [ft["roles"][0]["id"]]
             self.uniqueness(ft["id"] + ".pid", [ft["roles"][0]["id"]], preferred=True)
             self.uniqueness(ft["id"] + ".inv", [ft["roles"][1]["id"]])
-            self.map_concept(ft["id"], table, table.primary_key)
-            self.map_role(ft["roles"][0]["id"], table, table.primary_key)
+            ident = self.identifying_columns(table)
+            self.map_concept(ft["id"], table, ident)
+            self.map_role(ft["roles"][0]["id"], table, ident)
             self.map_role(ft["roles"][1]["id"], table, [col.name])
         else:
             # Composite key: "appears as a primary, external uniqueness constraint".
@@ -585,8 +655,9 @@ class Deriver:
             self.uniqueness(ft["id"], [ft["roles"][0]["id"]])
             if col.name.casefold() in unique_single:          # rule 5
                 self.uniqueness(ft["id"] + ".alt", [ft["roles"][1]["id"]])
-            self.map_concept(ft["id"], table, table.primary_key)
-            self.map_role(ft["roles"][0]["id"], table, table.primary_key)
+            ident = self.identifying_columns(table)
+            self.map_concept(ft["id"], table, ident)
+            self.map_role(ft["roles"][0]["id"], table, ident)
             self.map_role(ft["roles"][1]["id"], table, [col.name])
             if table.is_key(col.name) and not simple_pk:
                 self.identity_roles[eid].append(ft["roles"][0]["id"])
@@ -640,8 +711,9 @@ class Deriver:
              {"_slot": label.lower(), "player": target, "isMandatory": False}],
             "{0} has {1}")
         self.uniqueness(ft["id"], [ft["roles"][0]["id"]])
-        self.map_concept(ft["id"], table, table.primary_key)
-        self.map_role(ft["roles"][0]["id"], table, table.primary_key)
+        ident = self.identifying_columns(table)
+        self.map_concept(ft["id"], table, ident)
+        self.map_role(ft["roles"][0]["id"], table, ident)
         self.map_role(ft["roles"][1]["id"], table, fk.columns)
         if identifying:
             # A weak entity is identified partly by its parent, so the role facing the parent
@@ -651,7 +723,13 @@ class Deriver:
 
     # -- rule 4 ------------------------------------------------------------
 
-    def make_association(self, table: Table, fks):
+    def make_association(self, table: Table, fks, how=None):
+        how = how or {}
+        # The instance is identified by the roles it plays. With a declared key that is the
+        # key; without one it is the foreign-key columns themselves, which for rule 4d is
+        # every column the table has.
+        key_columns = table.primary_key or [c for fk in fks for c in fk.columns]
+        self.identity_columns[table.name.casefold()] = key_columns
         name = pascal(singular(table.name))
         roles, players = [], []
         for fk in fks:
@@ -672,11 +750,12 @@ class Deriver:
         reading = "{0} has %s" % slots if len(roles) > 1 else "{0}"
         ft = self.fact_type(name, roles, reading)
         spanning = self.uniqueness(ft["id"], [r["id"] for r in ft["roles"]])
-        self.map_concept(ft["id"], table, table.primary_key)
+        self.map_concept(ft["id"], table, key_columns)
         for role, (_, fk) in zip(ft["roles"], players):
             self.map_role(role["id"], table, fk.columns)
 
-        extra = [c for c in table.columns if not table.is_key(c.name)]
+        covered = {c.casefold() for fk in fks for c in fk.columns}
+        extra = [c for c in table.columns if c.name.casefold() not in covered]
         referenced = self.catalog.referencing(table.name)
         if extra or referenced:
             # "objectified if anything references it" -- and equally if facts hang off it
@@ -692,7 +771,7 @@ class Deriver:
             self._add({"id": eid, "name": name, "kind": "entity", "identifier":
                        [r["id"] for r in ft["roles"]]})
             self.entity_of[table.name.casefold()] = eid
-            self.map_concept(eid, table, table.primary_key)
+            self.map_concept(eid, table, key_columns)
             why = []
             if extra:
                 why.append("it carries non-key columns (%s)"

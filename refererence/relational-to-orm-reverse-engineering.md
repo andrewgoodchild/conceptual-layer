@@ -195,6 +195,10 @@ class of FDs; her Step 9 is the general treatment.
 4. **Data inference belongs behind a flag** beside `--infer-fks`, reporting the population size
    as evidence strength, and never promoting a population-derived constraint to *sound*.
 
+Items 1 and 2 are done. Over the 206 Spider databases the blocked count fell from 47 databases
+to 14 and from 103 tables to 37, adding 389 roles; `academic.cite` is now a ring fact type over
+`Publication` and is queryable. Items 3 and 4 are not.
+
 Related, by the same group: **Bird, L., Goodchild, A. & Halpin, T. (2000). "Object Role
 Modelling and XML-Schema."** *Proc. ER 2000*, Salt Lake City, LNCS, 309–322 — the forward
 direction, ORM to XML Schema. Also **Bird, L., Goodchild, A. & Finnigan, S. (1999). "Querying
@@ -232,11 +236,11 @@ belong in a review step.
 | # | Catalog input | ORM output | Confidence |
 |---|---|---|---|
 | 1 | Table with its own primary key | `EntityType`, `PreferredIdentifier` = the key columns | sound |
-| 1b | Table with **no** primary key | still a relationship type; primary uniqueness constraint recorded as *unknown*, not fatal — Bird's Step 2 (§3.3 above). **Not yet implemented: `derive.py` blocks instead, losing 103 tables in 47 of 206 Spider databases** | sound |
+| 1b | No primary key, 2+ foreign keys, plus other columns | association over the foreign keys, objectified by the rest. Identifying it by those foreign keys is an *assumption* the catalog does not make, and the report says so | heuristic |
 | 2 | Non-key column `c` of table `T` | binary `FactType` T–c, `Player` = the column's value type; mandatory iff `NOT NULL`; uniqueness on the T role | sound |
 | 3 | Foreign key column | binary `FactType`, `Player` of the far role = the referenced `EntityType` | sound |
 | 4 | Table whose key is wholly foreign keys | n-ary `FactType`; objectified if anything references it | sound if keys declared |
-| 4d | Table whose **columns** are wholly foreign keys, with or without a declared key | n-ary `FactType` over those roles — the shape settles it, no key needed. **Not yet implemented** | sound |
+| 4d | No primary key, but **every column** belongs to a foreign key | n-ary `FactType` over those roles — the shape settles it, no key assumed, because a relation is a set of tuples | sound |
 | 5 | `UNIQUE` constraint on a non-key column | uniqueness constraint on that role | sound |
 | 6 | `CHECK (c IN (…))` | `ValueRestriction` on the value type | sound |
 | 7 | One-to-one FK between two primary keys | candidate `SubtypeFact` | heuristic |
