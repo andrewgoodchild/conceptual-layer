@@ -350,6 +350,9 @@ Value = { kind: "node",        node: NodeRef }
       | { kind: "constant",    dataType: DataType, lexical: string }
       | { kind: "calculation", calculation: CalculationRef }
       | { kind: "parameter",   parameter: ParameterRef }
+      | { kind: "conditional", condition: Condition, then: Value, else: Value }
+                                            // CCM extension, conquer-2026.md §4: a scalar
+                                            // CASE WHEN. Not §7.5's bag-valued IF.
 ```
 
 `setCompare` is the G4 resolution and covers, in one construct:

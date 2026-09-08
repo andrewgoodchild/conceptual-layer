@@ -923,6 +923,30 @@
               "$ref": "#/$defs/ref"
             }
           }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "condition",
+            "then",
+            "else"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "conditional"
+            },
+            "condition": {
+              "$ref": "#/$defs/condition"
+            },
+            "then": {
+              "$ref": "#/$defs/value"
+            },
+            "else": {
+              "$ref": "#/$defs/value"
+            }
+          }
         }
       ]
     },

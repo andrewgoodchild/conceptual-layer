@@ -53,6 +53,8 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `THE SUM OF [x IN] P GROUPED BY d, e` | §6.6, B.2 | the group functions, emitted as `GROUP BY` over the enclosing block |
 | `… AS name` | B.2 `<confluence element>` | names a computed descriptor so it can be projected — the only way to put a grouped aggregate beside its group key |
 | `IFF` | §7.5 | |
+| `IF c THEN a ELSE b`, `if(c, a, b)` | new, `conquer-2026.md` §4 | a **scalar** conditional, `CASE WHEN`, anywhere a scalar goes — in `LIST`, in a comparison, inside an aggregate's argument. §7.5's bag-valued `IF` at the head of a query is a different thing and stays refused |
+| `THE AVERAGE c IN (… GROUPED BY … AS c)` | `conquer-2026.md` §7 | an aggregate of a per-group aggregate. The inner grouping becomes a derived table; `AVG(COUNT(…))` is not SQL. The operand is parenthesised because it is a whole descriptor, not a path |
 | `starts_with` / `contains` / `ends_with` / `like`, `instr` | new, `conquer-2026.md` §5 | boolean functions stand as conditions on their own: `WHERE starts_with(n, 'Riverside')` |
 | `year` / `month` / `day` / `today()` / `days_between` | `conquer-2026.md` §6 | spelled per dialect through `sqlTemplate` — `year()` is `strftime('%Y', …)` on SQLite, where `YEAR()` is a runtime error |
 | `THE COUNT OF` / `SUM OF` / `MINIMUM` / `MAXIMUM` / `AVERAGE`, `DISTINCT` variants | §6.6 | `THE AVERAGE Employee has EmployeeSalary` |

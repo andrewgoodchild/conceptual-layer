@@ -336,6 +336,11 @@ class Context:
             return "?"
         if v["kind"] == "calculation":
             return self.use_calc(v["calculation"])
+        if v["kind"] == "conditional":
+            # Rendered in text order into whichever clause is being built, so the parameters
+            # bind where their placeholders are.
+            return "CASE WHEN %s THEN %s ELSE %s END" % (
+                self.condition(v["condition"]), self.value(v["then"]), self.value(v["else"]))
         raise SqlError("cannot emit value %r" % v.get("kind"))
 
     @contextlib.contextmanager
@@ -512,6 +517,25 @@ class Context:
 
         sub = dict(inner)
         arg = calc["arguments"][0]
+        grouped_inner = arg.get("kind") == "calculation" and any(
+            c["id"] == arg["calculation"] and isinstance(c.get("aggregation"), dict)
+            and c["aggregation"].get("context") not in (None, "universal")
+            for c in inner.get("calculations", []))
+        if grouped_inner:
+            # conquer-2026.md §7: an aggregate of a per-group aggregate. `THE AVERAGE c IN
+            # Department d AND ALSO THE COUNT OF Employee [has Department d] GROUPED BY d AS
+            # c` -- c is grouped inside the inner block, so the inner block is rendered as
+            # it is (SELECT COUNT(..) AS v ... GROUP BY ...) and the outer aggregate ranges
+            # over that as a derived table. AVG(COUNT(..)) is not SQL.
+            sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
+            sql, params = self.em.emit(sub, self.anchors)
+            self.calc_sql[calc["id"]] = (
+                "(SELECT %s(%s\"v\") FROM (%s))" % (fn, "DISTINCT " if agg.get("distinct")
+                                                    else "", sql), params)
+            node = calc.get("_result")
+            if node:
+                self.anchors[node] = _ScalarAnchor(self, calc["id"])
+            return
         sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
         sub["_aggregate"] = (fn, agg.get("distinct", False))
         sql, params = self.em.emit(sub, self.anchors)
@@ -673,8 +697,11 @@ def _coerce(v):
         except ValueError:
             return lex
     if dt in ("decimal", "numeric", "real", "float", "double"):
+        # A literal written as an integer binds as one. Everything used to bind as float,
+        # harmless in a comparison and wrong in a projection: `if(g = 'F', 1, 0)` came back
+        # as 1.0 and 0.0.
         try:
-            return float(lex)
+            return int(lex) if re.fullmatch(r"-?\d+", lex.strip()) else float(lex)
         except ValueError:
             return lex
     return lex

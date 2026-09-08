@@ -251,6 +251,16 @@ class Confluence:
 
 
 @dataclass
+class Conditional:
+    """A scalar `IF c THEN a ELSE b` (conquer-2026.md §4): §6.3's f(P1..Pn) with a boolean
+    first argument, distinct from §7.5's bag-valued IF by position -- this one lives where a
+    scalar expression does. Emits CASE WHEN."""
+    condition: object
+    then: object
+    otherwise: object
+
+
+@dataclass
 class Query:
     body: object
     projections: List[Tuple[str, object]] = field(default_factory=list)
@@ -316,7 +326,7 @@ PHRASES = sorted(
     | set(UNLOWERED)
     | {"LIST", "FROM", "WHERE", "NOT", "SOME", "DISTINCT", "ONLY", "ORDERED WITH", "ORDERED",
        "ASCENDING", "DESCENDING", "GROUPED BY", "EACH", "AS", "VIA", "OPTIONALLY",
-       "THE FIRST", "THE TOP", "AFTER",
+       "THE FIRST", "THE TOP", "AFTER", "THEN", "ELSE",
        "THE", "A", "AN", "AND"},
     key=lambda p: (-len(p.split()), -len(p)))
 
@@ -615,6 +625,12 @@ class Parser:
                 projections = items
             else:
                 self.i = save
+        # §7.5's IF chooses between BAGS and is refused (UNLOWERED). The scalar IF of
+        # conquer-2026.md §4 is only ever reached inside a scalar expression -- after LIST,
+        # an operator, or a call -- so an IF at the head of the body is the refused one.
+        if self.at_phrase("IF"):
+            raise ParseError("'IF' is %s, which this transpiler parses but does not compile"
+                             % UNLOWERED["IF"])
         body = self._try_confluence()
         if body is None:
             body = self.parse_descriptor()
@@ -895,6 +911,21 @@ class Parser:
 
     def parse_scalar_factor(self):
         t = self.peek()
+        # `IF c THEN a ELSE b` in scalar position. §7.5's IF at the head of a descriptor
+        # chooses between bags and stays refused (UNLOWERED); reached here, after LIST or an
+        # operator or inside a call, it is the scalar conditional of conquer-2026.md §4.
+        nxt = self.peek(1)
+        if self.at_phrase("IF") and not (nxt is not None and nxt.kind == "punct"
+                                         and nxt.text == "("):
+            # (`if(` with a parenthesis is the call form, handled below)
+            self.try_phrase("IF")
+            cond = self.parse_condition()
+            if not self.try_phrase("THEN"):
+                raise ParseError("IF ... needs THEN, near %r" % self._context())
+            then = self.parse_scalar()
+            if not self.try_phrase("ELSE"):
+                raise ParseError("IF ... THEN ... needs ELSE, near %r" % self._context())
+            return Conditional(cond, then, self.parse_scalar())
         if t is not None and t.kind == "punct" and t.text == "-":
             self.i += 1
             return Call("negate", [self.parse_scalar_factor()])
@@ -914,6 +945,15 @@ class Parser:
                     and t.text.casefold() not in self.lex.by_name:
                 name = t.text
                 self.i += 2
+                if name.casefold() == "if":
+                    # if(c, a, b): the first argument is a condition, not a value
+                    cond = self.parse_condition()
+                    self.expect_punct(",")
+                    then = self.parse_scalar()
+                    self.expect_punct(",")
+                    otherwise = self.parse_scalar()
+                    self.expect_punct(")")
+                    return Conditional(cond, then, otherwise)
                 # `today()` -- a call may take no arguments (conquer-2026.md §6)
                 nxt = self.peek()
                 if nxt is not None and nxt.kind == "punct" and nxt.text == ")":

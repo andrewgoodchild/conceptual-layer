@@ -417,6 +417,10 @@ class Lowering:
             node = self.scalar(block, ast)
             return node, node
 
+        if isinstance(ast, cq.Conditional):
+            v = self.scalar_value(block, ast)
+            return v, v
+
         if isinstance(ast, cq.Constant):
             v = {"kind": "constant",
                  "dataType": {"name": "numeric" if ast.numeric else "text"},
@@ -843,17 +847,19 @@ class Lowering:
         """Every node id `thing` mentions, at any depth."""
         found = set()
 
-        def walk(x):
+        def walk(x, top=True):
             if isinstance(x, dict):
                 if x.get("kind") == "node":
                     found.add(x["node"])
+                elif x.get("kind") == "calculation":
+                    return                  # a calculation ref names no node
                 for v in x.values():
-                    walk(v)
+                    walk(v, False)
             elif isinstance(x, list):
                 for v in x:
-                    walk(v)
-            elif isinstance(x, str):
-                found.add(x)
+                    walk(v, False)
+            elif isinstance(x, str) and top:
+                found.add(x)                # a bare node id
         walk(thing)
         return found
 
@@ -901,6 +907,11 @@ class Lowering:
                     "lexical": ast.lexical}
         if isinstance(ast, (cq.Arith, cq.Call)):
             return self.scalar(block, ast)
+        if isinstance(ast, cq.Conditional):
+            return {"kind": "conditional",
+                    "condition": self.lower_condition(block, ast.condition, None),
+                    "then": self.scalar_value(block, ast.then),
+                    "else": self.scalar_value(block, ast.otherwise)}
         _, t = self.lower(block, ast)
         return as_value(t)
 
@@ -979,7 +990,9 @@ def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
     if query.projections:
         for name, spec in query.projections:
             node = None
-            if isinstance(spec, (cq.Arith, cq.Call)):
+            if isinstance(spec, cq.Conditional):
+                node = lo.scalar_value(block, spec)
+            elif isinstance(spec, (cq.Arith, cq.Call)):
                 node = lo.scalar(block, spec)
             elif name in lo.vars:
                 node = lo.vars[name]

@@ -233,8 +233,14 @@ def check_block(block, ancestry, ix, f):
     consumed = set()
 
     def note(value):
-        if isinstance(value, dict) and value.get("kind") == "calculation":
+        if not isinstance(value, dict):
+            return
+        if value.get("kind") == "calculation":
             consumed.add(value["calculation"])
+        elif value.get("kind") == "conditional":
+            scan_condition(value["condition"])
+            note(value["then"])
+            note(value["else"])
 
     for calc in block.get("calculations", []):
         if calc["function"] not in ix["functions"]:
@@ -252,6 +258,8 @@ def check_block(block, ancestry, ix, f):
             note(a)
 
     def scan_condition(cond):
+        if not isinstance(cond, dict):
+            return
         for key in ("left", "right"):
             v = cond.get(key)
             if isinstance(v, dict) and "kind" in v:

@@ -24,6 +24,8 @@ from core import validate         # noqa: E402
 
 QUERIES = [
  "Employee has EmployeeName",
+ "LIST n, IF s > 170000 THEN 'high' ELSE 'low' FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+ "THE AVERAGE c IN (Department d AND ALSO THE COUNT OF Employee [has Department d] GROUPED BY d AS c)",
  "LIST n, h FROM has Assignment has AssignmentHours AS h EACH Employee has EmployeeName n",
  "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG'",
  "THE COUNT OF Employee",

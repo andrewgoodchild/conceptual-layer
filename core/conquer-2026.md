@@ -144,10 +144,10 @@ identifier, which is rarely what is meant.*
 | 1 real division | **done** — BIRD Q282 recovered; Q37 now a tie of genuine zeros, which `--explain` warns about |
 | 2 projected roles optional by default | **replaced by §6.5 confluence, built.** Both Proper (⟕ in confluence) and Halpin (`maybe`) chose an explicit construct over an inferred default; so does this. Q23's street is `has SchoolStreet AS st EACH School …`. `OPTIONALLY` stays as the per-role form. See `conquer-history.md` §4 |
 | 3 `has no X` | **verified**: `BUT NOT has X` already emits `NOT EXISTS (… IS NOT NULL)`. Documentation |
-| 4 scalar `if` | not started — needs the parser to take a condition as an argument |
+| 4 scalar `if` | **done** — `IF c THEN a ELSE b` and `if(c, a, b)`; a `conditional` Value kind in the CCM. Also fixed: every numeric literal bound as a float, visible once a literal was projected |
 | 5 patterns | **done** — `like`, `starts_with`, `contains`, `ends_with`, `instr`; boolean calls stand as conditions |
 | 6 dates | **done** — `today()`, `days_between()`; and `year()`/`month()`/`day()` **now actually run**: they emitted `YEAR()`, which SQLite lacks |
-| 7 nested aggregation | not started |
+| 7 nested aggregation | **done** — `THE AVERAGE c IN (… GROUPED BY d AS c)`; the inner grouping is emitted as a derived table. BIRD Q197's shape |
 | 8 limits elsewhere | not started |
 | 9 `--explain` caution on aggregates over entity types | not started |
 

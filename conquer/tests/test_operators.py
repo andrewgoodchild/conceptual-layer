@@ -225,12 +225,15 @@ CASES = [
  ("scalar  a / b in a projection",
   "LIST n, s / 12 FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
   same_as("SELECT emp_name, salary / 12.0 FROM employee WHERE salary IS NOT NULL")),
+ # An integer literal binds as an integer. These references once read `1000.0 * 2.0`, to match
+ # a coercion that made every literal a float -- visible only when a literal is projected,
+ # where `if(g = 'F', 1, 0)` came back as 1.0 and 0.0.
  ("scalar  precedence: * binds tighter than +",
   "LIST s + 1000 * 2 FROM Employee has EmployeeSalary s",
-  same_as("SELECT salary + 1000.0 * 2.0 FROM employee WHERE salary IS NOT NULL")),
+  same_as("SELECT salary + 1000 * 2 FROM employee WHERE salary IS NOT NULL")),
  ("scalar  parentheses override precedence",
   "LIST (s + 1000) * 2 FROM Employee has EmployeeSalary s",
-  same_as("SELECT (salary + 1000.0) * 2.0 FROM employee WHERE salary IS NOT NULL")),
+  same_as("SELECT (salary + 1000) * 2 FROM employee WHERE salary IS NOT NULL")),
  ("scalar  unary minus",
   "LIST -s FROM Employee has EmployeeSalary s",
   same_as("SELECT -salary FROM employee WHERE salary IS NOT NULL")),
@@ -285,7 +288,7 @@ CASES = [
  ("a literal in SELECT binds before one in WHERE",
   "LIST n, s * 100 FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
   "WHERE s > 100000",
-  same_as("SELECT emp_name, salary * 100.0 FROM employee WHERE salary > 100000")),
+  same_as("SELECT emp_name, salary * 100 FROM employee WHERE salary > 100000")),
  ("a literal in HAVING binds after one in WHERE",
   "LIST d, c FROM Employee e [has EmployeeGender: 'F'] has Department has DepartmentCode d "
   "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE c > 1",
@@ -345,7 +348,7 @@ CASES = [
  ("literals in SELECT, WHERE and HAVING together",
   "LIST d, c * 2 FROM Employee e [has EmployeeGender: 'F'] has Department has DepartmentCode d "
   "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE c > 1",
-  same_as("SELECT dept_code, COUNT(*) * 2.0 FROM employee WHERE gender = 'F' "
+  same_as("SELECT dept_code, COUNT(*) * 2 FROM employee WHERE gender = 'F' "
           "GROUP BY dept_code HAVING COUNT(*) > 1")),
  ("a correlated aggregate's literals stay with their own subquery",
   "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
@@ -514,6 +517,46 @@ CASES = [
  ("2026  a non-boolean function cannot stand as a condition",
   "LIST n FROM Employee has EmployeeName n WHERE length(n)",
   refuses("not a boolean function")),
+
+ # -- conquer-2026.md §4: a scalar conditional -----------------------------------------
+ # §7.5's IF chooses between bags and stays refused; this one lives where a scalar does.
+ ("2026  IF THEN ELSE in a projection",
+  "LIST n, IF s > 170000 THEN 'high' ELSE 'low' FROM Employee has EmployeeName n "
+  "AND ALSO has EmployeeSalary s",
+  same_as("SELECT emp_name, CASE WHEN salary > 170000 THEN 'high' ELSE 'low' END "
+          "FROM employee WHERE salary IS NOT NULL")),
+ ("2026  if(c, a, b) is the same thing as a call",
+  "LIST n, if(g = 'F', 1, 0) FROM Employee has EmployeeName n AND ALSO has EmployeeGender g",
+  same_as("SELECT emp_name, CASE WHEN gender = 'F' THEN 1 ELSE 0 END FROM employee "
+          "WHERE gender IS NOT NULL")),
+ ("2026  a conditional inside a comparison",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE IF s > 170000 THEN 1 ELSE 0 = 1",
+  same_as("SELECT emp_name FROM employee WHERE salary IS NOT NULL AND "
+          "CASE WHEN salary > 170000 THEN 1 ELSE 0 END = 1")),
+ ("2026  the bag-valued IF of section 7.5 is still refused at the head of a query",
+  "IF Employee has EmployeeSalary > 1 THEN Employee ELSE Employee",
+  refuses("conditional descriptor")),
+
+ # -- conquer-2026.md §7: an aggregate of a per-group aggregate ---------------------------
+ # AVG(COUNT(..)) is not SQL; the inner grouping becomes a derived table and the outer
+ # aggregate ranges over it. B.2's `<var> IN <descriptor>` names what is aggregated, and the
+ # descriptor is parenthesised because it is more than a path.
+ ("2026  average of a per-group count",
+  "THE AVERAGE c IN (Department d AND ALSO THE COUNT OF Employee [has Department d] "
+  "GROUPED BY d AS c)",
+  same_as("SELECT AVG(c) FROM (SELECT COUNT(e.emp_nr) AS c FROM department d "
+          "JOIN employee e ON e.dept_code = d.dept_code GROUP BY d.dept_code)")),
+ ("2026  and the SQL is a derived table, not a nested aggregate",
+  "THE AVERAGE c IN (Department d AND ALSO THE COUNT OF Employee [has Department d] "
+  "GROUPED BY d AS c)",
+  sql_has("FROM (SELECT")),
+ ("2026  max of a per-group sum",
+  "THE MAXIMUM t IN (Department d AND ALSO THE SUM OF Employee [has Department d] "
+  "has EmployeeSalary GROUPED BY d AS t)",
+  same_as("SELECT MAX(t) FROM (SELECT SUM(e.salary) AS t FROM department d "
+          "JOIN employee e ON e.dept_code = d.dept_code WHERE e.salary IS NOT NULL "
+          "GROUP BY d.dept_code)")),
 
  # -- inventory: specified in the grammar, refused with the reason rather than mis-read ----
  ("DOES NOT EQUAL  negates EQUALS",
