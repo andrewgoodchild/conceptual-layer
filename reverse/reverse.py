@@ -107,6 +107,11 @@ def main(argv=None):
     p.add_argument("--infer-fks", action="store_true",
                    help="report undeclared foreign keys guessed from column names (rule 9); "
                         "always reported, never applied")
+    p.add_argument("--analyse-data", "--analyze-data", action="store_true", dest="analyse_data",
+                   help="read the data as well as the catalogue and report the constraints it "
+                        "supports -- Bird (1997) Step 9. Candidate foreign keys, identifiers "
+                        "and mandatory roles, each with the population behind it. Reported at "
+                        "confidence `population`, never applied. SQLite only.")
     args = p.parse_args(argv)
 
     if args.sqlite:
@@ -125,8 +130,18 @@ def main(argv=None):
         cat, source = catalog_mod.from_dbapi(conn, args.schema), args.dsn
         default_name = args.schema
 
+    if args.analyse_data and not args.sqlite:
+        p.error("--analyse-data needs a SQLite file; it reads the data, not just the catalog")
+
     name = args.name or default_name
     model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks)
+
+    if args.analyse_data:
+        import sqlite3
+        import population as population_mod
+        with sqlite3.connect(args.sqlite) as data_conn:
+            data_conn.text_factory = lambda b: b.decode("utf-8", "replace")
+            population_mod.report_into(population_mod.analyse(data_conn, cat), report)
     model["id"] = name
     model["name"] = "%s (draft, reverse engineered)" % name
 

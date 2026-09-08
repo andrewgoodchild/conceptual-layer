@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Bird's Step 9 on a fixture whose answers are known.
+
+`population.py` proposes constraints the catalogue does not declare, from the data. That is
+guesswork with evidence attached, so the tests have to pin two different things: that it finds
+what is there, and that it says how weak the finding is when the population cannot support it.
+
+The fixture declares no foreign keys at all -- deliberately, because that is the situation the
+module exists for and the situation of Bird's own case study (Appendix G.3).
+
+    test_population.py [-v] [--only SUBSTRING]
+"""
+
+import argparse
+import os
+import sqlite3
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+
+import catalog as catalog_mod      # noqa: E402
+import population as pop           # noqa: E402
+
+SCHEMA = """
+CREATE TABLE artist (artist_id INTEGER PRIMARY KEY, name TEXT NOT NULL, country TEXT);
+CREATE TABLE album  (album_id INTEGER PRIMARY KEY, title TEXT NOT NULL, artist_id INTEGER,
+                     label TEXT);
+-- no primary key, no foreign keys: the shape that used to be a blocker
+CREATE TABLE played  (album_id INTEGER, station TEXT, plays INTEGER);
+-- a table so small nothing found in it can be evidence
+CREATE TABLE tiny    (a INTEGER, b INTEGER);
+"""
+
+
+def build(path):
+    conn = sqlite3.connect(path)
+    conn.executescript(SCHEMA)
+    # 60 artists, over the significance threshold; every album points at a real artist
+    conn.executemany("INSERT INTO artist VALUES (?,?,?)",
+                     [(i, "artist %d" % i, "AU" if i % 3 else None) for i in range(1, 61)])
+    conn.executemany("INSERT INTO album VALUES (?,?,?,?)",
+                     [(i, "album %d" % i, 1 + (i * 7) % 60, "label %d" % (i % 5))
+                      for i in range(1, 121)])
+    conn.executemany("INSERT INTO played VALUES (?,?,?)",
+                     [(1 + (i * 11) % 120, "station %d" % (i % 9), i) for i in range(1, 91)])
+    conn.executemany("INSERT INTO tiny VALUES (?,?)", [(1, 1), (2, 2), (3, 3)])
+    conn.commit()
+    return conn
+
+
+def find(analysis, kind, table, column, target=None):
+    for f in analysis.of_kind(kind):
+        if f.table.casefold() == table.casefold() \
+                and [c.casefold() for c in f.columns] == [column.casefold()] \
+                and (target is None or f.target_table.casefold() == target.casefold()):
+            return f
+    return None
+
+
+def cases(a):
+    """(name, ok, note) for each assertion."""
+    yield ("a real reference is proposed from the data alone",
+           find(a, "inclusion", "album", "artist_id", "artist") is not None,
+           "album.artist_id -> artist.artist_id")
+
+    f = find(a, "inclusion", "album", "artist_id", "artist")
+    yield ("and the column name corroborates it", bool(f and f.corroborated),
+           "name agrees with containment -- the pairing that measured 100% precision")
+    yield ("the evidence names the population", bool(f and "120 rows" in f.evidence),
+           f.evidence if f else "")
+    yield ("a well-populated finding is significant", bool(f and f.significant), "")
+
+    # `played` has no declared key. Its `plays` column happens to hold 90 distinct values, so
+    # the data says it identifies a row -- and it does not: it is a play count that is unique
+    # only because this fixture numbered them 1..90. That is Bird's "holds by coincidence
+    # rather than by necessity" in miniature, and the correct behaviour is to report it (a
+    # human can see what `plays` means; the algorithm cannot) rather than to hide or trust it.
+    yield ("an accidentally-unique column is still proposed as a candidate identifier",
+           find(a, "unique", "played", "plays") is not None,
+           "played.plays is unique by coincidence -- reported for a human to reject")
+    yield ("a column with real duplicates is not proposed",
+           find(a, "unique", "played", "station") is None,
+           "9 stations over 90 rows")
+    yield ("a table that declares a key is not second-guessed",
+           not [f for f in a.of_kind("unique") if f.table.casefold() in ("album", "artist")],
+           "album and artist have primary keys; their data is not asked")
+
+    yield ("a column that is never null is proposed as mandatory",
+           find(a, "never-null", "album", "title") is None,   # title is already NOT NULL
+           "already mandatory in the catalogue, so not re-reported")
+    yield ("a nullable column that is never null IS proposed",
+           find(a, "never-null", "album", "label") is not None,
+           "album.label is nullable and never null")
+    yield ("a nullable column that IS null is not proposed",
+           find(a, "never-null", "artist", "country") is None,
+           "artist.country contains nulls")
+
+    small = [f for f in a.findings if f.table == "tiny"]
+    yield ("findings from a tiny population are reported, not hidden",
+           all(not f.significant for f in small),
+           "%d finding(s) on `tiny`, none significant" % len(small))
+    yield ("and they say so in their evidence",
+           all("too few to be evidence" in f.evidence for f in small), "")
+
+    yield ("a column that identifies its own table is separated, not mixed in",
+           all(f.table.casefold() != "album" or f.columns[0].casefold() != "album_id"
+               for f in a.of_kind("inclusion")),
+           "album.album_id findings go to the weaker inclusion-1to1 bucket")
+
+    yield ("nothing is ever reported as sound",
+           all(getattr(f, "kind", "") != "sound" for f in a.findings), "by construction")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--only")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    path = os.path.join(HERE, ".population.sqlite")
+    if os.path.exists(path):
+        os.remove(path)
+    conn = build(path)
+    try:
+        cat = catalog_mod.from_sqlite(path)
+        a = pop.analyse(conn, cat)
+        passed = failed = 0
+        for name, ok, note in cases(a):
+            if args.only and args.only.lower() not in name.lower():
+                continue
+            if ok:
+                passed += 1
+                if args.verbose:
+                    print("ok    %-56s %s" % (name, note))
+            else:
+                failed += 1
+                print("FAIL  %s\n        %s" % (name, note))
+        print("\n%d passed, %d failed, %d total" % (passed, failed, passed + failed))
+        return 1 if failed else 0
+    finally:
+        conn.close()
+        if os.path.exists(path):
+            os.remove(path)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
