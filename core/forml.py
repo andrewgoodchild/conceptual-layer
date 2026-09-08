@@ -170,6 +170,22 @@ class Verbalizer:
                         "the population of %s." % (a, population))
             return "Each %s occurs at most once in the population of %s." % (a, population)
 
+        if constrained[0] != 0 and len(seq) == 2:
+            # §2.1.4, "UC on a single role that does not start a predicate reading":
+            # `For each A, at most one B S that A`. The same shape whether or not A is B --
+            # "For each Person, at most one Person is the father of that Person" (§2.1.5).
+            a = self.player_name(seq[constrained[0]])
+            b = free[0]
+            if form == NEGATIVE:
+                head = MODAL[(modality, NEGATIVE)]
+                return "For each %s, %s%s." % (
+                    a, head[0].lower() + head[1:],
+                    self._render(fact, rd, {b: "more than one", constrained[0]: "that"})
+                    .rstrip("."))
+            return "For each %s, %s." % (
+                a, self._render(fact, rd, {b: "at most one", constrained[0]: "that"})
+                .rstrip("."))
+
         if form == NEGATIVE:
             q = {constrained[0]: "the same"}
             for i in free:
@@ -211,21 +227,18 @@ class Verbalizer:
             # shape rather than moving the quantifiers: `For each A, some B S that A`, where A
             # is the player of the *mandatory* role. Swapping the quantifiers instead would
             # give "Some Person has each EmployeeNr", which is a different claim and a false
-            # one.
+            # one. The back-reference is filled into the slot itself (§1.4) -- substituting
+            # the name in the rendered text hit the wrong occurrence on a ring fact type,
+            # where both slots hold the same name.
             a = self.player_name(seq[i])
             b = others[0] if others else 0
-            body = self._render(fact, rd, {b: "some", i: ""})
-            # §1.4: the second mention of A becomes a back-reference.
-            body = re.sub(r"\b%s\b" % re.escape(a), "that %s" % a, body, count=1) \
-                if a in body else body
             if form == NEGATIVE:
-                inner = self._render(fact, rd, {b: "no", i: ""})
-                inner = re.sub(r"\b%s\b" % re.escape(a), "that %s" % a, inner, count=1) \
-                    if a in inner else inner
                 head = MODAL[(modality, NEGATIVE)]
-                return "For each %s, %s%s." % (a, head[0].lower() + head[1:],
-                                               inner.rstrip("."))
-            return "For each %s, %s." % (a, body.rstrip("."))
+                return "For each %s, %s%s." % (
+                    a, head[0].lower() + head[1:],
+                    self._render(fact, rd, {b: "no", i: "that"}).rstrip("."))
+            return "For each %s, %s." % (a, self._render(fact, rd, {b: "some", i: "that"})
+                                         .rstrip("."))
 
         if form == NEGATIVE:
             q = {i: "any"}
@@ -344,13 +357,21 @@ def verbalize_model(model: dict, index=None) -> List[str]:
     out: List[str] = []
 
     facts = {c["id"]: c for c in model.get("concepts", []) if c.get("kind") == "fact"}
-    # A mandatory role is spelled on the role itself, not as a separate constraint.
+    # A mandatory role is spelled on the role itself, not as a separate constraint. One
+    # kind is skipped: a mandatory role played by a *value type*. A value type's population
+    # is by definition the values that appear in its fact types, so "For each SchoolCDSCode,
+    # some School has that SchoolCDSCode" is true by construction and says nothing. NORMA
+    # suppresses these implied constraints too; the BIRD rerun showed them making up half the
+    # report.
     for c in model.get("concepts", []):
         if c.get("kind") != "fact":
             continue
         for r in c.get("roles", []):
-            if r.get("isMandatory"):
-                out.append(v.mandatory(c, r["id"]))
+            if not r.get("isMandatory"):
+                continue
+            if ix.concepts.get(r.get("player"), {}).get("kind") == "value":
+                continue
+            out.append(v.mandatory(c, r["id"]))
     for c in model.get("concepts", []):
         for sup in c.get("supertypes", []) or []:
             sup_name = ix.concepts.get(sup, {}).get("name", "?")

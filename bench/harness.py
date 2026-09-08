@@ -7,12 +7,14 @@ Two arms answer the same BIRD question against the same database.
   B  conquer  an LLM writes ConQuer-92 from the reverse-engineered conceptual model,
               and conquer/ transpiles it to SQL
 
-Both are scored the way BIRD scores: execution accuracy. Run the candidate and the gold
-query, compare the result sets. BIRD compares as unordered sets of row tuples, so column
-order within a row does not matter but the set of rows does; ORDER BY is only honoured when
-the gold query has one, and then only the values, not the order (BIRD's own harness ignores
-order). This harness reports both the set match and the ordered match, since a "top 3" answer
-that returns the right rows in the wrong order is arguably wrong.
+Both are scored the way BIRD scores: execution accuracy, `set(pred) == set(gold)` over raw
+result tuples -- see `bird_ex`. Two stricter readings are recorded alongside: `exact_ok`
+(multiset, so duplicates count) and `ordered_ok` (row order too). The headline uses BIRD's.
+
+Each question also carries BIRD's `evidence` -- the external knowledge the benchmark supplies
+with the question, such as "Percent Eligible Free = Free Meal Count / Enrollment * 100". The
+benchmark intends the query author to have it. Several early failures blamed on "gold
+projecting columns the question did not ask for" were the evidence asking for them.
 
     harness.py answers.json --db-dir /tmp/bird/minidev/.../dev_databases -o results.json
 """
@@ -38,14 +40,29 @@ def run_sql(conn, statement, params=()):
     return cur.fetchall()
 
 
+def bird_ex(got, want):
+    """BIRD's execution accuracy, exactly as `evaluation_ex.py` in bird-bench/mini_dev computes
+    it: `set(predicted_res) == set(ground_truth_res)` over the raw tuples fetchall returns.
+    Native types, so 1 and 1.0 are equal and 1 and '1' are not; duplicates collapsed, so a
+    query that forgets DISTINCT still passes; NULL stays NULL.
+
+    The harness used to stringify values and compare sorted multisets. That was stricter on
+    duplicates and int/float and looser on NULL, and disagreed with BIRD on 4 of 140 verdicts,
+    all in the direction of marking a BIRD-correct answer wrong. It is kept below as
+    `exact_ok`, because "returned the right set" and "returned the right rows" are different
+    claims and a reader may want both.
+    """
+    return set(got) == set(want)
+
+
 def norm(rows):
-    """BIRD compares result sets. Stringify so 1 and 1.0 and '1' do not differ by type."""
     return sorted(tuple("" if v is None else str(v) for v in r) for r in rows)
 
 
 def compare(got, want):
-    """(set_match, ordered_match). Ordered only matters when the gold query ordered."""
-    return (norm(got) == norm(want),
+    """(bird_ok, exact_ok, ordered_ok)."""
+    return (bird_ex(got, want),
+            norm(got) == norm(want),
             [tuple("" if v is None else str(v) for v in r) for r in got]
             == [tuple("" if v is None else str(v) for v in r) for r in want])
 
@@ -78,8 +95,8 @@ def evaluate(answers, db_dir, models_dir):
         if a.get("direct_sql"):
             try:
                 got = run_sql(conn, a["direct_sql"])
-                sm, om = compare(got, gold)
-                row["direct"] = {"ok": sm, "ordered_ok": om, "rows": len(got)}
+                ok, exact, om = compare(got, gold)
+                row["direct"] = {"ok": ok, "exact_ok": exact, "ordered_ok": om, "rows": len(got)}
             except sqlite3.Error as e:
                 row["direct"] = {"ok": False, "error": str(e)}
         else:
@@ -97,8 +114,8 @@ def evaluate(answers, db_dir, models_dir):
                     models[db_id], a["conquer"], lexicons[db_id], emitters[db_id])
                 row["conquer_sql"] = statement
                 got = run_sql(conn, statement, params)
-                sm, om = compare(got, gold)
-                row["conquer"] = {"ok": sm, "ordered_ok": om, "rows": len(got)}
+                ok, exact, om = compare(got, gold)
+                row["conquer"] = {"ok": ok, "exact_ok": exact, "ordered_ok": om, "rows": len(got)}
             except parser_mod.Ambiguous as e:
                 row["conquer"] = {"ok": False, "error": "ambiguous: %s" % e, "stage": "parse"}
             except parser_mod.ParseError as e:

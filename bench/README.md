@@ -29,8 +29,13 @@ and bonds).
 | | direct | conquer |
 |---|---|---|
 | Questions ConQuer can express | 30/70 → **66/70 (94%)** | |
-| Accuracy within that | 39/66 (59%) | 46/66 (70%) |
-| All 70 | 40/70 (57%) | 46/70 (66%) |
+| Accuracy within that | 41/66 (62%) | 48/66 (73%) |
+| All 70 | 42/70 (60%) | 48/70 (69%) |
+
+Scored with BIRD's own execution-accuracy rule, `set(pred) == set(gold)` over raw result
+tuples (`bird_ex` in `harness.py`, checked against `evaluation_ex.py` in bird-bench/mini_dev).
+Two earlier runs used a stricter home-grown comparison — stringified, multiset — that disagreed
+with BIRD on 4 of 140 verdicts, every one of them marking a BIRD-correct answer wrong.
 
 **Only the first row is a result.** The ConQuer arm has now been revised five times — after
 parse errors, after wrong row counts, and after reading what the gold query projected. The
@@ -208,6 +213,30 @@ order, so which of them the limit keeps is the database's choice, not the query'
 Whether `/` over two integer value types should mean real division is a live question. SQL-92
 says truncate and `binding-sql92.md` follows SQL-92; the conceptual reading of a rate says
 otherwise. Left as it is rather than changed late for one benchmark question.
+
+## Two ways this evaluation was not being run correctly
+
+Found by auditing the harness against BIRD's own code, after being asked whether we were.
+
+**The metric was not BIRD's.** BIRD's `evaluation_ex.py` compares `set(predicted) ==
+set(ground_truth)` over raw tuples: native types, so `1 == 1.0`; duplicates collapsed, so a
+query that forgets `DISTINCT` still passes; `NULL` kept. Ours stringified values and compared
+sorted multisets — stricter on duplicates and on int-vs-float, looser on `NULL`. On the 140
+verdicts here they disagreed four times, all in the direction of our marking a BIRD-correct
+answer wrong (Q213 both arms, Q245 conquer, Q281 direct). The harness now uses BIRD's rule for
+the headline and records the stricter readings beside it.
+
+**BIRD's evidence was never carried.** Every mini-dev question ships with an `evidence`
+field — external knowledge the author is meant to have, such as *"Percent (%) Eligible Free
+(K-12) = `Free Meal Count (K-12)` / `Enrollment (K-12)` \* 100%"*. All 70 of ours have one,
+and none of it was in the question files. That reframes part of the failure table above:
+Q26's "gold projects columns the question did not ask for" is the evidence asking for them
+(*"Full communication address should include Street, City, State and zip code"*), and the
+three "stored column vs evidence formula" failures are the evidence stating the formula. Those
+were not benchmark quirks; they were the benchmark's input not reaching the author. The
+evidence is now in `california.json` and `toxicology.json`, but **no query has been rewritten
+with it** — doing so would be a further, if more legitimate, revision of the ConQuer arm, and is
+recorded here as available rather than taken.
 
 ## Caveats worth stating plainly
 

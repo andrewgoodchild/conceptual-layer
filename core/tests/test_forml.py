@@ -142,6 +142,27 @@ def cases():
            v.mandatory(f, "r.PersonBornInCountry.1", form=forml.NEGATIVE),
            "For each Country, it is impossible that no Person was born in that Country.")
 
+    # §2.1.4 uniqueness on a role that does not start the reading -- and §2.1.5, the same
+    # shape on a ring. Halpin: "there is no need to distinguish the instances of A by
+    # subscripting" here, because "that A" is unambiguous once "For each A" has bound it.
+    m = model(("CountryBirthplace", "{0} is the birthplace of {1}", ("Country", "Person")),
+              ("PersonFather", "{0} is the father of {1}", ("Person", "Person")))
+    v = V(m)
+    yield ("§2.1.4 uniqueness on a role that does not start the reading",
+           v.uniqueness(fact(m, "CountryBirthplace"), ["r.CountryBirthplace.1"]),
+           "For each Person, at most one Country is the birthplace of that Person.")
+    yield ("§2.1.4 its negative form",
+           v.uniqueness(fact(m, "CountryBirthplace"), ["r.CountryBirthplace.1"],
+                        form=forml.NEGATIVE),
+           "For each Person, it is impossible that more than one Country is the birthplace "
+           "of that Person.")
+    yield ("§2.1.5 the same shape on a ring fact type",
+           v.uniqueness(fact(m, "PersonFather"), ["r.PersonFather.1"]),
+           "For each Person, at most one Person is the father of that Person.")
+    yield ("§3.1 mandatory on the second role of a ring reads the same way",
+           v.mandatory(fact(m, "PersonFather"), "r.PersonFather.1"),
+           "For each Person, some Person is the father of that Person.")
+
     # §3.1.1 a unary mandatory.
     m = model(("SquareIsRectangular", "{0} is rectangular in shape", ("Square",)),
               ("DoctorIsLicensed", "{0} is licensed", ("Doctor",)))
