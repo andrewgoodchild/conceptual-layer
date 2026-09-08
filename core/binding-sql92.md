@@ -34,6 +34,8 @@ Rmap first and proceeds against the result.
 | `SetExpr` | `UNION` / `INTERSECT` / `EXCEPT` (`… ALL` when `all`) |
 | `Query.ordering` | `ORDER BY` on the outermost block only |
 | confluence element (§6.5) | `LEFT JOIN` from the junction, every step; the base path stays a natural join. The report's ⟕. On a junction role that is mandatory the fact is always present, so an inner join is the same relation and is what is emitted |
+| `Query.limit` with `per` | the query becomes a derived table with `ROW_NUMBER() OVER (PARTITION BY per ORDER BY …) AS "__rn"`; the outer query keeps `"__rn" <= count` (and `> offset`). The window's ORDER BY sits in the SELECT list, so its parameters bind with the select list's |
+| a `(LIST …)` bag with ordering or a limit | wrapped as `SELECT "v" FROM (…)`: in a compound SELECT, ORDER BY and LIMIT belong to the compound, not the operand they follow |
 | `Query.limit` | `LIMIT ?` on the outermost block, `OFFSET ?` when the offset is non-zero. Bound last, after the ORDER BY parameters, because that is where the placeholders are in the text. |
 | `DerivationRule.storage` | `CREATE VIEW` vs. a materialised table (§7) |
 

@@ -60,6 +60,8 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `THE COUNT OF` / `SUM OF` / `MINIMUM` / `MAXIMUM` / `AVERAGE`, `DISTINCT` variants | §6.6 | `THE AVERAGE Employee has EmployeeSalary` |
 | `LIST … FROM …` | B.5 | `LIST n, s FROM Employee has EmployeeName n …` |
 | `ORDERED` / `ORDERED WITH … DESCENDING` | §6.13, [P57]–[P59] | sorts on the head by default; `ORDERED WITH HEAD/TAIL` names the ends of the path, the direction may be written either side of the key, and the key may be a computed expression (`ORDERED WITH abs(lo) DESCENDING`) |
+| `THE FIRST n … PER x` | **new**, `conquer-2026.md` §8 | the first n *within each* x — `ROW_NUMBER() OVER (PARTITION BY x …)`. BIRD Q41's "top 5 in their respective counties" |
+| `(LIST … ORDERED … THE FIRST n)` as a bag | **new**, `conquer-2026.md` §8 | a whole query standing where a set comparator wants a bag, carrying its own ordering and limit. "The department with the most employees" feeding an outer question — BIRD Q244's shape. Must list exactly one thing |
 | `THE FIRST n` / `THE TOP n` / `… AFTER m` | **new** — no ConQuer-92 counterpart | a row limit, with `AFTER m` as the offset. §6.13 defines only Ω, which sorts and no more; `HEAD`/`TAIL` are sort keys, not a count. Sited on the `LIST` statement beside the ordering, outside the algebra, because a bag has no first element until something orders it. `--explain` calls a limit with no ordering a **risk** and one over a possibly-tied ordering a **caution** |
 | `Q1 [AS a] [VIA x], … EACH P` | §6.5 confluence | gathers side values onto the base path with a **left outer join** — the report's ⟕, and its own answer to "show it if it's there". The base after `EACH` is required; each element before it is kept when absent. Elements are a bare type (`Budget VIA g`) or verb-led (`has Salary AS s`); the dangling-verb form needs an inverse reading |
 | `DOES NOT EQUAL` | §7.5 | lowered as `not (P EQUALS Q)`, since the CCM's `SetOp` has no negated match |
@@ -132,11 +134,6 @@ reason, rather than being silently absent or — worse — silently meaning some
 - **Macros** (§6.9) — `f(descriptor, …)`. Unlike the rest, this one needs a model change
   first: `functions` holds scalar functions, and the CCM has no slot to declare a macro over
   descriptors, so there is nothing to refuse *by name* until one can be written down.
-- **A limit anywhere but the outermost result.** `THE FIRST n` trims the whole result, which
-  is what `Query.limit` means (`core/model.md` §4.1). Two shapes need more: a limit *per
-  group* ("the top 5 in each county", a window function in SQL) and a **nested** limit whose
-  result feeds an enclosing query ("the label of the molecule with the most double bonds").
-  Both are the same missing idea from different directions.
 - **`UNITED WITH` / `INTERSECTED WITH` / `MINUS`.** The CCM defines the set-operation tree
   for these (`core/model.md` G3); the lowering has not been written, so they raise a message
   saying so. Only the `Fr`-ed forms (`AND ALSO`, `OR OTHERWISE`, `BUT NOT`) are lowered.

@@ -148,7 +148,7 @@ identifier, which is rarely what is meant.*
 | 5 patterns | **done** — `like`, `starts_with`, `contains`, `ends_with`, `instr`; boolean calls stand as conditions |
 | 6 dates | **done** — `today()`, `days_between()`; and `year()`/`month()`/`day()` **now actually run**: they emitted `YEAR()`, which SQLite lacks |
 | 7 nested aggregation | **done** — `THE AVERAGE c IN (… GROUPED BY d AS c)`; the inner grouping is emitted as a derived table. BIRD Q197's shape |
-| 8 limits elsewhere | not started |
+| 8 limits elsewhere | **done** — `PER x` (a window function) and `(LIST … THE FIRST n)` as a bag with its own limit. Q41's and Q244's shapes. The bag is wrapped as a derived table because in a compound SELECT the LIMIT would otherwise bind to the EXCEPT |
 | 9 `--explain` caution on aggregates over entity types | not started |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect

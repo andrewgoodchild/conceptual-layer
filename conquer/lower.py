@@ -55,6 +55,10 @@ def named_vars(ast, out=None):
     elif isinstance(ast, cq.Named):
         out.add(ast.name)
         named_vars(ast.path, out)
+    elif isinstance(ast, cq.SubQuery):
+        named_vars(ast.query.body, out)
+        for name, _ in ast.query.projections:
+            out.add(name)
     elif isinstance(ast, (cq.Distinct, cq.Front, cq.Aggregate)):
         named_vars(ast.path, out)
     elif isinstance(ast, cq.Arith):
@@ -419,6 +423,19 @@ class Lowering:
 
         if isinstance(ast, cq.Conditional):
             v = self.scalar_value(block, ast)
+            return v, v
+
+        if isinstance(ast, cq.SubQuery):
+            # `(LIST x FROM ... ORDERED WITH c DESCENDING THE FIRST 1)` as a bag. The whole
+            # query lowers into this block -- ordering and limit included -- and its single
+            # column is what the bag holds. Two columns would be a relation, not a bag.
+            self.lower_query(ast.query, block)
+            pj = block.get("projections", [])
+            if len(pj) != 1:
+                raise ParseError("a (LIST ...) used as a bag must list exactly one thing; "
+                                 "this one lists %d" % len(pj))
+            src = pj[0]["source"]
+            v = src["node"] if src.get("kind") == "node" else src
             return v, v
 
         if isinstance(ast, cq.Constant):
@@ -980,6 +997,14 @@ class Lowering:
 def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
     lo = Lowering(lexicon or cq.Lexicon(model))
     block = lo.new_block()
+    lo.lower_query(query, block)
+    return block
+
+
+def _lower_query(self, query, block):
+    """Lower a whole Query into `block`: body, projections, ordering, limit. Used for the top
+    level and, unchanged, for a `(LIST ...)` standing as a bag (conquer-2026.md §8)."""
+    lo = self
     gathered = []
     if isinstance(query.body, cq.Confluence):
         head, tail = lo.lower(block, query.body.base)
@@ -1024,8 +1049,16 @@ def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
     block["_ordering"] = resolve_ordering(lo, query.ordering, block, head, tail)
     if query.limit is not None:
         block["_limit"] = {"count": query.limit.count, "offset": query.limit.offset}
+        if query.limit.per is not None:
+            # the first n WITHIN each value of `per` -- resolved the way a sort key is
+            (per_value, _), = resolve_ordering(
+                lo, [cq.OrderItem(key=query.limit.per, direction="asc")], block, head, tail)
+            block["_limit"]["per"] = per_value
     check_rooted(block)
-    return block
+    return head, tail
+
+
+Lowering.lower_query = _lower_query
 
 
 def check_rooted(block, ancestry=()):

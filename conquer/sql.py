@@ -442,10 +442,17 @@ class Context:
 
         def bag(side):
             block = dict(side["block"])
+            node = side["node"]
             block["projections"] = [{"id": "p", "name": "v",
-                                     "source": {"kind": "node", "node": side["node"]}}]
+                                     "source": node if isinstance(node, dict)
+                                     else {"kind": "node", "node": node}}]
             sql, params = self.em.emit(block, self.anchors)
             self._sink.extend(params)
+            if block.get("_limit") or block.get("_ordering"):
+                # In a compound SELECT, ORDER BY and LIMIT belong to the compound, not to
+                # the operand they follow. A bag with its own limit -- `(LIST ... THE FIRST
+                # 1)`, conquer-2026.md §8 -- has to be its own derived table.
+                return 'SELECT "v" FROM (%s)' % sql
             return sql
 
         def not_exists_except(a, b):
@@ -627,21 +634,42 @@ class Context:
         # is the only place that can tell a mistyped key from a real one. Ordering by a value
         # the query does not list is legal -- see [P57], which sorts on the path head.
         ordering = block.get("_ordering") or []
-        if ordering and not agg:
-            with self.binding(self.p_order):
+        limit = block.get("_limit")
+        if limit is not None and limit.get("per") is not None and not agg:
+            # conquer-2026.md §8: the first n WITHIN each group. The query becomes a derived
+            # table carrying a row number per partition, and the outer query keeps the rows
+            # numbered within the limit. The window's ORDER BY sits in the SELECT list, so
+            # its parameters were bound with the select list's; the window itself is built
+            # here and spliced into the SELECT already rendered above.
+            with self.binding(self.p_select):
+                per = self.value(limit["per"])
                 terms = ["%s %s" % (self.value(v), direction.upper())
                          for v, direction in ordering]
-            sql += " ORDER BY " + ", ".join(terms)
-
-        # The limit is not part of the algebra (model.md §4.1): it trims an already-ordered
-        # result, so it is emitted last and applies to the outermost block only.
-        limit = block.get("_limit")
-        if limit is not None:
-            sql += " LIMIT ?"
-            self.p_limit.append(limit["count"])
+            window = "ROW_NUMBER() OVER (PARTITION BY %s%s) AS \"__rn\"" % (
+                per, (" ORDER BY " + ", ".join(terms)) if terms else "")
+            sql = sql.replace(" FROM ", ", %s FROM " % window, 1) if " FROM " in sql \
+                else sql + ", " + window
+            names = ", ".join(_quote_ident(p["name"]) for p in block.get("projections", []))
+            sql = 'SELECT %s FROM (%s) WHERE "__rn" <= ?' % (names, sql)
+            self.p_limit.append(limit["count"] + (limit.get("offset") or 0))
             if limit.get("offset"):
-                sql += " OFFSET ?"
+                sql += ' AND "__rn" > ?'
                 self.p_limit.append(limit["offset"])
+        else:
+            if ordering and not agg:
+                with self.binding(self.p_order):
+                    terms = ["%s %s" % (self.value(v), direction.upper())
+                             for v, direction in ordering]
+                sql += " ORDER BY " + ", ".join(terms)
+
+            # The limit is not part of the algebra (model.md §4.1): it trims an already-ordered
+            # result, so it is emitted last and applies to the outermost block only.
+            if limit is not None:
+                sql += " LIMIT ?"
+                self.p_limit.append(limit["count"])
+                if limit.get("offset"):
+                    sql += " OFFSET ?"
+                    self.p_limit.append(limit["offset"])
         # Clause order is text order: SELECT, then the join conditions, then WHERE, then
         # HAVING, then ORDER BY, then LIMIT. Nothing has to remember to splice.
         return (sql, self.p_select + self.p_join + self.p_where + self.p_having

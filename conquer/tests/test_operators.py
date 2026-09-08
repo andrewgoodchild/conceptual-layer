@@ -558,6 +558,47 @@ CASES = [
           "JOIN employee e ON e.dept_code = d.dept_code WHERE e.salary IS NOT NULL "
           "GROUP BY d.dept_code)")),
 
+ # -- conquer-2026.md §8: a limit that applies somewhere other than the whole result ------
+ # Two shapes, the same missing idea from two directions. A `(LIST ...)` standing as a bag
+ # carries its own ordering and limit -- "the department with the most employees" feeding an
+ # outer question. And `PER x` keeps the first n within each x, which is a window function.
+ ("2026  a (LIST ...) with its own limit stands as a bag",
+  "LIST dn FROM Department d [has DepartmentName dn] WHICH ARE ALL IN "
+  "(LIST x FROM Employee e has Department x AND ALSO THE COUNT OF e GROUPED BY x AS c "
+  "ORDERED WITH c DESCENDING THE FIRST 1)",
+  same_as("SELECT dept_name FROM department WHERE dept_code IN "
+          "(SELECT dept_code FROM employee GROUP BY dept_code ORDER BY COUNT(*) DESC LIMIT 1)")),
+ # In a compound SELECT, LIMIT binds to the compound, not to the operand it follows. The bag
+ # must be its own derived table or the limit would trim the EXCEPT.
+ ("2026  the limited bag is wrapped so LIMIT binds to it, not to the EXCEPT",
+  "LIST dn FROM Department d [has DepartmentName dn] WHICH ARE ALL IN "
+  "(LIST x FROM Employee e has Department x AND ALSO THE COUNT OF e GROUPED BY x AS c "
+  "ORDERED WITH c DESCENDING THE FIRST 1)",
+  sql_has('SELECT "v" FROM (SELECT')),
+ ("2026  a bag must list exactly one thing",
+  "LIST dn FROM Department d [has DepartmentName dn] WHICH ARE ALL IN "
+  "(LIST x, c FROM Employee e has Department x AND ALSO THE COUNT OF e GROUPED BY x AS c)",
+  refuses("exactly one thing")),
+ ("2026  THE FIRST n PER x: the top earner in each department",
+  "LIST d, n, s FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeName n "
+  "AND ALSO has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 1 PER d",
+  same_as("SELECT dept_code, emp_name, salary FROM (SELECT dept_code, emp_name, salary, "
+          "ROW_NUMBER() OVER (PARTITION BY dept_code ORDER BY salary DESC) rn FROM employee "
+          "WHERE salary IS NOT NULL) WHERE rn <= 1")),
+ ("2026  and it is a window function",
+  "LIST d, n FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeName n "
+  "AND ALSO has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 1 PER d",
+  sql_has("ROW_NUMBER() OVER (PARTITION BY")),
+ ("2026  PER with AFTER: the second earner in each department",
+  "LIST d, n FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeName n "
+  "AND ALSO has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 1 AFTER 1 PER d",
+  same_as("SELECT dept_code, emp_name FROM (SELECT dept_code, emp_name, "
+          "ROW_NUMBER() OVER (PARTITION BY dept_code ORDER BY salary DESC) rn FROM employee "
+          "WHERE salary IS NOT NULL) WHERE rn <= 2 AND rn > 1")),
+ ("2026  PER an unbound name is refused",
+  "LIST n FROM Employee has EmployeeName n ORDERED WITH n THE FIRST 1 PER zz",
+  refuses("neither a variable this query binds")),
+
  # -- inventory: specified in the grammar, refused with the reason rather than mis-read ----
  ("DOES NOT EQUAL  negates EQUALS",
   "Employee has EmployeeName DOES NOT EQUAL Employee has Department has DepartmentCode",

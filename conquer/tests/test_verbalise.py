@@ -175,6 +175,10 @@ CASES = [
   "LIST n FROM Employee has EmployeeName n THE FIRST 3", checks("Add ORDERED WITH")),
  # EmployeeName is mandatory, so nothing else in this query raises a risk: the assertion is
  # about the limit alone.
+ ("a per-group limit says which group",
+  "LIST d, n FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeName n "
+  "AND ALSO has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 1 PER d",
+  says("keeping the first 1 for each d")),
  ("an ordered limit is not a risk",
   "LIST n FROM Employee has EmployeeName n ORDERED WITH n DESCENDING THE FIRST 3",
   risks(0)),

@@ -154,10 +154,12 @@ class Verbaliser:
         error and neither is reported by SQL, so it is reported here, before the query runs.
         """
         lim = q.limit
+        within = " for each %s" % lim.per if lim.per else ""
         if lim.offset:
-            self.out.sentence.append(", keeping %d after the first %d" % (lim.count, lim.offset))
+            self.out.sentence.append(", keeping %d after the first %d%s"
+                                     % (lim.count, lim.offset, within))
         else:
-            self.out.sentence.append(", keeping the first %d" % lim.count)
+            self.out.sentence.append(", keeping the first %d%s" % (lim.count, within))
 
         if not q.ordering:
             self.out.note(RISK, "checks",

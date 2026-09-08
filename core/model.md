@@ -193,7 +193,9 @@ Query
   body       : QueryExpr
   ordering   : OrderSpec[]           // { projection: ProjectionRef | value: Value,
                                      //   direction: "asc"|"desc" }
-  limit      : { count: integer, offset: integer }?   // CCM extension; see below
+  limit      : { count: integer, offset: integer, per: Value? }?   // CCM extension; see below.
+                                     // `per` keeps the first `count` within each value of
+                                     // `per` rather than of the whole result
 
 QueryExpr = Block | SetExpr
 

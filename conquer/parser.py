@@ -226,6 +226,7 @@ class Limit:
     it."""
     count: int
     offset: int = 0
+    per: Optional[str] = None     # PER x: the first n within each x, conquer-2026.md §8
 
 
 @dataclass
@@ -258,6 +259,14 @@ class Conditional:
     condition: object
     then: object
     otherwise: object
+
+
+@dataclass
+class SubQuery:
+    """A whole `(LIST ... ORDERED ... THE FIRST n)` standing where a bag does -- as the operand
+    of a set comparator. conquer-2026.md §8: a limit that applies somewhere other than the
+    outermost result. The sub-query carries its own ordering and limit into the bag block."""
+    query: "Query"
 
 
 @dataclass
@@ -326,7 +335,7 @@ PHRASES = sorted(
     | set(UNLOWERED)
     | {"LIST", "FROM", "WHERE", "NOT", "SOME", "DISTINCT", "ONLY", "ORDERED WITH", "ORDERED",
        "ASCENDING", "DESCENDING", "GROUPED BY", "EACH", "AS", "VIA", "OPTIONALLY",
-       "THE FIRST", "THE TOP", "AFTER", "THEN", "ELSE",
+       "THE FIRST", "THE TOP", "AFTER", "THEN", "ELSE", "PER",
        "THE", "A", "AN", "AND"},
     key=lambda p: (-len(p.split()), -len(p)))
 
@@ -617,6 +626,18 @@ class Parser:
     # -- entry point -------------------------------------------------------
 
     def parse_query(self) -> Query:
+        q = self._parse_query_parts()
+        if not self.eof():
+            raise ParseError("unconsumed input near %r" % self._context())
+        return q
+
+    def parse_subquery(self) -> SubQuery:
+        """`( LIST ... )` -- the opening parenthesis already consumed."""
+        q = self._parse_query_parts()
+        self.expect_punct(")")
+        return SubQuery(q)
+
+    def _parse_query_parts(self) -> Query:
         projections = []
         if self.try_phrase("LIST"):
             save = self.i
@@ -636,8 +657,6 @@ class Parser:
             body = self.parse_descriptor()
         ordering = self.parse_ordering()
         limit = self.parse_limit()
-        if not self.eof():
-            raise ParseError("unconsumed input near %r" % self._context())
         return Query(body=body, projections=projections, ordering=ordering, limit=limit)
 
     def _try_projection_list(self):
@@ -734,7 +753,14 @@ class Parser:
         offset = 0
         if self.try_phrase("AFTER"):
             offset = self._whole_number("AFTER needs a number")
-        return Limit(count=count, offset=offset)
+        per = None
+        if self.try_phrase("PER"):
+            t = self.peek()
+            if t is None or t.kind != "word":
+                raise ParseError("PER needs a variable to group by, near %r" % self._context())
+            self.i += 1
+            per = t.text
+        return Limit(count=count, offset=offset, per=per)
 
     def _simple_order_key(self):
         """Is the item just a name? Then keep it as a key rather than parsing an expression.
@@ -981,6 +1007,8 @@ class Parser:
             return Constant(t.text, numeric=True)
         if t.kind == "punct" and t.text == "(":
             self.i += 1
+            if self.at_phrase("LIST"):
+                return self.parse_subquery()
             inner = self.parse_descriptor()
             self.expect_punct(")")
             return inner
