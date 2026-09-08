@@ -112,6 +112,10 @@ def main(argv=None):
                         "supports -- Bird (1997) Step 9. Candidate foreign keys, identifiers "
                         "and mandatory roles, each with the population behind it. Reported at "
                         "confidence `population`, never applied. SQLite only.")
+    p.add_argument("--ignore-names", action="store_true",
+                   help="with --analyse-data, score candidate references on the shape of the "
+                        "data alone. For schemas that name references for the concept and "
+                        "keys for the identifier, where string comparison is no evidence.")
     args = p.parse_args(argv)
 
     if args.sqlite:
@@ -141,7 +145,8 @@ def main(argv=None):
         import population as population_mod
         with sqlite3.connect(args.sqlite) as data_conn:
             data_conn.text_factory = lambda b: b.decode("utf-8", "replace")
-            population_mod.report_into(population_mod.analyse(data_conn, cat), report)
+            population_mod.report_into(
+                population_mod.analyse(data_conn, cat, ignore_names=args.ignore_names), report)
     model["id"] = name
     model["name"] = "%s (draft, reverse engineered)" % name
 

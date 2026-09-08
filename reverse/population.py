@@ -34,6 +34,7 @@ the doubt. Data can refute a constraint outright; it can only ever make one plau
 
 from __future__ import annotations
 
+import bisect
 import sqlite3
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -105,13 +106,18 @@ def _t(name: str) -> str:
 
 
 def analyse(conn: sqlite3.Connection, catalog, tables=None,
-            include_declared: bool = False) -> Analysis:
+            include_declared: bool = False, ignore_names: bool = False) -> Analysis:
     """Run the three algorithms over a live connection. Read-only throughout.
 
     `include_declared` keeps columns that already carry a declared foreign key in the
     inclusion search, which is useless in production and essential for evaluation: a database
     that declares its foreign keys is the only place this analysis can be *scored*, by asking
     how many of them it rediscovers and how much else it claims besides.
+
+    `ignore_names` scores on the shape of the data alone. Worth reaching for when a schema
+    names its references for the concept and its keys for the identifier, as Bird's case study
+    does -- there string comparison is not weak evidence, it is no evidence, and including it
+    only adds noise.
     """
     out = Analysis()
     live = [t for t in (tables or catalog.tables) if not t.is_view]
@@ -125,7 +131,8 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
 
     _never_null(conn, live, out)
     _unique(conn, live, out)
-    _inclusions(conn, live, out, include_declared)
+    _inclusions(conn, live, out, include_declared,
+                *(( SHAPE_ONLY, SHAPE_ONLY_THRESHOLD) if ignore_names else (None, None)))
     _violations(conn, live, out)
     return out
 
@@ -239,7 +246,8 @@ def _unique(conn, tables, out: Analysis) -> None:
 
 # -- 3.9-g: subset constraints, i.e. candidate foreign keys -----------------------------
 
-def _inclusions(conn, tables, out: Analysis, include_declared: bool = False) -> None:
+def _inclusions(conn, tables, out: Analysis, include_declared: bool = False,
+                weights=None, threshold=None) -> None:
     """Bird's Algorithm 3.9-g, narrowed to the case that recovers relationships.
 
     A subset constraint says one role's population is contained in another's. When the
@@ -251,6 +259,9 @@ def _inclusions(conn, tables, out: Analysis, include_declared: bool = False) -> 
     against a key of matching arity in another table. The test is `EXCEPT`: every non-null
     value on the left must appear on the right.
     """
+    weights = weights or WEIGHTS
+    threshold = THRESHOLD if threshold is None else threshold
+    vcache: Dict[Tuple[str, str], object] = {}
     targets: List[Tuple[object, List[str]]] = []
     for t in tables:
         for key in ([t.primary_key] if t.primary_key else []) + list(t.uniques):
@@ -275,7 +286,8 @@ def _inclusions(conn, tables, out: Analysis, include_declared: bool = False) -> 
                 if found is None:
                     continue
                 parent = _distinct(conn, target, key[0])
-                score, signals = _rank(t, col, target, key[0], found, parent)
+                spread = _spread(conn, t.name, col.name, target.name, key[0], vcache)
+                score, signals = _rank(t, col, target, key[0], found, parent, spread, weights)
                 # A column that identifies its OWN table is a weaker signal, because two
                 # independent surrogate sequences nest whenever one is shorter: `Album.AlbumId`
                 # is "contained in" `Invoice.InvoiceId` for no reason but that there are fewer
@@ -302,7 +314,7 @@ def _inclusions(conn, tables, out: Analysis, include_declared: bool = False) -> 
         if k not in best or f.score > best[k].score:
             best[k] = f
     for f in best.values():
-        f.preferred = f.score >= THRESHOLD
+        f.preferred = f.score >= threshold
 
 
 # Weights and threshold for _rank. Both were fitted on half of a 90-database Spider sample
@@ -316,8 +328,15 @@ def _inclusions(conn, tables, out: Analysis, include_declared: bool = False) -> 
 # containment itself as the WEAKEST, and gain as much again from a global assignment step as
 # from any feature. That last point is why `preferred` exists.
 WEIGHTS = {"not_own_key": 1.0, "name_pk_table": 2.0, "name_pk_col": 1.0,
-           "name_not_own": 1.0, "type_agree": 0.5, "coverage": 0.5}
-THRESHOLD = 3.5
+           "name_not_own": 1.0, "type_agree": 0.5, "coverage": 0.5, "spread": 1.5}
+THRESHOLD = 4.25
+
+# The same model with every name signal removed. Bird's own case study is the reason it
+# exists: her schema names references for the concept and keys for the identifier, so
+# `Rating.paper` faces `Paper.number` and no amount of string comparison helps. Measured at
+# F1 0.73 on the Spider sample -- better than the *named* model was before `spread` was added.
+SHAPE_ONLY = {"not_own_key": 1.0, "coverage": 1.0, "spread": 2.0, "type_agree": 0.5}
+SHAPE_ONLY_THRESHOLD = 2.6
 
 _KEY_WORDS = ("id", "code", "no", "nr", "num", "key", "ref")
 
@@ -348,15 +367,68 @@ def _stem(name: str) -> str:
     return n[:-1] if n.endswith("s") and len(n) > 3 else n
 
 
-def _rank(table, column, target, key, distinct, parent_distinct) -> Tuple[float, List[str]]:
+def _sorted_values(conn, table: str, col: str, cache: dict, cap: int = 50000):
+    """The column's distinct non-null values, sorted, or None if they cannot be ordered."""
+    k = (table.casefold(), col.casefold())
+    if k in cache:
+        return cache[k]
+    out = None
+    try:
+        rows = conn.execute("SELECT DISTINCT %s FROM %s WHERE %s IS NOT NULL"
+                            % (_q([col]), _t(table), _q([col]))).fetchall()
+        vs = [r[0] for r in rows]
+        if vs and len(vs) <= cap:
+            kinds = {type(v) for v in vs}
+            if kinds <= {int, float}:
+                out = sorted(float(v) for v in vs)
+            elif kinds == {str}:
+                out = sorted(vs)
+    except sqlite3.Error:
+        out = None
+    cache[k] = out
+    return out
+
+
+def _spread(conn, child_table, child_col, parent_table, parent_col, cache) -> Optional[float]:
+    """Zhang et al. (2010): does the child's population look like a *sample* of the parent's?
+
+    A real foreign key scatters across the key it references -- every album has some artist,
+    and the artists used are spread through the artist table. A coincidental inclusion is
+    clustered: 347 album ids sit in the first eighth of 3503 track ids because both start at 1
+    and one is shorter, which says nothing about albums and tracks.
+
+    Measured as the 1-Wasserstein distance between where the child's values fall in the
+    parent's sorted order and the uniform distribution they would follow if drawn at random.
+    Returned as 1 (indistinguishable from a random sample) down to 0 (tightly clustered).
+
+    This is the one signal that does not depend on naming, which is what makes it the answer
+    for schemas like Bird's -- and on the Spider sample it is the strongest single feature of
+    any kind, name-based ones included.
+    """
+    parent = _sorted_values(conn, parent_table, parent_col, cache)
+    child = _sorted_values(conn, child_table, child_col, cache)
+    if not parent or not child or len(parent) < 5 or len(child) < 3:
+        return None
+    if type(parent[0]) is not type(child[0]):
+        return None
+    n_p, n = len(parent), len(child)
+    pos = sorted(bisect.bisect_left(parent, v) / n_p for v in child)
+    w1 = sum(abs(p - (i + 0.5) / n) for i, p in enumerate(pos)) / n
+    return max(0.0, 1.0 - 2.0 * w1)
+
+
+def _rank(table, column, target, key, distinct, parent_distinct,
+          spread=None, weights=None) -> Tuple[float, List[str]]:
     """Score one inclusion dependency as a candidate foreign key.
 
     Containment says the values *could* reference; these say whether they plausibly *do*.
     Each signal is 0..1 and its weight is above; the returned list names the ones that fired,
     so the report can say why rather than showing a number.
     """
+    weights = weights or WEIGHTS
     col, tname, keyname = column.name, target.name, key
     feats = {
+        "spread": 0.5 if spread is None else spread,
         "name_pk_table": max(_similar(col, tname), _similar(col, _stem(tname)),
                              1.0 if _stem(tname) in col.casefold() else 0.0),
         "name_pk_col": _similar(col, keyname),
@@ -366,8 +438,9 @@ def _rank(table, column, target, key, distinct, parent_distinct) -> Tuple[float,
                        else 1.0,
         "coverage": min(1.0, distinct / parent_distinct) if parent_distinct else 0.0,
     }
-    score = sum(WEIGHTS[k] * v for k, v in feats.items())
-    return score, [k for k, v in feats.items() if v >= 0.5]
+    score = sum(w * feats[k] for k, w in weights.items() if k in feats)
+    return score, [k for k, v in feats.items()
+                   if v >= 0.5 and weights.get(k)]
 
 
 # Feature key -> what it means in words, for the report.
@@ -378,6 +451,7 @@ SIGNAL_PROSE = {
     "type_agree": "the declared types agree",
     "not_own_key": "the column does not identify its own table",
     "coverage": "its values cover much of the target",
+    "spread": "its values sit in the target like a random sample, not a clustered run",
 }
 
 

@@ -281,19 +281,32 @@ data**, so 85 are findable at all and recall below is against those.
 | + name resembles the target key | 79 | 56 | 71% | 66% | **0.68** |
 | + differs from its own table's name | 85 | 57 | 67% | 67% | 0.67 |
 | + declared types agree | 136 | 70 | 51% | 82% | 0.63 |
+| **Zhang's spread alone** (no names at all) | 56 | 41 | 73% | 48% | 0.58 |
+| **shape only** — spread + coverage + not-own-key, no names | 86 | 62 | 72% | 73% | **0.73** |
 | all, one best target per column, thresholded | 76 | 60 | 79% | 71% | **0.75** |
 
-Single features alone, each resolved to one target per column: name-vs-target-key 0.67,
-coverage 0.66, name-vs-target-table 0.58, does-not-identify-own-table 0.53, type agreement
-0.48. The ordering matches the published work — names first, containment last.
+Single features alone, each resolved to one target per column: **spread 0.68**, name-vs-target-key
+0.67, coverage 0.66, name-vs-target-table 0.58, does-not-identify-own-table 0.53, type agreement
+0.48. The ordering matches the published work — containment last — with one correction to it:
+Zhang's distribution feature is the strongest single signal of any kind, name-based included.
+
+**The shape-only row is the answer to §3.8.** Bird's schema names references for the concept and
+keys for the identifier, so `Rating.paper` faces `Paper.number` and string comparison is not weak
+evidence but none. Scoring on the data's shape alone — how the child's values sit inside the
+parent's, how much of it they cover, whether the column identifies its own table — reaches F1
+0.73 without consulting a single name, which is better than the *named* model managed before
+`spread` existed. Exposed as `--ignore-names`.
 
 Tuning the threshold on half the databases and scoring the other half: containment alone
-**F1 0.31**, the ranked model **F1 0.72** (89% precision, 61% recall). On the four databases of
-§3.8's evaluation the shipped configuration proposes 24 foreign keys and **all 24 are correct**
-(100% precision, 77% recall), against 87% recall at 17% precision for containment alone.
+**F1 0.31**, the ranked model **0.72**, and **0.77** once Zhang's spread is included (88%
+precision, 68% recall). On the four databases of §3.8's evaluation the shipped configuration
+proposes 26 foreign keys and **all 26 are correct** (100% precision, 84% recall), against 87%
+recall at 17% precision for containment alone.
 
 On Chinook with its foreign keys stripped out — Bird's situation exactly, real data and no
-declarations — it proposes nine relationships and all nine are right.
+declarations — it proposes ten relationships and all ten are right (91% recall). With
+`--ignore-names`, nine of eleven at 82% precision: worse here, because Chinook's names are
+helpful, and the point of that mode is the schemas where they are not.
 
 ## 4. The classical relational reverse-engineering literature
 

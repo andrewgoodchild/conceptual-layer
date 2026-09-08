@@ -108,6 +108,18 @@ def cases(a):
                for f in a.of_kind("inclusion")),
            "album.album_id findings go to the weaker inclusion-1to1 bucket")
 
+    # Zhang et al.'s randomness feature. album.artist_id draws 60 artists out of 60, scattered
+    # across the whole table; a clustered inclusion would score near zero. It is the one signal
+    # that survives a schema whose names carry no information.
+    yield ("a real reference scores high on spread",
+           bool(f and "spread" in f.signals),
+           "values sit in the target like a sample, not a run")
+    yield ("the proposal is preferred, and it is the only one for that column",
+           bool(f and f.preferred)
+           and len([x for x in a.of_kind("inclusion")
+                    if x.table == "album" and x.columns[0] == "artist_id" and x.preferred]) == 1,
+           "one target per column, globally resolved")
+
     yield ("nothing is ever reported as sound",
            all(getattr(f, "kind", "") != "sound" for f in a.findings), "by construction")
 
