@@ -143,6 +143,11 @@ CASES = [
   "IS DISJOINT FROM Employee: 2 has Assignment has Project",
   says("which share none of")),
  ("an aggregate reads as words", "THE COUNT OF Employee", says("the number of")),
+ # conquer-2026.md §9: BIRD Q12 took THE MAXIMUM of an entity type and got a CDS code back.
+ # Well-formed, so nothing could refuse it; --explain can at least say what it means.
+ ("an aggregate over an entity type is a caution",
+  "THE MAXIMUM Employee has Department",
+  checks("the max of its identifier")),
  ("ORDERED reads as words",
   "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING",
   says("ordered by s descending")),

@@ -277,6 +277,18 @@ class Verbaliser:
                 "The %s is computed over every row the path reaches. If a step on the way "
                 "fans out, each value is counted once per row, not once per instance."
                 % ast.func)
+            # conquer-2026.md §9. `THE MAXIMUM Frpm [...]` is the maximum of an entity type,
+            # which is the maximum of its identifier -- a CDS code, a string. The compiler did
+            # exactly what it was told on BIRD Q12 and returned one; nothing could refuse it,
+            # because it is well-formed. It is also almost never what anyone means.
+            kind = self.lex.concepts.get(here, {}).get("kind") if here else None
+            if ast.func in ("min", "max", "sum", "avg") and not ast.over and kind == "entity":
+                name = self.cname(here)
+                self.out.note(CAUTION, "checks",
+                    "This takes the %s of %s -- an entity type -- which means the %s of its "
+                    "identifier. If you meant a value the %s has, name it: `... has "
+                    "%sSomething v` and take the %s of v."
+                    % (ast.func, name, ast.func, name, name, ast.func))
             return here
 
         self.out.sentence.append("...")
