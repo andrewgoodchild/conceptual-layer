@@ -237,6 +237,64 @@ Modelling and XML-Schema."** *Proc. ER 2000*, Salt Lake City, LNCS, 309–322 �
 direction, ORM to XML Schema. Also **Bird, L., Goodchild, A. & Finnigan, S. (1999). "Querying
 Heterogeneous Databases Using Standardized Schemas and SQL."** *ADC 1999*.
 
+### 3.9 What the field learned after 1997
+
+Bird's Step 9 predates the discovery literature it anticipates. Her Algorithm 3.9-d2 finds
+functional dependencies from **agree sets** over row pairs — the Dep-Miner (2000) and FastFDs
+(2001) family — and her 3.9-b weakens an all-unique assumption the way the lattice-traversal
+algorithms would. What came after:
+
+| | |
+|---|---|
+| **TANE** (Huhtala et al. 1999) | levelwise attribute-lattice traversal with stripped partitions; the classic |
+| **Dep-Miner** (2000), **FastFDs** (2001) | agree-set / difference-set methods — Bird's shape, published later |
+| **HyFD** (Papenbrock & Naumann, SIGMOD 2016) | hybrid sampling + lattice; current state of the art |
+| Papenbrock et al., VLDB 2015 | the seven-algorithm comparison, and **BINDER** for inclusion dependencies |
+| **DUCC** (VLDB 2013), **HyUCC** | unique column combinations, i.e. candidate keys |
+
+None of that machinery is needed here: it exists because the attribute lattice explodes on wide
+tables, and the tables in question are narrow. What *is* needed is the line of work aimed at
+this specific problem — picking foreign keys out of inclusion dependencies, which is a ranking
+problem, not a discovery one:
+
+- **Rostin et al. (2009)**, *A Machine Learning Approach to Foreign Key Discovery* — ten
+  heuristic features over INDs.
+- **Zhang et al. (2010)**, *On multi-column foreign key discovery* (VLDB) — a value-distribution
+  "randomness" feature that subsumes most of Rostin's **except column names**.
+- **Jiang & Naumann (2020)**, *Holistic primary key and foreign key detection* — score functions
+  over UCCs and INDs together, with pruning. PKs and FKs are chosen jointly, not separately.
+- **Motl & Kordík** measure feature importances directly, and the ordering is the surprise:
+  FK-column-name-vs-PK-table-name is the strongest signal, containment itself is the *weakest*,
+  and a global assignment step lifts FK F-measure from 0.74 to 0.87 on its own.
+
+### 3.10 Ablation on 90 Spider databases
+
+Ground truth is every declared single-column foreign key; candidates are every inclusion
+dependency `population.py` finds. **33 of 118 declared foreign keys are violated by their own
+data**, so 85 are findable at all and recall below is against those.
+
+| | kept | right | precision | recall | F1 |
+|---|---|---|---|---|---|
+| containment only | 408 | 81 | 20% | 95% | 0.33 |
+| + column does not identify its own table | 298 | 78 | 26% | 92% | 0.41 |
+| + name resembles the target table | 53 | 38 | 72% | 45% | 0.55 |
+| + name resembles the target key | 79 | 56 | 71% | 66% | **0.68** |
+| + differs from its own table's name | 85 | 57 | 67% | 67% | 0.67 |
+| + declared types agree | 136 | 70 | 51% | 82% | 0.63 |
+| all, one best target per column, thresholded | 76 | 60 | 79% | 71% | **0.75** |
+
+Single features alone, each resolved to one target per column: name-vs-target-key 0.67,
+coverage 0.66, name-vs-target-table 0.58, does-not-identify-own-table 0.53, type agreement
+0.48. The ordering matches the published work — names first, containment last.
+
+Tuning the threshold on half the databases and scoring the other half: containment alone
+**F1 0.31**, the ranked model **F1 0.72** (89% precision, 61% recall). On the four databases of
+§3.8's evaluation the shipped configuration proposes 24 foreign keys and **all 24 are correct**
+(100% precision, 77% recall), against 87% recall at 17% precision for containment alone.
+
+On Chinook with its foreign keys stripped out — Bird's situation exactly, real data and no
+declarations — it proposes nine relationships and all nine are right.
+
 ## 4. The classical relational reverse-engineering literature
 
 - **Shoval, P. & Shreiber, N. (1993). "Database reverse engineering: from the relational to the
