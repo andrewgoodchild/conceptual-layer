@@ -47,6 +47,24 @@ EXPECT = {
                                                         # `Rating.paper` faces `Paper.number`
                    ("rule 7", ""), ("rule 4d", ""), ("rule 1b", "")],
     },
+    "09-warehouse-wide-and-junk": {
+        "why": "star schema: a keyless fact table with four foreign keys and measures, a junk "
+               "dimension, a 40-column repeating group, and a degenerate dimension. None of "
+               "these shapes had ever been tried, and the fact table is exactly the case "
+               "rule 1b was added for -- an association the catalogue gives no key.",
+        "entities": ["DateDim", "ProductDim", "OrderJunkDim", "CustomerDim", "SalesFact"],
+        # The fact table is the association: four roles, one per dimension, and it objectifies
+        # because the measures hang off it. That is the right ORM reading of a star.
+        "facts": {"SalesFact": ["DateDim", "CustomerDim", "OrderJunkDim", "ProductDim"]},
+        "objectified": ["SalesFact"],
+        "blockers": 0,
+        "reports": [("rule 1b", "sales_fact"),          # keyless association, identity assumed
+                    ("rule 4", "sales_fact"),           # objectified by the measures
+                    ("rule 2b", "customer_dim")],       # the repeating group is named
+        # A junk dimension is invisible to the catalogue -- it is an ordinary table with a
+        # surrogate key. Only population.py can see it, so nothing here should claim to.
+        "silent": [("rule 11", ""), ("rule 7", "")],
+    },
     "01-legacy-erp": {
         "why": "MyISAM era: no foreign keys anywhere, mixed naming, reserved word, no-PK table",
         "entities": ["Customer", "Order", "Ordlin", "Item"],

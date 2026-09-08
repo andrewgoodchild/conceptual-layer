@@ -161,6 +161,14 @@ class Report:
 ENTITY, FACT, SUBTYPE, UNKEYED, VIEW = "entity", "fact", "subtype", "unkeyed", "view"
 
 
+def _summarise(names, limit=6):
+    """Name a column list without printing all of it."""
+    names = list(names)
+    if len(names) <= limit:
+        return ", ".join(names)
+    return "%s, ... %s -- %d columns" % (", ".join(names[:limit - 1]), names[-1], len(names))
+
+
 def classify(catalog: Catalog, table: Table) -> Tuple[str, Optional[dict]]:
     """Which ORM construct does this table become?
 
@@ -220,7 +228,13 @@ def classify_keyless(table: Table) -> Tuple[str, Optional[dict]]:
     read, and inventing an identifier from column names would be the "unrealistic assumption"
     Bird names as this literature's failure mode.
     """
-    fks = list(table.foreign_keys)
+    # A keyed association orders its roles by position in the primary key. Without one, the
+    # only equally defensible order is the table's own column order -- and *some* deterministic
+    # order is required, because role order fixes the reading and the role-to-column mapping.
+    # Left to the catalogue it is whatever PRAGMA happened to return.
+    position = {c.name.casefold(): i for i, c in enumerate(table.columns)}
+    fks = sorted(table.foreign_keys,
+                 key=lambda fk: min(position.get(c.casefold(), 99) for c in fk.columns))
     if len(fks) < 2:
         return UNKEYED, None
     covered = {c.casefold() for fk in fks for c in fk.columns}
@@ -910,7 +924,9 @@ class Deriver:
         for (stem, _), cols in sorted(groups.items()):
             if len(cols) >= 2:
                 self.report.refine(
-                    "rule 2b", "heuristic", "%s (%s)" % (table.name, ", ".join(sorted(cols))),
+                    # A subject names the thing; it does not enumerate it. A 200-column
+                    # dimension turned this line into an unreadable wall.
+                    "rule 2b", "heuristic", "%s (%s)" % (table.name, _summarise(sorted(cols))),
                     "%d columns share the stem %r and a data type, differing only by a "
                     "number. That is one multi-valued fact spread across columns, and it has "
                     "become %d unrelated single-valued fact types."

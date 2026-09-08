@@ -97,6 +97,14 @@ class Analysis:
         return [f for f in self.findings if f.kind == kind]
 
 
+def summarise(names: Sequence[str], limit: int = 6) -> str:
+    """Name a column list without printing all of it."""
+    names = list(names)
+    if len(names) <= limit:
+        return ", ".join(names)
+    return "%s, ... %s (%d columns)" % (", ".join(names[:limit - 1]), names[-1], len(names))
+
+
 def _q(names: Sequence[str]) -> str:
     return ", ".join('"%s"' % n.replace('"', '""') for n in names)
 
@@ -129,12 +137,64 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
         except sqlite3.Error as e:
             out.skipped.append("%s: %s" % (t.name, e))
 
+    _junk_dimensions(conn, live, out)
     _never_null(conn, live, out)
     _unique(conn, live, out)
     _inclusions(conn, live, out, include_declared,
                 *(( SHAPE_ONLY, SHAPE_ONLY_THRESHOLD) if ignore_names else (None, None)))
     _violations(conn, live, out)
     return out
+
+
+# -- warehouse shapes -------------------------------------------------------------------
+
+# A junk dimension's columns are flags and codes: a handful of values each, and a handful of
+# columns. The upper bound on columns is what separates it from a wide dimension -- 199
+# low-cardinality attributes is a denormalised customer table, not a bundle of leftovers, and
+# `rows <= product` is vacuously true once the product has 199 factors.
+JUNK_MAX_DISTINCT = 12
+JUNK_MIN_COLUMNS = 3
+JUNK_MAX_COLUMNS = 12
+JUNK_MAX_ROWS = 1000
+
+
+def _junk_dimensions(conn, tables, out: Analysis) -> None:
+    """A table that is a bundle of unrelated flags behind a surrogate key.
+
+    Kimball's junk dimension: the low-cardinality leftovers of a fact row -- is_gift, channel,
+    payment_type -- collected into one table so the fact has one key instead of five. It is a
+    storage device, and reverse engineering turns it into an entity type, which asserts that
+    the business has a concept called OrderJunkDim. It does not. The flags are attributes of
+    the *fact*, and the surrogate key identifies a combination rather than a thing.
+
+    The catalogue cannot see this: the shape is an ordinary table with a surrogate primary key.
+    The data can, because every non-key column has a handful of distinct values and the row
+    count is near their product -- it enumerates combinations rather than describing entities.
+    """
+    for t in tables:
+        if len(t.primary_key) != 1 or t.foreign_keys:
+            continue
+        rows = out.row_counts.get(t.name, 0)
+        others = [c for c in t.columns if not t.is_key(c.name)]
+        if rows < 2 or not (JUNK_MIN_COLUMNS <= len(others) <= JUNK_MAX_COLUMNS):
+            continue
+        if rows > JUNK_MAX_ROWS:
+            continue
+        product, cards = 1, []
+        for c in others:
+            d = _distinct(conn, t, c.name)
+            if d == 0 or d > JUNK_MAX_DISTINCT:
+                product = 0
+                break
+            cards.append(d)
+            product *= d
+        if not product or not cards:
+            continue
+        # Every column is low-cardinality, and there are no more rows than combinations of
+        # them. A real dimension describes entities and outgrows its own attribute space.
+        if rows <= product:
+            out.findings.append(Finding("junk", t.name, [c.name for c in others],
+                                        rows, max(cards)))
 
 
 # -- the refutation direction -----------------------------------------------------------
@@ -595,6 +655,19 @@ def report_into(analysis: Analysis, report) -> None:
             "uniqueness."
             + ("" if f.significant else " This population is too small to rely on."))
 
+    for f in analysis.of_kind("junk"):
+        report.refine(
+            "rule 11", "population", f.table,
+            "Every non-key column here has at most %d distinct values (%s), and %d rows is no "
+            "more than the number of combinations of them. That is the shape of a junk "
+            "dimension: low-cardinality flags gathered behind a surrogate key so a fact table "
+            "can carry one key instead of several. It has become an entity type, which claims "
+            "the business has a concept by this name."
+            % (f.distinct, summarise(f.columns), f.rows),
+            "If it is a junk dimension, these are attributes of the fact it hangs off, not a "
+            "thing in their own right: move the fact types onto the fact and delete the entity "
+            "type. If the business really does name this concept, keep it and rename it.")
+
     for f in analysis.of_kind("violated"):
         report.refine(
             "rule 9v", "refuted",
@@ -636,7 +709,8 @@ def main(argv=None):
 
     print("%d tables, %d rows in total"
           % (len(a.row_counts), sum(a.row_counts.values())))
-    for kind, label in (("violated", "DECLARED foreign keys the data contradicts (proof)"),
+    for kind, label in (("junk", "tables shaped like junk dimensions"),
+                        ("violated", "DECLARED foreign keys the data contradicts (proof)"),
                         ("inclusion", "candidate foreign keys (subset constraints)"),
                         ("inclusion-1to1", "candidate 1:1 / subtype links (weaker)"),
                         ("unique", "candidate identifiers"),
@@ -652,7 +726,7 @@ def main(argv=None):
                       % (mark, "%s.%s" % (f.table, f.columns[0]),
                          "%s.%s" % (f.target_table, f.target_columns[0]), f.evidence))
             else:
-                print("%s %-32s %s" % (mark, "%s (%s)" % (f.table, ", ".join(f.columns)),
+                print("%s %-32s %s" % (mark, "%s (%s)" % (f.table, summarise(f.columns)),
                                        f.evidence))
         if kind == "inclusion" and any(x.preferred for x in found):
             print("  * = proposed: best-scoring target for that column, above the threshold.")

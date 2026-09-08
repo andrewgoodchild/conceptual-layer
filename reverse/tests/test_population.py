@@ -30,6 +30,13 @@ CREATE TABLE album  (album_id INTEGER PRIMARY KEY, title TEXT NOT NULL, artist_i
 CREATE TABLE played  (album_id INTEGER, station TEXT, plays INTEGER);
 -- a table so small nothing found in it can be evidence
 CREATE TABLE tiny    (a INTEGER, b INTEGER);
+-- Kimball's junk dimension: low-cardinality flags behind a surrogate key. A storage device,
+-- which reverse engineering turns into an entity type claiming a business concept exists.
+CREATE TABLE order_junk (junk_key INTEGER PRIMARY KEY, is_gift TEXT, is_rush TEXT,
+                         channel TEXT, payment_type TEXT, priority TEXT);
+-- a declared foreign key the data does not satisfy
+CREATE TABLE review (review_id INTEGER PRIMARY KEY, album_id INTEGER,
+                     FOREIGN KEY (album_id) REFERENCES album(album_id));
 """
 
 
@@ -45,6 +52,16 @@ def build(path):
     conn.executemany("INSERT INTO played VALUES (?,?,?)",
                      [(1 + (i * 11) % 120, "station %d" % (i % 9), i) for i in range(1, 91)])
     conn.executemany("INSERT INTO tiny VALUES (?,?)", [(1, 1), (2, 2), (3, 3)])
+    # One row per distinct combination, which is what makes it a junk dimension rather than
+    # a table that merely has repetitive columns: 2 x 2 x 3 x 2 x 3 = 72 rows.
+    import itertools
+    combos = list(itertools.product("YN", "YN", ("web", "store", "phone"),
+                                    ("card", "cash"), ("high", "normal", "low")))
+    conn.executemany("INSERT INTO order_junk VALUES (?,?,?,?,?,?)",
+                     [(i,) + c for i, c in enumerate(combos, 1)])
+    # 40 reviews, ten of them pointing at albums that do not exist
+    conn.executemany("INSERT INTO review VALUES (?,?)",
+                     [(i, i if i <= 30 else 500 + i) for i in range(1, 41)])
     conn.commit()
     return conn
 
@@ -119,6 +136,24 @@ def cases(a):
            and len([x for x in a.of_kind("inclusion")
                     if x.table == "album" and x.columns[0] == "artist_id" and x.preferred]) == 1,
            "one target per column, globally resolved")
+
+    # Kimball shapes. The catalogue cannot see either of these: a junk dimension is an
+    # ordinary table with a surrogate key, and a violated foreign key is a *declared* one.
+    j = [x for x in a.of_kind("junk") if x.table.casefold() == "order_junk"]
+    yield ("a junk dimension is recognised from its data",
+           bool(j), "every non-key column is a flag, one row per combination")
+    yield ("the junk finding is significant when the population supports it",
+           bool(j) and j[0].significant, "72 rows, one per combination")
+    yield ("and a real entity table is not mistaken for one",
+           not [x for x in a.of_kind("junk") if x.table.casefold() in ("album", "artist")],
+           "album and artist have high-cardinality columns")
+
+    vi = [x for x in a.of_kind("violated") if x.table.casefold() == "review"]
+    yield ("a declared foreign key the data contradicts is reported",
+           bool(vi) and vi[0].distinct == 10,
+           "10 of 40 reviews point at albums that do not exist")
+    yield ("that finding is proof, not evidence, so it does not need a big population",
+           bool(vi), "a counter-example settles it however few rows there are")
 
     yield ("nothing is ever reported as sound",
            all(getattr(f, "kind", "") != "sound" for f in a.findings), "by construction")
