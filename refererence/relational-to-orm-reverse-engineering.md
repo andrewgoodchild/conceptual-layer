@@ -9,6 +9,11 @@ treatment came out of the same department that produced ConQuer-92. What the lit
 equally clear about is that the output is a **draft** requiring human refinement, and it is
 worth being precise about which parts are sound and which are guesses.
 
+> **Updated 8 Sep 2026** after reading Bird's 1997 thesis (`THE12077.pdf`) in full rather than
+> from its title. §3 is now a working summary of her methodology; §6 records two rules it says
+> this project has wrong. The PDF is 59 MB and git-ignored — `refererence/fetch.sh` does not
+> restore it, since UQ eSpace has no stable direct link; download it from the eSpace record.
+
 ## 1. It is part of the method
 
 The ORM normative specification lists reverse engineering among ORM's procedures:
@@ -52,17 +57,148 @@ database model created in this way to an ORM schema."
 
 ## 3. The definitive academic treatment, from UQ
 
-**Bird, L. J. (1997). *Data Reverse Engineering: from a Relational Database System to a
-3-Dimensional Conceptual Schema.* PhD thesis, Department of Computer Science and Electrical
-Engineering, The University of Queensland.**
+**Bird, L. J. (née Campbell) (1997). *Data Reverse Engineering: from a Relational Database
+System to a 3-Dimensional Conceptual Schema.* PhD thesis, School of Information Technology,
+The University of Queensland. Submitted 28 February 1997. 291 pp.**
 
-Same department and same period as ConQuer-92 itself and as the 1998 multi-database thesis
-discussed in `conquer-history.md`. Cited by Halpin in *Fact-Oriented Modeling: Past, Present
-and Future*. The "3-dimensional" conceptual schema is the ORM/NIAM fact-based model.
+Vendored here as `THE12077.pdf` (UQ eSpace). Read directly for the notes below; section and
+algorithm numbers are hers.
+
+Her acknowledgements name four supervisors, and the list is the reason this thesis matters
+more to this project than any other source: **Maria Orlowska**, **Peter Creasy**, **Erik
+Proper** — the author of the ConQuer-92 report this whole repository is built on — and
+**Terry Halpin**, her first supervisor, whose Rmap the derivation rules invert. The query
+language and the reverse engineering came out of the same room, within a year of each other.
+
+Earlier papers, all as L. J. Campbell: *The Reverse Engineering of Relational Databases* (with
+Halpin, 5th Workshop on the Next Generation of CASE Tools, Utrecht, 1994); *Reverse Engineering
+using Verbalization Techniques* (ADC '95, Adelaide); *Data Structure Extraction — A
+Methodological Approach* (UQ Technical Report 377, 1996); *Abstraction Techniques for Conceptual
+Schemas* (with Halpin, ADC 1994); *Abstractions — Making flat conceptual schemas more
+comprehensible* (with Halpin, **DKE** 20(1):39–85, 1996); *Adding a New Dimension to Flat
+Conceptual Modeling* (ORM-1, Magnetic Island, 1994).
+
+"3-dimensional" is not about nesting or objectification. It is a **layered abstraction**: major
+object types form a layer that summarises the one below, so a large schema can be read at
+several levels. That is a diagramming idea, and it belongs to `render/` rather than to the
+derivation.
+
+### 3.1 The architecture: extraction, then conceptualization
+
+Her method is **two phases**, and `reverse/derive.py` collapses them into one:
+
+| | |
+|---|---|
+| **Chapter 3 — Extraction** | catalogue + check clauses + assertions + triggers + user-interface code + **data populations** → a logical schema in her IDL notation. Ten steps. |
+| **Chapter 4 — Conceptualization** | IDL → ORM: elementary fact types, entity types, subtypes, the conceptual reading. |
+
+Splitting them is what lets a constraint be *sourced* rather than merely asserted, which is the
+next point.
+
+### 3.2 Table 3.1 — every construct has ranked alternative sources
+
+The organising idea of the whole extraction phase, and the thing this project does not have.
+Each construct lists the places it may come from, best first, ending in a default assumption or
+the domain expert. **Nothing is fatal.**
+
+| IDL construct | Possible input sources, in order |
+|---|---|
+| Relationship types | relational tables |
+| Fact type roles | columns |
+| Primary uniqueness constraint | primary keys → other keys + default assumptions → **significant data populations** + default assumptions |
+| Optional roles | optional columns → significant populations → the assumption that primary columns are mandatory and others optional |
+| Functional dependencies | keys → assertions → table triggers → UI triggers → significant populations → the assumption that no transitive FDs exist |
+| Existence constraints | check clauses → table triggers → UI triggers → populations → the assumption that none apply |
+| Subset and exclusion constraints | check clauses → table triggers → UI triggers → populations → the assumption that none apply |
+
+### 3.3 Step 2 processes *keys*, not *primary keys* — and this is where we diverge
+
+Her Algorithm 3.2 translates **each key or unique index** into a uniqueness constraint, with
+primary keys merely *marked* as primary:
+
+> `FOR EACH k ∈ Key DO … Unique += v; IF k ∈ PKey THEN PKey += v`
+
+A table with no declared primary key is therefore **not a failure**. It becomes a relationship
+type whose primary uniqueness constraint is simply *not yet known*, to be supplied later by
+Step 9 from the data, or by the domain expert in Step 10.
+
+**Our rule 1 does the opposite**: it treats a missing primary key as a blocker that stops the
+derivation, and the table's fact types never get built. Measured over 206 Spider databases,
+this is the *only* blocker that ever fires — 103 tables across 47 databases (23%) — and the
+loss is not cosmetic. `academic.cite(cited, citing)`, two foreign keys to `publication` and no
+primary key, is the ordinary many-to-many association; it produced no concept and no mapping
+entry at all, so "which publications cite this one" became unaskable. Bird's architecture would
+have modelled it as a relationship type and left the uniqueness constraint open.
+
+### 3.4 Step 9 — mining the data, with algorithms
+
+§3.3.9 is the direct answer to "can we just infer it from the data". Her algorithms:
+
+| | |
+|---|---|
+| 3.9-a | nullable roles — a role whose population contains a null is optional |
+| 3.9-b | **uniqueness constraints**: assume every role unique, then walk row pairs; roles that agree contradict the assumption, and weaker constraints are assumed in their place. O(Σ&#124;Pop(r)&#124;²·&#124;Roles(r)&#124;²) |
+| 3.9-d2 | **intra-relationship functional dependencies**: `FindInvalidFDs` collects agree-sets from row pairs and keeps only the most general invalid FDs; `FindPositiveFDs` derives the valid ones from them |
+| 3.9-e | complex (compound) roles, inferred from roles that repeatedly appear together on the left of a minimal FD |
+| 3.9-f, -g, -h | existence constraints; subset and exclusion constraints; value constraints |
+
+3.9-d2 is an **agree-set** method — the Dep-Miner / FastFDs family — written in 1997, ahead of
+TANE (1999), Dep-Miner (2000) and FastFDs (2001). She restricts FDs to a single table
+(§2.3.5), on the grounds that inter-table FDs "are rare in practice", and handles the
+optional-role case explicitly (§2.3.6, FDs over partial information) — which the classical FD
+literature mostly does not.
+
+### 3.5 Her caveat, which is the answer to "is inferred evidence trustworthy"
+
+Quoted because it settles the epistemics better than anything written here could:
+
+> "The analysis performed in this step is obviously dependent on whether or not the existing
+> data populations are representative of the data constraints imposed. If the populations are
+> large enough, it is likely that they accurately represent at least those constraints imposed
+> by the existing information system. However, **if the population is not significant, trends or
+> constraints may be detected which hold by coincidence rather than by necessity.** The decision
+> as to which of the constraints identified in this step necessarily hold in the information
+> system is ultimately the job of a domain expert (Step 10)."
+
+Note the phrase carried through Table 3.1: *significant* data populations, not merely present
+ones. Measured on the 103 blocked Spider tables, the median population is **15 rows**, and 29 of
+the 47 tables where a candidate key happens to be unique have 20 rows or fewer. By her standard
+that corpus cannot support key inference at all — which is a fact about Spider's toy data, not
+about the technique.
+
+She also makes the sharper observation that the *refutation* direction is the sound one:
+identifying constraints that hold in the universe of discourse but are contradicted by the data
+"is of great value when the quality of the existing system is being assessed."
+
+### 3.6 She named the failure mode of this literature in 1997
+
+> "few papers consider how the logical structures and constraints are extracted from the
+> existing information system. Instead, they tend to assume that a logical description of the
+> data structures has already been extracted from the system catalogue. In order to get around
+> this oversight, many authors have been forced to make an assortment of unrealistic assumptions
+> (such as assuming that columns which share the same name necessarily share a common domain)."
+
+Rules 9 and 10 below are exactly that assumption, and are marked *guess* for exactly that reason.
+She credits Petit et al. [PTBK96] with beginning to explore population analysis for a limited
+class of FDs; her Step 9 is the general treatment.
+
+### 3.7 What to change here
+
+1. **Rule 1 should not be a blocker.** Build the relationship type; record that its primary
+   uniqueness constraint is unknown. This is Bird's Step 2, and it recovers `cite`.
+2. **Rule 4 should not require a declared primary key.** A table whose columns are *all* foreign
+   keys is a fact type over those roles by shape. 20 of the 103 blocked tables are this.
+3. **Adopt Table 3.1's discipline**: record the *source* of every constraint, not just its
+   confidence. "From the primary key", "from a unique index", "from a population of 12,400 rows",
+   "assumed absent" are different claims, and only the report currently distinguishes anything
+   like them.
+4. **Data inference belongs behind a flag** beside `--infer-fks`, reporting the population size
+   as evidence strength, and never promoting a population-derived constraint to *sound*.
 
 Related, by the same group: **Bird, L., Goodchild, A. & Halpin, T. (2000). "Object Role
 Modelling and XML-Schema."** *Proc. ER 2000*, Salt Lake City, LNCS, 309–322 — the forward
-direction, ORM to XML Schema.
+direction, ORM to XML Schema. Also **Bird, L., Goodchild, A. & Finnigan, S. (1999). "Querying
+Heterogeneous Databases Using Standardized Schemas and SQL."** *ADC 1999*.
 
 ## 4. The classical relational reverse-engineering literature
 
@@ -96,9 +232,11 @@ belong in a review step.
 | # | Catalog input | ORM output | Confidence |
 |---|---|---|---|
 | 1 | Table with its own primary key | `EntityType`, `PreferredIdentifier` = the key columns | sound |
+| 1b | Table with **no** primary key | still a relationship type; primary uniqueness constraint recorded as *unknown*, not fatal — Bird's Step 2 (§3.3 above). **Not yet implemented: `derive.py` blocks instead, losing 103 tables in 47 of 206 Spider databases** | sound |
 | 2 | Non-key column `c` of table `T` | binary `FactType` T–c, `Player` = the column's value type; mandatory iff `NOT NULL`; uniqueness on the T role | sound |
 | 3 | Foreign key column | binary `FactType`, `Player` of the far role = the referenced `EntityType` | sound |
 | 4 | Table whose key is wholly foreign keys | n-ary `FactType`; objectified if anything references it | sound if keys declared |
+| 4d | Table whose **columns** are wholly foreign keys, with or without a declared key | n-ary `FactType` over those roles — the shape settles it, no key needed. **Not yet implemented** | sound |
 | 5 | `UNIQUE` constraint on a non-key column | uniqueness constraint on that role | sound |
 | 6 | `CHECK (c IN (…))` | `ValueRestriction` on the value type | sound |
 | 7 | One-to-one FK between two primary keys | candidate `SubtypeFact` | heuristic |
@@ -109,6 +247,12 @@ belong in a review step.
 Rows 1 to 6 are recoverable from `information_schema` alone. Row 4 fails silently on databases
 without declared foreign keys, which is the single hard prerequisite. Rows 7 to 10 are exactly
 the "many refinements" Halpin warns about.
+
+The confidence column is one axis short of Bird's Table 3.1, which records the **source** as
+well: a uniqueness constraint from a primary key, from a unique index, from a population of
+12,400 rows, and one *assumed absent* are four different claims that this table would all call
+"sound". A population-derived constraint in particular is a statement about data that can change
+under it, and belongs in a class of its own — see §3.5.
 
 Note that rules 1 and 2 collapse two pieces of ConQuer-92 machinery: because entity instances
 are already their key values, the `Denote` function of §7.13 and the entity-to-value expansion
