@@ -474,6 +474,47 @@ CASES = [
   "LIST s FROM Employee has EmployeeSalary s THE FIRST 2 AFTER",
   refuses("AFTER needs a number")),
 
+ # -- ConQuer 2026: the function library brought up to the target (core/conquer-2026.md) --
+ # Division is real. SQL-92's integer truncation was the target's rule, not a conceptual one,
+ # and it cost BIRD Q282: COUNT / COUNT over integers was 0.
+ ("2026  `/` is real division",
+  "THE COUNT OF Employee [has EmployeeGender: 'F'] * 100 / THE COUNT OF Employee",
+  same_as("SELECT CAST(COUNT(CASE WHEN gender='F' THEN 1 END) * 100 AS REAL) / COUNT(*) "
+          "FROM employee")),
+ ("2026  `div` is the integer kind",
+  "LIST div(s, 1000) FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 1",
+  ordered_as("SELECT CAST((salary / 1000) AS INTEGER) FROM employee WHERE salary IS NOT NULL "
+             "ORDER BY salary DESC LIMIT 1")),
+ # Dates. `year()` used to emit YEAR(), which SQLite does not have -- valid ConQuer, runtime
+ # error. sqlTemplate is how a function's meaning and its dialect spelling part company.
+ ("2026  year() runs on SQLite",
+  "LIST year(h) FROM Employee has EmployeeHired h",
+  same_as("SELECT CAST(strftime('%Y', hired) AS INTEGER) FROM employee")),
+ ("2026  month() and day() too",
+  "LIST month(h), day(h) FROM Employee has EmployeeHired h",
+  same_as("SELECT CAST(strftime('%m', hired) AS INTEGER), CAST(strftime('%d', hired) AS INTEGER) "
+          "FROM employee")),
+ ("2026  today() takes no arguments; days_between() subtracts",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeHired h "
+  "WHERE days_between(today(), h) > 0",
+  same_as("SELECT emp_name FROM employee WHERE julianday('now') - julianday(hired) > 0")),
+ # Patterns, as a question says them. A boolean function stands as a condition by itself.
+ ("2026  starts_with as a condition",
+  "LIST n FROM Employee has EmployeeName n WHERE starts_with(n, 'A')",
+  same_as("SELECT emp_name FROM employee WHERE emp_name LIKE 'A%'")),
+ ("2026  contains as a condition",
+  "LIST n FROM Employee has EmployeeName n WHERE contains(n, 'lan')",
+  same_as("SELECT emp_name FROM employee WHERE emp_name LIKE '%lan%'")),
+ ("2026  ends_with and like",
+  "LIST n FROM Employee has EmployeeName n WHERE ends_with(n, 'ing') OR like(n, 'G%')",
+  same_as("SELECT emp_name FROM employee WHERE emp_name LIKE '%ing' OR emp_name LIKE 'G%'")),
+ ("2026  instr",
+  "LIST instr(n, ' ') FROM Employee has EmployeeName n",
+  same_as("SELECT INSTR(emp_name, ' ') FROM employee")),
+ ("2026  a non-boolean function cannot stand as a condition",
+  "LIST n FROM Employee has EmployeeName n WHERE length(n)",
+  refuses("not a boolean function")),
+
  # -- inventory: specified in the grammar, refused with the reason rather than mis-read ----
  ("DOES NOT EQUAL  negates EQUALS",
   "Employee has EmployeeName DOES NOT EQUAL Employee has Department has DepartmentCode",

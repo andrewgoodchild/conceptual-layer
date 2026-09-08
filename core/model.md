@@ -156,6 +156,8 @@ Function
   id             : Id
   name           : string
   operatorSymbol : string?           // infix when binary, prefix when unary
+  sqlTemplate    : string?           // "{0}" "{1}" placeholders; when present, how the
+                                     // target dialect spells it. Wins over the symbol.
   isBoolean      : boolean           // usable as a condition
   isAggregate    : boolean           // some parameter has bagInput
   parameters     : [{ name: string, bagInput: boolean }]
@@ -165,6 +167,13 @@ Open, exactly as in ORMCore — the function table is model data, not grammar. T
 library the compiler must define: arithmetic `+ - * / unary-` ; comparison as conditions rather
 than functions; aggregates `count`, `sum`, `min`, `max`, `avg`; and whatever the target
 dialect adds.
+
+`sqlTemplate` is where a function's meaning and its spelling part company. `year(x)` means the
+same thing everywhere; SQLite spells it `strftime('%Y', x)`, and `YEAR(x)` is a runtime error
+there. Before the template existed the emitter spelled every non-operator function as its
+name in capitals, which happened to work for `ABS` and `ROUND` and silently did not for dates.
+It is also how `/` means real division (`conquer-2026.md` §1) without the emitter knowing
+anything about division.
 
 ConQuer's group functions map here without remainder:
 `GCount`→`count`, `GSum`→`sum`, `GMin`→`min`, `GMax`→`max`, `GAvg`→`avg`, and the `GDs…`

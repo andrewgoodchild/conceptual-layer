@@ -109,16 +109,22 @@ def strip_key_suffix(column: str) -> str:
 # be queried has to carry one. Reverse engineering emits the standard library; a modeller can
 # add to it. `isAggregate` is derived from a parameter being a bag, exactly as §3 says.
 def standard_functions() -> List[dict]:
-    def fn(name, symbol=None, boolean=False, params=("a", "b"), bag=()):
+    def fn(name, symbol=None, boolean=False, params=("a", "b"), bag=(), template=None):
         return {"id": "fn." + name, "name": name,
                 **({"operatorSymbol": symbol} if symbol else {}),
+                **({"sqlTemplate": template} if template else {}),
                 "isBoolean": boolean,
                 "isAggregate": bool(bag),
                 "parameters": [{"name": p, "bagInput": p in bag} for p in params]}
 
     return [
-        # arithmetic (section 6.3 scalar expressions)
-        fn("add", "+"), fn("subtract", "-"), fn("multiply", "*"), fn("divide", "/"),
+        # arithmetic (section 6.3 scalar expressions). Division is REAL: a ratio of two counts
+        # is a ratio, and SQL-92's integer truncation was the target's rule rather than a
+        # conceptual one -- core/conquer-2026.md §1. `div` is the integer kind, for the rare
+        # case that wants it.
+        fn("add", "+"), fn("subtract", "-"), fn("multiply", "*"),
+        fn("divide", "/", template="(CAST({0} AS REAL) / {1})"),
+        fn("div", template="CAST(({0} / {1}) AS INTEGER)"),
         fn("negate", "-", params=("a",)),
         # group functions (section 6.6)
         fn("count", params=("bag",), bag=("bag",)),
@@ -131,7 +137,19 @@ def standard_functions() -> List[dict]:
         fn("length", params=("a",)), fn("lower", params=("a",)), fn("upper", params=("a",)),
         fn("substr", params=("a", "start", "count")),
         fn("concat", "||"),
-        fn("year", params=("a",)), fn("month", params=("a",)), fn("day", params=("a",)),
+        fn("instr", template="INSTR({0}, {1})"),
+        # patterns (conquer-2026.md §5). `like` is SQL's; the other three are what a question
+        # actually says -- "District Name starts with 'Riverside'".
+        fn("like", boolean=True, template="({0} LIKE {1})"),
+        fn("starts_with", boolean=True, template="({0} LIKE {1} || '%')"),
+        fn("contains", boolean=True, template="({0} LIKE '%' || {1} || '%')"),
+        fn("ends_with", boolean=True, template="({0} LIKE '%' || {1})"),
+        # dates (conquer-2026.md §6). SQLite has no YEAR(); it has strftime.
+        fn("year", params=("a",), template="CAST(strftime('%Y', {0}) AS INTEGER)"),
+        fn("month", params=("a",), template="CAST(strftime('%m', {0}) AS INTEGER)"),
+        fn("day", params=("a",), template="CAST(strftime('%d', {0}) AS INTEGER)"),
+        fn("today", params=(), template="date('now')"),
+        fn("days_between", template="(julianday({0}) - julianday({1}))"),
     ]
 
 

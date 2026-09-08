@@ -419,6 +419,10 @@ class Context:
             return "(%s)" % " AND ".join(taken)
         if kind == "setCompare":
             return self.set_compare(cond)
+        if kind == "call":
+            spec = self.em.functions.get(cond["function"])
+            args = [self.value(a) for a in cond.get("arguments", [])]
+            return self.render_call(spec, cond["function"], args)
         raise SqlError("cannot emit condition %r" % kind)
 
     def exists(self, block, negated=False) -> str:
@@ -522,6 +526,14 @@ class Context:
     def render_call(self, spec, fid, args):
         """Infix for a two-argument operator, prefix for a one-argument one, else a call.
         `operatorSymbol` and the parameter list come from the model (model.md §3)."""
+        template = (spec or {}).get("sqlTemplate")
+        if template:
+            # model.md §3: the dialect's spelling, when it is not the function's name.
+            try:
+                return template.format(*args)
+            except (IndexError, KeyError):
+                raise SqlError("function %s expects %d argument(s) for its SQL template %r"
+                               % (fid, template.count("{"), template))
         symbol = (spec or {}).get("operatorSymbol")
         if symbol and len(args) == 2:
             return "(%s %s %s)" % (args[0], symbol, args[1])

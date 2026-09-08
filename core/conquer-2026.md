@@ -1,0 +1,165 @@
+# ConQuer 2026
+
+ConQuer-92 is a 1994 language whose every design cut was made to fit SQL-92 (§1 of the
+report: *"LISA-D has been restricted … to ensure that the language can be implemented on top
+of SQL-92"*). Thirty years on, the target has moved and the constraint has expired. This
+document is the list of what to change so the language can compete on a modern text-to-SQL
+workload on its merits rather than on its vintage — each item weighted by how often BIRD's 500
+gold queries need it, and each with the reason the original spec lacks it.
+
+The measurement behind the weights: every construct in the 500 mini-dev gold queries, and the
+per-question trace of the 70 we scored (`bench/README.md`, "Where the six-question gap actually
+comes from"). Of the six questions direct SQL won and ConQuer lost, four were semantics rather
+than authoring: integer division, total-role `NULL` handling, nested aggregation, nested
+limits. Those set the order below.
+
+Nothing here touches the algebra of §6. Every change is either a *semantic default* the report
+inherited from SQL-92, a *scalar function* (§6.3 says the function library is open), or a
+*presentation-level* construct sited beside Ω the way the row limit was.
+
+## 1. Division is real
+
+**Weight: 108 of 500 gold queries divide (22%); 92 of those `CAST` to `REAL` first; 75 divide
+one aggregate by another; 59 compute a percentage.** Two of the 70 scored questions were lost
+to this (Q37, Q282).
+
+`binding-sql92.md` emits `/` as SQL-92's `/`, so `COUNT(x) / COUNT(y)` over integers truncates
+to `0`. That is SQL-92's rule, not a conceptual one: a ratio of two counts is a ratio. Every
+modern language that took the decision deliberately — Python 3, Malloy, Kotlin — made `/` real
+and gave integer division its own spelling.
+
+**Change.** `/` emits real division: `CAST(a AS REAL) / b`. A new function `div(a, b)` is
+integer division for the rare case that wants it. `fn.divide` and `fn.div` both live in the
+standard function library, so the CCM carries the distinction and the emitter has no special
+case.
+
+## 2. A role read to be *shown* is optional; a role read to be *tested* is required
+
+**Weight: 38 of 500 test `IS NULL`/`IS NOT NULL` (8%); 9 of those are in the projection.**
+One of the 70 was lost to it (Q23: 1,236 rows vs 1,239, three schools with no street).
+
+`binding-sql92.md` §6.1a: reading a role asserts the fact instance has that role filled, so
+`Employee has EmployeeSalary s` adds `salary IS NOT NULL`. That is ORM's *total* semantics and
+it is right for a *condition* — `WHERE s > 100000` cannot be true of a missing salary, and 23
+of the 38 `IS NOT NULL`s in BIRD are exactly this filter, which ConQuer supplies for free. It is
+wrong for a *projection*: `LIST n, st FROM School has SchoolName n AND ALSO has SchoolStreet st`
+asks to *see* the street, not to require one, and SQL's answer has a `NULL` in it.
+
+`OPTIONALLY has` already expresses the outer join; the problem is that the default points the
+wrong way for the more common case. Bird's Table 3.1 makes the same distinction between what a
+role's population asserts and what a query does with it.
+
+**Change.** The default is decided by *use*. A role whose value is only projected is read with
+an outer join and may come back `NULL`; a role whose value appears in any condition, comparison,
+aggregate argument or grouping is read with §6.1a's assertion. `OPTIONALLY` remains for forcing
+the outer join on a tested role; a new `REQUIRED` forces the inner join on a projected one.
+`--explain` states which reading each role got, since this is a place two people could
+reasonably expect different things.
+
+## 3. `has no X`: the missing-fact test
+
+**Weight: 12 of 500 test `IS NULL` in `WHERE`.**
+
+"Schools with no closing date" is a fact about absence. `BUT NOT has SchoolClosedDate` says
+it today, through §7.3's `Fr`-ed set difference — if it works, this is documentation; if it
+compiles to a `NOT EXISTS` over an absorbed fact type and misses the `IS NULL` case, it is a
+fix in the emitter, not the language.
+
+## 4. A scalar conditional
+
+**Weight: 10 of 500 use `CASE WHEN`/`IIF` as a value (2%). The other 79 are conditional
+counts, which `THE COUNT OF X [has …]` already expresses.**
+
+§7.5's `IF c THEN d ELSE d` chooses between *bags* and is refused (see `conquer/README.md`).
+This is the scalar cousin: `IF c THEN a ELSE b` in expression position, §6.3's `f(P1..Pn)` with
+a boolean first argument. Emits `CASE WHEN c THEN a ELSE b END`.
+
+**Change.** `if(c, a, b)` in the function library, and the words `IF … THEN … ELSE …` accepted
+where a scalar expression is — inside `LIST`, inside a comparison, inside an aggregate's
+argument. Distinct from the bag form by position: after `LIST` or an operator it is scalar;
+at the head of a descriptor it is §7.5, and stays refused.
+
+## 5. Pattern matching
+
+**Weight: 21 of 500 use `LIKE` (4%).**
+
+`substr` has been standing in for it (`substr(dn,1,9) = 'Riverside'`). A conceptual language
+should say *"District Name starts with 'Riverside'"*.
+
+**Change.** Three boolean functions: `like(x, pattern)` emitting SQL `LIKE`, and the readable
+`starts_with(x, s)`, `contains(x, s)`, `ends_with(x, s)` built on it. `instr(x, s)` for the
+27 string-function uses that need a position.
+
+## 6. Dates: the two that are missing
+
+**Weight: 83 of 500 use a date function (17%); 73 are `strftime('%Y', …)`, which `year()`
+covers. The rest: `julianday` differences (3), `date('now')` (2), `strftime('%m')` (3, covered).**
+
+**Change.** `today()` and `days_between(a, b)`. Age-at-a-date is the pattern behind every
+`julianday` use, and it is a subtraction of the two.
+
+## 7. Nested aggregation
+
+**Weight: 19 of 500 select from a derived table (4%); the common shape is an aggregate of a
+per-group aggregate.** One of the 70 (Q197: the average per-molecule count of oxygen atoms).
+
+§6.6's group functions aggregate a path. There is no way to aggregate the *result of a
+grouping*, because ConQuer-92 has no construct for using one query's result as another's
+source — §6.9's macros come closest and are refused.
+
+**Change.** Allow a grouped aggregate bound with `AS` to be aggregated: `THE AVERAGE c FROM
+Molecule m AND ALSO THE COUNT OF Atom [has Molecule m] GROUPED BY m AS c`. The CCM already
+holds a `Block` whose projection is a grouped calculation; the emitter wraps it as a derived
+table and aggregates over it. This is the one item that touches lowering rather than the
+function library.
+
+## 8. A limit that applies somewhere other than the whole result
+
+**Weight: 6 of 500 put `LIMIT` in a subquery; 5 use a window function (2% together).** Two of
+the 70 (Q244, Q41).
+
+`Query.limit` is outermost-only by design (`model.md` §4.1). Per-group and nested limits are
+the same missing idea from two directions. Lowest weight on this list; noted so the roadmap
+is complete, and left until 1–7 are in.
+
+## 9. `--explain` should see what the compiler cannot refuse
+
+Q12 was lost because `THE MAXIMUM Frpm …` is the maximum of an entity type — a maximum of its
+identifier, a string. The compiler did exactly what it was told. A CAUTION here costs nothing
+and would have caught it before the query ran: *an aggregate over an entity type aggregates its
+identifier, which is rarely what is meant.*
+
+## Not on the list, and why
+
+- **`BETWEEN`** (29): two comparisons in a `WHERE` say the same thing. Sugar, later.
+- **`COALESCE`** (0), **`LEFT JOIN`** (1), **set operations** (2): the benchmark does not use
+  them.
+- **Self-joins** (32): ring fact types and §B.2 role references cover the ones that are
+  relationships. The remainder are the ring-`OR` case of Q234.
+
+## Status
+
+| | |
+|---|---|
+| 1 real division | **done** — BIRD Q282 recovered; Q37 now a tie of genuine zeros, which `--explain` warns about |
+| 2 projected roles optional by default | not started |
+| 3 `has no X` | **verified**: `BUT NOT has X` already emits `NOT EXISTS (… IS NOT NULL)`. Documentation |
+| 4 scalar `if` | not started — needs the parser to take a condition as an argument |
+| 5 patterns | **done** — `like`, `starts_with`, `contains`, `ends_with`, `instr`; boolean calls stand as conditions |
+| 6 dates | **done** — `today()`, `days_between()`; and `year()`/`month()`/`day()` **now actually run**: they emitted `YEAR()`, which SQLite lacks |
+| 7 nested aggregation | not started |
+| 8 limits elsewhere | not started |
+| 9 `--explain` caution on aggregates over entity types | not started |
+
+The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect
+spelling, so the emitter knows nothing about division or dates.
+
+## Order of work
+
+1, then 5 and 6 (function library only, an afternoon), then 4, then 3, then 2 (the one real
+semantic change, with `--explain` support), then 7, then 9. 8 last.
+
+The measure of success is not the BIRD number — that comparison is compromised for reasons
+`bench/README.md` records — but that each of the four semantic losses in the trace becomes
+expressible, and that no test in the 350-odd across the suite changes meaning without a
+sentence saying why.

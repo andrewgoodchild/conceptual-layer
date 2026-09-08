@@ -805,6 +805,11 @@ class Parser:
                     and t.text.casefold() not in self.lex.by_name:
                 name = t.text
                 self.i += 2
+                # `today()` -- a call may take no arguments (conquer-2026.md §6)
+                nxt = self.peek()
+                if nxt is not None and nxt.kind == "punct" and nxt.text == ")":
+                    self.i += 1
+                    return Call(name, [])
                 args = [self.parse_scalar()]
                 while self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
                     self.i += 1

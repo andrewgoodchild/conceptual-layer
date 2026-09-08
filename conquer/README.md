@@ -49,10 +49,12 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `WHICH ARE ALL IN` / `THAT INCLUDES ALL` / `MATCHING ALL` | §6.2 | relational division, emitted directly |
 | `IS A SUBSET OF` / `IS A SUPERSET OF` / `IS A PROPER SUBSET OF` / `IS A PROPER SUPERSET OF` / `EQUALS` / `IS DISJOINT FROM` / `EXCLUDES` | §6.4, §7.5 | the SetComp family, over two whole head sets |
 | `ONLY` | §6.2 `Fr` | keep the head, discard the tail |
-| scalar expressions `a * 100 / b`, `f(x)`, unary `-`, parentheses | §6.3, B.3 | in a `LIST` item (B.5 makes the list a *scalar expression list*) and on either side of a comparison |
+| scalar expressions `a * 100 / b`, `f(x)`, unary `-`, parentheses | §6.3, B.3 — **`/` is real division** (`core/conquer-2026.md` §1); `div(a, b)` is the integer kind | in a `LIST` item (B.5 makes the list a *scalar expression list*) and on either side of a comparison |
 | `THE SUM OF [x IN] P GROUPED BY d, e` | §6.6, B.2 | the group functions, emitted as `GROUP BY` over the enclosing block |
 | `… AS name` | B.2 `<confluence element>` | names a computed descriptor so it can be projected — the only way to put a grouped aggregate beside its group key |
 | `IFF` | §7.5 | |
+| `starts_with` / `contains` / `ends_with` / `like`, `instr` | new, `conquer-2026.md` §5 | boolean functions stand as conditions on their own: `WHERE starts_with(n, 'Riverside')` |
+| `year` / `month` / `day` / `today()` / `days_between` | `conquer-2026.md` §6 | spelled per dialect through `sqlTemplate` — `year()` is `strftime('%Y', …)` on SQLite, where `YEAR()` is a runtime error |
 | `THE COUNT OF` / `SUM OF` / `MINIMUM` / `MAXIMUM` / `AVERAGE`, `DISTINCT` variants | §6.6 | `THE AVERAGE Employee has EmployeeSalary` |
 | `LIST … FROM …` | B.5 | `LIST n, s FROM Employee has EmployeeName n …` |
 | `ORDERED` / `ORDERED WITH … DESCENDING` | §6.13, [P57]–[P59] | sorts on the head by default; `ORDERED WITH HEAD/TAIL` names the ends of the path, the direction may be written either side of the key, and the key may be a computed expression (`ORDERED WITH abs(lo) DESCENDING`) |

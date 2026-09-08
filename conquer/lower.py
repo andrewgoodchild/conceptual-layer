@@ -805,6 +805,18 @@ class Lowering:
                     "operands": [self.lower_condition(block, o, head) for o in cond.operands]}
         if isinstance(cond, cq.Not):
             return {"kind": "not", "operand": self.lower_condition(block, cond.operand, head)}
+        if isinstance(cond, cq.Call):
+            # A boolean function used as a condition -- model.md §4.6's `call` condition,
+            # `isBoolean` on the function. `starts_with(n, 'A')`, `like(x, p)`. The
+            # arguments are scalar values; the function's SQL template does the rest.
+            fid = self.function_id(cond)
+            spec = next((f for f in self.lex.model.get("functions", []) if f["id"] == fid), None)
+            if spec is not None and not spec.get("isBoolean"):
+                raise ParseError("%s is not a boolean function, so it cannot stand as a "
+                                 "condition on its own; compare its value to something"
+                                 % cond.name)
+            return {"kind": "call", "function": fid,
+                    "arguments": [self.scalar_value(block, a) for a in cond.args]}
         if isinstance(cond, cq.Some):
             # C[Some(P)] = P is non-empty (section 6.4). Nothing ties P's head to the
             # enclosing path: correlation happens only through variables P names, such as
