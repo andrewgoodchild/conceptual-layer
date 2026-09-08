@@ -683,6 +683,111 @@ class Lowering:
         self.agg_names[calc["id"]] = ast.func
         return v, v
 
+    def lower_confluence(self, block, conf, head):
+        """§6.5. Attach each side path at its junction with an outer join; return the gathered
+        nodes as (label, node) so they can be projected by default.
+
+        The join is outer because that is what the report's ⟕ says, and it is the whole
+        point: `Person working for Group` requires the fact; `Firstname of` gathers a value
+        that may not be there. On a junction role that is mandatory the fact is always
+        present and an inner join is the same relation, so the validator's objection to
+        outer-joining a mandatory role is met by not doing so.
+        """
+        out = []
+        for i, el in enumerate(conf.elements):
+            if el.via is not None:
+                if el.via not in self.vars:
+                    raise ParseError("VIA %r, but %r is not bound by the base path"
+                                     % (el.via, el.via))
+                junction = self.vars[el.via]
+            else:
+                junction = head
+            jc = self.concept_of(as_node(junction, "a confluence junction"))
+            node = self._attach(block, el.path, junction, jc)
+            label = el.name or self.lex.concepts.get(self.concept_of(node), {}).get(
+                "name", "gathered%d" % (i + 1))
+            if el.name:
+                self.vars[el.name] = node
+            out.append((label, node))
+        return out
+
+    def _attach(self, block, path, junction, jc):
+        """Walk one side path from the junction, every step an outer join."""
+        def outer_for(from_role):
+            role = self.lex.roles.get(from_role, {})
+            return "inner" if role.get("isMandatory") else "outer"
+
+        # verb-led: `has Firstname`, `OPTIONALLY has Surname` -- read from the junction's side
+        if isinstance(path, (cq.Step, cq.Seq)) and not (
+                isinstance(path, cq.Seq) and isinstance(path.parts[0], cq.TypeSpec)):
+            steps = path.parts if isinstance(path, cq.Seq) else [path]
+            t, concept = junction, jc
+            for st in steps:
+                kind, from_role, to_role = self.resolve_move(st.verb, concept, st.target)
+                # the same three shapes the main path lowering knows (resolve_move's doc):
+                # through a fact, into an objectified fact, or out of one already reached
+                if kind == "enter_exit":
+                    t = self.exit(block, self.enter(block, t, from_role,
+                                                    outer_for(from_role)), to_role)
+                elif kind == "enter":
+                    t = self.enter(block, t, from_role, outer_for(from_role))
+                else:
+                    t = self.exit(block, t, to_role)
+                concept = self.concept_of(t)
+                target = st.target
+                if isinstance(target, cq.RoleSpec) or (
+                        isinstance(target, cq.TypeSpec) and target.denotation is None
+                        and target.var is None):
+                    target = None
+                if target is not None:
+                    th, _ = self.lower(block, target, t)
+                    self.unify(block, t, th)
+            return t
+
+        # a bare type, or `Type verb` with the verb dangling: resolve from the gathered value's
+        # side, then enter the same fact type from the junction's role -- the report's
+        # alpha-renaming of hd to a_i and tl to x_i, done without reversing the path.
+        head_spec = path.parts[0] if isinstance(path, cq.Seq) else path
+        if not isinstance(head_spec, cq.TypeSpec):
+            raise ParseError("cannot attach %s as a confluence element" % type(path).__name__)
+        verbs = [p for p in (path.parts[1:] if isinstance(path, cq.Seq) else [])]
+        if verbs:
+            kind, from_role, to_role = self.resolve_move(verbs[0].verb, head_spec.concept, None)
+            if kind != "enter_exit":
+                raise ParseError("%r from %s does not reach the junction as a value"
+                                 % (verbs[0].verb, self.lex.concepts[head_spec.concept]["name"]))
+            # from_role is the gathered value's role; to_role faces the junction
+            if not self.lex.compatible(self.lex.player(to_role), jc):
+                raise ParseError("%s %s leads to %s, not to the junction %s"
+                                 % (self.lex.concepts[head_spec.concept]["name"],
+                                    verbs[0].verb,
+                                    self.lex.concepts[self.lex.player(to_role)]["name"],
+                                    self.lex.concepts[jc]["name"]))
+            gathered_role, junction_role = from_role, to_role
+        else:
+            facts = self.lex.facts_between(jc, head_spec.concept)
+            if not facts:
+                raise ParseError("no fact type connects %s to %s, so %s cannot be gathered "
+                                 "here; say how -- `has %s`, or `%s of`"
+                                 % (self.lex.concepts[jc]["name"],
+                                    self.lex.concepts[head_spec.concept]["name"],
+                                    self.lex.concepts[head_spec.concept]["name"],
+                                    self.lex.concepts[head_spec.concept]["name"],
+                                    self.lex.concepts[head_spec.concept]["name"]))
+            if len(facts) > 1:
+                raise Ambiguous("%d fact types connect %s to %s: %s. Say which with a verb"
+                                % (len(facts), self.lex.concepts[jc]["name"],
+                                   self.lex.concepts[head_spec.concept]["name"],
+                                   ", ".join(self.lex.concepts[f]["name"] for f in facts)))
+            junction_role, gathered_role = facts[0]
+        node = self.exit(block, self.enter(block, junction, junction_role,
+                                            outer_for(junction_role)), gathered_role)
+        if head_spec.var:
+            self.vars[head_spec.var] = node
+        if head_spec.denotation is not None:
+            self.apply_denotation(block, node, head_spec.concept, head_spec.denotation)
+        return node
+
     def ground_aggregate(self, inner, outer, it):
         """Give an ungrouped aggregate a bag of its own to range over.
 
@@ -864,7 +969,12 @@ class Lowering:
 def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
     lo = Lowering(lexicon or cq.Lexicon(model))
     block = lo.new_block()
-    head, tail = lo.lower(block, query.body)
+    gathered = []
+    if isinstance(query.body, cq.Confluence):
+        head, tail = lo.lower(block, query.body.base)
+        gathered = lo.lower_confluence(block, query.body, head)
+    else:
+        head, tail = lo.lower(block, query.body)
 
     if query.projections:
         for name, spec in query.projections:
@@ -885,7 +995,7 @@ def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
                 "id": lo.fresh("pj"), "name": name, "source": as_value(node)})
     else:
         seen, defaults = [], []
-        for label, value in (("head", head), ("tail", tail)):
+        for label, value in [("head", head), ("tail", tail)] + gathered:
             key = repr(value)
             if key not in seen:
                 seen.append(key)

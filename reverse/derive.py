@@ -775,7 +775,13 @@ class Deriver:
                 return
             target_name = self.by_id[target]["name"]
             label = self.role_label(fk, target_name)
-            roles.append({"_slot": label.lower(), "player": target, "isMandatory": True})
+            # NOT the player-side mandatory constraint. `assignment.emp_nr NOT NULL` says every
+            # assignment row names an employee, which is true of any fact by definition; an
+            # ORM mandatory role on Employee would say every EMPLOYEE has an assignment, which
+            # the catalogue cannot know and the data usually refutes. FORML verbalized the
+            # false claim as "Each Employee has some Project" until §6.5 confluence needed the
+            # outer join it forbade.
+            roles.append({"_slot": label.lower(), "player": target, "isMandatory": False})
             players.append((label, fk))
 
         slots = " and ".join("{%d}" % i for i in range(1, len(roles)))

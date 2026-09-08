@@ -227,3 +227,45 @@ That is a genuine, verifiable gap in the Bloesch/Halpin line, and the
 1998 thesis is on the correct side of it: it took ConQuer's query model
 and asked which of many databases could answer it — a question ConQuer
 itself never posed.
+
+
+## 4. How each generation handled a fact that might not be there
+
+Asked, while deciding whether a projected role should keep rows that lack it: did Halpin or
+the LISA-D team ever cover this? Both did, and neither did it by inference.
+
+**Proper, ConQuer-92 (1994).** §3 declines to define NULL semantics — *"we do not explicitly
+concern ourselves with a proper definition of the semantics of NULL values … In practice we
+will stick as much as possible to the standards dictated by SQL-92."* But the algebra itself
+draws the line, at the operator level. Concatenation (§6.1) is a natural join over fact
+populations: an absent fact has no row, so a traversal *requires* the fact. And in exactly two
+places the report uses a **left outer join** — the transcription notes confirm the ⟕ glyph at
+400 DPI: the `Where` selection (§6.4) and **confluence** (§6.5), the operator for gathering
+side information onto a base path:
+
+> `LIST Budget VIA g, Firstname of, Surname given to EACH Person working for Group g part of Department: 'CS'`
+
+The base path is required; the gathered values are shown if present. The distinction is
+*syntactic* — `EACH` separates what the query is about from what it wants displayed — and it
+is the report's own answer to the question.
+
+**Halpin & Bloesch, ConQuer-II (1996–97).** An explicit `maybe` keyword for the left outer
+join (§3 above). Per role, every time, by the author.
+
+**Bird (1997).** §2.3.6, *Functional Dependencies over Partial Information*, citing Codd that
+FD theory *"was developed without considering missing db-values"* and building on Maier's
+permissible completions. Optional roles are first-class in her IDL (Table 3.1). Constraints
+rather than queries, but the same recognition that partial information is the normal case.
+
+**What this project did with it.** `binding-sql92.md` §6.1a renders traversal as the natural
+join it is — `IS NOT NULL` on an absorbed fact — which is faithful. Confluence was refused
+until September 2026; it is now built (`conquer/lower.py`, `lower_confluence`), with the
+outer join the report specifies. A proposal to infer the reading from use — outer when only
+projected, inner when tested — was considered and set aside: both predecessors chose explicit
+over inferred, and that is a considered choice, not an oversight. `OPTIONALLY` remains as the
+per-role escape hatch, which is `maybe` by another name.
+
+One restriction, stated plainly: the report's dangling-verb element (`Firstname of`) reads a
+fact type from the *value's* side and needs an inverse reading to exist. Reverse-engineered
+models carry only the forward reading, so on those the element is written from the junction
+(`has Firstname`). Adding inverse readings is among the refinements Halpin's chapter 8 lists.

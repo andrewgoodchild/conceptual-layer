@@ -24,6 +24,7 @@ from core import validate         # noqa: E402
 
 QUERIES = [
  "Employee has EmployeeName",
+ "LIST n, h FROM has Assignment has AssignmentHours AS h EACH Employee has EmployeeName n",
  "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG'",
  "THE COUNT OF Employee",
  "THE AVERAGE Employee has EmployeeSalary",

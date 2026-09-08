@@ -59,6 +59,7 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `LIST … FROM …` | B.5 | `LIST n, s FROM Employee has EmployeeName n …` |
 | `ORDERED` / `ORDERED WITH … DESCENDING` | §6.13, [P57]–[P59] | sorts on the head by default; `ORDERED WITH HEAD/TAIL` names the ends of the path, the direction may be written either side of the key, and the key may be a computed expression (`ORDERED WITH abs(lo) DESCENDING`) |
 | `THE FIRST n` / `THE TOP n` / `… AFTER m` | **new** — no ConQuer-92 counterpart | a row limit, with `AFTER m` as the offset. §6.13 defines only Ω, which sorts and no more; `HEAD`/`TAIL` are sort keys, not a count. Sited on the `LIST` statement beside the ordering, outside the algebra, because a bag has no first element until something orders it. `--explain` calls a limit with no ordering a **risk** and one over a possibly-tied ordering a **caution** |
+| `Q1 [AS a] [VIA x], … EACH P` | §6.5 confluence | gathers side values onto the base path with a **left outer join** — the report's ⟕, and its own answer to "show it if it's there". The base after `EACH` is required; each element before it is kept when absent. Elements are a bare type (`Budget VIA g`) or verb-led (`has Salary AS s`); the dangling-verb form needs an inverse reading |
 | `DOES NOT EQUAL` | §7.5 | lowered as `not (P EQUALS Q)`, since the CCM's `SetOp` has no negated match |
 | `DISTINCT` | §6.2 | |
 
@@ -109,6 +110,12 @@ which is precisely the bug, stated before the query runs.
 
 ## What it does not
 
+`EACH` is both the confluence operator and an article the report's examples use freely
+(`each Person has a Name`). The two are locally indistinguishable — a dangling verb precedes
+the operator, a verb precedes the article — and the report resolves it typographically:
+formal items are set in a distinct style. Here that style is upper case: `EACH` is the
+operator, `each` is the article.
+
 Everything below is in the grammar and not compiled. Each *parses* and refuses with the
 reason, rather than being silently absent or — worse — silently meaning something else:
 `EXCLUDING` had been wired to disjointness, which is the *plain* circled-times of §6.4
@@ -117,10 +124,6 @@ reason, rather than being silently absent or — worse — silently meaning some
 - **`THE PATH FROM … VIA … TO …`** (§6.2 `Path`), **`THE REVERSE OF`** (§6.1 reversal),
   **`WITH`** (cartesian product), and the underlined circled-times of §6.2 spelled
   **`MISSING`/`EXCLUDING`**.
-- **Confluence**, `Q1 AS a1 VIA x1, … EACH P` (§6.5, B.2) — side paths gathered onto a base
-  path with a left outer join. `EACH` stays usable as an article (the report's examples use
-  it that way, and `NOISE` lets it through before a type); only the operator position, after
-  a complete descriptor, refuses.
 - **The `selection` production** (B.2, [P36]–[P38]): `IF c THEN d ELSE d`, and the
   alternatives sequence `d IF c; d IF c OTHERWISE d`. Both branch on which *bag* is
   returned, so neither is a SQL `CASE` expression.

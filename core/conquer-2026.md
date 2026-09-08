@@ -142,7 +142,7 @@ identifier, which is rarely what is meant.*
 | | |
 |---|---|
 | 1 real division | **done** — BIRD Q282 recovered; Q37 now a tie of genuine zeros, which `--explain` warns about |
-| 2 projected roles optional by default | not started |
+| 2 projected roles optional by default | **replaced by §6.5 confluence, built.** Both Proper (⟕ in confluence) and Halpin (`maybe`) chose an explicit construct over an inferred default; so does this. Q23's street is `has SchoolStreet AS st EACH School …`. `OPTIONALLY` stays as the per-role form. See `conquer-history.md` §4 |
 | 3 `has no X` | **verified**: `BUT NOT has X` already emits `NOT EXISTS (… IS NOT NULL)`. Documentation |
 | 4 scalar `if` | not started — needs the parser to take a condition as an argument |
 | 5 patterns | **done** — `like`, `starts_with`, `contains`, `ends_with`, `instr`; boolean calls stand as conditions |

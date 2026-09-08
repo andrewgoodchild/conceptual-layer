@@ -90,6 +90,21 @@ class Index:
         self._closure[cid] = result
         return result
 
+    def facts_between(self, a: str, b: str):
+        """Binary fact types with one role playable by `a` and the other by `b`, as
+        (role facing a, role facing b) pairs. §6.5 confluence attaches a bare value type at a
+        junction by the one fact type that connects them; two is an ambiguity, none an error."""
+        out = []
+        for c in self.concepts.values():
+            if c.get("kind") != "fact" or len(c.get("roles", [])) != 2:
+                continue
+            r0, r1 = c["roles"]
+            if self.compatible(r0["player"], a) and self.compatible(r1["player"], b):
+                out.append((r0["id"], r1["id"]))
+            elif self.compatible(r1["player"], a) and self.compatible(r0["player"], b):
+                out.append((r1["id"], r0["id"]))
+        return out
+
     def compatible(self, a: str, b: str) -> bool:
         """ConQuer's type relatedness `x ∼ y`: a and b share a root."""
         return a == b or bool(self.supertypes(a) & self.supertypes(b))

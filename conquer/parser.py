@@ -229,6 +229,28 @@ class Limit:
 
 
 @dataclass
+class ConfluenceElement:
+    """One side path of a confluence: what to gather, what to call it, where to attach it."""
+    path: object                 # a TypeSpec, or a Seq/Step -- verb-led, or ending in a verb
+    name: Optional[str] = None   # AS
+    via: Optional[str] = None    # VIA: a variable bound in the base path; default its head
+
+
+@dataclass
+class Confluence:
+    """Section 6.5: `Q1 [AS a1] [VIA x1], ... EACH P`.
+
+    P is the query; each Qi gathers one more column onto it, joined at xi with a LEFT OUTER
+    JOIN (the report's ⟕). This is where ConQuer-92 puts the distinction between a fact you
+    *require* -- a traversal in P, which is a natural join over the fact population -- and a
+    value you merely want *shown* if it exists. The report's own example: `LIST Budget VIA g,
+    Firstname of, Surname given to EACH Person working for Group g part of Department: 'CS'`.
+    """
+    elements: List["ConfluenceElement"]
+    base: object
+
+
+@dataclass
 class Query:
     body: object
     projections: List[Tuple[str, object]] = field(default_factory=list)
@@ -438,16 +460,107 @@ class Parser:
             self.i = save
         return got
 
-    def _each_ahead(self) -> bool:
-        """Is there an `EACH` in the unconsumed remainder, in operator rather than article
-        position? An article precedes a type, so an EACH at the very end of the input, or one
-        followed by punctuation, is the operator by elimination; otherwise fall back to
-        letting `skip_noise` have decided."""
+    def _try_confluence(self):
+        """B.2 <confluence>: elements, then EACH, then the base. None if that is not what
+        follows; the cursor is restored so an ordinary descriptor can be parsed instead."""
+        if not self._each_ahead(operator_only=True):
+            return None
+        save = self.i
+        elements = []
+        while True:
+            elem = self._parse_confluence_element()
+            if elem is None:
+                self.i = save
+                return None
+            elements.append(elem)
+            t = self.peek()
+            if t is not None and t.kind == "punct" and t.text == ",":
+                self.i += 1
+                continue
+            break
+        tok = self.peek()
+        if tok is None or tok.text != "EACH" or not self.try_phrase("EACH"):
+            self.i = save
+            return None
+        base = self.parse_descriptor()
+        return Confluence(elements, base)
+
+    def _parse_confluence_element(self):
+        """`Budget VIA g`, `Firstname of`, `has Firstname AS f` -- a side path, in one of the
+        three shapes that can be attached at a junction without reversing a path:
+
+          a bare type            Budget          the one fact type between junction and Budget
+          type then a verb       Firstname of    the fact type read from Firstname's side
+          verb-led               has Firstname   the fact type read from the junction's side
+
+        A complete descriptor with a head and a tail of its own would need §6.1's path
+        reversal to attach, which is not built; it is refused with that reason.
+        """
+        self.skip_noise()
+        save = self.i
+        parts = []
+        if self._at_verb():
+            while self._at_verb():
+                optional = self.try_phrase("OPTIONALLY") is not None
+                verb = self.match_phrase(self.lex.verb_phrases)
+                target = self.parse_atom() if self._starts_descriptor() else None
+                parts.append(Step(verb, target, optional))
+            path = Seq(parts) if len(parts) > 1 else parts[0]
+        else:
+            t = self.peek()
+            if t is None or t.kind != "word":
+                self.i = save
+                return None
+            try:
+                head = self.parse_atom()
+            except ParseError:
+                self.i = save
+                return None
+            parts = [head]
+            while self._at_verb():
+                verb = self.match_phrase(self.lex.verb_phrases)
+                target = self.parse_atom() if self._starts_descriptor() else None
+                parts.append(Step(verb, target, False))
+                if target is not None:
+                    raise ParseError(
+                        "a confluence element with a head and a tail of its own (%r ... %r) "
+                        "would need THE REVERSE OF to attach at the junction, which is not "
+                        "built. Write it from the junction's side -- `has X` -- or as a "
+                        "dangling verb -- `X of`" % (getattr(head, "concept", "?"), verb))
+            path = Seq(parts) if len(parts) > 1 else parts[0]
+        name = via = None
+        if self.try_phrase("AS"):
+            t = self.peek()
+            if t is None or t.kind != "word":
+                raise ParseError("AS must be followed by a variable name")
+            self.i += 1
+            name = t.text
+            self.declared.add(name)
+        if self.try_phrase("VIA"):
+            t = self.peek()
+            if t is None or t.kind != "word":
+                raise ParseError("VIA must be followed by a variable name")
+            self.i += 1
+            via = t.text
+        return ConfluenceElement(path, name, via)
+
+    def _each_ahead(self, operator_only=False) -> bool:
+        """Is there an `EACH` in the unconsumed remainder?
+
+        The word is both an article the report's examples use freely (`each Person has a
+        Name`) and §6.5's confluence operator (`Firstname of, Surname given to EACH Person`).
+        Locally the two are indistinguishable -- a dangling verb precedes the operator, and a
+        verb precedes the article. The report resolves it typographically: formal items are
+        set in a distinct style (§1.1 of Halpin's verbalization report says the same). Here
+        that style is upper case, so `EACH` is the operator and `each` is the article.
+        """
         save = self.i
         try:
             while not self.eof():
                 if self.at_phrase("EACH"):
-                    return True
+                    tok = self.peek()
+                    if not operator_only or (tok is not None and tok.text == tok.text.upper()):
+                        return True
                 self.i += 1
             return False
         finally:
@@ -502,14 +615,12 @@ class Parser:
                 projections = items
             else:
                 self.i = save
-        body = self.parse_descriptor()
+        body = self._try_confluence()
+        if body is None:
+            body = self.parse_descriptor()
         ordering = self.parse_ordering()
         limit = self.parse_limit()
         if not self.eof():
-            # A confluence list leaves its comma unconsumed here rather than at the operator,
-            # so look ahead for the EACH before falling back to the generic message.
-            if self._each_ahead():
-                self._refuse_confluence()
             raise ParseError("unconsumed input near %r" % self._context())
         return Query(body=body, projections=projections, ordering=ordering, limit=limit)
 
@@ -676,8 +787,6 @@ class Parser:
         if infix is not None:
             raise ParseError("%r is %s, which this transpiler parses but does not compile"
                              % (infix, UNLOWERED[infix]))
-        if self.at_phrase("EACH"):
-            self._refuse_confluence()
         op = self.try_phrase(*SET_CMP)
         if op is not None:
             return SetCompare(SET_CMP[op], left, self.parse_path(),

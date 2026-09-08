@@ -119,7 +119,19 @@ class Verbaliser:
             self.out.sentence.append("List")
             self.out.sentence.append(", ".join(n for n, _ in q.projections))
             self.out.sentence.append("for each")
-        self.path(q.body, None)
+        if isinstance(q.body, cq.Confluence):
+            self.path(q.body.base, None)
+            shown = []
+            for el in q.body.elements:
+                what = el.name or self._element_name(el.path)
+                shown.append("%s%s" % (what, " at %s" % el.via if el.via else ""))
+            self.out.sentence.append(", also showing " + ", ".join(shown))
+            self.out.note(NOTE, "expanded",
+                "Confluence (§6.5): the base path is required, what follows EACH; the "
+                "gathered values (%s) are outer-joined and come back empty where absent. "
+                "Rows are never dropped for lacking one." % ", ".join(shown))
+        else:
+            self.path(q.body, None)
         for item in q.ordering:
             # HEAD and TAIL name the ends of the path rather than a variable, and reading
             # them back as "the first/last thing named" is what lets a user catch the
@@ -157,6 +169,15 @@ class Verbaliser:
             self.out.note(CAUTION, "checks",
                           "Rows tied on %s are in no defined order, so which of them the "
                           "limit keeps is the database's choice, not the query's." % keys)
+
+    def _element_name(self, path):
+        spec = path.parts[0] if isinstance(path, cq.Seq) else path
+        if isinstance(spec, cq.TypeSpec):
+            return self.cname(spec.concept)
+        st = spec if isinstance(spec, cq.Step) else (path.parts[-1] if isinstance(path, cq.Seq) else None)
+        if isinstance(st, cq.Step) and isinstance(st.target, cq.TypeSpec):
+            return self.cname(st.target.concept)
+        return "a value"
 
     def path(self, ast, head_concept):
         """Walk the AST, appending words and recording every resolution. Returns the concept

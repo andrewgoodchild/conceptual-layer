@@ -522,13 +522,55 @@ CASES = [
  ("EQUALS  the complement of the above",
   "Employee has EmployeeName EQUALS Employee has Department has DepartmentCode",
   rows(0)),
- ("EACH  confluence is refused",
-  "LIST n FROM Employee has EmployeeName n EACH Employee",
-  refuses("confluence operation")),
- ("EACH  confluence with a side-path list is refused too",
-  "LIST n, d FROM Employee has EmployeeName n AS a, "
-  "Employee has Department has DepartmentCode d AS b EACH Employee",
-  refuses("confluence operation")),
+ # -- §6.5 confluence: the report's own answer to "show it if it's there" ---------------
+ # The base path after EACH is required -- a natural join over the fact population. Each
+ # element before it is gathered with a LEFT OUTER JOIN, the report's ⟕. This is where
+ # ConQuer-92 puts the line between a fact you need and a value you merely want shown, and
+ # it is the faithful way to keep a school that has no street.
+ ("EACH  verb-led element, gathered from the junction's side",
+  "LIST n, s FROM has EmployeeSalary AS s EACH Employee has EmployeeName n",
+  same_as("SELECT e.emp_name, e.salary FROM employee e")),
+ ("EACH  the gathered value is outer-joined, the base is not",
+  "LIST n, h FROM has Assignment has AssignmentHours AS h EACH Employee has EmployeeName n",
+  same_as("SELECT e.emp_name, a.hours FROM employee e "
+          "LEFT JOIN assignment a ON a.emp_nr = e.emp_nr")),
+ ("EACH  and the SQL says so",
+  "LIST n, h FROM has Assignment has AssignmentHours AS h EACH Employee has EmployeeName n",
+  sql_has("LEFT JOIN")),
+ ("EACH  a bare type attaches by the one fact type between them",
+  "LIST n, b FROM DepartmentBudget AS b VIA d EACH Employee has EmployeeName n "
+  "AND ALSO has Department d",
+  same_as("SELECT e.emp_name, d.budget FROM employee e "
+          "JOIN department d ON d.dept_code = e.dept_code")),
+ # The report's `Firstname of` shape reads the fact type from the VALUE's side, which needs a
+ # reading that starts there. Reverse-engineered models carry only the forward reading
+ # ("{0} has {1}"), so on this fixture the form is refused -- adding the inverse reading is
+ # one of the refinements Halpin's chapter 8 lists, and it would make this parse.
+ ("EACH  the report's dangling-verb shape needs an inverse reading this model lacks",
+  "LIST n, h FROM AssignmentHours has AS h EACH Employee has EmployeeName n",
+  refuses("AssignmentHours")),
+ ("EACH  VIA names where to attach",
+  "LIST n, pn FROM has ProjectName AS pn VIA p EACH Employee has EmployeeName n "
+  "AND ALSO has Assignment has Project p",
+  same_as("SELECT e.emp_name, p.proj_name FROM employee e "
+          "JOIN assignment a ON a.emp_nr = e.emp_nr JOIN project p ON p.proj_code = a.proj_code")),
+ ("EACH  VIA an unbound name is refused",
+  "LIST n, pn FROM has ProjectName AS pn VIA zz EACH Employee has EmployeeName n",
+  refuses("not bound by the base path")),
+ ("EACH  without LIST, gathered values join the default projection",
+  "has EmployeeSalary AS s EACH Employee has EmployeeName",
+  same_as("SELECT e.emp_nr, e.emp_name, e.salary FROM employee e")),
+ ("EACH  a mandatory junction role is joined inner: the same relation, and the validator's rule",
+  "LIST n, c FROM has DepartmentCode AS c VIA d EACH Employee has EmployeeName n "
+  "AND ALSO has Department d",
+  same_as("SELECT e.emp_name, d.dept_code FROM employee e "
+          "JOIN department d ON d.dept_code = e.dept_code")),
+ ("EACH  a complete descriptor as an element needs path reversal, and says so",
+  "LIST n FROM Department has DepartmentBudget EACH Employee has EmployeeName n",
+  refuses("THE REVERSE OF")),
+ ("EACH  a bare type with no connecting fact type is refused",
+  "LIST n, b FROM DepartmentBudget AS b EACH Employee has EmployeeName n",
+  refuses("no fact type connects")),
  ("IF  the conditional descriptor is refused",
   "IF Employee has EmployeeSalary > 100000 THEN Employee has EmployeeName",
   refuses("conditional descriptor")),
