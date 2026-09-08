@@ -195,6 +195,39 @@ class of FDs; her Step 9 is the general treatment.
 4. **Data inference belongs behind a flag** beside `--infer-fks`, reporting the population size
    as evidence strength, and never promoting a population-derived constraint to *sound*.
 
+### 3.8 Her case study, run through our derivation
+
+Appendices F–I are a complete worked example: the "DREC Information System", a conference
+organiser in MS Access. F describes it, G extracts the logical schema, H conceptualizes it, I
+abstracts it. It is the only end-to-end ground truth for this problem, produced by the person
+who defined the method.
+
+G.3, verbatim: *"because the 'DREC System' does not explicitly declare foreign keys, no
+progress can be made in this step."* Every relationship in her result is recovered from user
+interfaces, queries and data.
+
+Transcribed as `reverse/tests/scenarios/08-bird-drec-case-study.sql` (16 tables; the column
+lists are hers, the keys reconstructed since F.2 lists columns only) and run through
+`derive.py`:
+
+| | |
+|---|---|
+| Entity types | 16 |
+| Fact types | 56 — every one of them an attribute |
+| **Entity-to-entity relationships** | **0** |
+| With `--infer-fks` | **0** |
+
+Sixteen tables become sixteen unrelated entity types. `--infer-fks` adds nothing because it
+matches a column name against a single-column primary key *name*, and her schema names
+references by concept while targets name their identifier: `Rating.paper` faces `Paper.number`,
+`Person.country` faces `Country.country_code`, `Request.motel_name` faces `Motel.mname`. That
+is ordinary good relational naming, and it defeats name-matching completely — which is exactly
+the "unrealistic assumption" of §3.6, demonstrated on her own data.
+
+The one good outcome is that the failure is loud: the report says *"Not one foreign key is
+declared anywhere … the model is a list of tables, not a conceptual schema."* Kept as a
+permanent scenario so the limitation stays a tested fact rather than a claim.
+
 Items 1 and 2 are done. Over the 206 Spider databases the blocked count fell from 47 databases
 to 14 and from 103 tables to 37, adding 389 roles; `academic.cite` is now a ring fact type over
 `Publication` and is queryable. Items 3 and 4 are not.

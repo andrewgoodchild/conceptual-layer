@@ -29,6 +29,24 @@ import derive as derive_mod      # noqa: E402
 # reports:    (rule, substring that must appear in the subject or message)
 # silent:     (rule, substring) that must NOT be reported -- guards against false positives
 EXPECT = {
+    "08-bird-drec-case-study": {
+        "why": "Bird's own case study (1997 thesis, Appendix F): the DREC conference system. "
+               "Kept because it is the only end-to-end ground truth for this problem, produced "
+               "by the person who defined the method -- and because it is the sharpest "
+               "statement of what reading one input source costs. Her Appendix G.3 says "
+               "verbatim that the system declares no foreign keys, so she recovers every "
+               "relationship from user interfaces, queries and data. We read the catalogue, "
+               "so we recover none: sixteen tables become sixteen unrelated entity types. "
+               "What this test pins is that the failure is LOUD -- the report says the model "
+               "is a list of tables, not a conceptual schema -- rather than silent.",
+        "entities": ["Country", "Person", "Paper", "Room", "Motel", "Rating", "Committee"],
+        "facts": {},                                    # not one entity-to-entity relationship
+        "blockers": 0,                                  # every table has a key; none has an FK
+        "reports": [("rule 4", "the whole schema")],
+        "silent": [("rule 9", ""),                      # name-matching finds nothing either:
+                                                        # `Rating.paper` faces `Paper.number`
+                   ("rule 7", ""), ("rule 4d", ""), ("rule 1b", "")],
+    },
     "01-legacy-erp": {
         "why": "MyISAM era: no foreign keys anywhere, mixed naming, reserved word, no-PK table",
         "entities": ["Customer", "Order", "Ordlin", "Item"],
