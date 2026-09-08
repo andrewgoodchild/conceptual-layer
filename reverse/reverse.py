@@ -22,13 +22,15 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import catalog as catalog_mod          # noqa: E402
-import derive as derive_mod            # noqa: E402
+import derive as derive_mod           # noqa: E402
 import ormxml                          # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "core"))
+import forml                           # noqa: E402
 
 CONFIDENCE_ORDER = {"blocker-adjacent": 0, "guess": 1, "heuristic": 2, "sound": 3}
 
 
-def render_report(report, source) -> str:
+def render_report(report, source, model=None) -> str:
     s = report.summary
     lines = [
         "# Reverse engineering report",
@@ -52,6 +54,27 @@ def render_report(report, source) -> str:
         "| Constraints | %d |" % s["constraints"],
         "",
     ]
+
+    # The rest of this report asks a human to confirm constraints. Naming them "27
+    # constraints" asks the impossible: nobody can confirm a uniqueness constraint from the
+    # word "uniqueness". FORML 2 (Halpin & Curland 2006) is how ORM states them in a sentence
+    # a domain expert can agree or disagree with, and it is what NORMA shows.
+    if model is not None:
+        try:
+            sentences = forml.verbalize_model(model)
+        except Exception:                                  # noqa: BLE001
+            sentences = []
+        if sentences:
+            shown = sentences[:60]
+            lines += ["## What the model says", "",
+                      "Every constraint above, in FORML 2 — the controlled English NORMA "
+                      "verbalizes into. Read these as claims about the business, and reject "
+                      "the ones that are not true of it.", ""]
+            lines += ["- %s" % x for x in shown]
+            if len(sentences) > len(shown):
+                lines.append("- *(%d more; the full set is in the model.)*"
+                             % (len(sentences) - len(shown)))
+            lines.append("")
 
     if report.blockers:
         lines += ["## Blockers", "",
@@ -161,7 +184,7 @@ def main(argv=None):
     with open(orm_path, "wb") as fh:
         fh.write(ormxml.export(model))
     with open(rep_path, "w") as fh:
-        fh.write(render_report(report, source))
+        fh.write(render_report(report, source, model))
 
     s = report.summary
     print("%s: %d tables -> %d entity types, %d value types, %d fact types, %d constraints"

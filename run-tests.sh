@@ -64,6 +64,9 @@ echo
 python3 "$root/core/tests/test_validate.py"
 
 echo
+python3 "$root/core/tests/test_forml.py"
+
+echo
 python3 "$root/reverse/tests/test_ormcheck.py"
 
 echo
