@@ -24,6 +24,8 @@ path-expression AST            ConQuer's algebra. Surface operators intact, so �
    │  lower.py   core/model.md §0: G2 flatten, A1 coerce, A2 denotations, A3 drop hd/tl
    ▼
 Common Core Model block        flat, fully explicit, exportable
+   │                           normalise.py runs back up from here: §8's PVerb, the
+   │                           block as normalised ConQuer (--normalise)
    │  sql.py     core/binding-sql92.md
    ▼
 SQL-92  ─────────────────────► rows
@@ -111,6 +113,40 @@ The third list is the one that earns its place. On the BIRD question that asked 
 "opened after 1991 **or** closed before 2000", the ConQuer arm returned zero rows; `--explain`
 says *"Satscore must actually have a SchoolClosedDate — rows where it is absent are dropped"*,
 which is precisely the bug, stated before the query runs.
+
+## `--normalise`: the query back in ConQuer, as the compiler understood it
+
+```
+conquer.py MODEL.ccm.json --normalise "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG' ORDERED"
+LIST n FROM Employee v1 has EmployeeName n AND ALSO has Department has DepartmentCode: 'ENG' ORDERED WITH v1 ASCENDING
+```
+
+Report §8 defines `PVerb`, the arrow from a path expression back to text, and §10 says what
+it is for: *"a non-ambiguous subset of ConQuer-92 which is used to verbalise path-expressions
+in a normalised form ... and a more liberal ConQuer-92 language from a user's point of
+view"*. The stored artifact is the path expression; the text is regenerated from it.
+`normalise.py` is that arrow, from the lowered block. Normalised means:
+
+- every step is explicit — `Department: 'ENG'` is spelt through its reference scheme;
+- the path is a line — a node with two continuations shows one on the line and the other as a
+  filter `[ … ]`, and `AND ALSO` survives only at the head, where it is the Fr operator;
+- everything referred to has a name — the column's, where the author gave one, else `v1`,
+  `v2`; a sort key that was only bound gets one; `ORDERED` alone names the head it sorts on;
+- a node unified with the enclosing block is `Type: !x` (B.2); a ring fact type is entered and
+  left by role name; a reading walked backwards uses the lexicon's inverse verb;
+- a grouped aggregate is declared once with `AS` and referred to by name ([V29]); an aggregate
+  over a path aggregates its last node, and anything else is named — `THE AVERAGE v IN (…)`;
+- an outer join is `OPTIONALLY`, whether it was written that way or as a confluence element;
+- brackets only where precedence needs them.
+
+The proof it is faithful is a round trip, `tests/test_normalise.py`: every query in the
+operator suite and every BIRD answer in `bench/` is compiled, normalised, and the normalised
+text compiled again — same rows, and normalising *that* gives the same text back. So what
+`--normalise` prints is not a paraphrase: it is a query the compiler reads identically, with
+nothing left implicit. `--explain` prints it too, under **Normalised**, beside the English:
+same information, two languages — one for a reader who does not know ConQuer, one for a
+reader who wrote the query and wants to compare. `refererence/conquer-verbalisation-lineage.md`
+sets this beside the other query verbalisers.
 
 ## What it does not
 
@@ -228,10 +264,12 @@ mean, and §6.1a removes the case where it bit in practice.
 | `lower.py` | AST → CCM block. Denotation expansion, reference-scheme materialisation, verb resolution. |
 | `sql.py` | CCM block → SQL. Anchors, join elision, set comparisons, aggregates. |
 | `verbalise.py` | AST → English, plus the interpretation report behind `--explain`. |
+| `normalise.py` | CCM block → normalised ConQuer: report §8's `PVerb`, behind `--normalise`. |
 | `conquer.py` | CLI and REPL. |
 | `tests/queries.cq` | 19 queries covering the table above. Run with `run-tests.sh`. |
 | `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 121 cases. |
 | `tests/test_verbalise.py` | The sentence and each section of the `--explain` report. What it *says* is the contract, so the assertions name the wording. 40 cases. |
+| `tests/test_normalise.py` | The §8 normal form: 39 cases naming the text a rule produces, then the round trip over the whole operator suite — recompile the normalised text, same rows, fixed point. |
 | `tests/test_errors.py` | **What the compiler says when the query, or the model, is wrong.** Asserts the exception class *and* a phrase from the message — a mistyped name, an unbound variable, half-finished input, a mapping that does not hold together. 26 cases. |
 | `tests/cases/*.cases` | Query cases paired with reference SQL, checked row for row. |
 | `tests/compare.py` | Runs both sides and compares the result sets as multisets. |

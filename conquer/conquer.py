@@ -4,6 +4,7 @@
     conquer.py MODEL.ccm.json --db company.sqlite "Employee has EmployeeName"
     conquer.py MODEL.ccm.json --db company.sqlite -f queries.cq
     conquer.py MODEL.ccm.json --sql-only "Employee has EmployeeSalary > 100000"
+    conquer.py MODEL.ccm.json --normalise "Employee has Department: 'ENG'"   section 8
     conquer.py MODEL.ccm.json --db company.sqlite --repl
     conquer.py MODEL.ccm.json --schema          what the schema lets you say
 
@@ -26,6 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import lower as lower_mod      # noqa: E402
 import parser as parser_mod    # noqa: E402
+import normalise as norm_mod   # noqa: E402
 import sql as sql_mod          # noqa: E402
 import verbalise as verb_mod   # noqa: E402
 
@@ -79,9 +81,20 @@ def render_rows(cursor, limit=None):
     return "\n".join(out) + tail
 
 
+def normalise(model, text, lexicon=None):
+    """Text to the report's section 8 normal form: what the compiler understood, in ConQuer."""
+    lexicon = lexicon or parser_mod.Lexicon(model)
+    ast = parser_mod.Parser(lexicon, text).parse_query()
+    return norm_mod.to_conquer(lower_mod.lower(model, ast, lexicon), lexicon)
+
+
 def interpret(model, text, lexicon, as_json=False):
     """Return (rendered report, risk count), or (None, 0) if it will not parse."""
     interp = verb_mod.explain(model, text, lexicon)
+    try:
+        interp.normalised = normalise(model, text, lexicon)
+    except (parser_mod.ParseError, sql_mod.SqlError):
+        pass                        # the English still stands; the risks say why it fails
     if as_json:
         return json.dumps(interp.as_dict(), indent=2), len(interp.risks)
     return verb_mod.render(interp), len(interp.risks)
@@ -89,7 +102,17 @@ def interpret(model, text, lexicon, as_json=False):
 
 def run_one(model, conn, text, show_sql=False, sql_only=False, show_ccm=False, limit=None,
             lexicon=None, emitter=None, explain=False, check=False, strict=False,
-            as_json=False):
+            as_json=False, normalise_only=False):
+    if normalise_only:
+        try:
+            print(normalise(model, text, lexicon))
+            return 0
+        except parser_mod.ParseError as e:
+            print("parse error: %s" % e)
+            return 1
+        except sql_mod.SqlError as e:
+            print("cannot compile: %s" % e)
+            return 1
     if explain or check:
         try:
             report, risks = interpret(model, text, lexicon, as_json)
@@ -139,7 +162,7 @@ def run_one(model, conn, text, show_sql=False, sql_only=False, show_ccm=False, l
 
 
 def repl(model, conn, args, lexicon=None, emitter=None):
-    print("ConQuer-92. Type a query, or \\schema, \\explain <query>, "
+    print("ConQuer-92. Type a query, or \\schema, \\explain <query>, \\normalise <query>, "
           "\\sql|\\ccm|\\check|\\strict on|off, \\q.")
     show_sql, show_ccm = args.show_sql, args.show_ccm
     check, strict = args.check, args.strict
@@ -175,6 +198,9 @@ def repl(model, conn, args, lexicon=None, emitter=None):
         if line.startswith("\\explain "):
             print(interpret(model, line[9:].strip(), lexicon)[0])
             continue
+        if line.startswith("\\normalise "):
+            run_one(model, conn, line[11:].strip(), lexicon=lexicon, normalise_only=True)
+            continue
         run_one(model, conn, line, show_sql, False, show_ccm, args.limit, lexicon, emitter, args.explain)
 
 
@@ -192,6 +218,10 @@ def main(argv=None):
     p.add_argument("--explain", action="store_true",
                    help="read the query back in English and report how it was interpreted, "
                         "without running it")
+    p.add_argument("--normalise", action="store_true",
+                   help="print the query back in normalised ConQuer (report section 8): every "
+                        "step explicit, every abbreviation expanded, every referenced thing "
+                        "named -- what the compiler understood, in the language it was given")
     p.add_argument("--check", action="store_true",
                    help="print the interpretation, then run -- the check-then-run loop")
     p.add_argument("--strict", action="store_true",
@@ -229,13 +259,14 @@ def main(argv=None):
                 print("\n\033[1m%s\033[0m" % text if sys.stdout.isatty() else "\n%s" % text)
                 failures += run_one(model, conn, text, args.show_sql, args.sql_only,
                                     args.show_ccm, args.limit, lexicon, emitter,
-                                    args.explain, args.check, args.strict, args.json)
+                                    args.explain, args.check, args.strict, args.json,
+                                    args.normalise)
             return 1 if failures else 0
         if not args.query:
             p.error("give a query, -f FILE, --repl or --schema")
         return run_one(model, conn, " ".join(args.query), args.show_sql, args.sql_only,
                        args.show_ccm, args.limit, lexicon, emitter,
-                       args.explain, args.check, args.strict, args.json)
+                       args.explain, args.check, args.strict, args.json, args.normalise)
     finally:
         if conn:
             conn.close()

@@ -154,7 +154,8 @@ The chain:
   (github.com/cjheath/activefacts) — executes multi-hop conceptual joins
   as natural-language paths, but SQL generation for queries was never
   finished and it has been dormant since ~2018. Halpin endorses it on
-  orm.net. It claims no ConQuer lineage.
+  orm.net. It claims no ConQuer lineage. Its query verbaliser is set
+  beside the report's §8 in `conquer-verbalisation-lineage.md`.
 - **Bloesch's path**: UQ PhD 1993 (automated theorem proving) → SVRC
   Cogito → Asymetrix → **VP Engineering, InfoModelers** → Visio 1998 →
   **Microsoft** via the 2000 acquisition, where his patents show work on

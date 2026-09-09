@@ -66,6 +66,7 @@ class Interpretation:
         self.sentence = []
         self.resolved = []                   # (what was typed, what it resolved to)
         self.findings = []
+        self.normalised = None               # section 8's form of the same query, if it lowers
 
     def note(self, severity, section, message):
         self.findings.append(Finding(severity, section, message))
@@ -94,7 +95,7 @@ class Interpretation:
         return out.strip()
 
     def as_dict(self):
-        return {"query": self.query, "reads_as": self.text(),
+        return {"query": self.query, "reads_as": self.text(), "normalised": self.normalised,
                 "resolved": [{"typed": t, "means": m} for t, m in self.resolved],
                 "findings": [f.as_dict() for f in self.findings],
                 "risk_count": len(self.risks)}
@@ -515,6 +516,8 @@ MARK = {RISK: "!", CAUTION: "?", NOTE: "-"}
 
 def render(interp: Interpretation) -> str:
     lines = ["  " + interp.text(), ""]
+    if interp.normalised:
+        lines += ["  Normalised", "    " + interp.normalised, ""]
     if interp.resolved:
         lines.append("  Resolved")
         for typed, meaning in interp.resolved:

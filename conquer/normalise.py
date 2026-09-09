@@ -1,0 +1,696 @@
+#!/usr/bin/env python3
+"""Section 8 of the report: PVerb, from a path expression back to ConQuer text.
+
+The report's Figure 1 has two arrows between ConQuer-92 and the path-expression level:
+*parsing* down, *verbalisation* up. The stored, manipulated artifact is the path expression;
+ConQuer text is its external form, and §8's rules [V1]-[V46] define `PVerb`, which renders a
+path expression as ConQuer in a **normalised** form. §10: "a non-ambiguous subset of ConQuer-92
+which is used to verbalise path-expressions in a normalised form (basically what happens
+already), and a more liberal ConQuer-92 language from a user's point of view."
+
+This is that arrow. The input is the lowered block -- our path-expression level -- and the
+output is ConQuer with every step explicit, every ambiguity resolved, every abbreviation
+expanded, every unnamed thing that is referred to given a name. It is what the compiler
+*understood*, in the language the author wrote, which is the one form an author can compare
+against what they meant. `--explain` says the same in English; this says it in ConQuer.
+
+Where the rules map:
+
+    §8.2  types, denotations     a node is its type name; an equality with a constant on a
+                                 node nothing else refers to folds back into `Type: 'v'`;
+                                 a node unified with one outside its block is `Type: !x`
+    §8.3  concatenation          enter + exit through a fact type is one mix-fix step
+    §8.4  mix-fix                the verb text is read from the fact type's reading, between
+                                 the slots of the two roles used ([V14]); a ring fact type
+                                 is entered and left by role name ([V15]-[V16], B.2)
+    §8.5  unary                  DISTINCT
+    §8.6  binary (Fr)            a sub-block with `_frOp` is AND ALSO / OR OTHERWISE / BUT NOT
+    §8.7  sub-expressions        a step off the line of the path is a filter `[ ... ]`
+    §8.9  selection              WHERE
+    §8.10 group functions        THE COUNT OF ... GROUPED BY ... ([V29]), named with AS;
+                                 an aggregate over a path names what it aggregates only when
+                                 that is not the path's last node (`THE SUM OF s IN ...`)
+    §8.11 gathering              an outer-joined step is OPTIONALLY -- the normalised form of
+                                 both OPTIONALLY and a confluence element
+    §8.13 scalar expressions     infix by operatorSymbol, else a call
+    §8.14 conditions             comparisons, AND/OR/NOT, SOME, the set comparators
+    [P56]-[P59]                  LIST, ORDERED WITH; and this project's THE FIRST n
+
+What makes the output *normalised* rather than merely valid: a path is linear, so a node with
+two continuations shows one on the line and the other as a filter; the `AND ALSO` of the
+source survives only at the head, where it is the Fr operator it names; anything referred to
+by a later clause has a name, and the name is the column's where the author gave one.
+
+Compare `--explain`: that produces English of its own wording and is not §8. This produces
+ConQuer, and the round-trip test (`tests/test_normalise.py`) is the proof it is faithful --
+the normalised text is re-parsed, re-lowered and re-run, and must return the same rows.
+
+Two things Clifford Heath's CQL verbaliser (activefacts-cql, `verbalise_query`) does that
+this one does not attempt: contract successive readings into one sentence when the last
+noun phrase is the next reading's first placeholder, and choose among several readings of a
+fact type for the smoother join. Normalised ConQuer wants one step per fact type and the
+first reading, so neither applies. Two things it does that CQL's leaves as `raise`: aggregates
+and optional steps.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Dict, List, Optional, Tuple
+
+SET_CMP_WORDS = {"subset": "WHICH ARE ALL IN", "superset": "THAT INCLUDES ALL",
+                 "match": "EQUALS", "properSubset": "IS A PROPER SUBSET OF",
+                 "properSuperset": "IS A PROPER SUPERSET OF", "disjoint": "IS DISJOINT FROM"}
+AGG_WORDS = {"count": "THE COUNT OF", "sum": "THE SUM OF", "min": "THE MINIMUM",
+             "max": "THE MAXIMUM", "avg": "THE AVERAGE"}
+DISTINCT_AGG_WORDS = {"count": "THE DISTINCT COUNT OF", "sum": "THE DISTINCT SUM OF"}
+FR_WORDS = {"and": "AND ALSO", "or": "OR OTHERWISE"}
+LOGIC_WORDS = {"and": "AND", "or": "OR", "xor": "EXCLUSIVE OR", "implies": "IMPLIES",
+               "iff": "IFF"}
+
+
+def node_source(v) -> Optional[str]:
+    return v["node"] if isinstance(v, dict) and v.get("kind") == "node" else None
+
+
+class Normaliser:
+    def __init__(self, index):
+        self.ix = index
+        self.names: Dict[str, str] = {}          # node id (or calc:id) -> variable name
+        self.fresh_n = 0
+
+    # -- names ---------------------------------------------------------------------------
+
+    def cname(self, concept: str) -> str:
+        return self.ix.concepts.get(concept, {}).get("name", concept.split(".")[-1])
+
+    def name_for(self, block: dict, nid: str) -> Optional[str]:
+        """The variable a node is called, if it has or has been given one."""
+        if nid in self.names:
+            return self.names[nid]
+        for n in block.get("nodes", []):
+            if n["id"] == nid and n.get("name"):
+                self.names[nid] = n["name"]
+                return n["name"]
+        return None
+
+    def ensure_name(self, block: dict, nid: str) -> str:
+        """§8's VNm: anything referred to has to be called something."""
+        name = self.name_for(block, nid)
+        if name is None:
+            self.fresh_n += 1
+            name = "v%d" % self.fresh_n
+            self.names[nid] = name
+        return name
+
+    def fresh(self, prefix="v") -> str:
+        self.fresh_n += 1
+        return "%s%d" % (prefix, self.fresh_n)
+
+    def calc_name(self, block, cid) -> str:
+        """A grouped aggregate is referred to by name: the column's if it is projected,
+        else a fresh one, the same each time it is mentioned."""
+        key = "calc:" + cid
+        if key in self.names:
+            return self.names[key]
+        for p in block.get("projections", []):
+            if p["source"].get("kind") == "calculation" and p["source"]["calculation"] == cid:
+                self.names[key] = p["name"]
+                return p["name"]
+        self.names[key] = self.fresh("c")
+        return self.names[key]
+
+    # -- structure -----------------------------------------------------------------------
+
+    @classmethod
+    def referenced(cls, block: dict) -> set:
+        """Node ids that something other than this block's own steps mentions: they need
+        names. A nested block refers to the enclosing one through its unifications and
+        through the steps it takes from outside -- except a sub-block's point of attachment,
+        which the enclosing text supplies by position."""
+        found = set()
+
+        def walk(x, sub=False):
+            if isinstance(x, dict):
+                if x.get("nodeType") == "block":
+                    own = {n["id"] for n in x.get("nodes", [])}
+                    skip = cls.attachment(x)[0] if sub else None
+                    for st in x.get("steps", []):
+                        if st["from"] not in own and st["from"] != skip:
+                            found.add(st["from"])       # a step taken from outside
+                    for u in x.get("unifications", []):
+                        found.update(n for n in u["nodes"] if n != skip)
+                    for k, v in x.items():
+                        if k not in ("nodes", "steps", "unifications"):
+                            walk(v, k == "subBlocks")
+                    return
+                if x.get("kind") == "node":
+                    found.add(x["node"])
+                for k, v in x.items():
+                    walk(v, k == "subBlocks")
+            elif isinstance(x, (list, tuple)):
+                for v in x:
+                    walk(v, sub)
+
+        for k, v in block.items():
+            if k not in ("nodes", "steps", "unifications"):
+                walk(v, k == "subBlocks")
+        for calc in block.get("calculations", []):
+            ctx = (calc.get("aggregation") or {}).get("context")
+            if isinstance(ctx, list):
+                found.update(c for c in ctx if isinstance(c, str))
+        return found
+
+    @staticmethod
+    def attachment(sub: dict) -> Tuple[Optional[str], Optional[str]]:
+        """(the enclosing node a nested block continues from, and the block's own node
+        unified with it when that is how it attaches)."""
+        own = {n["id"] for n in sub.get("nodes", [])}
+        for st in sub.get("steps", []):
+            if st["from"] not in own:
+                return st["from"], None
+        targets = {st["to"] for st in sub.get("steps", [])}
+        for u in sub.get("unifications", []):
+            outer = [n for n in u["nodes"] if n not in own]
+            inner = [n for n in u["nodes"] if n in own and n not in targets]
+            if outer and inner:
+                # the block starts at its own copy of the enclosing node; a unification with
+                # a node reached by a step is a `Type: !x` denotation instead
+                return outer[0], inner[0]
+        return None, None
+
+    @staticmethod
+    def is_grouped(calc) -> bool:
+        agg = calc.get("aggregation")
+        return isinstance(agg, dict) and agg.get("context") not in (None, "universal") \
+            and calc.get("_block") is None
+
+    def linear(self, block: dict) -> bool:
+        """One path: everything reachable from one root, no grouped aggregate, no Fr
+        operand. Such a block is an <information descriptor> on its own."""
+        nodes = [n["id"] for n in block.get("nodes", [])]
+        targets = {st["to"] for st in block.get("steps", [])}
+        roots = [n for n in nodes if n not in targets]
+        outer = self.attachment(block)[0]
+        if outer is not None:
+            roots = [r for r in roots if r != outer]
+        if len(roots) > (0 if outer else 1):
+            return False
+        if any(self.is_grouped(c) for c in block.get("calculations", [])):
+            return False
+        return not any(s.get("_frOp") or s.get("negated") for s in block.get("subBlocks", []))
+
+    # -- readings ------------------------------------------------------------------------
+
+    def verb_between(self, fact: dict, role_in: str, role_out: str) -> str:
+        """[V14]: the reading text between the two roles' slots."""
+        for verb, a, b in self.ix.reading_slots(fact):
+            if a == role_in and b == role_out:
+                return verb
+        for verb, a, b in self.ix.reading_slots(fact):
+            if a == role_out and b == role_in:
+                # the reading runs the other way: the lexicon's inverse of its verb
+                inverse = getattr(self.ix, "_inverse_of", lambda v: None)(verb)
+                return inverse or verb
+        return "has"
+
+    def verb_into(self, fact: dict, role_in: str) -> str:
+        """The verb after the slot of the role a step enters by; entering at a reading's
+        later slot, the inverse of the verb before it."""
+        for verb, a, _b in self.ix.reading_slots(fact):
+            if a == role_in:
+                return verb
+        for verb, _a, b in self.ix.reading_slots(fact):
+            if b == role_in:
+                inverse = getattr(self.ix, "_inverse_of", lambda v: None)(verb)
+                return inverse or verb
+        return "has"
+
+    def verb_before(self, fact: dict, role_out: str) -> str:
+        """The verb before the slot of the role a step leaves by."""
+        for verb, _a, b in self.ix.reading_slots(fact):
+            if b == role_out:
+                return verb
+        return "has"
+
+    def role_name(self, rid: str) -> str:
+        return self.ix.roles.get(rid, {}).get("name") or rid.split(".")[-1]
+
+    def by_name(self, fact: dict, rid: str) -> bool:
+        """Naming the type would not say which role: its player plays another role of the
+        same fact type. B.2's <role reference> is the only unambiguous way through."""
+        player = self.ix.player(rid)
+        return sum(1 for r in fact.get("roles", []) if r.get("player") == player) > 1
+
+    # -- rendering -----------------------------------------------------------------------
+
+    def render(self, block: dict, head: Optional[str] = None, from_parent: bool = False,
+               terminal: Optional[str] = None) -> str:
+        """A block as a ConQuer descriptor, with WHERE. `head` says which node to start at.
+        A nested block continues from a node of its enclosing block, which that block has
+        already rendered: with `from_parent` the descriptor starts at the verb. `terminal`
+        is the node the descriptor has to end on -- the compared set, the aggregated value
+        -- so every other continuation becomes a filter."""
+        nodes = {n["id"]: n for n in block.get("nodes", [])}
+        steps = block.get("steps", [])
+        base = self.referenced({k: v for k, v in block.items() if k != "conditions"})
+        ref = base | self.referenced({"conditions": block.get("conditions", [])})
+        targets = {st["to"] for st in steps}
+        parent = {st["to"]: st["from"] for st in steps}
+        if head is None and not from_parent:
+            roots = [nid for nid in nodes if nid not in targets]
+            head = roots[0] if roots else (next(iter(nodes)) if nodes else None)
+
+        # a grouped aggregate over a path of its own (`THE SUM OF s IN Employee has
+        # EmployeeSalary s GROUPED BY d`): that path is a root of this block, and it is
+        # rendered inside the aggregate, where it started. When the aggregated node is the
+        # root itself the path *is* the argument and needs no name.
+        absorbed: Dict[str, dict] = {}
+        for calc in block.get("calculations", []):
+            nid = node_source(calc["arguments"][0]) if self.is_grouped(calc) else None
+            if nid in nodes:
+                root = nid
+                while root in parent:
+                    root = parent[root]
+                if root != head and root not in absorbed:
+                    absorbed[root] = calc
+                    if root == nid:
+                        ref.discard(nid)
+
+        # unifications. With a node outside the block the inner node *is* that node:
+        # `Type: !x` (B.2), or plainly its name when the inner node is referred to as well.
+        # Two nodes of the same block unified share a name.
+        marks: Dict[str, str] = {}
+        for u in block.get("unifications", []):
+            if from_parent and head in u["nodes"]:
+                continue                        # the attachment: merged below
+            inner = [n for n in u["nodes"] if n in nodes]
+            outer = [n for n in u["nodes"] if n not in nodes]
+            if outer:
+                oname = self.ensure_name(block, outer[0])
+                for n in inner:
+                    if n in ref:
+                        self.names[n] = oname
+                    else:
+                        marks[n] = oname
+            elif len(inner) > 1:
+                name = self.ensure_name(block, inner[0])
+                for n in inner[1:]:
+                    self.names[n] = name
+
+        # a denotation folds into its type ([V2]); everything else stays a condition
+        denotations: Dict[str, dict] = {n: {"kind": "outer", "name": m} for n, m in marks.items()}
+        conditions = []
+        for cond in block.get("conditions", []):
+            nid = node_source(cond.get("left")) if cond.get("kind") == "compare" else None
+            if nid and cond.get("op") == "=" and cond["right"].get("kind") == "constant" \
+                    and nid not in denotations \
+                    and not self.named_elsewhere(block, nid, base, cond):
+                denotations[nid] = cond["right"]
+            else:
+                conditions.append(cond)
+        for nid in nodes:                       # in the block's order: names are stable
+            if nid in ref and nid not in denotations:
+                self.ensure_name(block, nid)
+
+        enters: Dict[str, List[dict]] = {}
+        exits: Dict[str, List[dict]] = {}
+        for st in steps:
+            (enters if st["kind"] == "enter" else exits).setdefault(st["from"], []).append(st)
+        attached: Dict[str, List[dict]] = {}
+        for sub in block.get("subBlocks", []):
+            attached.setdefault(self.attachment(sub)[0] or "", []).append(sub)
+
+        line = None
+        if terminal is not None:
+            parent = {st["to"]: st["from"] for st in steps}
+            line, x = set(), terminal
+            while x is not None and x not in line:
+                line.add(x)
+                x = parent.get(x)
+
+        ctx = dict(block=block, nodes=nodes, enters=enters, exits=exits, line=line,
+                   denotations=denotations, attached=attached, seen=set(),
+                   entered={st["to"] for st in steps if st["kind"] == "enter"})
+        if from_parent and head is not None:
+            text = self.node_text(ctx, head, with_type=False)
+            for u in block.get("unifications", []):
+                if head in u["nodes"]:
+                    for inner in u["nodes"]:
+                        if inner in nodes and inner not in ctx["seen"]:
+                            more = self.node_text(ctx, inner, with_type=False)
+                            text = ("%s %s" % (text, more)).strip()
+        else:
+            text = self.node_text(ctx, head, with_type=True, is_head=True) if head else ""
+            if block.get("distinct"):
+                text = "DISTINCT " + text
+
+        # anything not reached from the head: a second root in the same block
+        for nid in nodes:
+            if nid not in ctx["seen"] and nid not in targets and nid not in absorbed:
+                extra = self.node_text(ctx, nid, with_type=True)
+                text = "%s AND ALSO %s" % (text, extra) if text else extra
+
+        # grouped aggregates live in the block's calculations and are named with AS
+        for calc in block.get("calculations", []):
+            if not self.is_grouped(calc):
+                continue
+            root = next((r for r, c in absorbed.items() if c is calc), None)
+            if root is None:
+                text += " AND ALSO " + self.grouped_aggregate(block, calc)
+                continue
+            nid = node_source(calc["arguments"][0])
+            path, x = set(), nid
+            while x is not None and x not in path:
+                path.add(x)
+                x = parent.get(x)
+            over = self.node_text(dict(ctx, line=path), root, with_type=True)
+            if nid != root:
+                over = "%s IN %s" % (self.ensure_name(block, nid), over)
+            text += " AND ALSO " + self.grouped_aggregate(block, calc, over=over)
+
+        for sub in attached.get("", []):
+            text += " " + self.sub_text(sub, head)
+
+        if conditions:
+            text += " WHERE " + " AND ".join(self.top(block, c, cond=True) for c in conditions)
+        return text.strip()
+
+    def named_elsewhere(self, block, nid, base, cond) -> bool:
+        """A node that is projected, ordered by, unified, or in another condition cannot fold
+        into a denotation: the reader has to be able to refer to it."""
+        if nid in self.names or nid in base:
+            return True
+        if any(n["id"] == nid and n.get("name") for n in block.get("nodes", [])):
+            return True
+        others = [c for c in block.get("conditions", []) if c is not cond]
+        return nid in self.referenced({"conditions": others})
+
+    def node_text(self, ctx, nid, with_type: bool, is_head: bool = False) -> str:
+        """A node and what continues from it: its type (unless the enclosing text has said
+        it), its filters, its steps -- one on the line, the rest as filters -- and then the
+        Fr operators whose left operand it is."""
+        block, nodes, denotations = ctx["block"], ctx["nodes"], ctx["denotations"]
+        ctx["seen"].add(nid)
+        node = nodes.get(nid, {})
+        parts = []
+        if with_type:
+            t = self.cname(node.get("concept", "?"))
+            if nid in denotations:
+                t += ": " + self.constant(denotations[nid])
+            name = self.name_for(block, nid)
+            if name:
+                t += " " + name
+            parts.append(t)
+
+        subs = ctx["attached"].get(nid, [])
+        for sub in subs:
+            if not sub.get("_frOp") and not sub.get("negated"):
+                parts.append(self.sub_text(sub, nid))
+
+        legs: List[Tuple[str, bool]] = []          # (text, on the line)
+        for st in ctx["enters"].get(nid, []):
+            legs.append((self.leg(ctx, st), ctx["line"] is None or st["to"] in ctx["line"]))
+        # an objectified fact type at the head of a path is left by its roles, not entered
+        if nid not in ctx["entered"]:
+            for ex in ctx["exits"].get(nid, []):
+                fact = self.ix.concepts.get(self.ix.rel(ex["role"]) or "", {})
+                legs.append((self.leg_out(ctx, fact, ex, self.verb_before(fact, ex["role"]), ""),
+                             ctx["line"] is None or ex["to"] in ctx["line"]))
+
+        if ctx["line"] is not None:
+            parts += ["[%s]" % t for t, on in legs if not on]
+            parts += [t for t, on in legs if on]
+        elif is_head:
+            # the head: several continuations are the Fr operator §6.2 spells AND ALSO
+            if legs:
+                parts.append(" AND ALSO ".join(t for t, _ in legs))
+        else:
+            # any other node -- AND ALSO would continue from the head, not from here -- so
+            # only its last continuation stays on the line
+            parts += ["[%s]" % t for t, _ in legs[:-1]] + [t for t, _ in legs[-1:]]
+
+        for sub in subs:
+            if sub.get("_frOp") or sub.get("negated"):
+                parts.append(self.sub_text(sub, nid))
+        return " ".join(parts)
+
+    def leg(self, ctx, st) -> str:
+        """One step: enter a fact type by a role, and leave it by another -- or stop at the
+        fact instance when the fact type is objectified and nothing leaves it."""
+        block, nodes = ctx["block"], ctx["nodes"]
+        fact_node = st["to"]
+        fact = self.ix.concepts.get(nodes.get(fact_node, {}).get("concept", ""), {})
+        role_in = st["role"]
+        prefix = "OPTIONALLY " if st.get("join") == "outer" else ""
+        outs = ctx["exits"].get(fact_node, [])
+        ctx["seen"].add(fact_node)
+        if not outs:
+            stop = self.role_name(role_in) if self.by_name(fact, role_in) \
+                else self.cname(nodes[fact_node]["concept"])
+            leg = "%s%s %s" % (prefix, self.verb_into(fact, role_in), stop)
+            name = self.name_for(block, fact_node)
+            if name:
+                leg += " " + name
+            return leg + self.trailing(ctx, fact_node)
+        texts = []
+        for ex in outs:
+            verb = self.verb_between(fact, role_in, ex["role"])
+            if self.by_name(fact, role_in):
+                # a ring fact type: enter and leave it by role name, B.2's <role reference>
+                verb = "%s %s %s" % (self.verb_into(fact, role_in), self.role_name(role_in), verb)
+            texts.append(self.leg_out(ctx, fact, ex, verb, prefix))
+        # a fact type left by two roles: the second continuation is a filter on the first
+        return texts[0] if len(texts) == 1 else "%s [%s]" % (texts[0], "] [".join(texts[1:]))
+
+    def leg_out(self, ctx, fact, ex, verb, prefix) -> str:
+        block, nodes, denotations = ctx["block"], ctx["nodes"], ctx["denotations"]
+        to = ex["to"]
+        by_name = self.by_name(fact, ex["role"])
+        target = self.role_name(ex["role"]) if by_name \
+            else self.cname(nodes.get(to, {}).get("concept", "?"))
+        leg = "%s%s %s" % (prefix, verb, target)
+        if to in denotations:
+            leg += ": " + self.constant(denotations[to])
+        name = self.name_for(block, to)
+        if name and not by_name:
+            leg += " " + name
+        ctx["seen"].add(to)
+        return leg + self.trailing(ctx, to)
+
+    def trailing(self, ctx, nid) -> str:
+        rest = self.node_text(ctx, nid, with_type=False)
+        return (" " + rest) if rest else ""
+
+    def sub_text(self, sub: dict, at: Optional[str]) -> str:
+        """A sub-block: `[ ... ]` for a filter, or an Fr operator."""
+        at = at or self.attachment(sub)[0]
+        body = self.render(sub, at, from_parent=at is not None)
+        op = sub.get("_frOp")
+        if sub.get("negated"):
+            return "BUT NOT " + body
+        if op:
+            return "%s %s" % (FR_WORDS.get(op, "AND ALSO"), body)
+        return "[%s]" % body
+
+    def nested(self, block: dict, terminal: Optional[str] = None) -> str:
+        """A block in a condition or an aggregate: a bag `(LIST ...)` when it projects, else
+        a descriptor continuing from the enclosing node it attaches to, if any."""
+        if block.get("projections"):
+            return "(%s)" % self.query(block)
+        outer, _inner = self.attachment(block)
+        if outer is None and terminal is not None \
+                and not any(n["id"] == terminal for n in block.get("nodes", [])):
+            outer = terminal            # the compared set is an enclosing node itself
+        if outer is not None:
+            name = self.ensure_name(block, outer)
+            return ("%s %s" % (name, self.render(block, outer, from_parent=True,
+                                                 terminal=terminal))).strip()
+        return self.render(block, terminal=terminal)
+
+    # -- values and conditions -------------------------------------------------------------
+
+    def constant(self, v: dict) -> str:
+        if v.get("kind") == "outer":
+            return "!" + v["name"]
+        lex = v.get("lexical", "")
+        dt = (v.get("dataType") or {}).get("name")
+        numeric = dt in ("numeric", "integer", "decimal", "real", "float") if dt \
+            else bool(re.fullmatch(r"-?\d+(\.\d+)?", lex or ""))
+        return lex if numeric else "'%s'" % lex.replace("'", "''")
+
+    # §8.13: an expression is bracketed only where the operators' precedence needs it.
+    # The levels: 0 a form that runs to the end of the text (IF ... ELSE, an aggregate with
+    # its own WHERE), 1 additive, 2 multiplicative, 3 an atom.
+    PREC = {"+": 1, "-": 1, "*": 2, "/": 2}
+
+    def value(self, block, v) -> str:
+        return self.expr(block, v)[0]
+
+    def top(self, block, x, cond=False) -> str:
+        return self.condition(block, x) if cond else self.value(block, x)
+
+    def expr(self, block, v) -> Tuple[str, int]:
+        """(text, precedence level) of a value."""
+        if isinstance(v, str):
+            return self.ensure_name(block, v), 3
+        kind = v.get("kind")
+        if kind == "node":
+            return self.ensure_name(block, v["node"]), 3
+        if kind == "constant":
+            return self.constant(v), 3
+        if kind == "calculation":
+            calc = next((c for c in block.get("calculations", [])
+                         if c["id"] == v["calculation"]), None)
+            if calc is None:
+                return "?", 3
+            if self.is_grouped(calc):
+                return self.calc_name(block, calc["id"]), 3
+            return self.calculation(block, calc)
+        if kind == "conditional":
+            return "IF %s THEN %s ELSE %s" % (self.condition(block, v["condition"]),
+                                              self.value(block, v["then"]),
+                                              self.value(block, v["else"])), 0
+        return "?", 3
+
+    def calculation(self, block, calc) -> Tuple[str, int]:
+        agg = calc.get("aggregation")
+        fn = calc["function"].split(".")[-1]
+        if isinstance(agg, dict):
+            text = self.aggregate(block, calc)
+            return text, (0 if " WHERE " in text else 3)
+        spec = next((f for f in getattr(self.ix, "model", {}).get("functions", [])
+                     if f["id"] == calc["function"]), {})
+        symbol = spec.get("operatorSymbol")
+        args = [self.expr(block, a) for a in calc.get("arguments", [])]
+        if symbol and len(args) == 2:
+            prec = self.PREC.get(symbol, 2)
+            (lt, lp), (rt, rp) = args
+            if lp < prec:
+                lt = "(%s)" % lt
+            if rp < prec or (rp == prec and symbol in ("-", "/")):
+                rt = "(%s)" % rt
+            return "%s %s %s" % (lt, symbol, rt), prec
+        if symbol and len(args) == 1:
+            t, p = args[0]
+            return "%s%s" % (symbol, t if p == 3 else "(%s)" % t), 3
+        return "%s(%s)" % (fn, ", ".join(t for t, _ in args)), 3
+
+    def aggregate(self, block, calc) -> str:
+        """A group function over a path of its own (§6.6, B.2): `THE COUNT OF <descriptor>`
+        aggregates the path's last node; anything else is named -- `THE SUM OF s IN (...)`."""
+        agg = calc["aggregation"]
+        fn = calc["function"].split(".")[-1]
+        word = (DISTINCT_AGG_WORDS if agg.get("distinct") else AGG_WORDS).get(
+            fn, "THE %s OF" % fn.upper())
+        inner = calc.get("_block")
+        if inner is None:
+            return self.calc_name(block, calc["id"])
+        arg = calc["arguments"][0]
+        nid = node_source(arg)
+        if nid is not None and self.linear(inner):
+            return "%s %s" % (word, self.nested(inner, terminal=nid))
+        if nid is not None:
+            name = self.ensure_name(inner, nid)
+            return "%s %s IN (%s)" % (word, name, self.nested(inner))
+        if arg.get("kind") == "calculation":
+            c = next((c for c in inner.get("calculations", []) if c["id"] == arg["calculation"]),
+                     None)
+            if c is not None and self.is_grouped(c):
+                name = self.calc_name(inner, c["id"])
+                return "%s %s IN (%s)" % (word, name, self.nested(inner))
+        # an expression: it is computed alongside the path and named, then aggregated
+        expr = self.value(inner, arg)
+        name = self.fresh()
+        return "%s %s IN (%s AND ALSO %s AS %s)" % (word, name, self.nested(inner), expr, name)
+
+    def grouped_aggregate(self, block, calc, over: Optional[str] = None) -> str:
+        """[V29]: THE COUNT OF x GROUPED BY n1, ..., nl AS name. `over` is the text of a
+        path the aggregate walks itself -- `x IN <path>` or the path alone (B.2)."""
+        agg = calc["aggregation"]
+        fn = calc["function"].split(".")[-1]
+        word = (DISTINCT_AGG_WORDS if agg.get("distinct") else AGG_WORDS).get(
+            fn, "THE %s OF" % fn.upper())
+        arg = over if over is not None else self.value(block, calc["arguments"][0])
+        keys = ", ".join(self.ensure_name(block, c) for c in agg.get("context", []))
+        return "%s %s GROUPED BY %s AS %s" % (word, arg, keys, self.calc_name(block, calc["id"]))
+
+    # the parser's own precedence for the connectives, so a condition is bracketed only
+    # where it has to be and `WHERE a AND b` is the same text however it was lowered
+    LOGIC_PREC = {"and": 4, "xor": 3, "or": 2, "implies": 1, "iff": 0}
+
+    def condition(self, block, cond, within: int = -1) -> str:
+        kind = cond.get("kind")
+        if kind == "compare":
+            return "%s %s %s" % (self.top(block, cond["left"]), cond["op"],
+                                 self.top(block, cond["right"]))
+        if kind == "logical":
+            op = LOGIC_WORDS.get(cond["op"], cond["op"].upper())
+            prec = self.LOGIC_PREC.get(cond["op"], 0)
+            text = (" %s " % op).join(self.condition(block, o, prec) for o in cond["operands"])
+            return "(%s)" % text if prec <= within else text
+        if kind == "not":
+            return "NOT " + self.condition(block, cond["operand"], 5)
+        if kind == "exists":
+            return "SOME " + self.nested(cond["block"])
+        if kind == "setCompare":
+            left = self.nested(cond["left"]["block"], terminal=cond["left"].get("node"))
+            right = self.nested(cond["right"]["block"], terminal=cond["right"].get("node"))
+            return "%s %s %s" % (left, SET_CMP_WORDS.get(cond["op"], cond["op"]), right)
+        if kind == "call":
+            return "%s(%s)" % (cond["function"].split(".")[-1],
+                               ", ".join(self.top(block, a) for a in cond["arguments"]))
+        if kind == "restriction":
+            n = self.ensure_name(block, cond["node"])
+            r = cond["restriction"]
+            parts = ["%s = %s" % (n, self.constant({"lexical": str(v)})) for v in r.get("values", [])]
+            for rg in r.get("ranges", []):
+                if rg.get("min") is not None:
+                    parts.append("%s >= %s" % (n, rg["min"]))
+                if rg.get("max") is not None:
+                    parts.append("%s <= %s" % (n, rg["max"]))
+            return "(" + " OR ".join(parts) + ")"
+        return "..."
+
+    # -- the statement -----------------------------------------------------------------
+
+    def query(self, block: dict) -> str:
+        """[P56]-[P59] plus this project's limit: LIST ... FROM ... ORDERED WITH ... THE FIRST."""
+        if not block.get("nodes") and not block.get("steps"):
+            # a whole-query expression: `THE COUNT OF ... / THE COUNT OF ...`. No path, so no
+            # LIST ... FROM; the projection is the query.
+            pj = block.get("projections", [])
+            return re.sub(r"\s+", " ", ", ".join(self.top(block, p["source"]) for p in pj))
+        # a projected node the author did not name is called what the column is called,
+        # when that is a usable variable name; otherwise it gets a fresh one
+        taken = {self.cname(c).casefold() for c in self.ix.concepts} | {
+            n["name"] for n in block.get("nodes", []) if n.get("name")}
+        for p in block.get("projections", []):
+            nid = node_source(p["source"])
+            name = p.get("name") or ""
+            if nid and nid not in self.names \
+                    and not any(n["id"] == nid and n.get("name") for n in block["nodes"]) \
+                    and re.fullmatch(r"[a-z][A-Za-z0-9_]*", name) \
+                    and name.casefold() not in taken and name not in self.names.values():
+                self.names[nid] = name
+        cols = [self.top(block, p["source"]) for p in block.get("projections", [])]
+        body = self.render(block)
+        text = "LIST %s FROM %s" % (", ".join(cols), body) if cols else body
+        ordering = block.get("_ordering") or []
+        if ordering:
+            text += " ORDERED WITH " + ", ".join(
+                "%s %s" % (self.top(block, v), "DESCENDING" if d == "desc" else "ASCENDING")
+                for v, d in ordering)
+        limit = block.get("_limit")
+        if limit:
+            text += " THE FIRST %d" % limit["count"]
+            if limit.get("offset"):
+                text += " AFTER %d" % limit["offset"]
+            if limit.get("per") is not None:
+                text += " PER " + self.top(block, limit["per"])
+        return re.sub(r"\s+", " ", text).strip()
+
+
+def to_conquer(block: dict, index) -> str:
+    """The §8 arrow: a lowered block back as normalised ConQuer."""
+    return Normaliser(index).query(block)

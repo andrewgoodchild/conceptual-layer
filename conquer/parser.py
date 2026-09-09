@@ -1113,9 +1113,17 @@ class Parser:
         if self.try_phrase("SOME"):
             return Some(self.parse_descriptor())
         if self.peek() and self.peek().kind == "punct" and self.peek().text == "(":
+            save = self.i
             self.i += 1
             inner = self.parse_condition()
             self.expect_punct(")")
+            # `(s + 1) * 2 > 1`: the bracket was a scalar's, not a condition's. An operator
+            # after it says so; start again and let parse_scalar own the bracket.
+            nxt = self.peek()
+            if nxt is not None and ((nxt.kind == "punct" and nxt.text in "+-*/")
+                                    or self.at_phrase(*VALUE_CMP) or self.at_phrase(*SET_CMP)):
+                self.i = save
+                return self.parse_fr_level()
             return inner
         return self.parse_fr_level()
 

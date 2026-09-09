@@ -149,7 +149,7 @@ identifier, which is rarely what is meant.*
 | 6 dates | **done** — `today()`, `days_between()`; and `year()`/`month()`/`day()` **now actually run**: they emitted `YEAR()`, which SQLite lacks |
 | 7 nested aggregation | **done** — `THE AVERAGE c IN (… GROUPED BY d AS c)`; the inner grouping is emitted as a derived table. BIRD Q197's shape |
 | 8 limits elsewhere | **done** — `PER x` (a window function) and `(LIST … THE FIRST n)` as a bag with its own limit. Q41's and Q244's shapes. The bag is wrapped as a derived table because in a compound SELECT the LIMIT would otherwise bind to the EXCEPT |
-| 9 `--explain` caution on aggregates over entity types | not started |
+| 9 `--explain` caution on aggregates over entity types | **done** — *"This takes the maximum of Frpm -- an entity type -- which means the maximum of its identifier"*. And `--normalise` now prints the query back in the report's §8 normal form, so what the compiler understood can be read in ConQuer as well as in English |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect
 spelling, so the emitter knows nothing about division or dates.
