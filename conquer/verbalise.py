@@ -1,11 +1,22 @@
 """Read a parsed ConQuer-92 query back as English, and report how it was interpreted.
 
-Report section 8 is thirty pages of verbalisation rules, and `core/model.md` §8 says they
-belong on the AST, "where the surface operators still exist". This is that pass, in the
-service of a practical problem the BIRD run exposed: **every failure that survived was a
-misreading, not a mis-compilation** -- the wrong column, an ambiguous phrase resolved the
-other way, a join path the question did not imply. None of those show up in the SQL unless
-you already know the schema. All of them show up here.
+This is NOT an implementation of the report's section 8. Its forty-six rules [V1]-[V46]
+define PVerb, a function from a stored path expression back to *ConQuer text* in normalised
+form -- [V29] renders GCount as `THE COUNT OF ... GROUPED BY ...` -- the upward arrow of the
+report's Figure 1. Nothing here produces ConQuer; it produces English, and its wording ("the
+number of", "and also", "(called n)") is its own. An earlier version of this docstring said
+"this is that pass". It was not.
+
+What it does share with section 8 is one mechanism, [V14]: a mix-fix predicate is read from
+the schema's own readings, and only when that reading is unique in its path-expression
+context. That uniqueness test is the compiler's own Ambiguous check, and `step()` gets it by
+delegating to `Lowering.resolve_move` rather than by re-deriving it -- so the explanation
+cannot resolve a verb differently from the SQL.
+
+It exists in the service of a practical problem the BIRD run exposed: **every failure that
+survived was a misreading, not a mis-compilation** -- the wrong column, an ambiguous phrase
+resolved the other way, a join path the question did not imply. None of those show up in the
+SQL unless you already know the schema. All of them show up here.
 
 Two outputs, from one walk of the AST:
 
