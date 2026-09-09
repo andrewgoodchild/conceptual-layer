@@ -32,6 +32,7 @@ def expands(s):         return ("expanded", s)
 def requires(s):        return ("requires", s)
 def checks(s):          return ("checks", s)
 def silent(section):    return ("silent", section)
+def lacks(s):           return ("lacks", s)         # the sentence must NOT contain s
 def risks(n):           return ("risks", n)
 def validates():        return ("validates", None)
 
@@ -154,6 +155,29 @@ CASES = [
  ("confluence explains its outer join",
   "LIST n, s FROM has EmployeeSalary AS s EACH Employee has EmployeeName n",
   expands("come back empty where absent")),
+ # What used to read back as "..." -- everything with an AS, every grouped aggregate, every
+ # scalar. A reader checking a query before it runs cannot check an ellipsis.
+ ("a grouped aggregate bound with AS reads back in full",
+  "LIST t FROM Bond b has BondType t AND ALSO THE COUNT OF b GROUPED BY t AS n "
+  "ORDERED WITH n DESCENDING THE FIRST 1" if False else
+  "LIST d, c FROM Employee e has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c",
+  says("the number of e, grouped by d (called c)")),
+ ("`x IN` says what is aggregated",
+  "THE AVERAGE c IN (Department d AND ALSO THE COUNT OF Employee [has Department d] "
+  "GROUPED BY d AS c)",
+  says("the average c in")),
+ ("arithmetic in a projection reads as written",
+  "LIST n, s * 100 / 12 FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  says("List n, s * 100 / 12")),
+ ("a scalar conditional reads as if-then-else",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE IF s > 170000 THEN 1 ELSE 0 = 1",
+  says("if s > 170000 then 1 else 0")),
+ ("nothing in a full query reads as an ellipsis",
+  "LIST d, c FROM Employee e has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c ORDERED WITH c DESCENDING THE FIRST 1",
+  lacks("...")),
  ("ORDERED reads as words",
   "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING",
   says("ordered by s descending")),
@@ -199,6 +223,10 @@ def check(interp, expect):
     if kind == "risks":
         return (len(interp.risks) == arg), "%d risk(s): %s" % (
             len(interp.risks), "; ".join(f.message[:60] for f in interp.risks) or "none")
+    if kind == "lacks":
+        text = " ".join(interp.sentence)
+        return (arg not in text), ("%r absent, as it must be" % arg if arg not in text
+                                   else "sentence still contains %r: %s" % (arg, text))
     if kind == "silent":
         got = {"requires": interp.requires, "checks": interp.checks,
                "expanded": interp.expanded}[arg]

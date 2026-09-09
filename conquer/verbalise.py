@@ -295,7 +295,12 @@ class Verbaliser:
                                       "avg": "the average"}.get(ast.func, ast.func))
             if ast.distinct:
                 self.out.sentence.append("distinct")
+            if ast.over:
+                # B.2's `<variable> IN`: what is aggregated, then where it comes from
+                self.out.sentence.append("%s in" % ast.over)
             here = self.path(ast.path, head_concept)
+            if ast.group_by:
+                self.out.sentence.append(", grouped by " + ", ".join(ast.group_by))
             self.out.note(CAUTION, "checks", 
                 "The %s is computed over every row the path reaches. If a step on the way "
                 "fans out, each value is counted once per row, not once per instance."
@@ -314,8 +319,59 @@ class Verbaliser:
                     % (ast.func, name, ast.func, name, name, ast.func))
             return here
 
+        if isinstance(ast, cq.Named):
+            # `... AS n`: say the thing, then what it is called, the way a bound variable is
+            here = self.path(ast.path, head_concept)
+            self.out.sentence.append("(called %s)" % ast.name)
+            return here
+
+        if isinstance(ast, (cq.Arith, cq.Call, cq.Conditional)):
+            self.out.sentence.append(self.scalar_words(ast))
+            return head_concept
+
+        if isinstance(ast, cq.SubQuery):
+            self.out.sentence.append("(")
+            sub = Verbaliser(self.lex).interpret(ast.query)
+            self.out.sentence.append(" ".join(sub.sentence).strip())
+            self.out.sentence.append(")")
+            self.out.findings.extend(sub.findings)
+            return head_concept
+
         self.out.sentence.append("...")
         return head_concept
+
+    _OPS = {"add": "+", "subtract": "-", "multiply": "*", "divide": "/"}
+
+    def scalar_words(self, ast) -> str:
+        """A scalar expression, read back the way it was written."""
+        if isinstance(ast, cq.Arith):
+            return "%s %s %s" % (self.scalar_words(ast.left), self._OPS.get(ast.op, ast.op),
+                                 self.scalar_words(ast.right))
+        if isinstance(ast, cq.Call):
+            if ast.name.casefold() == "negate" and len(ast.args) == 1:
+                return "-" + self.scalar_words(ast.args[0])
+            return "%s(%s)" % (ast.name, ", ".join(self.scalar_words(a) for a in ast.args))
+        if isinstance(ast, cq.Conditional):
+            return "if %s then %s else %s" % (self.condition_words(ast.condition),
+                                              self.scalar_words(ast.then),
+                                              self.scalar_words(ast.otherwise))
+        if isinstance(ast, cq.Constant):
+            return ast.lexical if ast.numeric else repr(ast.lexical)
+        if isinstance(ast, cq.VarRef):
+            return ast.name
+        if isinstance(ast, cq.TypeSpec):
+            return ast.var or self.cname(ast.concept)
+        return "..."
+
+    def condition_words(self, cond) -> str:
+        if isinstance(cond, cq.Compare):
+            return "%s %s %s" % (self.scalar_words(cond.left), cond.op,
+                                 self.scalar_words(cond.right))
+        if isinstance(cond, cq.Logical):
+            return (" %s " % cond.op).join(self.condition_words(o) for o in cond.operands)
+        if isinstance(cond, cq.Not):
+            return "not " + self.condition_words(cond.operand)
+        return "..."
 
     def starts_at(self, ast, fallback):
         """The concept a path begins from, which is what an Fr operand resumes at."""
