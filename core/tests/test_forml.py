@@ -105,6 +105,21 @@ def cases():
            v.uniqueness(fact(m, "PersonHasFather"), ["r.PersonHasFather.0"]),
            "Each Person has at most one Person as father.")
 
+    # §1.2 on a ring, the shape reverse engineering emits for a self-reference (rule 10): the
+    # hyphen-bound adjective names the far role, and the inverse reading starts at the other
+    # end, so §1.3 picks it for a constraint on that role. In Halpin's style, not his words.
+    m = model(("EmployeeHasManager", "{0} has manager- {1}", ("Employee", "Employee")))
+    fact(m, "EmployeeHasManager")["readings"].append(
+        {"id": "rd.EmployeeHasManager.2", "text": "{0} is manager of {1}",
+         "roleSequence": ["r.EmployeeHasManager.1", "r.EmployeeHasManager.0"]})
+    v = V(m)
+    yield ("§1.2 a ring reading's adjective binds to the far Employee",
+           v.uniqueness(fact(m, "EmployeeHasManager"), ["r.EmployeeHasManager.0"]),
+           "Each Employee has at most one manager Employee.")
+    yield ("§1.3 a constraint on the far role takes the reading that starts there",
+           v.uniqueness(fact(m, "EmployeeHasManager"), ["r.EmployeeHasManager.1"]),
+           "Each Employee is manager of at most one Employee.")
+
     # §2.1.1 a unary. The constraint says the fact does not repeat, which reads differently.
     m = model(("PersonSmokes", "{0} smokes", ("Person",)))
     v = V(m)

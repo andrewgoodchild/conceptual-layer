@@ -132,8 +132,9 @@ view"*. The stored artifact is the path expression; the text is regenerated from
   filter `[ … ]`, and `AND ALSO` survives only at the head, where it is the Fr operator;
 - everything referred to has a name — the column's, where the author gave one, else `v1`,
   `v2`; a sort key that was only bound gets one; `ORDERED` alone names the head it sorts on;
-- a node unified with the enclosing block is `Type: !x` (B.2); a ring fact type is entered and
-  left by role name; a reading walked backwards uses the lexicon's inverse verb;
+- a node unified with the enclosing block is `Type: !x` (B.2); a ring fact type steps by its
+  own reading where it has one (`has manager Employee`) and is entered and left by role name
+  where its reading is only the placeholder; a reading walked backwards uses its inverse;
 - a grouped aggregate is declared once with `AS` and referred to by name ([V29]); an aggregate
   over a path aggregates its last node, and anything else is named — `THE AVERAGE v IN (…)`;
 - an outer join is `OPTIONALLY`, whether it was written that way or as a confluence element;

@@ -103,6 +103,70 @@ def strip_key_suffix(column: str) -> str:
     return column
 
 
+PREPOSITIONS = {"to", "of", "from", "by", "for", "with", "in", "on", "at", "into", "under",
+                "over"}
+
+
+def ring_label(label: Optional[str], player: str) -> Optional[str]:
+    """A ring role's label, if it says something the player's name does not.
+
+    `manager_nr` on employee says "manager". `atom_id2` on connected says "atom", numbered:
+    the player again, which is what a self-join's columns are usually called in a schema
+    that has nothing to say about direction. So is `a`/`b`.
+    """
+    base = re.sub(r"\d+$", "", label or "")
+    base = pascal(strip_key_suffix(base)) if base else ""
+    if len(re.sub(r"[^A-Za-z]", "", base)) < 3 or base.casefold() == player.casefold() \
+            or is_abbrev(base, player):
+        return None
+    return label
+
+
+def ring_readings(table: str, player: str, labels) -> Optional[List[Tuple[str, Tuple[int, ...]]]]:
+    """Rule 10 for a ring fact type: readings guessed from what the schema does say.
+
+    `{0} has {1}` over two roles of one type says nothing -- "Atom has Atom" -- and leaves a
+    query no way to say which way round it walks except by role name. The column labels or
+    the table name usually do say. `manager_nr` reads `{0} has manager- {1}`, the hyphen
+    binding the adjective to the object type as FORML 2 §1.2 has it, with the inverse
+    `{0} is manager of {1}` read from the other end; `bom(parent, child)` reads `is parent
+    of` one way and `is child of` the other; a column `reports_to` is the verb itself; a
+    table called `connected` reads `is connected to`, `follows` reads `follows`, and a noun
+    such as `friendship` reads `has friendship with`.
+
+    Returns [(text, role order)] with the reading from the first role first, or None when
+    nothing in the names says anything, in which case the placeholder stays and the report
+    says so. Every one of these is a guess and is reported as one.
+    """
+    def phrase(label):
+        return " ".join(w.lower() for w in words(label))
+
+    a, b = labels
+    if a and b:
+        return [("{0} is %s of {1}" % phrase(a), (0, 1)),
+                ("{0} is %s of {1}" % phrase(b), (1, 0))]
+    if a or b:
+        # one role is labelled, the other is the plain player: read from the plain side
+        text = phrase(b or a)
+        near, far = (0, 1) if b else (1, 0)
+        if text.split()[-1] in PREPOSITIONS:                            # reports_to
+            return [("{0} %s {1}" % text, (near, far))]
+        return [("{0} has %s- {1}" % text, (near, far)),
+                ("{0} is %s of {1}" % text, (far, near))]
+    own = {w.lower() for w in words(player)}
+    rest = [w.lower() for w in words(table)
+            if w.lower() not in own and singular(w.lower()) not in own
+            and not is_abbrev(w, player)]
+    if not rest:
+        return None
+    text, last = " ".join(rest), rest[-1]
+    if last.endswith("ed"):                                             # connected, married
+        return [("{0} is %s to {1}" % text, (0, 1))]
+    if last in PREPOSITIONS or (last.endswith("s") and not last.endswith(("ss", "us", "is"))):
+        return [("{0} %s {1}" % text, (0, 1))]                          # reports_to, follows
+    return [("{0} has %s with {1}" % text, (0, 1))]                     # friendship
+
+
 # --------------------------------------------------------------------------- functions
 
 # core/model.md §3: the function table is model data, not grammar, so a model that means to
@@ -318,6 +382,7 @@ class Deriver:
         self.catalog = catalog
         self.infer = infer_undeclared_fks
         self.report = Report()
+        self.reading_guesses: List[Tuple[str, str]] = []     # (fact type, reading as words)
 
         self.concepts: List[dict] = []
         self.constraints: List[dict] = []
@@ -362,7 +427,11 @@ class Deriver:
         self.value_types[key] = self._add(concept)
         return cid
 
-    def fact_type(self, name: str, roles: List[dict], reading: str) -> dict:
+    def fact_type(self, name: str, roles: List[dict], reading: str,
+                  readings: Optional[List[Tuple[str, Tuple[int, ...]]]] = None) -> dict:
+        """`reading` is the text over the roles in order; `readings`, when given, replaces it
+        with several, each over the roles in the order it names -- a ring's inverse reading
+        starts at the other role."""
         fid = self._unique_id("ft", name, self.by_id)
         # Slots come from names, so two roles of one fact type can want the same one --
         # `country(country)` gives CountryHasCountry two roles both called "country". Left
@@ -390,11 +459,26 @@ class Deriver:
             r["name"] = (name + pascal(slot)) if r["player"] in ring_players \
                 else pascal(slot)
             r["ordinal"] = i
+        rds = readings or [(reading, tuple(range(len(roles))))]
         concept = {"id": fid, "name": name, "kind": "fact", "roles": roles,
-                   "readings": [{"id": "rd." + fid[3:], "text": reading,
-                                 "roleSequence": [r["id"] for r in roles]}]}
+                   "readings": [{"id": "rd.%s%s" % (fid[3:], "" if k == 0 else ".%d" % (k + 1)),
+                                 "text": text,
+                                 "roleSequence": [roles[i]["id"] for i in order]}
+                                for k, (text, order) in enumerate(rds)]}
         self._add(concept)
         return concept
+
+    def guess_ring_readings(self, table_name: str, name: str, roles: List[dict],
+                            labels: List[Optional[str]]):
+        """Rule 10 on a binary ring: readings from the names, recorded as the guess they are."""
+        if len(roles) != 2 or roles[0]["player"] != roles[1]["player"]:
+            return None
+        player = self.by_id[roles[0]["player"]]["name"]
+        readings = ring_readings(table_name, player, [ring_label(l, player) for l in labels])
+        if readings:
+            self.reading_guesses.append(
+                (name, readings[0][0].replace("{0}", player).replace("{1}", player)))
+        return readings
 
     def uniqueness(self, name: str, roles: List[str], preferred: bool = False) -> str:
         cid = self._unique_id("uc", name, self.constraint_ids)
@@ -737,11 +821,13 @@ class Deriver:
             # (cust_code, order_seq) points at an Order, not at a Cust.
             label = target_name
         mandatory = all(not table.column(c).nullable for c in fk.columns)
-        ft = self.fact_type(
-            "%sHas%s" % (ename, label),
-            [{"_slot": ename.lower(), "player": eid, "isMandatory": mandatory},
-             {"_slot": label.lower(), "player": target, "isMandatory": False}],
-            "{0} has {1}")
+        roles = [{"_slot": ename.lower(), "player": eid, "isMandatory": mandatory},
+                 {"_slot": label.lower(), "player": target, "isMandatory": False}]
+        # A self-reference is a ring, and `{0} has {1}` over it says nothing. The column
+        # said "manager": read it.
+        readings = self.guess_ring_readings(table.name, "%sHas%s" % (ename, label), roles,
+                                            [None, label])
+        ft = self.fact_type("%sHas%s" % (ename, label), roles, "{0} has {1}", readings)
         self.uniqueness(ft["id"], [ft["roles"][0]["id"]])
         ident = self.identifying_columns(table)
         self.map_concept(ft["id"], table, ident)
@@ -786,7 +872,8 @@ class Deriver:
 
         slots = " and ".join("{%d}" % i for i in range(1, len(roles)))
         reading = "{0} has %s" % slots if len(roles) > 1 else "{0}"
-        ft = self.fact_type(name, roles, reading)
+        readings = self.guess_ring_readings(table.name, name, roles, [l for l, _ in players])
+        ft = self.fact_type(name, roles, reading, readings)
         spanning = self.uniqueness(ft["id"], [r["id"] for r in ft["roles"]])
         self.map_concept(ft["id"], table, key_columns)
         for role, (_, fk) in zip(ft["roles"], players):
@@ -1016,11 +1103,27 @@ class Deriver:
 
     def flag_naming(self):
         facts = [c for c in self.concepts if c["kind"] == "fact"]
-        if facts:
+        guessed = {name for name, _ in self.reading_guesses}
+        if self.reading_guesses:
             self.report.refine(
-                "rule 10", "guess", "all %d fact types" % len(facts),
-                "Every predicate reading is a placeholder generated from table and column "
-                "names (\"{0} has {1}\"). None of them came from the database.",
+                "rule 10", "guess", "ring readings: " + _summarise(sorted(guessed)),
+                "A ring fact type -- both roles played by one type -- reads as nothing with "
+                "the placeholder (\"Atom has Atom\"), so its verb was read from the column "
+                "or the table name: %s.%s"
+                % ("; ".join("%s reads \"%s\"" % (n, t) for n, t in self.reading_guesses),
+                   " The hyphen binds an adjective to the object type (FORML 2 section 1.2): "
+                   "`has manager- Employee` verbalises as \"at most one manager Employee\" "
+                   "and a query says `has manager Employee`."
+                   if any("-" in t for _, t in self.reading_guesses) else ""),
+                "Check each reads the right way round. A wrong guess here inverts a "
+                "hierarchy silently.")
+        if len(facts) > len(guessed):
+            self.report.refine(
+                "rule 10", "guess", "all %d fact types" % len(facts)
+                if not guessed else "%d of %d fact types" % (len(facts) - len(guessed), len(facts)),
+                "Every predicate reading%s is a placeholder generated from table and column "
+                "names (\"{0} has {1}\"). None of them came from the database."
+                % (" but the ring readings above" if guessed else ""),
                 "Renaming predicates is the first refinement Halpin's chapter 8 names. Do it "
                 "in NORMA before the model is used for anything.")
         entities = [c for c in self.concepts if c["kind"] == "entity"]

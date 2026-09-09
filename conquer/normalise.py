@@ -21,8 +21,10 @@ Where the rules map:
                                  a node unified with one outside its block is `Type: !x`
     §8.3  concatenation          enter + exit through a fact type is one mix-fix step
     §8.4  mix-fix                the verb text is read from the fact type's reading, between
-                                 the slots of the two roles used ([V14]); a ring fact type
-                                 is entered and left by role name ([V15]-[V16], B.2)
+                                 the slots of the two roles used ([V14]), a hyphen-bound
+                                 adjective included; a ring fact type whose only reading is
+                                 the placeholder `has` is entered and left by role name
+                                 ([V15]-[V16], B.2), since `Atom has Atom` says nothing
     §8.5  unary                  DISTINCT
     §8.6  binary (Fr)            a sub-block with `_frOp` is AND ALSO / OR OTHERWISE / BUT NOT
     §8.7  sub-expressions        a step off the line of the path is a filter `[ ... ]`
@@ -236,6 +238,16 @@ class Normaliser:
     def role_name(self, rid: str) -> str:
         return self.ix.roles.get(rid, {}).get("name") or rid.split(".")[-1]
 
+    @staticmethod
+    def generic(verb: str) -> bool:
+        """The placeholder reading reverse engineering emits when the schema has no verb.
+        On a ring it says nothing about direction."""
+        return verb.casefold() in ("has", "is of")
+
+    def nominal(self) -> Optional[str]:
+        """The verb part before a role reference is nominal (B.2): `has`, if the model has it."""
+        return "has" if "has" in getattr(self.ix, "verbs", {}) else None
+
     def by_name(self, fact: dict, rid: str) -> bool:
         """Naming the type would not say which role: its player plays another role of the
         same fact type. B.2's <role reference> is the only unambiguous way through."""
@@ -415,7 +427,9 @@ class Normaliser:
         if nid not in ctx["entered"]:
             for ex in ctx["exits"].get(nid, []):
                 fact = self.ix.concepts.get(self.ix.rel(ex["role"]) or "", {})
-                legs.append((self.leg_out(ctx, fact, ex, self.verb_before(fact, ex["role"]), ""),
+                by_name = self.by_name(fact, ex["role"])
+                verb = (self.nominal() if by_name else None) or self.verb_before(fact, ex["role"])
+                legs.append((self.leg_out(ctx, fact, ex, verb, "", by_name),
                              ctx["line"] is None or ex["to"] in ctx["line"]))
 
         if ctx["line"] is not None:
@@ -446,9 +460,12 @@ class Normaliser:
         outs = ctx["exits"].get(fact_node, [])
         ctx["seen"].add(fact_node)
         if not outs:
-            stop = self.role_name(role_in) if self.by_name(fact, role_in) \
-                else self.cname(nodes[fact_node]["concept"])
-            leg = "%s%s %s" % (prefix, self.verb_into(fact, role_in), stop)
+            if self.by_name(fact, role_in):
+                # B.2: entered by role name, and the verb part before a role reference is nominal
+                stop, verb = self.role_name(role_in), self.nominal() or self.verb_into(fact, role_in)
+            else:
+                stop, verb = self.cname(nodes[fact_node]["concept"]), self.verb_into(fact, role_in)
+            leg = "%s%s %s" % (prefix, verb, stop)
             name = self.name_for(block, fact_node)
             if name:
                 leg += " " + name
@@ -456,17 +473,20 @@ class Normaliser:
         texts = []
         for ex in outs:
             verb = self.verb_between(fact, role_in, ex["role"])
-            if self.by_name(fact, role_in):
-                # a ring fact type: enter and leave it by role name, B.2's <role reference>
+            spell = self.by_name(fact, role_in) and self.generic(verb)
+            if spell:
+                # a ring fact type whose reading is the placeholder: `Atom has Atom` says
+                # nothing, so enter and leave it by role name, B.2's <role reference>. A ring
+                # with a reading of its own (`is connected to`, `has manager`) says which way
+                # it goes, and the plain step is the normal form.
                 verb = "%s %s %s" % (self.verb_into(fact, role_in), self.role_name(role_in), verb)
-            texts.append(self.leg_out(ctx, fact, ex, verb, prefix))
+            texts.append(self.leg_out(ctx, fact, ex, verb, prefix, spell))
         # a fact type left by two roles: the second continuation is a filter on the first
         return texts[0] if len(texts) == 1 else "%s [%s]" % (texts[0], "] [".join(texts[1:]))
 
-    def leg_out(self, ctx, fact, ex, verb, prefix) -> str:
+    def leg_out(self, ctx, fact, ex, verb, prefix, by_name=False) -> str:
         block, nodes, denotations = ctx["block"], ctx["nodes"], ctx["denotations"]
         to = ex["to"]
-        by_name = self.by_name(fact, ex["role"])
         target = self.role_name(ex["role"]) if by_name \
             else self.cname(nodes.get(to, {}).get("concept", "?"))
         leg = "%s%s %s" % (prefix, verb, target)

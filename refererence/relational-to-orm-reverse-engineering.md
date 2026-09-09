@@ -356,6 +356,19 @@ Rows 1 to 6 are recoverable from `information_schema` alone. Row 4 fails silentl
 without declared foreign keys, which is the single hard prerequisite. Rows 7 to 10 are exactly
 the "many refinements" Halpin warns about.
 
+Row 10 produces one thing beyond names: readings for **ring** fact types. The placeholder
+`{0} has {1}` is honest for `Employee has Department` — the verb is unknown, and "has" is what
+ORM says when it does not know — but over two roles of one type it says nothing at all, and a
+query has to fall back on role references to say which way it walks. So for a ring the names
+are read for a verb, in this order of evidence: a labelled column (`manager_nr` → `{0} has
+manager- {1}`, with `{0} is manager of {1}` from the other end; `parent`/`child` → `is parent
+of` / `is child of`; `reports_to` → the verb itself), then the table's name minus the player's
+(`connected` → `is connected to`, `follows` → `follows`, `friendship` → `has friendship with`),
+and if neither says anything the placeholder stays. The hyphen is FORML 2 §1.2's: the adjective
+belongs to the object type, so the verbaliser puts the quantifier before it — *"at most one
+manager Employee"* — and the query language drops the hyphen, `has manager Employee`. A wrong
+guess here inverts a hierarchy silently, which is why every one is reported in words.
+
 The confidence column is one axis short of Bird's Table 3.1, which records the **source** as
 well: a uniqueness constraint from a primary key, from a unique index, from a population of
 12,400 rows, and one *assumed absent* are four different claims that this table would all call

@@ -375,8 +375,20 @@ CASES = [
   same_as("SELECT emp_name FROM employee WHERE gender = 'X'")),
 
  # -- section B.2 role reference, and the ring it exists for --------------------
- # A ring fact type: both roles played by Employee. Naming the roles walks it in a chosen
- # direction -- enter by the employee role, leave by the manager role.
+ # A ring fact type: both roles played by Employee. Reverse engineering read the column
+ # `manager_nr` for a verb (rule 10): `{0} has manager- {1}`, with the inverse `{0} is
+ # manager of {1}` from the other end. Naming the roles walks it too.
+ ("a ring's reading: the hyphen-bound adjective is part of the verb part",
+  "LIST n, m FROM Employee [has EmployeeName n] has manager Employee has EmployeeNr m",
+  same_as("SELECT emp_name, manager_nr FROM employee WHERE manager_nr IS NOT NULL")),
+ ("a ring's inverse reading, from the other end",
+  "LIST n, s FROM Employee [has EmployeeName n] is manager of Employee has EmployeeNr s",
+  same_as("SELECT m.emp_name, e.emp_nr FROM employee e "
+          "JOIN employee m ON m.emp_nr = e.manager_nr")),
+ ("the adjective is not a type reference: `has Manager` is the subtype, and no fact type "
+  "reads that way -- the message names the verb parts that do",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Manager",
+  ambiguous("Employee reaches Manager by 'has manager', 'is manager of'")),
  ("role reference  enter and exit a ring by name",
   "LIST n, m FROM Employee [has EmployeeName n] has EmployeeHasManagerEmployee "
   "has EmployeeHasManagerManager has EmployeeNr m",
@@ -386,9 +398,10 @@ CASES = [
   "has EmployeeHasManagerEmployee has EmployeeNr s",
   same_as("SELECT m.emp_name, e.emp_nr FROM employee e "
           "JOIN employee m ON m.emp_nr = e.manager_nr")),
- ("a ring named by its type resolves through the reading, not by guessing",
+ ("a ring named by its type alone: `has Employee` is no reading, and the message says "
+  "which are",
   "LIST n FROM Employee [has EmployeeName n] has Employee has EmployeeNr",
-  same_as("SELECT emp_name FROM employee WHERE manager_nr IS NOT NULL")),
+  ambiguous("Employee reaches Employee by 'has manager', 'is manager of'")),
 
  # -- objectification and subtyping (core/model.md G1, rule 7) ------------------
  ("path through an objectified fact type",

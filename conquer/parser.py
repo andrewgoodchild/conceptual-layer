@@ -400,25 +400,32 @@ class Lexicon(Index):
     def __init__(self, model: dict):
         super().__init__(model)
 
-        # verb part -> [(fact id, from role, to role)]
+        # verb part -> [(fact id, from role, to role)]. A reading's hyphen-bound adjective
+        # (`has manager- {1}`) is part of the verb part here: `has manager`.
         self.verbs: dict = {}
         for c in model["concepts"]:
             if c["kind"] != "fact":
                 continue
             for verb, a, b in self.reading_slots(c):
-                self.verbs.setdefault(verb.casefold(), []).append((c["id"], a, b))
+                self._add_verb(verb.casefold(), (c["id"], a, b))
                 inverse = self._inverse_of(verb)
                 if inverse:
-                    self.verbs.setdefault(inverse, []).append((c["id"], b, a))
+                    self._add_verb(inverse, (c["id"], b, a))
         self.verb_phrases = sorted(self.verbs, key=lambda v: (-len(v.split()), -len(v)))
 
-        # Appendix B.2's <role reference>: a role may be named directly. This is the only way
-        # to navigate a ring fact type, where both roles are played by the same object type
-        # and naming the type says nothing about which role is meant.
+        # Appendix B.2's <role reference>: a role may be named directly. On a ring fact type
+        # -- both roles played by one object type -- whose only reading is the placeholder
+        # `{0} has {1}`, it is the one way to say which role is meant; a ring with a reading
+        # of its own (`is connected to`, `has manager-`) says so by the verb.
         self.role_names: dict = {}
         for rid, r in self.roles.items():
             if r.get("name"):
                 self.role_names.setdefault(r["name"].casefold(), []).append(rid)
+
+    def _add_verb(self, verb: str, entry: tuple):
+        entries = self.verbs.setdefault(verb, [])
+        if entry not in entries:            # an explicit inverse reading and a derived one
+            entries.append(entry)
 
     @staticmethod
     def _inverse_of(verb: str) -> Optional[str]:
@@ -459,6 +466,30 @@ class Parser:
                 self.i += len(words)
                 return phrase
         return None
+
+    def match_verb(self) -> Optional[str]:
+        """The longest verb part at the cursor, with one exception. A reading's hyphen-bound
+        adjective makes `has manager` a verb part; when that adjective is also a type or role
+        name and no descriptor follows it, the word was the target -- `Employee has Manager`,
+        the subtype -- and the shorter verb part is meant."""
+        phrases = self.lex.verb_phrases
+        while True:
+            save = self.i
+            verb = self.match_phrase(phrases)
+            if verb is None:
+                return None
+            tail = verb.split()[1:]
+            if tail and any(w in self.lex.by_name or w in self.lex.role_names for w in tail) \
+                    and not self._starts_descriptor():
+                self.i = save
+                shorter = [p for p in phrases if p != verb]
+                if self.match_phrase(shorter) is None:
+                    self.i = save
+                    return self.match_phrase(phrases)      # nothing shorter fits
+                self.i = save
+                phrases = shorter
+                continue
+            return verb
 
     @staticmethod
     def _longest_first(phrases):
@@ -521,7 +552,7 @@ class Parser:
         if self._at_verb():
             while self._at_verb():
                 optional = self.try_phrase("OPTIONALLY") is not None
-                verb = self.match_phrase(self.lex.verb_phrases)
+                verb = self.match_verb()
                 target = self.parse_atom() if self._starts_descriptor() else None
                 parts.append(Step(verb, target, optional))
             path = Seq(parts) if len(parts) > 1 else parts[0]
@@ -537,7 +568,7 @@ class Parser:
                 return None
             parts = [head]
             while self._at_verb():
-                verb = self.match_phrase(self.lex.verb_phrases)
+                verb = self.match_verb()
                 target = self.parse_atom() if self._starts_descriptor() else None
                 parts.append(Step(verb, target, False))
                 if target is not None:
@@ -890,7 +921,7 @@ class Parser:
                 parts.append(Filter(self.parse_atom()))
                 continue
             optional = self.try_phrase("OPTIONALLY") is not None
-            verb = self.match_phrase(self.lex.verb_phrases)
+            verb = self.match_verb()
             if verb is None:
                 self.i = save
                 break

@@ -47,6 +47,10 @@ QUERY_CASES = [
   "LIST z FROM Employee has EmployeeName n", ParseError, "neither a variable nor a type"),
  ("a role reference the head cannot play",
   "Manager has Carspace", ParseError, "is not a role Manager can play"),
+ ("a ring by its type alone: no reading says `has Employee`, so the message lists the "
+  "verb parts that reach it",
+  "Employee has Employee has EmployeeNr", Ambiguous,
+  "Employee reaches Employee by 'has manager', 'is manager of'"),
  ("a function the model does not define",
   "LIST wibble(s) FROM Employee has EmployeeSalary s", ParseError, "no function"),
 

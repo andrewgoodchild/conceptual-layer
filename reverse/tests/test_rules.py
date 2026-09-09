@@ -59,6 +59,10 @@ class Model:
         e = self.concept(entity_name, "entity")
         return len(e.get("identifier", [])) if e else None
 
+    def readings(self, fact_name):
+        f = self.fact(fact_name)
+        return [r["text"] for r in f.get("readings", [])] if f else None
+
     def mandatory(self, fact_name, ordinal=0):
         f = self.fact(fact_name)
         return bool(f["roles"][ordinal].get("isMandatory")) if f else None
@@ -239,6 +243,49 @@ CASES = [
   " child VARCHAR(9) REFERENCES part(part_no), PRIMARY KEY (parent, child));",
   lambda m: len({r["name"] for r in m.fact("Bom")["roles"]}) == 2
             and all(n.startswith("Bom") for n in {r["name"] for r in m.fact("Bom")["roles"]})),
+
+ # Rule 10 on a ring: `{0} has {1}` over two roles of one type says nothing, so the verb is
+ # read from what the schema does say -- and reported as the guess it is.
+ ("rule 10", "a self-reference reads by its column, the adjective hyphen-bound (FORML 2 s1.2)",
+  "CREATE TABLE employee (emp_nr INTEGER PRIMARY KEY,"
+  " manager_nr INTEGER REFERENCES employee(emp_nr));",
+  lambda m: m.readings("EmployeeHasManager") == ["{0} has manager- {1}", "{0} is manager of {1}"]),
+ ("rule 10", "and its inverse reading starts at the other role",
+  "CREATE TABLE employee (emp_nr INTEGER PRIMARY KEY,"
+  " manager_nr INTEGER REFERENCES employee(emp_nr));",
+  lambda m: m.fact("EmployeeHasManager")["readings"][1]["roleSequence"]
+            == list(reversed(m.fact("EmployeeHasManager")["readings"][0]["roleSequence"]))),
+ ("rule 10", "a ring whose columns name both roles reads each way by its role",
+  "CREATE TABLE part (part_no VARCHAR(9) PRIMARY KEY);"
+  "CREATE TABLE bom (parent VARCHAR(9) REFERENCES part(part_no),"
+  " child VARCHAR(9) REFERENCES part(part_no), PRIMARY KEY (parent, child));",
+  lambda m: m.readings("Bom") == ["{0} is parent of {1}", "{0} is child of {1}"]),
+ ("rule 10", "a ring whose columns only number the player reads by the table's name",
+  "CREATE TABLE atom (atom_id TEXT PRIMARY KEY);"
+  "CREATE TABLE connected (atom_id TEXT REFERENCES atom(atom_id),"
+  " atom_id2 TEXT REFERENCES atom(atom_id), PRIMARY KEY (atom_id, atom_id2));",
+  lambda m: m.readings("Connected") == ["{0} is connected to {1}"]),
+ ("rule 10", "a column ending in a preposition is the verb itself",
+  "CREATE TABLE employee (id INTEGER PRIMARY KEY, reports_to INTEGER REFERENCES employee(id));",
+  lambda m: m.readings("EmployeeHasReportsTo") == ["{0} reports to {1}"]),
+ ("rule 10", "a table named for a verb reads by it; one named for a noun reads has-with",
+  "CREATE TABLE person (id INTEGER PRIMARY KEY);"
+  "CREATE TABLE follows (person1 INTEGER REFERENCES person(id),"
+  " person2 INTEGER REFERENCES person(id), PRIMARY KEY (person1, person2));"
+  "CREATE TABLE friendship (a INTEGER REFERENCES person(id), b INTEGER REFERENCES person(id),"
+  " PRIMARY KEY (a, b));",
+  lambda m: m.readings("Follow") == ["{0} follows {1}"]
+            and m.readings("Friendship") == ["{0} has friendship with {1}"]),
+ ("rule 10", "when the names say nothing the placeholder stays",
+  "CREATE TABLE person (id INTEGER PRIMARY KEY);"
+  "CREATE TABLE person_person (person1 INTEGER REFERENCES person(id),"
+  " person2 INTEGER REFERENCES person(id), PRIMARY KEY (person1, person2));",
+  lambda m: m.readings("PersonPerson") == ["{0} has {1}"]),
+ ("rule 10", "a guessed ring reading is reported as a guess, in words",
+  "CREATE TABLE employee (emp_nr INTEGER PRIMARY KEY,"
+  " manager_nr INTEGER REFERENCES employee(emp_nr));",
+  lambda m: m.reported("rule 10", "Employee has manager- Employee")
+            and m.reported("rule 10", "predicate reading")),
 
  ("rule 10", "every generated name is reported as a guess",
   "CREATE TABLE person (id INTEGER PRIMARY KEY, nickname VARCHAR(9));",

@@ -18,6 +18,15 @@ import re
 from typing import Dict, List, Optional
 
 _SLOT = re.compile(r"\{(\d+)\}")
+_BOUND = re.compile(r"(\w)-(?=\s|$)")
+
+
+def unbind(text: str) -> str:
+    """A reading's hyphen-bound adjective (FORML 2 §1.2: `has manager- {1}`) belongs to the
+    object type when the reading is verbalised and to the verb part when it is typed in a
+    query, where nobody would type the hyphen. `has manager- ` -> `has manager`. A hyphen
+    inside a word (`semi-trailer`) is part of the predicate and is left alone."""
+    return _BOUND.sub(r"\1", text.strip())
 
 
 class Index:
@@ -153,7 +162,7 @@ class Index:
             pieces = _SLOT.split(rd.get("text", ""))
             # pieces alternate: literal, index, literal, index, ..., literal
             for k in range(1, len(pieces) - 2, 2):
-                verb = pieces[k + 1].strip()
+                verb = unbind(pieces[k + 1])
                 a, b = int(pieces[k]), int(pieces[k + 2])
                 if verb and a < len(seq) and b < len(seq):
                     yield verb, seq[a], seq[b]

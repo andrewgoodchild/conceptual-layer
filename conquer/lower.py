@@ -207,10 +207,13 @@ class Lowering:
         if head_fact is not None and head_concept != head_fact:
             head_concept = head_fact
         if head_fact is not None:
-            viable = list(self.lex.concepts[head_fact]["roles"]) \
-                if self.verb_names(verb, head_fact) else []
+            roles = list(self.lex.concepts[head_fact]["roles"])
+            viable = roles if self.verb_names(verb, head_fact) else []
             if isinstance(target, cq.RoleSpec):
-                named = [r for r in viable if r["id"] in target.roles]
+                # B.2: the role reference says which exit. The verb part before it is
+                # nominal, as it is when a role reference enters a fact type below -- so a
+                # ring that reads `is connected to` is still left by `has ConnectedAtom`.
+                named = [r for r in roles if r["id"] in target.roles]
                 if named:
                     viable = named
             elif target is not None and isinstance(target, cq.TypeSpec):
@@ -295,14 +298,23 @@ class Lowering:
             hint = " -- name the type it reaches"
             if target is not None and isinstance(target, cq.TypeSpec):
                 wanted = self.lex.concepts[target.concept]["name"]
-                inverse = [v for verb2, cands in self.lex.verbs.items() for v in cands
-                           if self.lex.compatible(self.lex.roles[v[2]]["player"],
-                                                  target.concept)
-                           and self.lex.compatible(self.lex.roles[v[1]]["player"],
-                                                   head_concept)]
-                hint = (" and none of them reaches %s; the fact type may read the other way "
-                        "round, so try the inverse verb (\"is of\")" % wanted) \
-                    if not inverse else hint
+                reaches = any(self.lex.compatible(self.lex.roles[c[2]]["player"], target.concept)
+                              for c in viable)
+                if not reaches:
+                    # none of these fact types reaches the target: say which verb parts do,
+                    # which is the answer when a ring reads `has manager-` and the query
+                    # said `has Employee`
+                    ways = sorted({v for v, cands in self.lex.verbs.items() for c in cands
+                                   if c not in viable
+                                   and self.lex.compatible(self.lex.roles[c[1]]["player"],
+                                                           head_concept)
+                                   and self.lex.compatible(self.lex.roles[c[2]]["player"],
+                                                           target.concept)})
+                    hint = (" and none of them reaches %s; %s reaches %s by %s"
+                            % (wanted, self.lex.concepts[head_concept]["name"], wanted,
+                               ", ".join(repr(w) for w in ways))) if ways else \
+                        (" and none of them reaches %s; the fact type may read the other "
+                         "way round, so try the inverse verb (\"is of\")" % wanted)
             raise Ambiguous(
                 "%r from %s is ambiguous between %s%s"
                 % (verb, self.lex.concepts[head_concept]["name"],

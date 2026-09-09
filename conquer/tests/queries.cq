@@ -20,7 +20,7 @@ THE AVERAGE Employee has EmployeeSalary
 # --- distinct --------------------------------------------------------------
 DISTINCT Employee has Department
 # --- self-reference: manager_nr FK ----------------------------------------
-LIST n FROM Employee has EmployeeName n AND ALSO has Manager
+LIST n FROM Employee has EmployeeName n AND ALSO has manager Employee
 # --- relational division: section 6.2's WHICH ARE ALL IN -------------------
 LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project WHICH ARE ALL IN Employee: 4 has Assignment has Project
 # --- THAT INCLUDES ALL: the superset direction ----------------------------

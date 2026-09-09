@@ -91,6 +91,16 @@ refinements. The refinements are not noise — every predicate reading is `{0} h
 a relational catalog records no verbs at all. Renaming them is the first thing Halpin's chapter
 8 tells you to do.
 
+The one place the placeholder is not left standing is a **ring** fact type, both roles played
+by one object type, where `Employee has Employee` says nothing and a query cannot even say
+which way round it walks. There rule 10 reads the schema for a verb: a self-referencing column
+`manager_nr` gives `{0} has manager- {1}`, the hyphen binding the adjective to the object type
+as FORML 2 §1.2 has it, so the report says *"Each Employee has at most one manager Employee"*
+and a query says `has manager Employee`, with `{0} is manager of {1}` read from the other end;
+`bom(parent, child)` reads `is parent of` and `is child of`; a table called `connected` reads
+`is connected to`. Each is a guess, and the report lists every one in words so it can be
+checked the right way round.
+
 ## Layout
 
 | File | |
