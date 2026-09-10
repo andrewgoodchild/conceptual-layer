@@ -383,6 +383,7 @@ class Deriver:
         self.infer = infer_undeclared_fks
         self.report = Report()
         self.reading_guesses: List[Tuple[str, str]] = []     # (fact type, reading as words)
+        self.fk_source: Dict[str, str] = {}          # role id -> the column that named it
 
         self.concepts: List[dict] = []
         self.constraints: List[dict] = []
@@ -467,6 +468,60 @@ class Deriver:
                                 for k, (text, order) in enumerate(rds)]}
         self._add(concept)
         return concept
+
+    def disambiguate_readings(self):
+        """Rule 10: when two fact types between the same pair of types read the same, read
+        the foreign key column into the verb.
+
+        `superhero.eye_colour_id` and `hair_colour_id` both give `Superhero has Colour`, and
+        nothing in a query can then say which is meant -- a role reference names the role the
+        head enters *by*, and both are called `Superhero`. The column says `eye`, so the
+        reading does: `{0} has eye- {1}`, the hyphen binding the adjective to the object type
+        (FORML 2 section 1.2) so it verbalises "at most one eye Colour" and a query says
+        `has eye Colour`. Same shape as a ring reading, same guess, reported the same way.
+        """
+        groups: Dict[tuple, List[dict]] = {}
+        for c in self.concepts:
+            if c["kind"] != "fact" or len(c.get("roles", [])) != 2:
+                continue
+            if len(c.get("readings", [])) != 1 or c["readings"][0]["text"] != "{0} has {1}":
+                continue                      # a ring, or already read from the names
+            key = (c["roles"][0]["player"], c["roles"][1]["player"])
+            groups.setdefault(key, []).append(c)
+
+        for (_near, far), facts in sorted(groups.items()):
+            if len(facts) < 2:
+                continue
+            player = {w.casefold() for w in words(self.by_id[far]["name"])}
+            adjectives, plain = {}, 0
+            for c in facts:
+                col = self.fk_source.get(c["roles"][1]["id"])
+                if not col:
+                    plain = 2                 # not a foreign key role: nothing to read
+                    break
+                rest = [w for w in words(strip_key_suffix(col))
+                        if w.casefold() not in player and singular(w.casefold()) not in player]
+                adj = " ".join(w.lower() for w in rest)
+                if not adj:
+                    # the column says only the target's own name (`post_id` -> Post). One
+                    # such fact type can keep the plain reading and still be told apart,
+                    # since the others' readings are longer and match first.
+                    plain += 1
+                    continue
+                if adj in adjectives.values():
+                    plain = 2                 # two columns saying the same thing
+                    break
+                adjectives[c["id"]] = adj
+            if plain > 1 or len(adjectives) + plain != len(facts):
+                continue                      # nothing to gain, or a partial rename
+            for c in facts:
+                adj = adjectives.get(c["id"])
+                if adj is None:
+                    continue
+                c["readings"][0]["text"] = "{0} has %s- {1}" % adj
+                self.reading_guesses.append(
+                    (c["name"], "%s has %s %s" % (self.by_id[c["roles"][0]["player"]]["name"],
+                                                  adj, self.by_id[far]["name"])))
 
     def guess_ring_readings(self, table_name: str, name: str, roles: List[dict],
                             labels: List[Optional[str]]):
@@ -632,6 +687,7 @@ class Deriver:
 
         if self.infer:
             self.flag_undeclared_fks()
+        self.disambiguate_readings()
         self.flag_naming()
         self.flag_value_type_merges()
 
@@ -828,6 +884,7 @@ class Deriver:
         readings = self.guess_ring_readings(table.name, "%sHas%s" % (ename, label), roles,
                                             [None, label])
         ft = self.fact_type("%sHas%s" % (ename, label), roles, "{0} has {1}", readings)
+        self.fk_source[ft["roles"][1]["id"]] = fk.columns[0]
         self.uniqueness(ft["id"], [ft["roles"][0]["id"]])
         ident = self.identifying_columns(table)
         self.map_concept(ft["id"], table, ident)
@@ -1106,24 +1163,25 @@ class Deriver:
         guessed = {name for name, _ in self.reading_guesses}
         if self.reading_guesses:
             self.report.refine(
-                "rule 10", "guess", "ring readings: " + _summarise(sorted(guessed)),
-                "A ring fact type -- both roles played by one type -- reads as nothing with "
-                "the placeholder (\"Atom has Atom\"), so its verb was read from the column "
-                "or the table name: %s.%s"
+                "rule 10", "guess", "readings read from names: " + _summarise(sorted(guessed)),
+                "A reading that says nothing was replaced by one read from the column or "
+                "the table name: a ring fact type (both roles played by one type, \"Atom "
+                "has Atom\"), or two fact types between the same pair of types that read "
+                "alike (\"Superhero has Colour\" twice). %s.%s"
                 % ("; ".join("%s reads \"%s\"" % (n, t) for n, t in self.reading_guesses),
                    " The hyphen binds an adjective to the object type (FORML 2 section 1.2): "
                    "`has manager- Employee` verbalises as \"at most one manager Employee\" "
                    "and a query says `has manager Employee`."
                    if any("-" in t for _, t in self.reading_guesses) else ""),
-                "Check each reads the right way round. A wrong guess here inverts a "
-                "hierarchy silently.")
+                "Check each. A wrong guess on a ring inverts a hierarchy silently, and a "
+                "wrong adjective attaches a fact to the wrong column.")
         if len(facts) > len(guessed):
             self.report.refine(
                 "rule 10", "guess", "all %d fact types" % len(facts)
                 if not guessed else "%d of %d fact types" % (len(facts) - len(guessed), len(facts)),
                 "Every predicate reading%s is a placeholder generated from table and column "
                 "names (\"{0} has {1}\"). None of them came from the database."
-                % (" but the ring readings above" if guessed else ""),
+                % (" but those above" if guessed else ""),
                 "Renaming predicates is the first refinement Halpin's chapter 8 names. Do it "
                 "in NORMA before the model is used for anything.")
         entities = [c for c in self.concepts if c["kind"] == "entity"]
