@@ -76,6 +76,17 @@ class Model:
                    (r["subject"] + " " + r["message"]).lower()
                    for r in self.report.refinements)
 
+    def references_of(self, table, column):
+        """What the role mapped to `table.column` references in the target table, if the
+        foreign key points somewhere other than the target's identifier."""
+        cols = {c["id"]: c for c in self.model["mapping"]["columns"]}
+        tables = {t["id"]: t["name"] for t in self.model["mapping"]["tables"]}
+        for m in self.model["mapping"]["roleMap"]:
+            if tables[m["table"]].casefold() == table.casefold() and \
+                    [cols[c]["name"].casefold() for c in m["columns"]] == [column.casefold()]:
+                return [cols[c]["name"] for c in m["references"]] if m.get("references") else None
+        return None
+
     def mapped_columns(self, role_suffix):
         for m in self.model.get("mapping", {}).get("roleMap", []):
             if m["role"].endswith(role_suffix):
@@ -291,6 +302,17 @@ CASES = [
   "CREATE TABLE person (id INTEGER PRIMARY KEY, nickname VARCHAR(9));",
   lambda m: m.reported("rule 10", "predicate reading")
             and m.reported("rule 10", "entity type names")),
+
+ # A foreign key may point at a unique column rather than the primary key. The BIRD pilot
+ # found 32 of 105 declared keys like this, every one joined to the wrong column -- silently.
+ ("mapping", "a foreign key to a unique column records the columns it references",
+  "CREATE TABLE card (id INTEGER PRIMARY KEY, uuid TEXT UNIQUE);"
+  "CREATE TABLE legality (id INTEGER PRIMARY KEY, uuid TEXT REFERENCES card(uuid));",
+  lambda m: m.references_of("legality", "uuid") == ["uuid"]),
+ ("mapping", "a foreign key to the primary key records nothing extra",
+  "CREATE TABLE dept (id INTEGER PRIMARY KEY);"
+  "CREATE TABLE emp (id INTEGER PRIMARY KEY, dept_id INTEGER REFERENCES dept(id));",
+  lambda m: m.references_of("emp", "dept_id") is None),
 
  ("mapping", "an absorbed attribute maps the entity role to the key and the value to its column",
   "CREATE TABLE person (person_id INTEGER PRIMARY KEY, nickname VARCHAR(40));",

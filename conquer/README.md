@@ -271,6 +271,7 @@ mean, and §6.1a removes the case where it bit in practice.
 | `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 121 cases. |
 | `tests/test_verbalise.py` | The sentence and each section of the `--explain` report. What it *says* is the contract, so the assertions name the wording. 40 cases. |
 | `tests/test_normalise.py` | The §8 normal form: 39 cases naming the text a rule produces, then the round trip over the whole operator suite — recompile the normalised text, same rows, fixed point. |
+| `tests/test_mapping.py` | **Does the SQL join the columns the schema says?** Builds a database whose identifiers collide on purpose, derives it, and checks rows both ways round. Exists because the BIRD pilot found a foreign key to a unique column joined to the primary key, returning plausible wrong rows. 16 cases. |
 | `tests/test_errors.py` | **What the compiler says when the query, or the model, is wrong.** Asserts the exception class *and* a phrase from the message — a mistyped name, an unbound variable, half-finished input, a mapping that does not hold together. 26 cases. |
 | `tests/cases/*.cases` | Query cases paired with reference SQL, checked row for row. |
 | `tests/compare.py` | Runs both sides and compares the result sets as multisets. |

@@ -65,6 +65,9 @@ echo
 python3 "$root/conquer/tests/test_errors.py" --model "$work/company.ccm.json"
 
 echo
+python3 "$root/conquer/tests/test_mapping.py"
+
+echo
 python3 "$root/core/tests/test_validate.py"
 
 echo
