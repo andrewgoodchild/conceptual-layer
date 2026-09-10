@@ -432,8 +432,18 @@ class Lexicon(Index):
         # A stopgap: reverse engineering emits one reading per fact type, never the inverse
         # reading order ORM normally carries, so a path can only be walked one way. Emitting
         # both orders in reverse/derive.py would remove this.
-        v = verb.strip().casefold()
-        return {"has": "is of", "have": "is of"}.get(v)
+        #
+        # A reading whose verb carries a bound adjective (rule 10: `has eye`, `has fifa api`)
+        # needs the adjective in its inverse too, or two fact types between the same pair of
+        # types become indistinguishable again going backwards -- which is how
+        # `Player is of PlayerAttribute` came to have no reading at all.
+        v = " ".join(verb.split()).casefold()
+        if v in ("has", "have"):
+            return "is of"
+        for lead in ("has ", "have "):
+            if v.startswith(lead):
+                return "is %s of" % v[len(lead):]
+        return None
 
 
 # --------------------------------------------------------------------------- parser

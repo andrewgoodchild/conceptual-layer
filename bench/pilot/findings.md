@@ -82,3 +82,14 @@ Recorded as the arms ran, fixed only after scoring so the run stays comparable.
     spellings, and gave up, recording the question as unanswerable. `ConnectedAtom` and
     `ConnectedAtomid2` would have worked and were never on screen. This is the cheapest fix
     on the list and it converts an "unanswerable" straight into an answer.
+
+12. **`is of` cannot be disambiguated.** When two fact types connect the same pair of types
+    (`PlayerAttribute` to `Player`, by api id and by fifa api id), the forward reading is now
+    distinct after the rule-10 work, but the *inverse* is not: `is of` fails with "no fact
+    type reads 'is of'" and there is no spelling that says which. Reported on the
+    european_football_2 re-run. The inverse verb is synthesised in `Lexicon._inverse_of` and
+    inherits nothing from the disambiguation; it should.
+
+13. **`DISTINCT` plus an ordering on a value that is not projected gives wrong rows
+    silently.** SQL's `SELECT DISTINCT` cannot order by a column outside the select list, and
+    the emitter does not notice. Reported on the european_football_2 re-run.

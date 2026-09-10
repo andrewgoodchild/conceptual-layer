@@ -228,12 +228,26 @@ class Context:
             identity = self.em.col_names(fact_entry["identifyingColumns"]) \
                 if fact_entry else cols
 
-            # The value in hand may be a foreign key that points at a column other than the
-            # one this role is mapped to -- `legalities.uuid` at `cards.uuid`, where entering
-            # `Card has CardId` is mapped to `cards.id`. Join on what the key actually
-            # references, or the join matches nothing (or, worse, the wrong rows).
+            # A foreign key may point at a column that is not the target's identifier, and
+            # then neither side of the join is what it looks like. Two directions:
+            #
+            #   forward   `Legality has Card has CardId`. The value in hand came from
+            #             `legalities.uuid`, which references `cards.uuid`; entering
+            #             `Card has CardId` is mapped to `cards.id`. Join on `cards.uuid`.
+            #   inverse   `Card is of Legality`. The value in hand is `cards.id`, the
+            #             identifier; the role being entered is `legalities.uuid`, which
+            #             references `cards.uuid`. Join to `cards.uuid`, not `cards.id`.
+            #
+            # Either way the referenced columns replace an identifier on one side. Get it
+            # wrong and the join matches nothing, or matches the wrong rows and says nothing.
+            join_cols, src_refs = cols, src.refs()
             far = self.em.col_names(src.references) if src.references else None
-            join_cols = far if far and len(far) == len(src.columns) else cols
+            if far and len(far) == len(src.columns):
+                join_cols = far
+            near = self.em.col_names(rmap["references"]) if rmap.get("references") else None
+            if near and src.alias and len(near) == len(cols) \
+                    and self.em.columns[rmap["references"][0]]["table"] == src.table:
+                src_refs = ["%s.%s" % (src.alias, _quote_ident(c)) for c in near]
 
             if src.table == target_table and src.columns == join_cols:
                 # Absorbed: the fact type lives in the entity's own table (binding-sql92 §2).
@@ -250,7 +264,7 @@ class Context:
                 # is reached by its own identifying columns, which makes the join functional:
                 # at most one row matches, so a second copy adds nothing. Without that test
                 # the join could fan out, and dropping a copy would change the multiset.
-                key = ((kind, target_table, tuple(join_cols), tuple(src.refs()))
+                key = ((kind, target_table, tuple(join_cols), tuple(src_refs))
                        if join_cols == identity else None)
                 alias = self.join_keys.get(key) if key is not None else None
                 if alias is None:
@@ -258,7 +272,7 @@ class Context:
                     with self.binding(self.p_join):
                         cond = " AND ".join(
                             "%s.%s = %s" % (alias, _quote_ident(c), ref)
-                            for c, ref in zip(join_cols, src.refs()))
+                            for c, ref in zip(join_cols, src_refs))
                     self.joins.append((kind, "%s AS %s" % (self.em.table_name(target_table),
                                                            alias), cond))
                     if key is not None:
