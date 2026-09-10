@@ -1265,6 +1265,11 @@
               "nullable": {
                 "type": "boolean",
                 "default": true
+              },
+              "isRowId": {
+                "type": "boolean",
+                "default": false,
+                "description": "The table's own row identity (SQLite rowid), registered as a column so a keyless table read under rule 1c can be identified. Dialect-specific."
               }
             }
           }

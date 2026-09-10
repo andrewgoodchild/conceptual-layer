@@ -321,7 +321,7 @@ def classify_keyless(table: Table) -> Tuple[str, Optional[dict]]:
         # Rule 1c, heuristic: one foreign key plus other columns. `examination(patient_id,
         # date, result, ...)` -- a set of facts about the referenced entity, with no key
         # declared over them. It is an entity type hanging off the referenced one, and the
-        # only identifier the catalogue supports is the whole row: a relation is a set of
+        # only identifier the catalogue supports is the row itself: a relation is a set of
         # tuples, so that is sound, if unlovely. Bird's step 9 finds the real key from the
         # data. Refusing this shape cost a BIRD database a quarter of its questions.
         return ENTITY, {"keyless": True, "fk": fks[0]}
@@ -391,7 +391,6 @@ class Deriver:
         self.infer = infer_undeclared_fks
         self.report = Report()
         self.reading_guesses: List[Tuple[str, str]] = []     # (fact type, reading as words)
-        self.row_identified: set = set()             # keyless tables identified by the whole row
         self.fk_source: Dict[str, str] = {}          # role id -> the column that named it
 
         self.concepts: List[dict] = []
@@ -594,11 +593,6 @@ class Deriver:
     def cols(self, table: Table, names: List[str]) -> List[str]:
         return [self.column_id[(table.name.casefold(), n.casefold())] for n in names]
 
-    def is_identity(self, table: Table, column: str) -> bool:
-        """Is this column part of what identifies a row: the key, or -- for a keyless table
-        read under rule 1c -- any column at all."""
-        return table.is_key(column) or table.name.casefold() in self.row_identified
-
     def identifying_columns(self, table: Table) -> List[str]:
         """The columns that identify an instance of this table's entity type.
 
@@ -695,9 +689,10 @@ class Deriver:
                 self.report.refine(
                     "rule 1c", "heuristic", table.name,
                     "No primary key, one foreign key (to %s) and other columns. Read as an "
-                    "entity type identified by its whole row -- a relation is a set of tuples, "
-                    "so every attribute is part of the identifier. Sound, but not what anyone "
-                    "means by a key." % extra["fk"].ref_table,
+                    "entity type identified by the row itself (SQLite's rowid, in the mapping "
+                    "as a column): a relation is a set of tuples, so that is sound, but it is "
+                    "not what anyone means by a key and it binds the model to this dialect."
+                    % extra["fk"].ref_table,
                     "Find the real key: --analyse-data reports the column combinations the "
                     "population makes unique. Then declare it.")
             elif kind == FACT and extra.get("keyless"):
@@ -812,9 +807,20 @@ class Deriver:
         self._add(entity)
         self.entity_of[table.name.casefold()] = eid
         if not table.primary_key:
-            # rule 1c: no key declared, so the whole row identifies the instance
-            self.identity_columns[table.name.casefold()] = [c.name for c in table.columns]
-            self.row_identified.add(table.name.casefold())
+            # Rule 1c: no key declared. The instance is identified by the row itself --
+            # SQLite's rowid, registered as a column of the mapping. NOT the whole row's
+            # columns: that made every attribute part of the identifier, so entering the
+            # type from elsewhere asserted every column non-null and silently dropped any
+            # row with a NULL in it (the BIRD pilot's thrombosis re-run caught this).
+            # A rowid is never null and never repeats. It is also SQLite's, and the
+            # mapping says so; another dialect binds its own row identity here.
+            tid = self.table_id[table.name.casefold()]
+            cid = "c.%s.rowid" % table.name
+            self.column_id[(table.name.casefold(), "rowid")] = cid
+            self.mapping["columns"].append({
+                "id": cid, "table": tid, "name": "rowid",
+                "dataType": {"name": "integer"}, "nullable": False, "isRowId": True})
+            self.identity_columns[table.name.casefold()] = ["rowid"]
         self.map_concept(eid, table, self.identifying_columns(table))
 
         key_cols = [table.column(c) for c in table.primary_key]
@@ -900,7 +906,7 @@ class Deriver:
                         len(table.primary_key) == len(fk.columns):
                     continue                          # the subtype's own key; rule 7 handles it
                 identifying = (not simple_pk
-                               and all(self.is_identity(table, c) for c in fk.columns))
+                               and all(table.is_key(c) for c in fk.columns))
                 self.make_fk_fact(table, eid, ename, fk, identifying)
                 continue
 
@@ -921,7 +927,7 @@ class Deriver:
             self.map_concept(ft["id"], table, ident)
             self.map_role(ft["roles"][0]["id"], table, ident)
             self.map_role(ft["roles"][1]["id"], table, [col.name])
-            if self.is_identity(table, col.name) and not simple_pk:
+            if table.is_key(col.name) and not simple_pk:
                 self.identity_roles[eid].append(ft["roles"][0]["id"])
 
         if not simple_pk and self.identity_roles.get(eid):

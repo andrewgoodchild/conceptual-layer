@@ -290,6 +290,41 @@ recorded here as available rather than taken.
   retrieval and self-correction. 57% is in the right region for a single-pass answer, but this
   is a comparison between two arms, not a leaderboard entry.
 
+## The blind pilot
+
+Everything above was authored by hand, with the schema in view, while building the compiler.
+`pilot/` is the other experiment: a hundred mini-dev questions, three arms, answered by
+fresh Sonnet agents that had never seen this repository or the language, with the gold SQL
+kept out of reach. Same model, same attempt budget, same feedback loop for every arm.
+
+| Arm | Correct of 100 | Could not express |
+|---|---|---|
+| direct SQL from DDL | 70 | 0 |
+| ConQuer from the model, as first run | 57 | 24 |
+| ConQuer, after the fixes the run forced | **70** | 1 |
+| SQL from DDL **plus the model in English** | 74 | 0 |
+
+On the 99 questions ConQuer can now express it ties direct SQL exactly, 70 each, with the
+same four-and-four split of disagreements; a model taught the language from one page wrote
+it as accurately as it wrote SQL, in 1.95 attempts against 1.25. The arm that beat the
+baseline is the third one: the conceptual model handed to a SQL writer as English is worth
+four points on its own, with no compiler in the loop.
+
+The 13-point gap in the first run was coverage, not authoring, and almost all of it was
+defects the pilot exposed rather than limits of the language: a foreign key to a unique
+column joined to the primary key (32 of the 105 keys in the dev set; silently wrong rows), a
+table with no primary key never modelled, a table with no declared keys losing its
+relationships, role names never shown to the author, and no way to put two whole-query
+values in one row. Each is fixed, tested and listed in `pilot/findings.md`, and the four
+affected databases were re-run with identical prompts to measure it. What is left is one
+question needing a nested aggregate inside arithmetic, and three answers that are probably
+right but take longer than two minutes, which is the pilot's first performance finding.
+
+Two caveats. Every arm tested its answers before submitting, so the loud-versus-quiet
+distinction collapsed and needs a no-feedback arm to measure. And keeping agents out of the
+rest of the repository, where the hand-written example queries live, rested on instruction
+rather than a wall; the gold SQL, which is what matters, was under my control absolutely.
+
 ## Files
 
 | | |
@@ -297,3 +332,4 @@ recorded here as available rather than taken.
 | `harness.py` | Runs both arms and the gold query, compares result sets, reports by difficulty and by failure stage. |
 | `california.json`, `toxicology.json` | The 70 questions with both arms' answers, and a reason recorded for every question ConQuer cannot express. |
 | `results-*.json` | Scored output, including the SQL the transpiler produced. |
+| `pilot/` | The blind three-arm run: sample, materials, every agent's answers, scorer, results at each stage, and the defects it found. |

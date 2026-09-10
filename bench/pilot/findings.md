@@ -112,3 +112,18 @@ Recorded as the arms ran, fixed only after scoring so the run stays comparable.
 | 11 | role names not discoverable | **fixed** — `--schema` lists them on any fact type where a type plays two roles |
 | 12 | `is of` cannot be disambiguated | **fixed** — `has X` inverts to `is X of` |
 | 13 | DISTINCT plus an ordering on an unprojected value | open |
+
+# Found by the re-runs
+
+14. **Rule 1c, first cut, dropped rows silently.** Identifying a keyless table by its whole
+    row made every column part of the identifier, so entering `Examination` from `Patient`
+    asserted every column non-null and returned 2 rows where the join has 70. The thrombosis
+    re-run agent caught it by cross-checking against SQLite directly. **Fixed**: the row is
+    identified by its rowid, registered in the mapping as a column (`isRowId`), and
+    `conquer/tests/test_mapping.py` holds a NULL row to prove it.
+
+15. **A correlated aggregate (`!x`) is emitted as an unindexed per-row subquery.** Three
+    codebase_community answers that are probably right take longer than two minutes on
+    40,000 users x 92,000 posts and are scored as loud failures. The compiler does not reorder
+    a cheap equality ahead of the correlated scan and does not use a join for what is a
+    GROUP BY. Open; the first real performance finding.

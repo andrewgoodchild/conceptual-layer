@@ -40,7 +40,11 @@ CREATE TABLE colour (id INTEGER PRIMARY KEY, colour TEXT);
 CREATE TABLE hero (id INTEGER PRIMARY KEY, name TEXT,
                    eye_colour_id INTEGER REFERENCES colour(id),
                    hair_colour_id INTEGER REFERENCES colour(id));
+CREATE TABLE patient (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE exam (patient_id INTEGER REFERENCES patient(id), result INTEGER);
 INSERT INTO card VALUES (1, 30, 'A'), (2, 1, 'B'), (3, 2, 'C');
+INSERT INTO patient VALUES (1, 'P'), (2, 'Q');
+INSERT INTO exam VALUES (1, NULL), (1, 5), (2, 7);
 INSERT INTO attr VALUES (1, 30, 90), (2, 30, 80), (3, 1, 70);
 INSERT INTO colour VALUES (1, 'Blue'), (2, 'Brown');
 INSERT INTO hero VALUES (1, 'X', 1, 2), (2, 'Y', 2, 1), (3, 'Z', 1, 1);
@@ -72,6 +76,17 @@ CASES = [
  ("a count agrees with the hand-written join",
   "THE COUNT OF Attr has Card",
   same_as("SELECT COUNT(*) FROM attr a JOIN card c ON c.api_id = a.api_id")),
+
+ # -- a keyless table (rule 1c) is identified by its row, so a NULL in it drops nothing ---
+ ("a keyless table's rows are all there",
+  "THE COUNT OF Exam", same_as("SELECT COUNT(*) FROM exam")),
+ ("entering it from the entity it hangs off does not demand every column be filled",
+  "THE COUNT OF Patient is of Exam", same_as("SELECT COUNT(*) FROM exam")),
+ ("and the join asserts nothing about columns the path never reads",
+  "THE COUNT OF Patient is of Exam", sql_lacks(r'"result" IS NOT NULL')),
+ ("reading a value still requires it, as it should",
+  "LIST r FROM Patient: 1 is of Exam has ExamResult r",
+  same_as("SELECT result FROM exam WHERE patient_id = 1 AND result IS NOT NULL")),
 
  # -- two foreign keys to one table read by their columns (rule 10), inverse included -------
  ("two fact types between the same types read apart: has eye",

@@ -1,0 +1,26 @@
+# The blind pilot
+
+One hundred BIRD mini-dev questions, stratified by difficulty and database, answered by
+fresh Sonnet agents that had never seen this repository, in three arms with identical attempt
+budgets and feedback loops. The gold SQL was absent from every working directory. Each arm's
+`try` command runs a candidate and shows rows, never correctness.
+
+| Arm | Sees | Writes |
+|---|---|---|
+| `direct` | the DDL | SQL |
+| `conquer` | the model's schema listing and a one-page primer | ConQuer |
+| `modelled` | the DDL and the model verbalised in FORML | SQL |
+
+| | |
+|---|---|
+| `questions.json` | the sample, with gold SQL (never copied into a working directory) |
+| `material/` | per-database DDL, schema listing, FORML; the primer |
+| `build.py` | makes one scratch directory per (arm, database) under `work/` |
+| `work/<arm>/<db>/answers.json` | what each agent wrote; `answers-before-*.json` the earlier runs |
+| `score.py` | BIRD's execution accuracy, plus loud vs quiet failure, per arm |
+| `results-before-fkfix.json` | as run |
+| `results-before-gaps.json` | after the foreign-key join fix, two databases re-run |
+| `results.json` | after the four coverage gaps, four databases re-run |
+| `findings.md` | every defect the pilot exposed, with its status |
+
+The numbers and what they mean are in `../README.md` under "The blind pilot".

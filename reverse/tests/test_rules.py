@@ -76,6 +76,15 @@ class Model:
                    (r["subject"] + " " + r["message"]).lower()
                    for r in self.report.refinements)
 
+    def identity_of(self, entity_name):
+        """The column names an entity type's instances are identified by in the mapping."""
+        e = self.concept(entity_name, "entity")
+        cols = {c["id"]: c for c in self.model["mapping"]["columns"]}
+        for m in self.model["mapping"]["conceptMap"]:
+            if e and m["concept"] == e["id"]:
+                return [cols[c]["name"] for c in m["identifyingColumns"]]
+        return None
+
     def references_of(self, table, column):
         """What the role mapped to `table.column` references in the target table, if the
         foreign key points somewhere other than the target's identifier."""
@@ -311,13 +320,17 @@ CASES = [
   "CREATE TABLE examination (id INTEGER REFERENCES patient(id), exam_date TEXT,"
   " thrombosis INTEGER);",
   lambda m: m.concept("Examination", "entity") is not None
-            and m.identifier("Examination") == 3
+            and m.identity_of("Examination") == ["rowid"]
             and any(m.players(c["name"]) == ["Examination", "Patient"]
                     for c in m.model["concepts"] if c["kind"] == "fact")),
+ ("rule 1c", "the row, not its columns: no attribute is part of the identifier",
+  "CREATE TABLE patient (id INTEGER PRIMARY KEY);"
+  "CREATE TABLE examination (id INTEGER REFERENCES patient(id), exam_date TEXT);",
+  lambda m: m.identifier("Examination") == 0),
  ("rule 1c", "and the report says the row is the identifier and where a real key comes from",
   "CREATE TABLE patient (id INTEGER PRIMARY KEY);"
   "CREATE TABLE examination (id INTEGER REFERENCES patient(id), exam_date TEXT);",
-  lambda m: m.reported("rule 1c", "whole row") and m.reported("rule 1c", "set of tuples")),
+  lambda m: m.reported("rule 1c", "rowid") and m.reported("rule 1c", "set of tuples")),
  ("rule 1", "no key and no foreign key is still a blocker",
   "CREATE TABLE log (msg TEXT, at TEXT);",
   lambda m: any(b["rule"] == "rule 1" and b["subject"] == "log" for b in m.report.blockers)),

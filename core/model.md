@@ -438,6 +438,11 @@ RelationalMapping
 `roleMap` may give several columns for one role: a role played by a compositely identified
 entity type maps to the whole foreign key.
 
+A column may carry `isRowId: true`: it is the table's own row identity (SQLite's `rowid`),
+registered so that a table with no declared key can still identify its instances (reverse
+engineering rule 1c). It exists in no `CREATE TABLE`, and it binds the mapping to the dialect
+that has it.
+
 `references` is present only when a role's columns are a foreign key pointing at columns that
 are *not* the target entity type's identifier -- `legalities.uuid` referencing `cards.uuid`
 while `cards` is keyed by `id`. The emitter joins on those columns instead of the identifier.

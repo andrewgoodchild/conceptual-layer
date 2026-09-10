@@ -13,7 +13,7 @@ answer, so they are counted separately:
 A language that trades the second for the first is doing something valuable even when its
 execution accuracy is no better.
 """
-import json, os, sqlite3, sys, collections
+import json, os, sqlite3, sys, collections, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -27,8 +27,18 @@ import sql as sql_mod             # noqa: E402
 ARMS = ["direct", "conquer", "modelled"]
 
 
+TIMEOUT = 120
+
+
 def rows(conn, statement, params=()):
-    return conn.execute(statement, params).fetchall()
+    """Run with a deadline. A query that does not finish in two minutes is a loud failure;
+    an author would see it hang."""
+    deadline = time.time() + TIMEOUT
+    conn.set_progress_handler(lambda: 1 if time.time() > deadline else 0, 20000)
+    try:
+        return conn.execute(statement, params).fetchall()
+    finally:
+        conn.set_progress_handler(None, 0)
 
 
 def bird_ex(got, want):
@@ -91,7 +101,9 @@ def main():
                     row["error"] = "%s: %s" % (type(e).__name__, e)
                     out.append(row); continue
                 except sqlite3.Error as e:
-                    row["outcome"] = "failed_loudly"; row["error"] = "sqlite: %s" % e
+                    row["outcome"] = "failed_loudly"
+                    row["error"] = ("timeout after %ds" % TIMEOUT) if "interrupted" in str(e) \
+                        else "sqlite: %s" % e
                     out.append(row); continue
                 row["rows"] = len(got)
                 row["outcome"] = "ok" if bird_ex(got, gold) else "wrong_quietly"
