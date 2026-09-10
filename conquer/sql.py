@@ -30,8 +30,12 @@ class SqlError(Exception):
 class Anchor:
     """Where a node's value lives: an alias and the columns in it."""
 
-    def __init__(self, alias: Optional[str], columns: List[str], table: Optional[str] = None):
+    def __init__(self, alias: Optional[str], columns: List[str], table: Optional[str] = None,
+                 references: Optional[List[str]] = None):
         self.alias, self.columns, self.table = alias, columns, table
+        # When this anchor holds a foreign key that points at something other than the
+        # target's identifier, `references` names the columns over there that it matches.
+        self.references = references
 
     def refs(self) -> List[str]:
         return ["%s.%s" % (self.alias, _quote_ident(c)) for c in self.columns] \
@@ -224,7 +228,14 @@ class Context:
             identity = self.em.col_names(fact_entry["identifyingColumns"]) \
                 if fact_entry else cols
 
-            if src.table == target_table and src.columns == cols:
+            # The value in hand may be a foreign key that points at a column other than the
+            # one this role is mapped to -- `legalities.uuid` at `cards.uuid`, where entering
+            # `Card has CardId` is mapped to `cards.id`. Join on what the key actually
+            # references, or the join matches nothing (or, worse, the wrong rows).
+            far = self.em.col_names(src.references) if src.references else None
+            join_cols = far if far and len(far) == len(src.columns) else cols
+
+            if src.table == target_table and src.columns == join_cols:
                 # Absorbed: the fact type lives in the entity's own table (binding-sql92 §2).
                 self.anchors[s["to"]] = Anchor(src.alias, identity, target_table)
                 if s.get("join") == "outer":
@@ -239,15 +250,15 @@ class Context:
                 # is reached by its own identifying columns, which makes the join functional:
                 # at most one row matches, so a second copy adds nothing. Without that test
                 # the join could fan out, and dropping a copy would change the multiset.
-                key = ((kind, target_table, tuple(cols), tuple(src.refs()))
-                       if cols == identity else None)
+                key = ((kind, target_table, tuple(join_cols), tuple(src.refs()))
+                       if join_cols == identity else None)
                 alias = self.join_keys.get(key) if key is not None else None
                 if alias is None:
                     alias = self.em.alias(self.em.table(target_table)["name"])
                     with self.binding(self.p_join):
                         cond = " AND ".join(
                             "%s.%s = %s" % (alias, _quote_ident(c), ref)
-                            for c, ref in zip(cols, src.refs()))
+                            for c, ref in zip(join_cols, src.refs()))
                     self.joins.append((kind, "%s AS %s" % (self.em.table_name(target_table),
                                                            alias), cond))
                     if key is not None:
@@ -257,7 +268,7 @@ class Context:
         else:
             fact = self.anchor_for(s["from"], union)
             # An exit is a column read in the row already in hand: never a join.
-            anchor = Anchor(fact.alias, cols, fact.table)
+            anchor = Anchor(fact.alias, cols, fact.table, rmap.get("references"))
 
             # ...but reading a role asserts the fact instance HAS that role filled. When the
             # fact type is absorbed into the entity's table, no join enforces that, so a NULL

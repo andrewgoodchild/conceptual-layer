@@ -571,6 +571,17 @@ class Deriver:
                 "id": cid, "table": tid, "name": col.name,
                 "dataType": conceptual_type(col.data_type), "nullable": col.nullable})
 
+    def fk_reference(self, fk) -> Optional[Tuple[str, List[str]]]:
+        """The target table and columns a foreign key points at, when they are not that
+        table's identifier. 32 of the 105 foreign keys in the BIRD dev set are like this."""
+        target = self.catalog.table(fk.ref_table)
+        if target is None or not fk.ref_columns or any(c is None for c in fk.ref_columns):
+            return None
+        identity = [c.casefold() for c in self.identifying_columns(target)]
+        if [c.casefold() for c in fk.ref_columns] == identity:
+            return None
+        return (target, list(fk.ref_columns))
+
     def cols(self, table: Table, names: List[str]) -> List[str]:
         return [self.column_id[(table.name.casefold(), n.casefold())] for n in names]
 
@@ -590,10 +601,18 @@ class Deriver:
             "concept": concept_id, "table": self.table_id[table.name.casefold()],
             "identifyingColumns": self.cols(table, identifying)})
 
-    def map_role(self, role_id: str, table: Table, columns: List[str]):
-        self.mapping["roleMap"].append({
-            "role": role_id, "table": self.table_id[table.name.casefold()],
-            "columns": self.cols(table, columns)})
+    def map_role(self, role_id: str, table: Table, columns: List[str],
+                 references: Optional[Tuple[str, List[str]]] = None):
+        """`references` is (target table, its columns) when this role is a foreign key whose
+        target is NOT the target entity's identifier -- `legalities.uuid` referencing
+        `cards.uuid` while `cards` is keyed by `id`. Without it the emitter would join the
+        value to the target's identifier and match nothing, or worse, match the wrong rows."""
+        entry = {"role": role_id, "table": self.table_id[table.name.casefold()],
+                 "columns": self.cols(table, columns)}
+        if references is not None:
+            target, cols = references
+            entry["references"] = self.cols(target, cols)
+        self.mapping["roleMap"].append(entry)
 
     # -- passes ------------------------------------------------------------
 
@@ -889,7 +908,7 @@ class Deriver:
         ident = self.identifying_columns(table)
         self.map_concept(ft["id"], table, ident)
         self.map_role(ft["roles"][0]["id"], table, ident)
-        self.map_role(ft["roles"][1]["id"], table, fk.columns)
+        self.map_role(ft["roles"][1]["id"], table, fk.columns, self.fk_reference(fk))
         if identifying:
             # A weak entity is identified partly by its parent, so the role facing the parent
             # belongs in the preferred identifier. Without this the identifier silently loses
@@ -934,7 +953,7 @@ class Deriver:
         spanning = self.uniqueness(ft["id"], [r["id"] for r in ft["roles"]])
         self.map_concept(ft["id"], table, key_columns)
         for role, (_, fk) in zip(ft["roles"], players):
-            self.map_role(role["id"], table, fk.columns)
+            self.map_role(role["id"], table, fk.columns, self.fk_reference(fk))
 
         covered = {c.casefold() for fk in fks for c in fk.columns}
         extra = [c for c in table.columns if c.name.casefold() not in covered]

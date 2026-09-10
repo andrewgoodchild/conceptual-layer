@@ -1317,6 +1317,13 @@
                 "items": {
                   "$ref": "#/$defs/ref"
                 }
+              },
+              "references": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/ref"
+                }
               }
             }
           }

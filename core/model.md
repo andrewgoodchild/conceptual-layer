@@ -431,11 +431,18 @@ RelationalMapping
   tables      : [{ id, name, schema? }]
   columns     : [{ id, table: TableRef, name, dataType, nullable: boolean }]
   conceptMap  : [{ concept: ConceptRef, table: TableRef, identifyingColumns: ColumnRef[] }]
-  roleMap     : [{ role: RoleRef, table: TableRef, columns: ColumnRef[] }]
+  roleMap     : [{ role: RoleRef, table: TableRef, columns: ColumnRef[],
+                   references?: ColumnRef[] }]
 ```
 
 `roleMap` may give several columns for one role: a role played by a compositely identified
 entity type maps to the whole foreign key.
+
+`references` is present only when a role's columns are a foreign key pointing at columns that
+are *not* the target entity type's identifier -- `legalities.uuid` referencing `cards.uuid`
+while `cards` is keyed by `id`. The emitter joins on those columns instead of the identifier.
+Without it the join silently matches the wrong rows, or none: 32 of the 105 declared foreign
+keys in the BIRD development set point somewhere other than a primary key.
 
 This part is the A5 resolution and has no ORMCore counterpart at all. `ORM2Core.xsd` stops at
 the conceptual schema; the `ORM2` document element is an open container of `##other` namespace

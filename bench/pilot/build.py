@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Build one scratch directory per (arm, database) for the pilot.
+
+Each directory holds only what that arm is allowed to see: the questions without their gold
+SQL, the material the arm is defined by, and a `try` command that runs a candidate answer and
+shows what it returns. Nothing in a scratch directory reveals whether an answer is right --
+`try` shows rows, exactly what a developer sees, and the same for every arm.
+"""
+import json, os, shutil, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+DBS = os.path.join(ROOT, "bench/bird/minidev/MINIDEV/dev_databases")
+MAT = os.path.join(HERE, "material")
+
+ARMS = {
+    "direct":   ["ddl"],                 # SQL from the physical schema
+    "conquer":  ["schema", "primer"],    # ConQuer from the conceptual model
+    "modelled": ["ddl", "forml"],        # SQL from the physical schema PLUS the model in prose
+}
+
+TRY_SQL = """#!/bin/sh
+# Run a candidate SQL statement and show what it returns. Says nothing about correctness.
+exec sqlite3 -header -readonly "$DB" "$1"
+"""
+
+TRY_CQ = """#!/bin/sh
+# Run a candidate ConQuer query: the interpretation, then the rows. Says nothing about
+# correctness. Add --sql-only to see the SQL it compiles to.
+exec python3 "$CQ" "$MODEL" --db "$DB" --check --limit 20 "$@"
+"""
+
+
+def main():
+    qs = json.load(open(os.path.join(HERE, "questions.json")))
+    work = os.path.join(HERE, "work")
+    shutil.rmtree(work, ignore_errors=True)
+    made = []
+    for arm, wants in ARMS.items():
+        for db in sorted({q["db_id"] for q in qs}):
+            mine = [q for q in qs if q["db_id"] == db]
+            d = os.path.join(work, arm, db)
+            os.makedirs(d)
+            # questions, stripped of the gold SQL and of the difficulty label
+            json.dump([{"question_id": q["question_id"], "question": q["question"],
+                        "evidence": q["evidence"]} for q in mine],
+                      open(os.path.join(d, "questions.json"), "w"), indent=1)
+            for w in wants:
+                src = {"ddl": "%s.ddl.sql" % db, "schema": "%s.schema.txt" % db,
+                       "forml": "%s.forml.md" % db, "primer": "conquer-primer.md"}[w]
+                shutil.copy(os.path.join(MAT, src), os.path.join(d, src))
+            dbfile = os.path.join(DBS, db, db + ".sqlite")
+            script = TRY_CQ if arm == "conquer" else TRY_SQL
+            env = 'DB="%s"\n' % dbfile
+            if arm == "conquer":
+                env += 'CQ="%s"\nMODEL="%s"\n' % (
+                    os.path.join(ROOT, "conquer/conquer.py"),
+                    os.path.join(ROOT, "bench/models/%s.ccm.json" % db))
+            body = script.split("\n", 1)
+            open(os.path.join(d, "try"), "w").write(body[0] + "\n" + env + body[1])
+            os.chmod(os.path.join(d, "try"), 0o755)
+            json.dump([], open(os.path.join(d, "answers.json"), "w"))
+            made.append((arm, db, len(mine)))
+    for arm in ARMS:
+        n = sum(c for a, _, c in made if a == arm)
+        print("%-10s %2d batches, %3d questions" % (arm, sum(1 for a, _, _ in made if a == arm), n))
+
+
+if __name__ == "__main__":
+    main()
