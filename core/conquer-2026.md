@@ -129,6 +129,23 @@ identifier, a string. The compiler did exactly what it was told. A CAUTION here 
 and would have caught it before the query ran: *an aggregate over an entity type aggregates its
 identifier, which is rarely what is meant.*
 
+## 10. Several whole-query scalars side by side
+
+**Weight: not counted in the 500-query sweep, which only measured constructs. Two of the
+hundred questions in the blind pilot (`bench/pilot/`) needed it and had no way to say it.**
+
+"What is the average of the up votes and the average user age for users creating more than
+10 posts?" wants two numbers in one row. "The difference between A and B, and between B and
+C" wants three. Each is a whole-query aggregate; ConQuer-92 has `LIST … FROM <path>` for
+several values *of the same thing* and a bare aggregate for one value of nothing, and nothing
+for several values of nothing. Item 7 did not cover it: that aggregates *over* a grouping,
+this sits aggregates *beside* each other.
+
+**Change.** `LIST e1, e2, …` with no `FROM`, where every item is closed — an aggregate, a
+constant, or arithmetic, a call or a conditional over those. Each item lowers as a whole query
+of its own and the result is one row. A list with a name to bind still needs a path to bind it,
+and says so.
+
 ## Not on the list, and why
 
 - **`BETWEEN`** (29): two comparisons in a `WHERE` say the same thing. Sugar, later.
@@ -150,6 +167,7 @@ identifier, which is rarely what is meant.*
 | 7 nested aggregation | **done** — `THE AVERAGE c IN (… GROUPED BY d AS c)`; the inner grouping is emitted as a derived table. BIRD Q197's shape |
 | 8 limits elsewhere | **done** — `PER x` (a window function) and `(LIST … THE FIRST n)` as a bag with its own limit. Q41's and Q244's shapes. The bag is wrapped as a derived table because in a compound SELECT the LIMIT would otherwise bind to the EXCEPT |
 | 9 `--explain` caution on aggregates over entity types | **done** — *"This takes the maximum of Frpm -- an entity type -- which means the maximum of its identifier"*. And `--normalise` now prints the query back in the report's §8 normal form, so what the compiler understood can be read in ConQuer as well as in English |
+| 10 whole-query scalars side by side | **done** — `LIST THE COUNT OF A, THE COUNT OF B`, no FROM. Found by the blind pilot, not the sweep |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect
 spelling, so the emitter knows nothing about division or dates.

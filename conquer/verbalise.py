@@ -127,6 +127,14 @@ class Verbaliser:
     # -- the walk ----------------------------------------------------------
 
     def query(self, q: cq.Query) -> Interpretation:
+        if q.body is None:
+            # a row of whole-query scalars, each read back on its own
+            self.out.sentence.append("List, side by side:")
+            for i, (_, spec) in enumerate(q.projections):
+                if i:
+                    self.out.sentence.append(";")
+                self.path(spec, None)
+            return self.out
         if q.projections:
             self.out.sentence.append("List")
             self.out.sentence.append(", ".join(n for n, _ in q.projections))

@@ -1018,7 +1018,9 @@ def _lower_query(self, query, block):
     level and, unchanged, for a `(LIST ...)` standing as a bag (conquer-2026.md §8)."""
     lo = self
     gathered = []
-    if isinstance(query.body, cq.Confluence):
+    if query.body is None:
+        head = tail = None                  # a row of whole-query scalars: no path at all
+    elif isinstance(query.body, cq.Confluence):
         head, tail = lo.lower(block, query.body.base)
         gathered = lo.lower_confluence(block, query.body, head)
     else:
@@ -1027,7 +1029,9 @@ def _lower_query(self, query, block):
     if query.projections:
         for name, spec in query.projections:
             node = None
-            if isinstance(spec, cq.Conditional):
+            if query.body is None:
+                node, _ = lo.lower(block, spec)     # each item is a whole query of its own
+            elif isinstance(spec, cq.Conditional):
                 node = lo.scalar_value(block, spec)
             elif isinstance(spec, (cq.Arith, cq.Call)):
                 node = lo.scalar(block, spec)

@@ -677,6 +677,21 @@ CASES = [
  ("reading an optional role requires it (binding-sql92 section 6.1a)",
   "LIST n FROM Employee [has EmployeeName n] has EmployeeSalary",
   same_as("SELECT emp_name FROM employee WHERE salary IS NOT NULL")),
+
+ # -- conquer-2026 §10: several whole-query scalars side by side -------------------------
+ # BIRD asks "the difference between A and B, and between B and C" in one breath; the pilot's
+ # ConQuer arm had no way to answer in one row.
+ ("2026  a LIST of whole-query scalars needs no FROM",
+  "LIST THE COUNT OF Employee, THE COUNT OF Department",
+  same_as("SELECT (SELECT COUNT(*) FROM employee), (SELECT COUNT(*) FROM department)")),
+ ("2026  each item may be an expression over aggregates",
+  "LIST THE COUNT OF Employee [has EmployeeGender: 'F'] * 100 / THE COUNT OF Employee, "
+  "THE MAXIMUM Employee has EmployeeSalary - THE MINIMUM Employee has EmployeeSalary",
+  same_as("SELECT (SELECT COUNT(*) FROM employee WHERE gender = 'F') * 100.0 "
+          "/ (SELECT COUNT(*) FROM employee), "
+          "(SELECT MAX(salary) FROM employee) - (SELECT MIN(salary) FROM employee)")),
+ ("2026  a list with a name to bind still needs a path to bind it",
+  "LIST n, THE COUNT OF Department", refuses("neither a type")),
 ]
 
 

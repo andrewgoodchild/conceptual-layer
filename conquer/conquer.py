@@ -53,10 +53,24 @@ def describe(model):
         names = sorted(c["name"] for c in model["concepts"] if c["kind"] == kind)
         lines += ["  %s (%d): %s" % (label, len(names), ", ".join(names)), ""]
     lines += ["Predicate readings (the verb parts a path may use):", ""]
+    rings = []
     for c in sorted((c for c in model["concepts"] if c["kind"] == "fact"),
                     key=lambda c: c["name"]):
-        lines.append("  %-28s %s" % (c["name"], lex.verbalise(c)))
+        line = "  %-28s %s" % (c["name"], lex.verbalise(c))
+        players = [r["player"] for r in c.get("roles", [])]
+        if len(set(players)) < len(players):
+            # one type plays two roles: the reading alone cannot say which is which, and
+            # Appendix B.2's role reference is how a query says it -- so name the roles
+            names = [r.get("name") or "?" for r in c["roles"]]
+            line += "   roles: " + ", ".join(names)
+            rings.append((c, names))
+        lines.append(line)
     lines += ["", "Verb parts in this schema: " + ", ".join(sorted(lex.verbs)), ""]
+    if rings:
+        c, names = rings[0]
+        lines += ["A fact type whose roles are played by the same type is walked by role "
+                  "name where the reading cannot say which role is meant: `has %s`, "
+                  "`is of %s`. Its own reading walks it forward." % (names[0], names[-1]), ""]
     return "\n".join(lines)
 
 

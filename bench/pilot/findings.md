@@ -93,3 +93,22 @@ Recorded as the arms ran, fixed only after scoring so the run stays comparable.
 13. **`DISTINCT` plus an ordering on a value that is not projected gives wrong rows
     silently.** SQL's `SELECT DISTINCT` cannot order by a column outside the select list, and
     the emitter does not notice. Reported on the european_football_2 re-run.
+
+
+# Status, after the fixes the pilot forced
+
+| # | Defect | |
+|---|---|---|
+| 1 | schema listing prints the binding hyphen | **fixed** — `Index.verbalise` unbinds |
+| 2 | denotation on an entity resolves against a surrogate id, silently | open |
+| 3 | crash `KeyError: 'calc13'` with WHERE mid-path before a grouped aggregate | open |
+| 4 | restated aggregate path cross-joins silently | open |
+| 5 | `THE AVERAGE x IN <path>` rejects an expression target | open (the `AS` form works; primer should teach it) |
+| 6 | `THE COUNT OF <path> BUT NOT …` does not parse | open |
+| 7 | table with no primary key and one foreign key never modelled | **fixed** — rule 1c, identified by the whole row |
+| 8 | table with no declared foreign keys loses its relationships | **fixed on request** — `--infer-fks` now applies rule 9 |
+| 9 | independent scalar aggregates cannot be projected side by side | **fixed** — `LIST e1, e2` with no FROM, conquer-2026 §10 |
+| 10 | foreign key to a unique column joined to the primary key | **fixed**, both directions, with tests |
+| 11 | role names not discoverable | **fixed** — `--schema` lists them on any fact type where a type plays two roles |
+| 12 | `is of` cannot be disambiguated | **fixed** — `has X` inverts to `is X of` |
+| 13 | DISTINCT plus an ordering on an unprojected value | open |

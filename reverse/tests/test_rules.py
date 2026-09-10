@@ -23,14 +23,14 @@ import catalog as catalog_mod    # noqa: E402
 import derive as derive_mod      # noqa: E402
 
 
-def build(ddl):
+def build(ddl, infer=False):
     path = tempfile.mktemp(suffix=".sqlite")
     conn = sqlite3.connect(path)
     conn.executescript(ddl)
     conn.commit()
     conn.close()
     try:
-        return derive_mod.derive(catalog_mod.from_sqlite(path))
+        return derive_mod.derive(catalog_mod.from_sqlite(path), infer_undeclared_fks=infer)
     finally:
         os.unlink(path)
 
@@ -303,6 +303,55 @@ CASES = [
   lambda m: m.reported("rule 10", "predicate reading")
             and m.reported("rule 10", "entity type names")),
 
+ # Rule 1c: no primary key, one foreign key, other columns. The shape of BIRD's
+ # thrombosis_prediction.Examination, which used to be a blocker and cost a quarter of that
+ # database's questions.
+ ("rule 1c", "a keyless table with one foreign key is an entity type identified by its row",
+  "CREATE TABLE patient (id INTEGER PRIMARY KEY, name TEXT);"
+  "CREATE TABLE examination (id INTEGER REFERENCES patient(id), exam_date TEXT,"
+  " thrombosis INTEGER);",
+  lambda m: m.concept("Examination", "entity") is not None
+            and m.identifier("Examination") == 3
+            and any(m.players(c["name"]) == ["Examination", "Patient"]
+                    for c in m.model["concepts"] if c["kind"] == "fact")),
+ ("rule 1c", "and the report says the row is the identifier and where a real key comes from",
+  "CREATE TABLE patient (id INTEGER PRIMARY KEY);"
+  "CREATE TABLE examination (id INTEGER REFERENCES patient(id), exam_date TEXT);",
+  lambda m: m.reported("rule 1c", "whole row") and m.reported("rule 1c", "set of tuples")),
+ ("rule 1", "no key and no foreign key is still a blocker",
+  "CREATE TABLE log (msg TEXT, at TEXT);",
+  lambda m: any(b["rule"] == "rule 1" and b["subject"] == "log" for b in m.report.blockers)),
+
+ # Rule 9 applied on request. debit_card_specializing declares no foreign keys at all, and
+ # the pilot lost half its questions there for want of them.
+ ("rule 9", "an undeclared foreign key is applied when --infer-fks asks and the name is unique",
+  "CREATE TABLE customers (CustomerID INTEGER PRIMARY KEY, segment TEXT);"
+  "CREATE TABLE transactions (TransactionID INTEGER PRIMARY KEY, CustomerID INTEGER,"
+  " amount REAL);",
+  lambda m: any(m.players(c["name"]) == ["Transaction", "Customer"]
+                for c in m.model["concepts"] if c["kind"] == "fact")
+            and m.reported("rule 9", "Applied because --infer-fks"),
+  {"infer": True}),
+ ("rule 9", "and never applied by default",
+  "CREATE TABLE customers (CustomerID INTEGER PRIMARY KEY, segment TEXT);"
+  "CREATE TABLE transactions (TransactionID INTEGER PRIMARY KEY, CustomerID INTEGER,"
+  " amount REAL);",
+  lambda m: not any(m.players(c["name"]) == ["Transaction", "Customer"]
+                    for c in m.model["concepts"] if c["kind"] == "fact")),
+ ("rule 9", "a name that matches several tables' keys is left alone, and said so",
+  "CREATE TABLE a (id INTEGER PRIMARY KEY); CREATE TABLE b (id INTEGER PRIMARY KEY);"
+  "CREATE TABLE c (cid INTEGER PRIMARY KEY, id INTEGER);",
+  lambda m: not any(m.players(x["name"]) in (["C", "A"], ["C", "B"])
+                    for x in m.model["concepts"] if x["kind"] == "fact")
+            and m.reported("rule 9", "not applied"),
+  {"infer": True}),
+ ("rule 9", "a name match with a different type is not a reference",
+  "CREATE TABLE customers (CustomerID INTEGER PRIMARY KEY);"
+  "CREATE TABLE notes (NoteID INTEGER PRIMARY KEY, CustomerID TEXT);",
+  lambda m: not any(m.players(c["name"]) == ["Note", "Customer"]
+                    for c in m.model["concepts"] if c["kind"] == "fact"),
+  {"infer": True}),
+
  # A foreign key may point at a unique column rather than the primary key. The BIRD pilot
  # found 32 of 105 declared keys like this, every one joined to the wrong column -- silently.
  ("mapping", "a foreign key to a unique column records the columns it references",
@@ -354,9 +403,11 @@ def main(argv=None):
     cases = [c for c in CASES
              if not args.only or args.only.lower() in (c[0] + " " + c[1]).lower()]
     passed = 0
-    for rule, what, ddl, check in cases:
+    for case in cases:
+        rule, what, ddl, check = case[:4]
+        opts = case[4] if len(case) > 4 else {}
         try:
-            model, report = build(ddl)
+            model, report = build(ddl, **opts)
             ok = bool(check(Model(model, report)))
             detail = ""
         except Exception as e:                       # a rule that raises is a failure

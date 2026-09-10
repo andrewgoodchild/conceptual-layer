@@ -678,6 +678,20 @@ class Parser:
         self.expect_punct(")")
         return SubQuery(q)
 
+    @staticmethod
+    def _closed(expr) -> bool:
+        """A scalar with nothing left to bind: an aggregate, a constant, or arithmetic, a call
+        or a conditional over those. A list of such things needs no path to be listed FROM."""
+        if isinstance(expr, (Aggregate, Constant)):
+            return True
+        if isinstance(expr, Arith):
+            return Parser._closed(expr.left) and Parser._closed(expr.right)
+        if isinstance(expr, Call):
+            return all(Parser._closed(a) for a in expr.args)
+        if isinstance(expr, Conditional):
+            return Parser._closed(expr.then) and Parser._closed(expr.otherwise)
+        return False
+
     def _parse_query_parts(self) -> Query:
         projections = []
         if self.try_phrase("LIST"):
@@ -685,6 +699,13 @@ class Parser:
             items = self._try_projection_list()
             if items is not None and self.try_phrase("FROM"):
                 projections = items
+            elif items is not None and len(items) > 1 \
+                    and all(e is not None and self._closed(e) for _, e in items) \
+                    and (self.eof() or (self.peek().kind == "punct" and self.peek().text == ")")):
+                # Several whole-query scalars side by side (conquer-2026.md §10): `LIST THE
+                # COUNT OF A, THE COUNT OF B`. There is no path to list them FROM; each item is
+                # a whole query of its own and the result is one row.
+                return Query(body=None, projections=items)
             else:
                 self.i = save
         # §7.5's IF chooses between BAGS and is refused (UNLOWERED). The scalar IF of

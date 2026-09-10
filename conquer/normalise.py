@@ -680,7 +680,8 @@ class Normaliser:
             # a whole-query expression: `THE COUNT OF ... / THE COUNT OF ...`. No path, so no
             # LIST ... FROM; the projection is the query.
             pj = block.get("projections", [])
-            return re.sub(r"\s+", " ", ", ".join(self.top(block, p["source"]) for p in pj))
+            text = ", ".join(self.top(block, p["source"]) for p in pj)
+            return re.sub(r"\s+", " ", ("LIST " + text) if len(pj) > 1 else text)
         # a projected node the author did not name is called what the column is called,
         # when that is a usable variable name; otherwise it gets a fresh one
         taken = {self.cname(c).casefold() for c in self.ix.concepts} | {

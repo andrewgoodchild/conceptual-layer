@@ -9,8 +9,13 @@ dbs="$bird/minidev/MINIDEV/dev_databases"
 [ -d "$dbs" ] || "$here/fetch.sh" "$bird"
 mkdir -p "$here/models"
 
-for db in california_schools toxicology; do
-  python3 "$root/reverse/reverse.py" "$dbs/$db/$db.sqlite" -o "$here/models" -n "$db"
+# Every dev database, with rule 9 applied (--infer-fks): debit_card_specializing declares no
+# foreign keys at all, and without the guess half its questions cannot be asked. Each
+# inferred key is listed in the database's report as the guess it is.
+for db in "$dbs"/*/; do
+  db=$(basename "$db")
+  python3 "$root/reverse/reverse.py" "$dbs/$db/$db.sqlite" -o "$here/models" -n "$db" \
+          --infer-fks || true
 done
 
 for cases in california toxicology; do

@@ -51,6 +51,7 @@ alone.
 | # | Catalog | ORM | Confidence | Applied? |
 |---|---|---|---|---|
 | 1 | Table with its own primary key | `EntityType`; simple key becomes the reference mode, composite key an external uniqueness constraint | sound | yes |
+| 1c | No primary key, **one** foreign key, other columns | entity type hanging off the referenced one, identified by its whole row (a relation is a set of tuples). BIRD's `Examination` table; a blocker until the pilot measured what that cost | heuristic | yes, **reported**; `--analyse-data` finds the real key |
 | 2 | Non-key, non-FK column | binary fact type to a value type; mandatory iff `NOT NULL` | sound | yes |
 | 3 | Foreign key | binary fact type to the referenced entity type | sound | yes |
 | 4 | Key wholly foreign keys (2+) | n-ary fact type; objectified if it carries non-key columns or anything references it | sound *if keys are declared* | yes |
@@ -58,7 +59,7 @@ alone.
 | 6 | `CHECK (c IN …)`, `CHECK (c BETWEEN …)` | value restriction | sound | yes (anything else reported) |
 | 7 | Key is a single FK to another PK | subtype | heuristic | yes, **reported** |
 | 8 | Discriminator column + nullable groups | subtypes flattened into one table | heuristic | **reported only** |
-| 9 | Column name matches another table's PK, no FK declared | fact type | guess | **reported only**, and only with `--infer-fks` |
+| 9 | Column name matches exactly one other table's single PK, same type, no FK declared | fact type | guess | **on request**: `--infer-fks` applies it and reports each one; a name matching several tables, or a type mismatch, is reported and left alone |
 | 10 | Names: singularisation, prefix stripping, abbreviations, readings | every name in the model | guess | yes, **all reported** |
 
 Rule 4 is the one hard prerequisite. It fails **silently** on a database with no declared

@@ -341,6 +341,7 @@ belong in a review step.
 |---|---|---|---|
 | 1 | Table with its own primary key | `EntityType`, `PreferredIdentifier` = the key columns | sound |
 | 1b | No primary key, 2+ foreign keys, plus other columns | association over the foreign keys, objectified by the rest. Identifying it by those foreign keys is an *assumption* the catalog does not make, and the report says so | heuristic |
+| 1c | No primary key, one foreign key, plus other columns | entity type hanging off the referenced one, identified by its **whole row** — sound by the same set-of-tuples argument as 4d, and not what anyone means by a key. Bird's step 9 finds the real one from the data | heuristic |
 | 2 | Non-key column `c` of table `T` | binary `FactType` T–c, `Player` = the column's value type; mandatory iff `NOT NULL`; uniqueness on the T role | sound |
 | 3 | Foreign key column | binary `FactType`, `Player` of the far role = the referenced `EntityType` | sound |
 | 4 | Table whose key is wholly foreign keys | n-ary `FactType`; objectified if anything references it | sound if keys declared |

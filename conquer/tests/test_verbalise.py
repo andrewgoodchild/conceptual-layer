@@ -38,6 +38,9 @@ def validates():        return ("validates", None)
 
 
 CASES = [
+ ("a row of whole-query scalars is read back item by item",
+  "LIST THE COUNT OF Employee, THE COUNT OF Department",
+  says("List, side by side: the number of each Employee ; the number of each Department")),
  ("a plain path reads as a sentence",
   "Employee has EmployeeName", says("each Employee has EmployeeName")),
 

@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Optional, Tuple
 
-from catalog import Catalog, Table
+from catalog import Catalog, ForeignKey, Table
 
 # --------------------------------------------------------------------------- naming (rule 10)
 
@@ -317,6 +317,14 @@ def classify_keyless(table: Table) -> Tuple[str, Optional[dict]]:
     position = {c.name.casefold(): i for i, c in enumerate(table.columns)}
     fks = sorted(table.foreign_keys,
                  key=lambda fk: min(position.get(c.casefold(), 99) for c in fk.columns))
+    if len(fks) == 1 and len(table.columns) > len(fks[0].columns):
+        # Rule 1c, heuristic: one foreign key plus other columns. `examination(patient_id,
+        # date, result, ...)` -- a set of facts about the referenced entity, with no key
+        # declared over them. It is an entity type hanging off the referenced one, and the
+        # only identifier the catalogue supports is the whole row: a relation is a set of
+        # tuples, so that is sound, if unlovely. Bird's step 9 finds the real key from the
+        # data. Refusing this shape cost a BIRD database a quarter of its questions.
+        return ENTITY, {"keyless": True, "fk": fks[0]}
     if len(fks) < 2:
         return UNKEYED, None
     covered = {c.casefold() for fk in fks for c in fk.columns}
@@ -383,6 +391,7 @@ class Deriver:
         self.infer = infer_undeclared_fks
         self.report = Report()
         self.reading_guesses: List[Tuple[str, str]] = []     # (fact type, reading as words)
+        self.row_identified: set = set()             # keyless tables identified by the whole row
         self.fk_source: Dict[str, str] = {}          # role id -> the column that named it
 
         self.concepts: List[dict] = []
@@ -585,6 +594,11 @@ class Deriver:
     def cols(self, table: Table, names: List[str]) -> List[str]:
         return [self.column_id[(table.name.casefold(), n.casefold())] for n in names]
 
+    def is_identity(self, table: Table, column: str) -> bool:
+        """Is this column part of what identifies a row: the key, or -- for a keyless table
+        read under rule 1c -- any column at all."""
+        return table.is_key(column) or table.name.casefold() in self.row_identified
+
     def identifying_columns(self, table: Table) -> List[str]:
         """The columns that identify an instance of this table's entity type.
 
@@ -616,7 +630,51 @@ class Deriver:
 
     # -- passes ------------------------------------------------------------
 
+    def infer_foreign_keys(self):
+        """Rule 9, applied on request (--infer-fks).
+
+        A column that is not a key, is in no declared foreign key, and is named exactly like
+        the single-column primary key of exactly one *other* table of the same conceptual
+        type, is read as a foreign key to it. `transactions_1k.CustomerID` -> `customers`.
+        A name that matches several tables (`id`) is left alone and reported. This is a
+        guess -- name coincidence is not a reference -- and the report says so for each one;
+        the BIRD pilot measured the cost of not guessing at half the questions on a
+        database that declares no keys at all.
+        """
+        pk_index: Dict[str, List[Table]] = {}
+        for t in self.catalog.tables:
+            if len(t.primary_key) == 1 and not t.is_view:
+                pk_index.setdefault(t.primary_key[0].casefold(), []).append(t)
+        for t in self.catalog.tables:
+            if t.is_view:
+                continue
+            for col in t.columns:
+                if t.fk_for(col.name) is not None or t.is_key(col.name):
+                    continue
+                targets = [x for x in pk_index.get(col.name.casefold(), [])
+                           if x.name.casefold() != t.name.casefold()]
+                if len(targets) != 1:
+                    continue
+                target = targets[0]
+                pk = target.column(target.primary_key[0])
+                if pk is None or conceptual_type(col.data_type)["name"] \
+                        != conceptual_type(pk.data_type)["name"]:
+                    continue
+                t.foreign_keys.append(ForeignKey(columns=[col.name], ref_table=target.name,
+                                                 ref_columns=[pk.name], name="inferred"))
+                self.report.refine(
+                    "rule 9", "guess", "%s.%s -> %s.%s" % (t.name, col.name, target.name, pk.name),
+                    "No foreign key is declared, but the column is named exactly like the "
+                    "primary key of %s and nothing else, with the same type. Applied because "
+                    "--infer-fks asked for it: the model now has a fact type between %s and "
+                    "%s." % (target.name, t.name, target.name),
+                    "Confirm against the data (--analyse-data scores the same pairing on "
+                    "containment, spread and coverage). A name coincidence here is a wrong "
+                    "join in every query that walks it.")
+
     def run(self) -> Tuple[dict, Report]:
+        if self.infer:
+            self.infer_foreign_keys()
         kinds = {}
         for table in self.catalog.tables:
             kind, extra = classify(self.catalog, table)
@@ -630,9 +688,18 @@ class Deriver:
             elif kind == UNKEYED:
                 self.report.block(
                     "rule 1", table.name,
-                    "No primary key, and fewer than two foreign keys, so there is no shape "
-                    "to read and nothing to identify an entity type with.",
+                    "No primary key and no foreign key, so there is no shape to read and "
+                    "nothing to identify an entity type with.",
                     "Declare a primary key, or supply the identifying columns by hand.")
+            elif kind == ENTITY and extra and extra.get("keyless"):
+                self.report.refine(
+                    "rule 1c", "heuristic", table.name,
+                    "No primary key, one foreign key (to %s) and other columns. Read as an "
+                    "entity type identified by its whole row -- a relation is a set of tuples, "
+                    "so every attribute is part of the identifier. Sound, but not what anyone "
+                    "means by a key." % extra["fk"].ref_table,
+                    "Find the real key: --analyse-data reports the column combinations the "
+                    "population makes unique. Then declare it.")
             elif kind == FACT and extra.get("keyless"):
                 if extra.get("wholly"):
                     self.report.refine(
@@ -744,7 +811,11 @@ class Deriver:
         entity = {"id": eid, "name": name, "kind": "entity", "identifier": []}
         self._add(entity)
         self.entity_of[table.name.casefold()] = eid
-        self.map_concept(eid, table, table.primary_key)
+        if not table.primary_key:
+            # rule 1c: no key declared, so the whole row identifies the instance
+            self.identity_columns[table.name.casefold()] = [c.name for c in table.columns]
+            self.row_identified.add(table.name.casefold())
+        self.map_concept(eid, table, self.identifying_columns(table))
 
         key_cols = [table.column(c) for c in table.primary_key]
         if len(key_cols) == 1 and table.fk_for(key_cols[0].name) is None:
@@ -829,7 +900,7 @@ class Deriver:
                         len(table.primary_key) == len(fk.columns):
                     continue                          # the subtype's own key; rule 7 handles it
                 identifying = (not simple_pk
-                               and all(table.is_key(c) for c in fk.columns))
+                               and all(self.is_identity(table, c) for c in fk.columns))
                 self.make_fk_fact(table, eid, ename, fk, identifying)
                 continue
 
@@ -850,7 +921,7 @@ class Deriver:
             self.map_concept(ft["id"], table, ident)
             self.map_role(ft["roles"][0]["id"], table, ident)
             self.map_role(ft["roles"][1]["id"], table, [col.name])
-            if table.is_key(col.name) and not simple_pk:
+            if self.is_identity(table, col.name) and not simple_pk:
                 self.identity_roles[eid].append(ft["roles"][0]["id"])
 
         if not simple_pk and self.identity_roles.get(eid):
@@ -1171,9 +1242,10 @@ class Deriver:
                         "rule 9", "guess", "%s.%s -> %s.%s"
                         % (table.name, col.name, target.name, target.primary_key[0]),
                         "Column name matches the primary key of %s, but no foreign key is "
-                        "declared." % target.name,
-                        "Confirm against the data before adding a fact type. Name coincidence "
-                        "is not a reference; this is a guess, never applied automatically.")
+                        "declared, and the name matches more than one table or the types "
+                        "differ, so it was not applied." % target.name,
+                        "Confirm against the data before adding a fact type by hand. Name "
+                        "coincidence is not a reference.")
 
     # -- rule 10 and Halpin's named refinements ----------------------------
 

@@ -128,8 +128,9 @@ def main(argv=None):
     p.add_argument("-o", "--out", default=".", help="output directory")
     p.add_argument("-n", "--name", help="base name for the output files")
     p.add_argument("--infer-fks", action="store_true",
-                   help="report undeclared foreign keys guessed from column names (rule 9); "
-                        "always reported, never applied")
+                   help="apply undeclared foreign keys guessed from column names (rule 9): a "
+                        "column named exactly like one other table's single primary key, of "
+                        "the same type. Each one is reported as the guess it is")
     p.add_argument("--analyse-data", "--analyze-data", action="store_true", dest="analyse_data",
                    help="read the data as well as the catalogue and report the constraints it "
                         "supports -- Bird (1997) Step 9. Candidate foreign keys, identifiers "

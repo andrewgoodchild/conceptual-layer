@@ -149,7 +149,7 @@ class Index:
             player = self.concepts.get(self.player(seq[i]) or "", {})
             return player.get("name", "?")
 
-        return _SLOT.sub(fill, rd.get("text", "")) or fact.get("name", "")
+        return unbind(_SLOT.sub(fill, rd.get("text", ""))) or fact.get("name", "")
 
     def reading_slots(self, fact: dict):
         """Yield (verb text, from role, to role) for each gap between two slots of a reading.
