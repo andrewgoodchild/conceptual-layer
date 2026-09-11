@@ -269,3 +269,20 @@ query-writers between them found nine more defects, eight of them in the compile
     the tail, as section 6.6 has it and as `--explain`'s grain caution says. Not a defect;
     the bracket form `THE DISTINCT COUNT OF Patient [is of AbnormalCRPLaboratory]` is the
     one that means it. The primer's rule 4 could say this in one line.
+
+34. **A derived subtype's virtual table could not meet a foreign key that references a
+    non-identifier column.** card_games' `legalities.uuid` references `cards.uuid`, not
+    `cards.id`; the CTE behind `UnknownPowerCard` carried only `id`, so `UnknownPowerCard is
+    of Legality` joined uuid to id and returned nothing, and `Legality has UnknownPowerCard`
+    equated the same pair. The agent read the SQL and wrote the filter inline. A derived
+    subtype now ranges over its supertype's row, narrowed by a semijoin to its CTE, so every
+    absorbed fact and foreign key of the supertype applies; and unifying a referencing
+    anchor with a row of the referenced table compares the referenced columns. **Fixed**,
+    two cases in `test_derived.py`; both directions now agree on card_games.
+
+35. **A type-incompatible unification was emitted, not refused.** `Card ... AND ALSO Set
+    [has SetCode: !csc]` continued from Card, so Set was unified with it and the SQL
+    equated cards.id with sets.id, silently empty; `Set: !csc` equated an identifier with a
+    value. Both are now refused with the correlation that was meant (`WHERE SOME Set [has
+    SetCode: !csc]`). **Fixed**, three operator cases. The underlying gap is finding 17:
+    Card and Set are unlinked in the model, which rule 9 does not yet see.

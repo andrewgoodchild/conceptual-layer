@@ -637,6 +637,20 @@ CASES = [
   same_as("SELECT e.emp_name FROM employee e JOIN employee b ON b.emp_nr = e.manager_nr "
           "WHERE NOT EXISTS (SELECT 1 FROM employee x WHERE x.emp_nr = b.emp_nr "
           "AND x.gender = 'F')")),
+ # Two nodes unified must be able to be one instance. `Card ... AND ALSO Set ...` equated
+ # cards.id with sets.id and returned nothing (pilot); the refusal says how to correlate.
+ ("an AND ALSO operand of an unrelated type is refused, with the correlation form",
+  "LIST n FROM Employee has EmployeeName n AND ALSO Project has ProjectName: 'x'",
+  refuses("no Employee is a Project")),
+ ("an instance denoted by a value is refused",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode c "
+  "AND ALSO has Department: !c",
+  refuses("one is a value")),
+ ("a correlation through a shared value is the way to say it",
+  "LIST pn FROM Project has ProjectName pn AND ALSO has ProjectCode c "
+  "WHERE SOME Employee [has Department has DepartmentCode: !c]",
+  same_as("SELECT proj_name FROM project p WHERE EXISTS "
+          "(SELECT 1 FROM employee e WHERE e.dept_code = p.proj_code)")),
  ("2026  ends_with and like",
   "LIST n FROM Employee has EmployeeName n WHERE ends_with(n, 'ing') OR like(n, 'G%')",
   same_as("SELECT emp_name FROM employee WHERE emp_name LIKE '%ing' OR emp_name LIKE 'G%'")),

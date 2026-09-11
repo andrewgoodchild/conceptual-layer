@@ -186,11 +186,36 @@ class Lowering:
         b = as_node(b, "a unification")
         if a == b:
             return
+        self.check_unifiable(a, b)
         for u in block["unifications"]:
             if a in u["nodes"] or b in u["nodes"]:
                 u["nodes"] = sorted(set(u["nodes"]) | {a, b})
                 return
         block["unifications"].append({"id": self.fresh("u"), "nodes": [a, b]})
+
+    def check_unifiable(self, a, b):
+        """Two nodes said to be one instance must be able to be one: `Card ... AND ALSO Set
+        ...` continued from Card, so Set was unified with it and the SQL equated cards.id
+        with sets.id -- a join on nothing, silently empty (pilot, card_games). Two values
+        of different types may be equated (`has SetCode: !csc` is how a correlation by
+        value is written); an instance and a value, or two unrelated instances, may not."""
+        ca, cb = self.node_concept.get(a), self.node_concept.get(b)
+        if ca is None or cb is None or ca == cb:
+            return
+        da, db = self.lex.concepts.get(ca, {}), self.lex.concepts.get(cb, {})
+        na, nb = da.get("name", ca), db.get("name", cb)
+        if (da.get("kind") == "value") != (db.get("kind") == "value"):
+            raise ParseError("%s and %s cannot be the same thing: one is a value, the other an "
+                             "instance. To pick a %s by a value, filter on the fact that "
+                             "carries it: `%s [has <ValueType>: !x]`"
+                             % (na, nb, na if da.get("kind") != "value" else nb,
+                                na if da.get("kind") != "value" else nb))
+        if da.get("kind") != "value" and not self.lex.compatible(ca, cb):
+            raise ParseError("%s and %s cannot be the same thing: no %s is a %s. AND ALSO "
+                             "continues from the head, so `... AND ALSO %s ...` says the "
+                             "head is a %s; to reach a %s walk to it from the head, or "
+                             "correlate through a value it shares: `WHERE SOME %s [has "
+                             "<ValueType>: !x]`" % (na, nb, na, nb, nb, nb, nb, nb))
 
     # -- verb resolution (the schema-driven, ambiguous part) ---------------
 

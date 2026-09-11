@@ -130,6 +130,19 @@ class Emitter:
                 self.columns[cid] = {"id": cid, "table": tid, "nullable": False,
                                      "name": "id" if i == 0 else "id_%d" % (i + 1)}
                 cols.append(cid)
+            # The CTE is a filter on the supertype's table, not a table of its own: a node
+            # of the subtype is anchored at the supertype's row and semijoined to the CTE, so
+            # every absorbed fact and every foreign key of the supertype -- including one
+            # that references a column other than the identifier (finding 34) -- applies.
+            for sup in c.get("supertypes", []):
+                entry = self.concept_map.get(sup)
+                if entry is None:
+                    continue
+                st = self.tables.get(entry["table"], {})
+                self.tables[tid]["base"] = st.get("base") or entry["table"]
+                self.tables[tid]["baseColumns"] = st.get("baseColumns") \
+                    or list(entry["identifyingColumns"])
+                break
         self.concept_map[c["id"]] = {"concept": c["id"], "table": tid,
                                      "identifyingColumns": cols}
 
@@ -306,6 +319,11 @@ class Context:
                 # the subtype narrows the instance to that population.
                 entry = self.em.concept_map.get(self.concept[nid])
                 if entry is not None and entry["table"] != self.anchors[root].table:
+                    t = self.em.table(entry["table"])
+                    if t.get("base") == self.anchors[root].table:
+                        # a derived subtype of the row in hand: narrow it by the CTE
+                        self.semijoin(entry, self.anchors[root])
+                        self.anchors[nid] = self.anchors[root]
                     continue
                 self.anchors[nid] = self.anchors[root]
 
@@ -315,11 +333,7 @@ class Context:
             entry = self.em.concept_map.get(c)
             if entry is None:
                 continue                                  # a value node reached only by exit
-            alias = self.em.alias(self.em.table(entry["table"])["name"])
-            self.froms.append("%s AS %s" % (self.em.table_name(entry["table"]), alias))
-            self.anchors[nid] = Anchor(alias,
-                                       self.em.col_names(entry["identifyingColumns"]),
-                                       entry["table"])
+            self.anchors[nid] = self.anchor_new(entry)
             # the root keeps the anchor it has, so a subtype's own table is equated to it
             self.anchors.setdefault(union.find(nid), self.anchors[nid])
 
@@ -461,17 +475,52 @@ class Context:
         if entry is None:
             raise SqlError("cannot anchor node %s: its concept has no table in the mapping"
                            % node_id)
-        alias = self.em.alias(self.em.table(entry["table"])["name"])
-        self.froms.append("%s AS %s" % (self.em.table_name(entry["table"]), alias))
-        anchor = Anchor(alias, self.em.col_names(entry["identifyingColumns"]), entry["table"])
+        anchor = self.anchor_new(entry)
         self.anchors[node_id] = anchor
         self.anchors[union.find(node_id)] = anchor
         return anchor
 
+    def anchor_new(self, entry) -> Anchor:
+        """A fresh range over a concept's table. A derived subtype ranges over its
+        supertype's table, narrowed by a semijoin to its CTE."""
+        tid = entry["table"]
+        t = self.em.table(tid)
+        base = t.get("base")
+        if base is None:
+            alias = self.em.alias(t["name"])
+            self.froms.append("%s AS %s" % (self.em.table_name(tid), alias))
+            return Anchor(alias, self.em.col_names(entry["identifyingColumns"]), tid)
+        alias = self.em.alias(self.em.table(base)["name"])
+        self.froms.append("%s AS %s" % (self.em.table_name(base), alias))
+        anchor = Anchor(alias, self.em.col_names(t["baseColumns"]), base)
+        self.semijoin(entry, anchor)
+        return anchor
+
+    def semijoin(self, entry, anchor: Anchor):
+        """Narrow `anchor`'s row to a derived subtype's population: join its CTE on
+        identity."""
+        tid = entry["table"]
+        v = self.em.alias(self.em.table(tid)["name"])
+        cols = self.em.col_names(entry["identifyingColumns"])
+        cond = " AND ".join("%s.%s = %s" % (v, _quote_ident(c), ref)
+                            for c, ref in zip(cols, anchor.refs()))
+        self.joins.append(("JOIN", "%s AS %s" % (self.em.table_name(tid), v), cond))
+
     def equate(self, a: Anchor, b: Anchor):
         if a.alias == b.alias and a.columns == b.columns:
             return
-        for x, y in zip(a.refs(), b.refs()):
+        ra, rb = a.refs(), b.refs()
+        # A foreign key that references a column other than the identifier (legalities.uuid
+        # -> cards.uuid) unified with a row of the referenced table: compare it with the
+        # referenced columns, not the identifier. `Legality has UnknownPowerCard` equated
+        # legalities.uuid with cards.id and returned nothing (finding 34).
+        if a.references and b.alias \
+                and self.em.columns[a.references[0]]["table"] == b.table:
+            rb = ["%s.%s" % (b.alias, _quote_ident(c)) for c in self.em.col_names(a.references)]
+        elif b.references and a.alias \
+                and self.em.columns[b.references[0]]["table"] == a.table:
+            ra = ["%s.%s" % (a.alias, _quote_ident(c)) for c in self.em.col_names(b.references)]
+        for x, y in zip(ra, rb):
             self.where.append("%s = %s" % (x, y))
 
     def restrict(self, anchor: Anchor, restriction):

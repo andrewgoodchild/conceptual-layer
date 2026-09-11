@@ -167,6 +167,17 @@ CASES = [
   "LIST a FROM BigAssignment a ORDERED WITH a THE FIRST 2",
   same_as("SELECT emp_nr, proj_code FROM assignment WHERE hours > 10 "
           "ORDER BY emp_nr, proj_code LIMIT 2")),
+ # A derived subtype at the head of a path ranges over its supertype's row, so the
+ # supertype's relationships -- and a foreign key that references a non-identifier column
+ # (card_games' uuid, finding 34) -- join as they do from the supertype.
+ ("a derived subtype at the head walks the supertype's relationships",
+  "THE COUNT OF Boss has Assignment",
+  same_as("SELECT COUNT(*) FROM assignment a WHERE a.emp_nr IN "
+          "(SELECT manager_nr FROM employee WHERE manager_nr IS NOT NULL)")),
+ ("and a composite one leaves by its roles",
+  "LIST n FROM BigAssignment has Project has ProjectName n",
+  same_as("SELECT p.proj_name FROM assignment a JOIN project p ON p.proj_code = a.proj_code "
+          "WHERE a.hours > 10")),
  ("a composite instance is listed as all of its identifying columns",
   "LIST a FROM BigAssignment a",
   same_as("SELECT emp_nr, proj_code FROM assignment WHERE hours > 10")),
