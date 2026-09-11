@@ -292,6 +292,13 @@ the compiler.
 
 # The ablation round (12 Sep)
 
+Eight arms, each adding one thing to the `conquer` arm (71 with the final compiler) or to
+`conquer_noev` (54): two more writers (68, 68), an execution-consistency vote (71), a
+selector agent (70), a verifier (73), Opus as the writer (76; SQL with Opus 74), and a
+value-lookup tool without the evidence (57). The write-up is in `../README.md`; the table
+with the per-question flips is `python3 ablation.py`. Findings 19 (an agent answering with
+the answer) and 15 (correlated-aggregate timeouts) recurred; 15 is now fixed (36).
+
 36. **Finding 15, fixed: a correlated aggregate is decorrelated.** `THE COUNT OF Post [has
     owner User: !u]` was a scalar subquery re-run per user, (users × posts) work on a column
     with no index: Q604 and Q672 timed out at two minutes in three arms. When the inner

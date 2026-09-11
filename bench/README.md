@@ -308,6 +308,9 @@ kept out of reach. Same model, same attempt budget, same feedback loop for every
 | SQL from DDL, **evidence withheld** | 56 | 0 |
 | ConQuer from the model, evidence withheld | 54 | 3 |
 | ConQuer, evidence withheld, **the evidence encoded in the model as definitions** | 62 | 1 |
+| ConQuer, plus a verifier pass | 73 | 0 |
+| **ConQuer, written by Opus** | **76** | 0 |
+| SQL from DDL, written by Opus | 74 | 0 |
 
 On the 99 questions ConQuer can now express it ties direct SQL exactly, 70 each, with the
 same four-and-four split of disagreements; a model taught the language from one page wrote
@@ -375,6 +378,52 @@ The round also found nine compiler defects (findings 20 to 35), three of them si
 wrong answers -- a boolean test dropped, a grouped aggregate over a cross product, a bound
 variable joined to the head -- each fixed with tests. All four ConQuer arms were re-scored
 with the fixed compiler; the earlier arms did not move.
+
+**The ablations: what closes the gap and what does not.** Eight more arms, each adding one
+thing to the ConQuer arm (or to the no-evidence arm where the thing addresses what withholding
+the evidence took away), scored with the same compiler as everything else after the round's
+fixes had landed (the base arm moved from 70 to 71 when finding 36 let Q604 run).
+
+| Adds | Arm | Base | Gained | Lost |
+|---|---|---|---|---|
+| a second independent writer, same prompt | 68 | 71 | 2 | 5 |
+| a third | 68 | 71 | 2 | 5 |
+| execution-consistency vote over the three | 71 | 71 | 1 | 1 |
+| a selector agent over the three's candidates | 70 | 71 | 2 | 3 |
+| a verifier pass over the base arm's answers | **73** | 71 | 2 | 0 |
+| a stronger writer (Opus for Sonnet), ConQuer | **76** | 71 | 7 | 2 |
+| a stronger writer, SQL from the DDL | 74 | 70 | 8 | 4 |
+| a value-lookup tool, evidence withheld | 57 | 54 | 5 | 2 |
+
+- **Run-to-run variance is three points.** Three writers with the same prompt scored 71, 68
+  and 68. Anything under that is noise, which retires several of the earlier round's
+  two-point readings, in both directions.
+- **Candidates and selection bought nothing at this scale.** The three writers return the
+  same rows on 79 of 100 questions, and on 17 of those 79 they are unanimously wrong: the
+  same misreading of the question, or the gold's own quirk. The oracle over the three is 74,
+  three above the base; the vote reached 71 and the selector agent 70. Where the writers
+  disagree (21 questions) the selector picked right about as often as the first writer did.
+  Selection helps when candidates are diverse; three Sonnets with one prompt are not.
+- **A verifier is the one cheap gain:** plus two, minus none. It caught a role read as
+  required that dropped a row (`OPTIONALLY`) and a column projected that was not asked for.
+  Both are the compiler's own warnings, read by someone with time to read them.
+- **The writer is the largest lever.** Opus for Sonnet is worth five points for ConQuer and
+  four for SQL; ConQuer with Opus, 76, is the highest arm in the pilot, two above SQL with
+  Opus, which is inside the noise. The gains are on the same questions in both languages
+  (898, 1094, 1135), which says they are the model reading the question better, not the
+  language.
+- **The lookup tool gets back a fifth of the evidence gap.** 57 against 54 without the hint,
+  14 short of with it. It resolved codes and names ("Czech Republic" to `CZE`); what it
+  cannot resolve is a threshold the hint supplies ("normal range", "abnormal CRP").
+- **The ceiling.** The oracle over all sixteen arms is 81: nineteen questions no arm has got
+  right, most of them the gold's reading of an ambiguous question. That is the number to
+  compare with the leaderboard's 82, and it says the remaining gap is mostly not authoring.
+
+Two process notes. One lookup batch had to be re-run because its agent wrote the results
+into the answer field instead of the queries (finding 19 again; the scorer caught it), and
+one run-2 batch had to be told to stop waiting on a slow query and write what it had. The
+round also found five more compiler defects (findings 36 to 40), one of them the timeouts of
+finding 15, fixed by decorrelating equality-correlated aggregates.
 
 Two caveats. Every arm tested its answers before submitting, so the loud-versus-quiet
 distinction collapsed and needs a no-feedback arm to measure. And keeping agents out of the
