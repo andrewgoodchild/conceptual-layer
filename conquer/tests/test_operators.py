@@ -619,6 +619,24 @@ CASES = [
   "GROUPED BY d AS c",
   same_as("SELECT d.dept_code, COUNT(*) FROM department d JOIN employee e "
           "ON e.dept_code = d.dept_code GROUP BY d.dept_code")),
+ # An AND ALSO operand that starts at a bound variable continues from it. Unified with the
+ # head it was a self-join on emp_nr = manager_nr; a pilot agent saw the rows vanish.
+ ("an operand starting at a bound variable is anchored there, not at the head",
+  "LIST n, m FROM Employee e has manager Employee b AND ALSO b has EmployeeName m "
+  "AND ALSO e has EmployeeName n",
+  same_as("SELECT e.emp_name, b.emp_name FROM employee e "
+          "JOIN employee b ON b.emp_nr = e.manager_nr")),
+ ("... and as a filter that binds nothing",
+  "LIST n FROM Employee e has manager Employee b AND ALSO has EmployeeName n "
+  "AND ALSO b has EmployeeGender: 'F'",
+  same_as("SELECT e.emp_name FROM employee e JOIN employee b ON b.emp_nr = e.manager_nr "
+          "WHERE b.gender = 'F'")),
+ ("... and as BUT NOT from the variable",
+  "LIST n FROM Employee e has manager Employee b AND ALSO has EmployeeName n "
+  "BUT NOT b has EmployeeGender: 'F'",
+  same_as("SELECT e.emp_name FROM employee e JOIN employee b ON b.emp_nr = e.manager_nr "
+          "WHERE NOT EXISTS (SELECT 1 FROM employee x WHERE x.emp_nr = b.emp_nr "
+          "AND x.gender = 'F')")),
  ("2026  ends_with and like",
   "LIST n FROM Employee has EmployeeName n WHERE ends_with(n, 'ing') OR like(n, 'G%')",
   same_as("SELECT emp_name FROM employee WHERE emp_name LIKE '%ing' OR emp_name LIKE 'G%'")),

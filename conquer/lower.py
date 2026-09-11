@@ -501,13 +501,15 @@ class Lowering:
             h, t = self.lower(block, ast.parts[0], head)
             for part in ast.parts[1:]:
                 if isinstance(part, cq.Filter):      # [ ... ] constrains the head, not the tail
+                    anchored = self._starts_from_bound(part.expr)
                     if binds_nothing(part.expr):
                         sub = self.new_block()
-                        h2, _ = self.lower(sub, part.expr, t)
-                        self.unify(sub, t, h2)
+                        h2, _ = self.lower(sub, part.expr, None if anchored else t)
+                        if not anchored:
+                            self.unify(sub, t, h2)
                         block["subBlocks"].append(sub)
                     else:
-                        self.lower(block, part.expr, t)
+                        self.lower(block, part.expr, None if anchored else t)
                     continue
                 verb, target, optional = part.verb, part.target, part.optional
                 concept = self.concept_of(as_node(t, "a verb step"))
@@ -589,8 +591,9 @@ class Lowering:
 
         raise ParseError("cannot lower %s" % type(ast).__name__)
 
-    def _restates_head(self, block, head, path) -> bool:
-        """Does `path` begin by naming the head's own type (or a supertype of it)?"""
+    @staticmethod
+    def _first_of(path):
+        """The element a path begins with."""
         first = path
         while True:
             if isinstance(first, cq.Seq):
@@ -600,10 +603,24 @@ class Lowering:
             elif isinstance(first, cq.Binary):
                 first = first.left
             else:
-                break
+                return first
+
+    def _restates_head(self, block, head, path) -> bool:
+        """Does `path` begin by naming the head's own type (or a supertype of it)?"""
+        first = self._first_of(path)
         return head is not None and isinstance(first, cq.TypeSpec) \
             and (first.var is None or first.var not in self.vars) \
             and self._reusable(block, head, first.concept)
+
+    def _starts_from_bound(self, path) -> bool:
+        """Does `path` begin at a variable bound earlier? `Employee e has manager Employee b
+        AND ALSO b has EmployeeName m` continues from b, not from the head. Unifying b with
+        the head -- Fr applied blindly -- made it a self-join on emp_nr = manager_nr, and
+        the rows quietly vanished (pilot, formula_1)."""
+        first = self._first_of(path)
+        if isinstance(first, cq.VarRef):
+            return first.name in self.vars
+        return isinstance(first, cq.TypeSpec) and bool(first.var) and first.var in self.vars
 
     def _reusable(self, block, head, concept) -> bool:
         """May a TypeSpec restate the head rather than adding a node of its own?
@@ -722,11 +739,13 @@ class Lowering:
         disjunctive = any(op == "or" for op, _ in rest)
 
         for op, operand in rest:
+            # An operand that starts at a bound variable is anchored there, not at the head.
+            anchored = self._starts_from_bound(operand)
             if op == "and" and not disjunctive and not binds_nothing(operand):
                 # The operand names something the rest of the query may refer to, so it has
                 # to share the block rather than hide in a sub-block.
-                h2, _ = self.lower(block, operand, h)
-                if not isinstance(h2, dict):
+                h2, _ = self.lower(block, operand, None if anchored else h)
+                if not isinstance(h2, dict) and not anchored:
                     self.unify(block, h, h2)
                 # A computed value -- an aggregate, say -- has no head to unify with. It
                 # simply joins the block's calculations and is reached by name.
@@ -739,8 +758,9 @@ class Lowering:
             # The operator rides on the sub-block, not a list parallel to subBlocks: filter
             # sub-expressions add blocks of their own, so positions do not line up.
             sub["_frOp"] = "or" if op == "or" else "and"
-            h2, _ = self.lower(sub, operand, h)
-            self.unify(sub, h, h2)
+            h2, _ = self.lower(sub, operand, None if anchored else h)
+            if not anchored:
+                self.unify(sub, h, h2)
             block["subBlocks"].append(sub)
         return h, h                                # Fr: the tail is the head
 

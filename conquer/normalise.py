@@ -352,9 +352,18 @@ class Normaliser:
         exits: Dict[str, List[dict]] = {}
         for st in steps:
             (enters if st["kind"] == "enter" else exits).setdefault(st["from"], []).append(st)
+        # An Fr operator's sub-block anchored at a node other than the head -- `... OR
+        # OTHERWISE b has X`, `... BUT NOT b has X` -- is written at the head, from b's name,
+        # since the operator belongs to the head and the descriptor to b.
         attached: Dict[str, List[dict]] = {}
+        anchored_ops: List[Tuple[dict, str]] = []
         for sub in block.get("subBlocks", []):
-            attached.setdefault(self.attachment(sub)[0] or "", []).append(sub)
+            at = self.attachment(sub)[0]
+            if at is not None and at != head and (sub.get("_frOp") == "or" or sub.get("negated")):
+                self.ensure_name(block, at)         # written from the node's name, so name it
+                anchored_ops.append((sub, at))
+                continue
+            attached.setdefault(at or "", []).append(sub)
 
         line = None
         if terminal is not None:
@@ -364,7 +373,7 @@ class Normaliser:
                 line.add(x)
                 x = parent.get(x)
 
-        ctx = dict(block=block, nodes=nodes, enters=enters, exits=exits, line=line,
+        ctx = dict(block=block, nodes=nodes, enters=enters, exits=exits, line=line, head=head,
                    denotations=denotations, attached=attached, seen=set(), narrowed=narrowed,
                    entered={st["to"] for st in steps if st["kind"] == "enter"})
         if from_parent and head is not None:
@@ -379,6 +388,10 @@ class Normaliser:
             text = self.node_text(ctx, head, with_type=True, is_head=True) if head else ""
             if block.get("distinct"):
                 text = "DISTINCT " + text
+        for sub, at in anchored_ops:
+            word = "BUT NOT" if sub.get("negated") else FR_WORDS.get(sub.get("_frOp"), "AND ALSO")
+            text = "%s %s %s %s" % (text, word, self.ensure_name(block, at),
+                                    self.render(sub, at, from_parent=True))
 
         # anything not reached from the head: a second root in the same block
         for nid in nodes:
@@ -439,9 +452,14 @@ class Normaliser:
             parts.append(t)
 
         subs = ctx["attached"].get(nid, [])
+        # AND ALSO continues from the head, so an `and` sub-block anchored at any other node
+        # -- `... AND ALSO b has X` -- is that node's filter: `b [has X]`
+        at_head = nid == ctx["head"]
         for sub in subs:
             if not sub.get("_frOp") and not sub.get("negated"):
                 parts.append(self.sub_text(sub, nid))
+            elif not at_head and sub.get("_frOp") == "and" and not sub.get("negated"):
+                parts.append("[%s]" % self.render(sub, nid, from_parent=True))
 
         legs: List[Tuple[str, bool]] = []          # (text, on the line)
         for st in ctx["enters"].get(nid, []):
@@ -468,7 +486,7 @@ class Normaliser:
             parts += ["[%s]" % t for t, _ in legs[:-1]] + [t for t, _ in legs[-1:]]
 
         for sub in subs:
-            if sub.get("_frOp") or sub.get("negated"):
+            if sub.get("negated") or (sub.get("_frOp") and (at_head or sub["_frOp"] != "and")):
                 parts.append(self.sub_text(sub, nid))
         return " ".join(parts)
 

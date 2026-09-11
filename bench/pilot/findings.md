@@ -247,3 +247,25 @@ query-writers between them found nine more defects, eight of them in the compile
     type; a path that starts elsewhere (`THE COUNT OF Atom [has Molecule m]`) is still its
     own range, correlated by what it names. **Fixed**, two operator cases; the "joined to
     nothing" refusal now fires only for a type that is not the head's.
+
+31. **An `AND ALSO` operand starting at a bound variable was unified with the head.** `Driver
+    ... is of Result r has ResultPoints p AND ALSO r has Race ...` joined results to results
+    on resultId = driverId and returned nothing; the formula_1 agent read the SQL and worked
+    round it. Fr applied blindly. An operand (or bracket) that begins at a bound variable is
+    now anchored there; the normaliser writes an `and` so anchored as that node's filter and
+    an `or`/`but not` as the operator from the variable's name. **Fixed**, two operator
+    cases plus the round trip.
+
+32. **A three-role reading with adjacent slots cannot be walked.** The formula_1 modeller
+    wrote `{0} has full name {1} {2}`; a query walks verb part by verb part and there is no
+    verb part between the slots, so `has full name DriverForename f DriverSurname s` does
+    not parse. With a word between them (`... {1} and surname {2}`) it does. The how-to now
+    says so and prefers binary fact types; the agent used the two underlying readings, which
+    is what the definition was anyway.
+
+33. **`THE COUNT OF DISTINCT <path>` counts the path's tail.** The thrombosis agent expected
+    `THE COUNT OF DISTINCT Patient is of AbnormalCRPLaboratory` to count patients and got
+    laboratory records: an unbracketed path's tail is the laboratory, and the count is of
+    the tail, as section 6.6 has it and as `--explain`'s grain caution says. Not a defect;
+    the bracket form `THE DISTINCT COUNT OF Patient [is of AbnormalCRPLaboratory]` is the
+    one that means it. The primer's rule 4 could say this in one line.

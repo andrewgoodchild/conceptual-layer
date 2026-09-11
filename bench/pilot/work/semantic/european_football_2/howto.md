@@ -46,7 +46,9 @@ order**. A grouped count is a derived fact type too:
 
 Use `{0} has {1}` as the reading unless the same two types already have such a reading, in
 which case give it an adjective: `{0} has excellence- {1}` (then queries say `has excellence
-ExcellenceRate`).
+ExcellenceRate`). A fact type with three roles needs a word between every pair of slots --
+`{0} has full name {1} and surname {2}` -- because a query walks it verb part by verb part;
+`{0} has full name {1} {2}` cannot be walked. Prefer two binary fact types.
 
 ## 3. A macro — a formula or predicate with parameters, or a whole-query number
 
