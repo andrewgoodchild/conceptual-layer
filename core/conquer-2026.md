@@ -170,6 +170,9 @@ and says so.
 | 10 whole-query scalars side by side | **done** — `LIST THE COUNT OF A, THE COUNT OF B`, no FROM. Found by the blind pilot, not the sweep |
 | 11 §6.2 set operations | **done** — `UNITED WITH`, `INTERSECTED WITH`, `MINUS` over whole queries, as the CCM's `SetExpr`. Not a 2026 item so much as an unbuilt 1994 one |
 | 13 §6.9 macros | **done** — abbreviations by substitution at parse time, as the report defines them; never recursive |
+| 14 a computed grouping key | **done** — `GROUPED BY year(d)`, or `year(d) AS y ... GROUPED BY y`. MetricFlow's time dimension. From the semantic-layer round: a modeller could not say "per year" |
+| 15 the operand of a group function is a descriptor | **done** — `THE COUNT OF Patient BUT NOT has PatientDescription` counts the difference, as B.2 reads. Arithmetic after it stays outside |
+| 16 a subtype named at a node narrows it | **done** — `Patient [is of AbnormalLaboratory]`, `Department [is of Manager]`: a node of its own, joined on identity. Was silently the supertype |
 | 12 §6.11 derivation rules, and the recursion the report parked | **done** — derived fact types and subtypes as rules in the model, walked like readings, emitted as CTEs, `WITH RECURSIVE` when self-referential, verbalised `… IFF …`. The semantic layer proper: a metric is a derived fact type |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect

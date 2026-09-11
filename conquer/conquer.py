@@ -53,11 +53,26 @@ def describe(model):
     for kind, label in (("entity", "Entity types"), ("value", "Value types")):
         names = sorted(c["name"] for c in model["concepts"] if c["kind"] == kind)
         lines += ["  %s (%d): %s" % (label, len(names), ", ".join(names)), ""]
+    subs = [c for c in model["concepts"]
+            if c["kind"] != "fact" and c.get("supertypes") and not c.get("derivation")]
+    if subs:
+        lines += ["Subtypes (an instance of the subtype is an instance of its supertype, with "
+                  "the same identifier: from the subtype, the supertype's readings apply; "
+                  "from the supertype, name the subtype to narrow to it):"]
+        for c in subs:
+            sup = ", ".join(lex.concepts.get(s, {}).get("name", s) for s in c["supertypes"])
+            lines.append("  %-28s is a %s" % (c["name"], sup))
+        lines.append("")
     lines += ["Predicate readings (the verb parts a path may use):", ""]
     rings = []
+    rules = {r["id"]: r for r in model.get("derivationRules", [])}
+    derived_types = [c for c in model["concepts"] if c["kind"] != "fact" and c.get("derivation")]
     for c in sorted((c for c in model["concepts"] if c["kind"] == "fact"),
                     key=lambda c: c["name"]):
         line = "  %-28s %s" % (c["name"], lex.verbalise(c))
+        if c.get("derivation") in rules:
+            src = " ".join(rules[c["derivation"]].get("source", "").split())
+            line += "   (derived: %s)" % src
         players = [r["player"] for r in c.get("roles", [])]
         if len(set(players)) < len(players):
             # one type plays two roles: the reading alone cannot say which is which, and
@@ -67,6 +82,20 @@ def describe(model):
             rings.append((c, names))
         lines.append(line)
     lines += ["", "Verb parts in this schema: " + ", ".join(sorted(lex.verbs)), ""]
+    if derived_types:
+        lines += ["Derived types (a subtype whose population is a rule; use it like its supertype):"]
+        for c in derived_types:
+            sup = ", ".join(lex.concepts.get(s, {}).get("name", s) for s in c.get("supertypes", []))
+            src = " ".join(rules.get(c["derivation"], {}).get("source", "").split())
+            lines.append("  %-28s is a %s IFF %s" % (c["name"], sup, src))
+        lines.append("")
+    if model.get("macros"):
+        lines += ["Macros (write name(args) where a %s goes; it stands for the body with the "
+                  "arguments substituted):" % "/".join(sorted({m["kind"] for m in model["macros"]}))]
+        for mc in model["macros"]:
+            lines.append("  %-28s %s ::= %s" % ("%s(%s)" % (mc["name"], ", ".join(mc.get("parameters", []))),
+                                                mc["kind"], " ".join(mc["source"].split())))
+        lines.append("")
     if rings:
         c, names = rings[0]
         lines += ["A fact type whose roles are played by the same type is walked by role "

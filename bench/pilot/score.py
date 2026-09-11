@@ -24,7 +24,9 @@ import conquer as driver          # noqa: E402
 import parser as parser_mod       # noqa: E402
 import sql as sql_mod             # noqa: E402
 
-ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full"]
+ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
+        "direct_noev", "conquer_noev", "conquer_sem"]
+SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
 
 
 TIMEOUT = 120
@@ -88,13 +90,15 @@ def main():
                     out.append(row); continue
                 try:
                     if arm.startswith("conquer"):
-                        if db not in models:
-                            models[db] = json.load(open(
-                                os.path.join(ROOT, "bench/models/%s.ccm.json" % db)))
-                            lexicons[db] = parser_mod.Lexicon(models[db])
-                            emitters[db] = sql_mod.Emitter(models[db])
-                        _, st, p = driver.transpile(models[db], a["answer"],
-                                                    lexicons[db], emitters[db])
+                        key = (db, arm in SEMANTIC)
+                        if key not in models:
+                            path = os.path.join(ROOT, "bench/models/%s.%sccm.json"
+                                                % (db, "semantic." if arm in SEMANTIC else ""))
+                            models[key] = json.load(open(path))
+                            lexicons[key] = parser_mod.Lexicon(models[key])
+                            emitters[key] = sql_mod.Emitter(models[key])
+                        _, st, p = driver.transpile(models[key], a["answer"],
+                                                    lexicons[key], emitters[key])
                         row["sql"] = st
                         got = rows(c, st, p)
                     else:

@@ -1,0 +1,34 @@
+{
+ "concepts": [
+  {"id": "et.CzechGasstation", "name": "CzechGasstation", "kind": "entity",
+   "supertypes": ["et.Gasstation"], "derivation": "dr.CzechGasstation"},
+  {"id": "et.EuroPayingCustomer", "name": "EuroPayingCustomer", "kind": "entity",
+   "supertypes": ["et.Customer"], "derivation": "dr.EuroPayingCustomer"},
+  {"id": "vt.CustomerTotalConsumption", "name": "CustomerTotalConsumption", "kind": "value",
+   "dataType": {"name": "numeric"}},
+  {"id": "ft.CustomerHasTotalConsumption", "name": "CustomerHasTotalConsumption", "kind": "fact",
+   "roles": [{"id": "r.CustomerHasTotalConsumption.customer", "player": "et.Customer",
+              "name": "Customer", "ordinal": 0},
+             {"id": "r.CustomerHasTotalConsumption.total", "player": "vt.CustomerTotalConsumption",
+              "name": "CustomerTotalConsumption", "ordinal": 1}],
+   "readings": [{"id": "rd.CustomerHasTotalConsumption", "text": "{0} has {1}",
+                 "roleSequence": ["r.CustomerHasTotalConsumption.customer",
+                                  "r.CustomerHasTotalConsumption.total"]}],
+   "derivation": "dr.CustomerHasTotalConsumption"}
+ ],
+ "derivationRules": [
+  {"id": "dr.CzechGasstation", "target": {"kind": "subtype", "ref": "et.CzechGasstation"},
+   "source": "Gasstation [has GasstationCountry: 'CZE']"},
+  {"id": "dr.EuroPayingCustomer", "target": {"kind": "subtype", "ref": "et.EuroPayingCustomer"},
+   "source": "Customer [has CustomerCurrency: 'EUR']"},
+  {"id": "dr.CustomerHasTotalConsumption",
+   "target": {"kind": "factType", "ref": "ft.CustomerHasTotalConsumption"},
+   "source": "LIST c, s FROM Yearmonth ym has Customer c AND ALSO has YearmonthConsumption v AND ALSO THE SUM OF v GROUPED BY c AS s"}
+ ],
+ "macros": [
+  {"id": "mc.YearOf", "name": "YearOf", "parameters": ["date"], "kind": "scalar",
+   "source": "substr(date, 1, 4)"},
+  {"id": "mc.MonthOf", "name": "MonthOf", "parameters": ["date"], "kind": "scalar",
+   "source": "substr(date, 5, 2)"}
+ ]
+}

@@ -1,0 +1,19 @@
+[
+ "carbon refers to element = 'c'",
+ "double-bond molecules refers to bond_type = '='",
+ "percentage = DIVIDE(SUM(element = 'c'), COUNT(atom_id))",
+ "connections refers to bond_id",
+ "atom 19 refers to atom_id like 'TR%_19'",
+ "have phosphorus as atom elements refers to element = 'p'",
+ "have nitrogen as atom elements refers to element = 'n'",
+ "TR009 is the molecule id",
+ "involved atom 12 refers to atom_id = 'TR009_12' or atom_id2 = 'TR009_12'",
+ "with iodine element refer to element = 'i'",
+ "with sulfur element refers to element = 's'",
+ "single type bond refers to bond_type = '-'",
+ "Should consider the distinct atoms when counting",
+ "TR060 is the molecule id",
+ "TR004_8_9 bond atoms refers to bond_id = 'TR004_8_9'",
+ "label = '-' means molecules are non-carcinogenic",
+ "least numerous refers to MIN(COUNT(element))"
+]

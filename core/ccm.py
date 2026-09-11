@@ -130,7 +130,15 @@ class Index:
         if c["kind"] == "fact":
             return cid
         twin = self.twin.get(cid)
-        return twin if twin and self.concepts[twin]["kind"] == "fact" else None
+        if twin and self.concepts[twin]["kind"] == "fact":
+            return twin
+        # a subtype of an objectified fact type -- a derived subtype of Assignment -- is
+        # entered the same way: its instances are that fact type's instances
+        for s in c.get("supertypes", []):
+            behind = self.fact_behind(s)
+            if behind is not None:
+                return behind
+        return None
 
     # -- readings ----------------------------------------------------------
 

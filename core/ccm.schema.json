@@ -844,7 +844,14 @@
                 {
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/ref"
+                    "oneOf": [
+                      {
+                        "$ref": "#/$defs/ref"
+                      },
+                      {
+                        "$ref": "#/$defs/value"
+                      }
+                    ]
                   }
                 },
                 {

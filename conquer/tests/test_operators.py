@@ -559,6 +559,48 @@ CASES = [
  ("2026  contains as a condition",
   "LIST n FROM Employee has EmployeeName n WHERE contains(n, 'lan')",
   same_as("SELECT emp_name FROM employee WHERE emp_name LIKE '%lan%'")),
+ # ... and inside a path, joined with AND ALSO, where it used to lower as a calculation
+ # nobody read: the count came back unfiltered. Found by a pilot modeller.
+ ("2026  a boolean call as an AND ALSO conjunct is a condition",
+  "THE COUNT OF Employee [has EmployeeName n AND ALSO starts_with(n, 'A')]",
+  same_as("SELECT COUNT(*) FROM employee WHERE emp_name LIKE 'A%'")),
+ ("2026  a boolean call as a bracket filter on its own",
+  "LIST n FROM Employee has EmployeeName n [like(n, '%ing')]",
+  same_as("SELECT emp_name FROM employee WHERE emp_name LIKE '%ing'")),
+ ("2026  a text literal against a numeric identifier is refused, with the fix",
+  "LIST n FROM Employee: 'Alan' has EmployeeName n",
+  refuses("Employee [has EmployeeName: 'Alan']")),
+ ("a numeric-looking text literal against a numeric identifier is fine",
+  "LIST n FROM Employee: '1' has EmployeeName n",
+  same_as("SELECT emp_name FROM employee WHERE emp_nr = 1")),
+ # A subtype named after a step narrows to it. Reusing the head node dropped the subtype's
+ # own population: `Department [is of Manager]` counted departments with any employee.
+ ("a subtype named after a step narrows to that subtype",
+  "THE COUNT OF Department [is of Manager]",
+  same_as("SELECT COUNT(*) FROM department d WHERE EXISTS (SELECT 1 FROM employee e "
+          "JOIN manager m ON m.emp_nr = e.emp_nr WHERE e.dept_code = d.dept_code)")),
+ ("a supertype named after a step is a restatement, not a join",
+  "LIST n FROM Manager has EmployeeName n",
+  same_as("SELECT e.emp_name FROM manager m JOIN employee e ON e.emp_nr = m.emp_nr")),
+ # A computed grouping key: MetricFlow's time dimension. Bound with AS, or written in place.
+ ("2026  grouped by a computed key bound with AS",
+  "LIST y, c FROM Employee e has EmployeeHired h AND ALSO year(h) AS y "
+  "AND ALSO THE COUNT OF e GROUPED BY y AS c",
+  same_as("SELECT CAST(strftime('%Y', hired) AS INTEGER), COUNT(*) FROM employee "
+          "WHERE hired IS NOT NULL GROUP BY 1")),
+ ("2026  grouped by a computed key written in place",
+  "LIST year(h), c FROM Employee e has EmployeeHired h "
+  "AND ALSO THE COUNT OF e GROUPED BY year(h) AS c",
+  same_as("SELECT CAST(strftime('%Y', hired) AS INTEGER), COUNT(*) FROM employee "
+          "WHERE hired IS NOT NULL GROUP BY 1")),
+ # B.2: the operand of a group function is an information descriptor, Fr operators
+ # included. Three pilot agents wrote this and were told the count was "a computed value".
+ ("an aggregate's operand takes BUT NOT",
+  "THE COUNT OF Employee BUT NOT has EmployeeSalary",
+  same_as("SELECT COUNT(*) FROM employee WHERE salary IS NULL")),
+ ("an aggregate's operand takes AND ALSO, and arithmetic after it stays outside",
+  "THE COUNT OF Employee AND ALSO has EmployeeGender: 'F' * 100 / THE COUNT OF Employee",
+  same_as("SELECT CAST(SUM(gender = 'F') AS REAL) * 100 / COUNT(*) FROM employee")),
  ("2026  ends_with and like",
   "LIST n FROM Employee has EmployeeName n WHERE ends_with(n, 'ing') OR like(n, 'G%')",
   same_as("SELECT emp_name FROM employee WHERE emp_name LIKE '%ing' OR emp_name LIKE 'G%'")),

@@ -12,6 +12,9 @@ budgets and feedback loops. The gold SQL was absent from every working directory
 | `modelled` | the DDL and the report's FORML excerpt | SQL |
 | `conquer_forml` | as `conquer`, plus the full FORML verbalisation | ConQuer |
 | `modelled_full` | the DDL and the full FORML verbalisation | SQL |
+| `direct_noev` | the DDL, **no evidence** | SQL |
+| `conquer_noev` | the schema listing and the primer, **no evidence** | ConQuer |
+| `conquer_sem` | as `conquer_noev`, against a model in which separate modeller agents encoded the evidence as derived fact types, subtypes and macros (`semantic/`); the FORML states each as `... IFF ...` | ConQuer |
 
 | | |
 |---|---|

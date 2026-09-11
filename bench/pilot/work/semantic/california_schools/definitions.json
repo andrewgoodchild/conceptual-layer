@@ -1,0 +1,10 @@
+[
+ "Execellence Rate = NumGE1500 / NumTstTakr",
+ "complete address has Street, City, State, Zip code",
+ "State Special Schools refers to DOC = 31",
+ "Grades 1 through 12 means K-12",
+ "the highest longitude refers to the school with the maximum absolute longitude value.",
+ "Difference between K-12 enrollment and 15-17 enrollment can be computed by `Enrollment (K-12)` - `Enrollment (Ages 5-17)`",
+ "Percent eligible for free meals = Free Meal Count (K-12) / Total (Enrollment (K-12)",
+ "'Does not offer physical building' means Virtual = F in the database."
+]

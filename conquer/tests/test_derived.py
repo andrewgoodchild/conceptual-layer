@@ -56,6 +56,9 @@ def extend(model: dict) -> dict:
          "derivation": "dr.reports"},
         {"id": "et.Boss", "name": "Boss", "kind": "entity", "supertypes": ["et.Employee"],
          "derivation": "dr.boss"},
+        # a derived subtype of a type identified by two columns (the pilot's Laboratory)
+        {"id": "et.BigAssignment", "name": "BigAssignment", "kind": "entity",
+         "supertypes": ["ft.Assignment"], "derivation": "dr.big"},
     ]
     m["macros"] = [
         {"id": "mc.taxed", "name": "Taxed", "parameters": ["s"], "kind": "scalar",
@@ -77,6 +80,8 @@ def extend(model: dict) -> dict:
                    "(LIST e, b FROM Employee e has manager Employee reports up to Employee b)"},
         {"id": "dr.boss", "target": {"kind": "subtype", "ref": "et.Boss"},
          "source": "Employee is manager of Employee"},
+        {"id": "dr.big", "target": {"kind": "subtype", "ref": "et.BigAssignment"},
+         "source": "Assignment [has AssignmentHours h WHERE h > 10]"},
     ]
     return m
 
@@ -147,6 +152,24 @@ CASES = [
  ("a path macro stands at the head of a path",
   "LIST n FROM Engineers() has EmployeeName n",
   same_as("SELECT emp_name FROM employee WHERE dept_code = 'ENG'")),
+ # -- a derived subtype of a composite-identified type ---------------------------------
+ ("a derived subtype inherits a two-column identifier",
+  "THE COUNT OF BigAssignment",
+  same_as("SELECT COUNT(*) FROM assignment WHERE hours > 10")),
+ ("and is walked through its supertype's readings",
+  "LIST h FROM BigAssignment has AssignmentHours h",
+  same_as("SELECT hours FROM assignment WHERE hours > 10")),
+ ("and narrows a step that names it",
+  "THE COUNT OF Employee [has BigAssignment]",
+  same_as("SELECT COUNT(*) FROM employee e WHERE EXISTS (SELECT 1 FROM assignment a "
+          "WHERE a.emp_nr = e.emp_nr AND a.hours > 10)")),
+ ("and ordered by, as all of them",
+  "LIST a FROM BigAssignment a ORDERED WITH a THE FIRST 2",
+  same_as("SELECT emp_nr, proj_code FROM assignment WHERE hours > 10 "
+          "ORDER BY emp_nr, proj_code LIMIT 2")),
+ ("a composite instance is listed as all of its identifying columns",
+  "LIST a FROM BigAssignment a",
+  same_as("SELECT emp_nr, proj_code FROM assignment WHERE hours > 10")),
  ("but never itself: recursion is a derivation rule's, not a macro's",
   "LIST n, Loop(s) FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
   refuses("recursive")),

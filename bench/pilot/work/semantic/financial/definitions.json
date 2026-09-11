@@ -1,0 +1,13 @@
+[
+ "Status = 'C' stands for running contract, OK so far",
+ "Status = 'D' stands for running contract, client in debt",
+ "k_symbol refers to the purpose of payments",
+ "A11 refers to average salary",
+ "Female mapps to gender = 'F'",
+ "Female refers to 'F' in the gender",
+ "A11 contains information about average salary",
+ "A2 refers to districts",
+ "Female refers to gender = 'F'",
+ "A3 contains the data of region",
+ "'POPLATEK PO OBRATU' represents for 'issuance after transaction'."
+]

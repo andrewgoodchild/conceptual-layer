@@ -292,12 +292,35 @@ class Normaliser:
         # unifications. With a node outside the block the inner node *is* that node:
         # `Type: !x` (B.2), or plainly its name when the inner node is referred to as well.
         # Two nodes of the same block unified share a name.
+        # A subtype node unified with a node of its supertype, with nothing of its own, is
+        # how lowering says "this instance is a Manager". It is written as the type of the
+        # node it narrows -- `is of Manager` -- not as a second root `AND ALSO Manager v1`,
+        # which would continue from the head and mean something else.
+        narrowed: Dict[str, str] = {}
+        merged: set = set()
+        moved = targets | {st["from"] for st in steps}
+        for u in block.get("unifications", []):
+            inner = [n for n in u["nodes"] if n in nodes]
+            for b in inner:
+                if b in moved or b in ref or b == head or b in merged:
+                    continue
+                cb = nodes[b].get("concept", "")
+                for a in inner:
+                    if a == b or a in merged or a in narrowed:
+                        continue
+                    ca = nodes[a].get("concept", "")
+                    if ca != cb and ca in self.ix.supertypes(cb):
+                        narrowed[a] = cb
+                        merged.add(b)
+                        break
+        nodes = {k: v for k, v in nodes.items() if k not in merged}
+
         marks: Dict[str, str] = {}
         for u in block.get("unifications", []):
             if from_parent and head in u["nodes"]:
                 continue                        # the attachment: merged below
             inner = [n for n in u["nodes"] if n in nodes]
-            outer = [n for n in u["nodes"] if n not in nodes]
+            outer = [n for n in u["nodes"] if n not in nodes and n not in merged]
             if outer:
                 oname = self.ensure_name(block, outer[0])
                 for n in inner:
@@ -342,7 +365,7 @@ class Normaliser:
                 x = parent.get(x)
 
         ctx = dict(block=block, nodes=nodes, enters=enters, exits=exits, line=line,
-                   denotations=denotations, attached=attached, seen=set(),
+                   denotations=denotations, attached=attached, seen=set(), narrowed=narrowed,
                    entered={st["to"] for st in steps if st["kind"] == "enter"})
         if from_parent and head is not None:
             text = self.node_text(ctx, head, with_type=False)
@@ -407,7 +430,7 @@ class Normaliser:
         node = nodes.get(nid, {})
         parts = []
         if with_type:
-            t = self.cname(node.get("concept", "?"))
+            t = self.cname(ctx["narrowed"].get(nid) or node.get("concept", "?"))
             if nid in denotations:
                 t += ": " + self.constant(denotations[nid])
             name = self.name_for(block, nid)
@@ -488,7 +511,7 @@ class Normaliser:
         block, nodes, denotations = ctx["block"], ctx["nodes"], ctx["denotations"]
         to = ex["to"]
         target = self.role_name(ex["role"]) if by_name \
-            else self.cname(nodes.get(to, {}).get("concept", "?"))
+            else self.cname(ctx["narrowed"].get(to) or nodes.get(to, {}).get("concept", "?"))
         leg = "%s%s %s" % (prefix, verb, target)
         if to in denotations:
             leg += ": " + self.constant(denotations[to])
@@ -632,7 +655,8 @@ class Normaliser:
         word = (DISTINCT_AGG_WORDS if agg.get("distinct") else AGG_WORDS).get(
             fn, "THE %s OF" % fn.upper())
         arg = over if over is not None else self.value(block, calc["arguments"][0])
-        keys = ", ".join(self.ensure_name(block, c) for c in agg.get("context", []))
+        keys = ", ".join(self.ensure_name(block, c) if isinstance(c, str)
+                         else self.value(block, c) for c in agg.get("context", []))
         return "%s %s GROUPED BY %s AS %s" % (word, arg, keys, self.calc_name(block, calc["id"]))
 
     # the parser's own precedence for the connectives, so a condition is bracketed only

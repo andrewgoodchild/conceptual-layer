@@ -21,6 +21,14 @@ ARMS = {
     # to a quarter), once for each language
     "conquer_forml": ["schema", "primer", "forml_full"],
     "modelled_full": ["ddl", "forml_full"],
+    # the third round, dbt's comparison done fairly: the evidence field withheld from the
+    # prompt. SQL from DDL alone is dbt's baseline; ConQuer bare separates the loss of the
+    # evidence from the gain of the layer; ConQuer with the semantic layer has the same
+    # definitions encoded in the model as derived fact types, subtypes and macros.
+    "direct_noev":   {"materials": ["ddl"], "evidence": False},
+    "conquer_noev":  {"materials": ["schema", "primer"], "evidence": False},
+    "conquer_sem":   {"materials": ["schema_sem", "primer", "forml_sem"], "evidence": False,
+                      "model": "semantic"},
 }
 
 TRY_SQL = """#!/bin/sh
@@ -47,7 +55,9 @@ def main(argv=None):
         shutil.rmtree(work, ignore_errors=True)
     arms = {a: ARMS[a] for a in (args.arm or ARMS)}
     made = []
-    for arm, wants in arms.items():
+    for arm, spec in arms.items():
+        spec = spec if isinstance(spec, dict) else {"materials": spec}
+        wants = spec["materials"]
         if os.path.exists(os.path.join(work, arm)) and not args.fresh:
             print("%s exists; not touching it (use --fresh to rebuild everything)" % arm)
             continue
@@ -56,21 +66,25 @@ def main(argv=None):
             d = os.path.join(work, arm, db)
             os.makedirs(d)
             # questions, stripped of the gold SQL and of the difficulty label
-            json.dump([{"question_id": q["question_id"], "question": q["question"],
-                        "evidence": q["evidence"]} for q in mine],
+            json.dump([dict({"question_id": q["question_id"], "question": q["question"]},
+                            **({"evidence": q["evidence"]} if spec.get("evidence", True) else {}))
+                       for q in mine],
                       open(os.path.join(d, "questions.json"), "w"), indent=1)
             for w in wants:
                 src = {"ddl": "%s.ddl.sql" % db, "schema": "%s.schema.txt" % db,
                        "forml": "%s.forml.md" % db, "forml_full": "%s.forml-full.md" % db,
+                       "schema_sem": "%s.schema-sem.txt" % db,
+                       "forml_sem": "%s.forml-sem.md" % db,
                        "primer": "conquer-primer.md"}[w]
                 shutil.copy(os.path.join(MAT, src), os.path.join(d, src))
             dbfile = os.path.join(DBS, db, db + ".sqlite")
             script = TRY_CQ if arm.startswith("conquer") else TRY_SQL
             env = 'DB="%s"\n' % dbfile
             if arm.startswith("conquer"):
-                env += 'CQ="%s"\nMODEL="%s"\n' % (
-                    os.path.join(ROOT, "conquer/conquer.py"),
-                    os.path.join(ROOT, "bench/models/%s.ccm.json" % db))
+                model = "bench/models/%s.%sccm.json" % (
+                    db, "semantic." if spec.get("model") == "semantic" else "")
+                env += 'CQ="%s"\nMODEL="%s"\n' % (os.path.join(ROOT, "conquer/conquer.py"),
+                                                   os.path.join(ROOT, model))
             body = script.split("\n", 1)
             open(os.path.join(d, "try"), "w").write(body[0] + "\n" + env + body[1])
             os.chmod(os.path.join(d, "try"), 0o755)

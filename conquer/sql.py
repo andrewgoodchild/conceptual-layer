@@ -83,28 +83,55 @@ class Emitter:
         self._ctes: Dict[str, tuple] = {}          # built for the statement in hand
         self._building: set = set()
         self._depth = 0
-        for c in model.get("concepts", []):
-            rule = self.rules.get(c.get("derivation") or "")
-            if rule is None:
-                continue
-            tid = "v." + c["id"]
-            self.tables[tid] = {"id": tid, "name": c["name"], "derived": rule["id"]}
-            self.derived[tid] = rule
-            if c["kind"] == "fact":
-                cols = []
-                for r in c.get("roles", []):
-                    cid = "%s.%s" % (tid, r["id"].split(".")[-1])
-                    self.columns[cid] = {"id": cid, "table": tid, "name": r.get("name") or
-                                         r["id"].split(".")[-1], "nullable": False}
-                    self.role_map[r["id"]] = {"role": r["id"], "table": tid, "columns": [cid]}
-                    cols.append(cid)
-                self.concept_map[c["id"]] = {"concept": c["id"], "table": tid,
-                                             "identifyingColumns": cols}
-            else:
-                cid = tid + ".id"
-                self.columns[cid] = {"id": cid, "table": tid, "name": "id", "nullable": False}
-                self.concept_map[c["id"]] = {"concept": c["id"], "table": tid,
-                                             "identifyingColumns": [cid]}
+        concepts = {c["id"]: c for c in model.get("concepts", [])}
+        for c in concepts.values():
+            self._virtual_table(c, concepts)
+
+    def _identity_width(self, cid: str, concepts: dict) -> int:
+        """How many columns identify an instance of `cid`. A derived subtype inherits its
+        supertype's identifier -- Laboratory's (Patient, Date) as much as Patient's ID -- so
+        its virtual table needs that many columns, or every join to it fails."""
+        entry = self.concept_map.get(cid)
+        if entry is not None:
+            return len(entry["identifyingColumns"])
+        c = concepts.get(cid, {})
+        if c.get("derivation") in self.rules:
+            self._virtual_table(c, concepts)          # a supertype that is itself derived
+            return len(self.concept_map[cid]["identifyingColumns"])
+        for s in c.get("supertypes", []):
+            return self._identity_width(s, concepts)
+        return 1
+
+    def _virtual_table(self, c: dict, concepts: dict):
+        rule = self.rules.get(c.get("derivation") or "")
+        tid = "v." + c["id"]
+        if rule is None or tid in self.tables:
+            return
+        self.tables[tid] = {"id": tid, "name": c["name"], "derived": rule["id"]}
+        self.derived[tid] = rule
+        cols = []
+        if c["kind"] == "fact":
+            for r in c.get("roles", []):
+                base = r.get("name") or r["id"].split(".")[-1]
+                width = self._identity_width(r["player"], concepts)
+                mine = []
+                for i in range(width):
+                    cid = "%s.%s%s" % (tid, r["id"].split(".")[-1], "" if i == 0 else i + 1)
+                    self.columns[cid] = {"id": cid, "table": tid, "nullable": False,
+                                         "name": base if i == 0 else "%s_%d" % (base, i + 1)}
+                    mine.append(cid)
+                self.role_map[r["id"]] = {"role": r["id"], "table": tid, "columns": mine}
+                cols += mine
+        else:
+            width = max(self._identity_width(s, concepts) for s in c.get("supertypes", [])) \
+                if c.get("supertypes") else 1
+            for i in range(width):
+                cid = tid + (".id" if i == 0 else ".id%d" % (i + 1))
+                self.columns[cid] = {"id": cid, "table": tid, "nullable": False,
+                                     "name": "id" if i == 0 else "id_%d" % (i + 1)}
+                cols.append(cid)
+        self.concept_map[c["id"]] = {"concept": c["id"], "table": tid,
+                                     "identifyingColumns": cols}
 
     # -- naming ------------------------------------------------------------
 
@@ -242,6 +269,7 @@ class Context:
         self.p_select: list = []
         self.p_join: list = []
         self.p_where: list = []
+        self.p_group: list = []
         self.p_having: list = []
         self.p_order: list = []
         self.p_limit: list = []
@@ -271,6 +299,14 @@ class Context:
         for nid in self.concept:
             root = union.find(nid)
             if root in self.anchors and nid not in self.anchors:
+                # Unified nodes are one instance. Usually that is one row, and the node
+                # borrows the root's anchor. A node whose concept lives in a table of its
+                # own -- a subtype with its own table, a derived subtype's CTE -- keeps its
+                # own anchor and is joined to the root on identity below, so that naming
+                # the subtype narrows the instance to that population.
+                entry = self.em.concept_map.get(self.concept[nid])
+                if entry is not None and entry["table"] != self.anchors[root].table:
+                    continue
                 self.anchors[nid] = self.anchors[root]
 
         for nid, c in self.concept.items():
@@ -284,7 +320,8 @@ class Context:
             self.anchors[nid] = Anchor(alias,
                                        self.em.col_names(entry["identifyingColumns"]),
                                        entry["table"])
-            self.anchors[union.find(nid)] = self.anchors[nid]
+            # the root keeps the anchor it has, so a subtype's own table is equated to it
+            self.anchors.setdefault(union.find(nid), self.anchors[nid])
 
         for u in block.get("unifications", []):
             present = [self.anchors[n] for n in u["nodes"] if n in self.anchors]
@@ -462,6 +499,15 @@ class Context:
                 return "*"
         return self.value(v)
 
+    def refs_of(self, v) -> List[str]:
+        """A value as the column(s) that carry it: an instance identified by several columns
+        is all of them, in order -- what ORDER BY a Laboratory means."""
+        if v["kind"] == "node":
+            anchor = self.anchors.get(v["node"])
+            if anchor is not None and len(anchor.columns) > 1:
+                return anchor.refs()
+        return [self.value(v)]
+
     def value(self, v) -> str:
         if v["kind"] == "node":
             anchor = self.anchors.get(v["node"])
@@ -633,8 +679,13 @@ class Context:
             text = "%s(%s%s)" % (fn, "DISTINCT " if agg.get("distinct") else "", src)
             self.calc_sql[calc["id"]] = (text, own_agg)
             self.grouped_calcs.add(calc["id"])
-            for nid in agg.get("context") or []:
-                anchor = self.anchors.get(nid)
+            for key in agg.get("context") or []:
+                if isinstance(key, dict):
+                    # a computed key: rendered in GROUP BY, its parameters bound there
+                    with self.binding(self.p_group):
+                        self.groups.append(self.value(key))
+                    continue
+                anchor = self.anchors.get(key)
                 if anchor is not None:
                     self.groups.extend(anchor.refs())
             node = calc.get("_result")
@@ -735,8 +786,17 @@ class Context:
                 select_items.append("1")
             else:
                 for p in block.get("projections", []):
-                    select_items.append("%s AS %s" % (self.value(p["source"]),
-                                                      _quote_ident(p["name"])))
+                    src = p["source"]
+                    anchor = self.anchors.get(src["node"]) if src["kind"] == "node" else None
+                    if anchor is not None and len(anchor.columns) > 1:
+                        # An instance identified by several columns is shown as all of
+                        # them: Laboratory as (ID, Date). One name per column, so a
+                        # derived type's CTE and a LIST both get a well-formed row.
+                        for ref, col in zip(anchor.refs(), anchor.columns):
+                            select_items.append("%s AS %s" % (
+                                ref, _quote_ident("%s_%s" % (p["name"], col))))
+                        continue
+                    select_items.append("%s AS %s" % (self.value(src), _quote_ident(p["name"])))
         if not select_items:
             select_items = ["1"]
 
@@ -795,8 +855,8 @@ class Context:
         else:
             if ordering and not agg:
                 with self.binding(self.p_order):
-                    terms = ["%s %s" % (self.value(v), direction.upper())
-                             for v, direction in ordering]
+                    terms = ["%s %s" % (ref, direction.upper())
+                             for v, direction in ordering for ref in self.refs_of(v)]
                 sql += " ORDER BY " + ", ".join(terms)
 
             # The limit is not part of the algebra (model.md §4.1): it trims an already-ordered
@@ -809,8 +869,8 @@ class Context:
                     self.p_limit.append(limit["offset"])
         # Clause order is text order: SELECT, then the join conditions, then WHERE, then
         # HAVING, then ORDER BY, then LIMIT. Nothing has to remember to splice.
-        return (sql, self.p_select + self.p_join + self.p_where + self.p_having
-                + self.p_order + self.p_limit)
+        return (sql, self.p_select + self.p_join + self.p_where + self.p_group
+                + self.p_having + self.p_order + self.p_limit)
 
 
 class UnionFind:

@@ -171,3 +171,68 @@ Recorded as the arms ran, fixed only after scoring so the run stays comparable.
   ...` for the three differences in one row, matching the gold exactly -- including its
   quirk that an empty conditional sum is 0, which the scalar IF reproduces where a filtered
   SUM would give NULL. Sections 6.9, 6.3's IF and the side-by-side LIST, together.
+
+# The no-evidence round (the semantic-layer experiment)
+
+Three arms with the evidence withheld from the prompt: SQL from the DDL, ConQuer from the
+listing, and ConQuer with the evidence encoded in the model by separate modeller agents as
+derived fact types, subtypes and macros (`semantic/howto.md`). The modellers and the
+query-writers between them found nine more defects, eight of them in the compiler.
+
+20. **A boolean function as an `AND ALSO` conjunct was dropped.** `Atom [has AtomId i AND
+    ALSO like(i, 'TR%_19')]` lowered `like()` as a calculation nothing read, and the count
+    came back unfiltered -- a silent wrong answer. A boolean call in path position is now a
+    condition on the block. **Fixed**, two operator cases.
+
+21. **A derived subtype of a type identified by two columns could not be emitted.**
+    Laboratory is (Patient, Date); every rule rooted at it failed with "expected a single
+    column, got 2", and the thrombosis modeller fell back to path macros for ten terms. The
+    virtual table behind a derived subtype now carries one column per identifying column of
+    its supertype, and a composite instance is listed and ordered as all of them. **Fixed**,
+    five cases in `test_derived.py`; the modeller re-encoded the ten as subtypes.
+
+22. **Naming a subtype after a step did not narrow to it.** `Patient [is of
+    AbnormalCRPLaboratory]` reused the Laboratory node the step reached, so every Laboratory
+    counted -- and the same for a plain subtype, `Department [is of Manager]`. A subtype
+    named at a node of its supertype is now a node of its own, joined on identity; the
+    normaliser writes it back as the step's type. **Fixed**, three operator cases.
+
+23. **`--schema` never said which types were subtypes.** Frpm and Satscore are Schools with
+    the same CDSCode, which is the only path between them; the listing showed three
+    unconnected entity types and the no-evidence agent gave up three of six questions. The
+    listing now has a `Subtypes` section and says how to walk one both ways. **Fixed**; that
+    batch re-run.
+
+24. **A text literal against a numeric identifier matched nothing, silently.** `Superhero:
+    'Copycat'` expands through Idf(Superhero), an integer; four agents lost attempts finding
+    that out from empty rows. Refused now, with the filter that was meant: `Superhero [has
+    SuperheroName: 'Copycat']`. **Fixed.**
+
+25. **A lone node was refused as "joined to nothing".** `LIST e FROM Employee e` is one
+    range, multiplied by nothing; the cartesian check (finding 6's fix) had no exception for
+    it. **Fixed.**
+
+26. **The operand of a group function stopped before `BUT NOT` and `AND ALSO`.** `THE COUNT
+    OF Patient BUT NOT has PatientDescription` was parsed as (the count) BUT NOT (...) and
+    refused as "a computed value"; three agents worked around it by subtracting counts. B.2
+    says the operand is an information descriptor, Fr operators included; it is now, with
+    arithmetic after it still belonging to the enclosing expression. **Fixed.**
+
+27. **GROUPED BY took only a node the path reaches.** `GROUPED BY substr(d, 1, 4)` was
+    refused, so the debit_card modeller could not say "per year" and encoded a total instead
+    of an annual figure. A grouping key may now be a computed value, bound with AS or written
+    in place -- MetricFlow's time dimension, in section 6.3's terms. **Fixed**, two cases plus
+    the normaliser's round trip.
+
+28. **The modellers' how-to showed two aggregates and no functions.** Seven of the eleven
+    modellers reported MIN, MAX, AVG, LIKE and IS-NULL definitions as inexpressible, and were
+    right about the document and wrong about the language: every one compiled once the
+    syntax was shown. The how-to now lists the aggregates, the functions, `WHERE` inside a
+    bracket and `BUT NOT has X`, and every modeller re-encoded. Finding 11's lesson again:
+    what the author cannot see does not exist.
+
+29. **Not reproduced.** The thrombosis agent reported `(A OR B) AND C` from two brackets'
+    WHEREs emitted as `A OR (B AND C)`; the shape I could construct parenthesises correctly.
+    Noted, not closed. Also open: no string concatenation function, so "full name" comes back
+    as two columns where the gold concatenates; and the correlated aggregate of finding 15,
+    which cost the codebase_community agent two queries it had to verify on an indexed copy.

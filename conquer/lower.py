@@ -120,7 +120,8 @@ def remap_nodes(thing, idmap):
             elif k == "nodes" and isinstance(v, list) and all(isinstance(i, str) for i in v):
                 out[k] = [idmap.get(i, i) for i in v]
             elif k == "context" and isinstance(v, list):
-                out[k] = [idmap.get(i, i) for i in v]
+                out[k] = [idmap.get(i, i) if isinstance(i, str) else remap_nodes(i, idmap)
+                          for i in v]
             else:
                 out[k] = remap_nodes(v, idmap)
         return out
@@ -363,12 +364,39 @@ class Lowering:
             value_node = self.exit(block, fact_node, others[0]["id"])
             target_concept = others[0]["player"]
             if isinstance(item, cq.Constant):
+                self.check_denotation_type(concept_def, target_concept, item)
                 block["conditions"].append(self.compare_condition(
                     "=", {"kind": "node", "node": value_node},
                     self.constant_value(item, target_concept)))
             else:
                 h, _ = self.lower(block, item)
                 self.unify(block, value_node, h)
+
+    NUMERIC_TYPES = ("int", "real", "num", "dec", "float", "double", "serial")
+
+    def check_denotation_type(self, concept_def, target_concept, item):
+        """`Superhero: 'Copycat'` expands through Idf(Superhero), which is a numeric id: the
+        literal can never match, and the query silently returns nothing. Say so, and say
+        what was probably meant -- a filter on the value type that carries names."""
+        dt = (self.lex.concepts.get(target_concept, {}).get("dataType") or {}).get("name", "")
+        if item.numeric or not any(k in dt.lower() for k in self.NUMERIC_TYPES):
+            return
+        try:
+            float(item.lexical)
+            return
+        except ValueError:
+            pass
+        name = concept_def["name"]
+        target = self.lex.concepts[target_concept]["name"]
+        by_name = next((c["name"] for c in self.lex.concepts.values()
+                        if c["kind"] == "value" and c["name"].casefold()
+                        in (name.casefold() + "name", name.casefold() + "_name")), None)
+        hint = ("%s [has %s: %r]" % (name, by_name, item.lexical)) if by_name else \
+            ("%s [has <the value type that carries it>: %r]" % (name, item.lexical))
+        raise ParseError("%s: %r compares the literal to %s, which is numeric: a %s is "
+                         "identified by its %s, and %r is not one. To pick one by another "
+                         "value, filter on that value: %s"
+                         % (name, item.lexical, target, name, target, item.lexical, hint))
 
     def constant_value(self, item, concept) -> dict:
         lexical = item.lexical if isinstance(item, cq.Constant) else str(item)
@@ -414,6 +442,11 @@ class Lowering:
                 node = self.vars[ast.var]
                 if head is not None:
                     self.unify(block, head, node)
+                if not self._restates(node, ast.concept):
+                    # `Employee e ... AND ALSO Manager e`: the same instance, said to be
+                    # a Manager. A node of the subtype, unified with e, narrows it.
+                    narrowed = self.node(block, ast.concept)
+                    self.unify(block, node, narrowed)
             elif head is not None and self._reusable(block, head, ast.concept):
                 # "... has EmployeeName" names the type the path just reached; that is a
                 # restatement of the node, not a second one to join to it.
@@ -429,6 +462,13 @@ class Lowering:
             if ast.denotation is not None:
                 self.apply_denotation(block, node, ast.concept, ast.denotation)
             return node, node
+
+        if isinstance(ast, cq.Call) and self.is_boolean(ast):
+            # A boolean function in path position -- `has AtomId i AND ALSO like(i, 'TR%')`
+            # -- is a condition on the block. Lowering it as a scalar would compute it and
+            # then never read it, which silently drops the test (found by the pilot).
+            block["conditions"].append(self.lower_condition(block, ast, head))
+            return head, head
 
         if isinstance(ast, (cq.Arith, cq.Call)):
             node = self.scalar(block, ast)
@@ -559,10 +599,20 @@ class Lowering:
         """
         if not any(n["id"] == head for n in block["nodes"]):
             return False
+        return self._restates(head, concept)
+
+    def _restates(self, node, concept) -> bool:
+        """Does naming `concept` at `node` say nothing new? A restatement, or a
+        generalisation of what is there, names the same instance. A subtype (or a sibling
+        under the same root) narrows it: that is a node of its own, unified with the head
+        on identity, so the subtype's own population applies -- `Patient [is of
+        AbnormalLaboratory]` used to reuse the Laboratory node and silently drop the
+        derived subtype's rule."""
         try:
-            return self.lex.compatible(self.concept_of(head), concept)
+            here = self.concept_of(node)
         except ParseError:
-            return False
+            return True
+        return concept == here or concept in self.lex.supertypes(here)
 
     def concept_of(self, node_id) -> str:
         try:
@@ -740,13 +790,20 @@ class Lowering:
                 it = self.vars[ast.over]
             context = []
             for name in ast.group_by:
+                if not isinstance(name, str):
+                    v, _ = self.lower(block, name)         # GROUPED BY year(d): a value
+                    context.append(v)
+                    continue
                 if name not in self.vars:
                     raise ParseError("GROUPED BY %r, but %r is not bound by this query"
                                      % (name, name))
                 context.append(self.vars[name])
+            # A key is a node the path reaches or a computed value bound with AS (or
+            # written in place); either groups the block.
             calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,
                     "arguments": [as_value(it)],
-                    "aggregation": {"context": [as_node(c) for c in context],
+                    "aggregation": {"context": [c if isinstance(c, dict) else as_node(c)
+                                                for c in context],
                                     "distinct": ast.distinct}}
             block["calculations"].append(calc)
             v = {"kind": "calculation", "calculation": calc["id"]}
@@ -978,6 +1035,12 @@ class Lowering:
     @staticmethod
     def scalar_args(ast):
         return [ast.left, ast.right] if isinstance(ast, cq.Arith) else ast.args
+
+    def is_boolean(self, call) -> bool:
+        """Is this call to a function the model marks `isBoolean` (model.md §3)?"""
+        fid = self.function_id(call)
+        spec = next((f for f in self.lex.model.get("functions", []) if f["id"] == fid), None)
+        return bool(spec and spec.get("isBoolean"))
 
     def function_id(self, ast) -> str:
         name = ast.op if isinstance(ast, cq.Arith) else ast.name.casefold()
@@ -1223,9 +1286,22 @@ def check_rooted(block, ancestry=()):
         bound.update(u["nodes"])
     for inv in block.get("invocations", []):
         bound.update(r["node"] for r in inv.get("results", []))
+    # a filter sub-block or a nested condition block that continues from one of this block's
+    # nodes binds it: `School [has SchoolVirtual: 'F']` is the virtual schools, one range
+    for sub in block.get("subBlocks", []):
+        bound.update(st["from"] for st in sub.get("steps", []))
+        for u in sub.get("unifications", []):
+            bound.update(u["nodes"])
+    for cond in block.get("conditions", []):
+        for nested in nested_blocks(cond):
+            bound.update(st["from"] for st in nested.get("steps", []))
+            for u in nested.get("unifications", []):
+                bound.update(u["nodes"])
 
     for n in block.get("nodes", []):
-        if n["id"] not in bound:
+        if n["id"] not in bound and len(own) > 1:
+            # one lone node is one range -- `LIST e FROM Employee e` is every Employee,
+            # multiplied by nothing; it is a second unjoined node that multiplies
             concept = n["concept"].split(".")[-1]
             raise ParseError(
                 "%s is named here but joined to nothing, so it ranges over every %s "

@@ -990,6 +990,15 @@ class Parser:
                 over = t.text
                 self.i += 2
             inner = self.parse_path()
+            # B.2: the operand is an information descriptor, so section 6.4's Fr operators
+            # belong to it -- `THE COUNT OF Patient BUT NOT has PatientDescription` counts
+            # the difference. Arithmetic after it belongs to the enclosing expression, which
+            # is why this is not parse_fr_level (that would take `* 100` into the operand).
+            while True:
+                fr = self.try_phrase(*FR_SET)
+                if fr is None:
+                    break
+                inner = Binary(FR_SET[fr], inner, self.parse_path())
             # `THE COUNT OF X WHERE C` filters X: the condition belongs inside the aggregate,
             # where the variables X binds are in scope. Parsed here because WHERE otherwise
             # attaches at descriptor level, outside.
@@ -997,9 +1006,20 @@ class Parser:
                 inner = Where(inner, self.parse_condition())
             group = []
             if self.try_phrase("GROUPED BY"):
-                while self.peek() and self.peek().kind == "word":
-                    group.append(self.peek().text)
-                    self.i += 1
+                while True:
+                    t, nxt = self.peek(), self.peek(1)
+                    if t is None:
+                        break
+                    if t.kind == "word" and not (nxt is not None and nxt.kind == "punct"
+                                                 and nxt.text == "("):
+                        group.append(t.text)          # a bound name: GROUPED BY d
+                        self.i += 1
+                    elif t.kind == "word" or (t.kind == "punct" and t.text == "("):
+                        # A computed key -- GROUPED BY year(d) -- groups by the value of
+                        # the expression. MetricFlow's time dimension, in section 6.3's terms.
+                        group.append(self.parse_scalar())
+                    else:
+                        break
                     if self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
                         self.i += 1
                         continue
