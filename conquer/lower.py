@@ -587,12 +587,64 @@ class Lowering:
         rest.reverse()
         return ast, rest
 
-    def lower_binary(self, block, ast, head):
-        if ast.op in ("union", "intersect", "except"):
+    def lower_setexpr(self, query) -> dict:
+        """Section 6.2's ∪, ∩ and − over whole paths, as model.md's SetExpr.
+
+        Each operand is a query of its own: a `(LIST ...)` keeps its projections, a bare path
+        lists its head and tail. The operands must list the same number of things, which the
+        CCM requires outright rather than coercing (G3). Ordering and the limit apply to the
+        whole, and an ordering key is the name of a listed thing, since a compound result has
+        no path to bind a variable in."""
+        if query.projections:
             raise ParseError(
-                "%s combines two whole paths; the transpiler lowers only the AND ALSO / "
-                "OR OTHERWISE / BUT NOT forms so far (core/model.md G3 has the set-operation "
-                "tree the CCM defines for it)" % ast.op.upper())
+                "LIST ... FROM over a set operation does not say which side it lists; put a "
+                "LIST inside each operand: (LIST a FROM ...) UNITED WITH (LIST a FROM ...)")
+        expr = self.setexpr(query.body)
+        names = self.projection_names(expr)
+        ordering = []
+        for item in query.ordering:
+            if item.end or item.expr is not None or item.key not in names:
+                raise ParseError(
+                    "a set operation is ordered by the name of something it lists (%s); %r "
+                    "is not one of them" % (", ".join(names), item.end or item.key))
+            ordering.append((item.key, item.direction))
+        expr["_ordering"] = ordering
+        if query.limit is not None:
+            if query.limit.per is not None:
+                raise ParseError("PER cannot apply to a set operation, which has no path to "
+                                 "partition")
+            expr["_limit"] = {"count": query.limit.count, "offset": query.limit.offset}
+        return expr
+
+    def setexpr(self, ast) -> dict:
+        operands = []
+        for side in (ast.left, ast.right):
+            if isinstance(side, cq.Binary) and side.op in SET_OPS:
+                operands.append(self.setexpr(side))
+            else:
+                block = self.new_block()
+                q = side.query if isinstance(side, cq.SubQuery) else cq.Query(body=side)
+                with self.rebinding(side):
+                    self.lower_query(q, block)
+                operands.append(block)
+        arities = [len(self.projection_names(o)) for o in operands]
+        if len(set(arities)) != 1:
+            raise ParseError(
+                "%s needs both sides to list the same number of things; the left lists %d "
+                "and the right %d" % (SET_WORDS[ast.op], arities[0], arities[1]))
+        return {"nodeType": "setExpr", "op": ast.op, "all": False, "operands": operands}
+
+    @classmethod
+    def projection_names(cls, expr) -> list:
+        if expr.get("nodeType") == "setExpr":
+            return cls.projection_names(expr["operands"][0])
+        return [p["name"] for p in expr.get("projections", [])]
+
+    def lower_binary(self, block, ast, head):
+        if ast.op in SET_OPS:
+            raise ParseError(
+                "%s combines two whole paths, so it can only stand as the whole query or as "
+                "an operand of another set operation, not inside a path" % SET_WORDS[ast.op])
         if ast.op not in self.FR_OPS:
             raise ParseError("unknown operator %r" % ast.op)
 
@@ -1006,8 +1058,16 @@ class Lowering:
         return as_value(t)
 
 
+SET_OPS = ("union", "intersect", "except")
+SET_WORDS = {"union": "UNITED WITH", "intersect": "INTERSECTED WITH", "except": "MINUS"}
+
+
 def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
+    """A Query to its QueryExpr: a Block, or -- when the body is one of section 6.2's set
+    operations over whole paths -- a SetExpr over blocks (model.md G3)."""
     lo = Lowering(lexicon or cq.Lexicon(model))
+    if isinstance(query.body, cq.Binary) and query.body.op in SET_OPS:
+        return lo.lower_setexpr(query)
     block = lo.new_block()
     lo.lower_query(query, block)
     return block

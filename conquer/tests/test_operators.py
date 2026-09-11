@@ -63,13 +63,51 @@ CASES = [
  ("Ds  DISTINCT", "LIST d FROM DISTINCT Employee has Department has DepartmentCode d",
   same_as("SELECT DISTINCT dept_code FROM employee WHERE dept_code IS NOT NULL")),
  ("PRODUCT  WITH", "Employee WITH Department", refuses("cartesian product")),
+ # Section 6.2's set operations over whole paths: each side is a query of its own (a bare
+ # path lists its head and tail), the sides list the same number of things, and ordering and
+ # the limit apply to the whole. Built from the CCM's SetExpr (model.md G3).
  ("UNION  UNITED WITH", "Employee has EmployeeName UNITED WITH Department has DepartmentName",
-  refuses("combines two whole paths")),
+  same_as("SELECT emp_nr, emp_name FROM employee "
+          "UNION SELECT dept_code, dept_name FROM department")),
+ ("UNION  of two listed queries",
+  "(LIST n FROM Employee has EmployeeName n) UNITED WITH "
+  "(LIST n FROM Department has DepartmentName n)",
+  same_as("SELECT emp_name FROM employee UNION SELECT dept_name FROM department")),
  ("INTERSECTION  INTERSECTED WITH",
-  "Employee has EmployeeName INTERSECTED WITH Department has DepartmentName",
-  refuses("combines two whole paths")),
- ("DIFFERENCE  MINUS", "Employee has EmployeeName MINUS Department has DepartmentName",
-  refuses("combines two whole paths")),
+  "(LIST c FROM Employee has Department has DepartmentCode c) INTERSECTED WITH "
+  "(LIST c FROM Department has DepartmentCode c)",
+  same_as("SELECT dept_code FROM employee WHERE dept_code IS NOT NULL "
+          "INTERSECT SELECT dept_code FROM department")),
+ ("DIFFERENCE  MINUS",
+  "(LIST c FROM Department has DepartmentCode c) MINUS "
+  "(LIST c FROM Employee has Department has DepartmentCode c)",
+  same_as("SELECT dept_code FROM department "
+          "EXCEPT SELECT dept_code FROM employee WHERE dept_code IS NOT NULL")),
+ ("set operation  ordered and limited as a whole, by a listed name",
+  "(LIST n FROM Employee has EmployeeName n) UNITED WITH "
+  "(LIST n FROM Department has DepartmentName n) ORDERED WITH n DESCENDING THE FIRST 3",
+  ordered_as("SELECT n FROM (SELECT emp_name AS n FROM employee "
+             "UNION SELECT dept_name FROM department) ORDER BY n DESC LIMIT 3")),
+ ("set operation  a chain associates to the left, as section 6.2 reads it",
+  "((LIST n FROM Employee has EmployeeName n) UNITED WITH "
+  "(LIST n FROM Department has DepartmentName n)) MINUS "
+  "(LIST n FROM Department has DepartmentName n)",
+  same_as("SELECT DISTINCT emp_name FROM employee")),
+ ("set operation  an operand may carry its own ordering and limit",
+  "(LIST n FROM Employee has EmployeeName n ORDERED WITH n ASCENDING THE FIRST 2) UNITED WITH "
+  "(LIST n FROM Department has DepartmentName n)",
+  same_as("SELECT * FROM (SELECT emp_name FROM employee ORDER BY emp_name LIMIT 2) "
+          "UNION SELECT dept_name FROM department")),
+ ("set operation  the sides must list the same number of things",
+  "(LIST n FROM Employee has EmployeeName n) UNITED WITH "
+  "(LIST n, c FROM Department has DepartmentName n AND ALSO has DepartmentCode c)",
+  refuses("same number")),
+ ("set operation  a LIST over the whole does not say which side it lists",
+  "LIST n FROM Employee has EmployeeName n UNITED WITH Department has DepartmentName n",
+  refuses("inside each operand")),
+ ("set operation  inside a path it has nothing to combine",
+  "LIST n FROM Employee has EmployeeName n AND ALSO (Employee UNITED WITH Department)",
+  refuses("whole query")),
  ("FRONT_INTERSECTION  AND ALSO",
   "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG'",
   same_as("SELECT emp_name FROM employee WHERE dept_code = 'ENG'")),

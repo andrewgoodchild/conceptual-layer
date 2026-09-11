@@ -263,15 +263,30 @@ class Verbaliser:
             words = {"and": "and also", "or": "or otherwise", "butnot": "but not",
                      "union": "united with", "intersect": "intersected with",
                      "except": "minus"}
+            if ast.op in ("union", "intersect", "except"):
+                # §6.2: two whole paths, each read on its own; the rows of both, of both at
+                # once, or of the left less the right. A set, so duplicates go.
+                self.out.sentence.append("the rows of")
+                self.path(ast.left, None)
+                self.out.sentence.append(words[ast.op])
+                self.out.sentence.append("the rows of")
+                self.path(ast.right, None)
+                self.out.note(NOTE, "expanded",
+                    "%s is a set operation (§6.2): each side is a separate query listing the "
+                    "same number of things, and the result keeps %s. Duplicate rows are "
+                    "removed." % (words[ast.op].upper(),
+                                  {"union": "the rows of either", "intersect": "only rows "
+                                   "in both", "except": "the left's rows that are not in "
+                                   "the right"}[ast.op]))
+                return None
             tail = self.path(ast.left, head_concept)
             self.out.sentence.append(words.get(ast.op, ast.op))
             # AND ALSO / OR OTHERWISE / BUT NOT are Fr: the right operand continues from the
             # HEAD, not from where the left operand ended. Passing the tail made every such
             # operand resolve against a value type and fail.
-            resume = self.starts_at(ast.left, head_concept) \
-                if ast.op in ("and", "or", "butnot") else tail
+            resume = self.starts_at(ast.left, head_concept)
             self.path(ast.right, resume)
-            return tail if ast.op not in ("and", "or", "butnot") else resume
+            return resume
 
         if isinstance(ast, cq.Compare):
             here = self.path(ast.left, head_concept)
@@ -351,7 +366,7 @@ class Verbaliser:
 
         if isinstance(ast, cq.SubQuery):
             self.out.sentence.append("(")
-            sub = Verbaliser(self.lex).interpret(ast.query)
+            sub = Verbaliser(self.lex).query(ast.query)
             self.out.sentence.append(" ".join(sub.sentence).strip())
             self.out.sentence.append(")")
             self.out.findings.extend(sub.findings)

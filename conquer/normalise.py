@@ -674,6 +674,23 @@ class Normaliser:
 
     # -- the statement -----------------------------------------------------------------
 
+    def setexpr(self, expr: dict) -> str:
+        """[V19]-[V21]: a set operation over whole queries, each in parentheses so it reads
+        back as the operand it is; ordering by the listed name, then the limit."""
+        sides = ["(%s)" % (self.setexpr(op) if op.get("nodeType") == "setExpr"
+                           else self.query(op)) for op in expr["operands"]]
+        text = (" %s " % SET_OP_WORDS[expr["op"]]).join(sides)
+        if expr.get("_ordering"):
+            text += " ORDERED WITH " + ", ".join(
+                "%s %s" % (n, "DESCENDING" if d == "desc" else "ASCENDING")
+                for n, d in expr["_ordering"])
+        limit = expr.get("_limit")
+        if limit:
+            text += " THE FIRST %d" % limit["count"]
+            if limit.get("offset"):
+                text += " AFTER %d" % limit["offset"]
+        return text
+
     def query(self, block: dict) -> str:
         """[P56]-[P59] plus this project's limit: LIST ... FROM ... ORDERED WITH ... THE FIRST."""
         if not block.get("nodes") and not block.get("steps"):
@@ -712,6 +729,10 @@ class Normaliser:
         return re.sub(r"\s+", " ", text).strip()
 
 
+SET_OP_WORDS = {"union": "UNITED WITH", "intersect": "INTERSECTED WITH", "except": "MINUS"}
+
+
 def to_conquer(block: dict, index) -> str:
-    """The §8 arrow: a lowered block back as normalised ConQuer."""
-    return Normaliser(index).query(block)
+    """The §8 arrow: a lowered QueryExpr back as normalised ConQuer."""
+    n = Normaliser(index)
+    return n.setexpr(block) if block.get("nodeType") == "setExpr" else n.query(block)

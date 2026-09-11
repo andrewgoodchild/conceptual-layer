@@ -110,9 +110,39 @@ class Emitter:
     # -- the main entry ----------------------------------------------------
 
     def emit(self, block: dict, outer: Optional[Dict[str, Anchor]] = None) -> Tuple[str, list]:
+        if block.get("nodeType") == "setExpr":
+            return self.emit_setexpr(block, outer or {})
         ctx = Context(self, outer or {})
         ctx.build(block)
         return ctx.render(block)
+
+    SET_SQL = {"union": "UNION", "intersect": "INTERSECT", "except": "EXCEPT"}
+
+    def emit_setexpr(self, expr: dict, outer: Dict[str, Anchor]) -> Tuple[str, list]:
+        """A SetExpr as a compound SELECT. SQLite takes no parentheses around an operand
+        and no ORDER BY or LIMIT inside one, so an operand that carries either -- a nested
+        set expression, or a `(LIST ... THE FIRST n)` -- becomes a derived table."""
+        parts, params = [], []
+        for op in expr["operands"]:
+            sql, p = self.emit(op, outer)
+            if op.get("nodeType") == "setExpr" or op.get("_limit") or op.get("_ordering"):
+                sql = "SELECT * FROM (%s)" % sql
+            parts.append(sql)
+            params.extend(p)
+        word = self.SET_SQL[expr["op"]] + (" ALL" if expr.get("all") else "")
+        sql = (" %s " % word).join(parts)
+        ordering = expr.get("_ordering") or []
+        if ordering:
+            sql += " ORDER BY " + ", ".join("%s %s" % (_quote_ident(n), d.upper())
+                                            for n, d in ordering)
+        limit = expr.get("_limit")
+        if limit is not None:
+            sql += " LIMIT ?"
+            params.append(limit["count"])
+            if limit.get("offset"):
+                sql += " OFFSET ?"
+                params.append(limit["offset"])
+        return sql, params
 
 
 class Context:

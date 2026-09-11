@@ -153,6 +153,10 @@ FORM = [
  ("a whole-query expression has no LIST ... FROM",
   "THE COUNT OF Employee [has EmployeeGender: 'F'] * 100 / THE COUNT OF Employee",
   gives("THE COUNT OF Employee [has EmployeeGender: 'F'] * 100 / THE COUNT OF Employee")),
+ ("a set operation is a set operation of listed queries, each its own ([V19])",
+  "Employee has EmployeeName UNITED WITH Department has DepartmentName",
+  gives("(LIST v1, v2 FROM Employee v1 has EmployeeName v2) UNITED WITH "
+        "(LIST v3, v4 FROM Department v3 has DepartmentName v4)")),
  ("several whole-query scalars keep their LIST, having no path to list them FROM",
   "LIST THE COUNT OF Employee, THE COUNT OF Department",
   gives("LIST THE COUNT OF Employee, THE COUNT OF Department")),

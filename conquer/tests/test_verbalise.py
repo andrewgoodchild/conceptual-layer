@@ -38,6 +38,12 @@ def validates():        return ("validates", None)
 
 
 CASES = [
+ ("a set operation reads each side on its own",
+  "(LIST n FROM Employee has EmployeeName n) UNITED WITH (LIST n FROM Department has DepartmentName n)",
+  says("united with")),
+ ("and says what the result keeps",
+  "(LIST n FROM Employee has EmployeeName n) MINUS (LIST n FROM Department has DepartmentName n)",
+  expands("the left's rows that are not in the right")),
  ("a row of whole-query scalars is read back item by item",
   "LIST THE COUNT OF Employee, THE COUNT OF Department",
   says("List, side by side: the number of each Employee ; the number of each Department")),
