@@ -336,10 +336,13 @@ class Verbaliser:
             here = self.path(ast.path, head_concept)
             if ast.group_by:
                 self.out.sentence.append(", grouped by " + ", ".join(ast.group_by))
-            self.out.note(CAUTION, "checks", 
-                "The %s is computed over every row the path reaches. If a step on the way "
-                "fans out, each value is counted once per row, not once per instance."
-                % ast.func)
+            grain = self.cname(here) if here else "the last thing reached"
+            self.out.note(CAUTION, "checks",
+                "The %s is computed over every row the path reaches. Its grain is %s: one "
+                "per row, not one per distinct %s%s. If a step on the way fans out, each "
+                "value is counted once per row, not once per instance."
+                % (ast.func, grain, grain,
+                   "" if ast.distinct else "; THE DISTINCT COUNT OF counts the distinct ones"))
             # conquer-2026.md §9. `THE MAXIMUM Frpm [...]` is the maximum of an entity type,
             # which is the maximum of its identifier -- a CDS code, a string. The compiler did
             # exactly what it was told on BIRD Q12 and returned one; nothing could refuse it,
@@ -540,10 +543,14 @@ class Verbaliser:
 
 def explain(model: dict, text: str, lexicon=None) -> Interpretation:
     lex = lexicon or cq.Lexicon(model)
-    ast = cq.Parser(lex, text).parse_query()
+    parser = cq.Parser(lex, text)
+    ast = parser.parse_query()
     v = Verbaliser(lex)
     v.out.query = text
-    return v.query(ast)
+    out = v.query(ast)
+    for invocation, expansion in parser.expanded_macros:
+        out.note(NOTE, "expanded", "Macro (§6.9): %s stands for %s" % (invocation, expansion))
+    return out
 
 
 MARK = {RISK: "!", CAUTION: "?", NOTE: "-"}

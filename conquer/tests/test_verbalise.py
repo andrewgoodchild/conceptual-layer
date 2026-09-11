@@ -38,6 +38,9 @@ def validates():        return ("validates", None)
 
 
 CASES = [
+ ("an aggregate names its grain",
+  "THE COUNT OF Employee has Assignment",
+  checks("Its grain is Assignment: one per row")),
  ("a set operation reads each side on its own",
   "(LIST n FROM Employee has EmployeeName n) UNITED WITH (LIST n FROM Department has DepartmentName n)",
   says("united with")),

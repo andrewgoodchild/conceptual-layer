@@ -40,6 +40,11 @@ class ParseError(Exception):
     pass
 
 
+class MacroError(ParseError):
+    """A macro invocation that cannot be expanded: recursive, or the wrong arity. Raised
+    through the projection-list retry, which swallows ordinary parse errors."""
+
+
 class Ambiguous(ParseError):
     pass
 
@@ -413,6 +418,9 @@ class Lexicon(Index):
                     self._add_verb(inverse, (c["id"], b, a))
         self.verb_phrases = sorted(self.verbs, key=lambda v: (-len(v.split()), -len(v)))
 
+        # Section 6.9's Macros function: name -> (parameters, kind, body text)
+        self.macros: dict = {m["name"].casefold(): m for m in model.get("macros", [])}
+
         # Appendix B.2's <role reference>: a role may be named directly. On a ring fact type
         # -- both roles played by one object type -- whose only reading is the placeholder
         # `{0} has {1}`, it is the one way to say which role is meant; a ring with a reading
@@ -451,6 +459,8 @@ class Lexicon(Index):
 class Parser:
     def __init__(self, lexicon: Lexicon, text: str):
         self.lex = lexicon
+        self.expanded_macros: List[Tuple[str, str]] = []   # (invocation, expansion) for --explain
+        self._expanding: List[str] = []
         self.text = text
         self.toks = tokenize(text)
         self.i = 0
@@ -476,6 +486,59 @@ class Parser:
                 self.i += len(words)
                 return phrase
         return None
+
+    def _try_macro(self) -> Optional[dict]:
+        """Section 6.9: `α(E1, ..., En)` where α is a macro is the macro's body with each
+        parameter replaced by its argument. The report calls the mechanism "basically an
+        abbreviation", and that is how it is built: at the token level, before parsing goes
+        on, with the body and each argument parenthesised so precedence survives. The caller
+        parses again from the same place and never sees the name. Returns whether it did."""
+        t, nxt = self.peek(), self.peek(1)
+        if t is None or t.kind != "word" or nxt is None or nxt.kind != "punct" \
+                or nxt.text != "(" or t.text.casefold() not in self.lex.macros \
+                or t.text.casefold() in self.lex.by_name:
+            return None
+        macro = self.lex.macros[t.text.casefold()]
+        if macro["name"].casefold() in self._expanding:
+            raise MacroError("macro %s is recursive; section 6.9 allows no recursive macros. "
+                             "A recursive definition is a derivation rule (section 6.11)"
+                             % macro["name"])
+        start, pos = self.i, t.pos
+        self.i += 2
+        args: List[List[Token]] = []
+        if not (self.peek() and self.peek().kind == "punct" and self.peek().text == ")"):
+            while True:
+                a0 = self.i
+                self.parse_scalar()               # a path is a scalar that computes nothing
+                args.append(self.toks[a0:self.i])
+                if self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
+                    self.i += 1
+                    continue
+                break
+        self.expect_punct(")")
+        params = macro.get("parameters", [])
+        if len(args) != len(params):
+            raise MacroError("macro %s takes %d argument%s, not %d"
+                             % (macro["name"], len(params), "" if len(params) == 1 else "s",
+                                len(args)))
+        bound = dict(zip(params, args))
+        body = [Token("punct", "(", pos)]
+        for tok in tokenize(macro["source"]):
+            if tok.kind == "word" and tok.text in bound:
+                body += [Token("punct", "(", pos)] + \
+                        [Token(x.kind, x.text, pos) for x in bound[tok.text]] + \
+                        [Token("punct", ")", pos)]
+            else:
+                body.append(Token(tok.kind, tok.text, pos))
+        body.append(Token("punct", ")", pos))
+        self.expanded_macros.append((
+            " ".join(x.text for x in self.toks[start:self.i]),
+            " ".join(x.text for x in body[1:-1])))
+        self.toks[start:self.i] = body
+        self.i = start
+        # a macro may use another macro, never itself, at any depth
+        self._expanding.append(macro["name"].casefold())
+        return macro
 
     def match_verb(self) -> Optional[str]:
         """The longest verb part at the cursor, with one exception. A reading's hyphen-bound
@@ -736,6 +799,8 @@ class Parser:
                     return None
                 try:
                     expr = self.parse_scalar()
+                except MacroError:
+                    raise
                 except ParseError:
                     return None
                 label = " ".join(t.text for t in self.toks[start:self.i])
@@ -998,6 +1063,15 @@ class Parser:
                          self.parse_scalar_factor())
 
     def parse_scalar_factor(self):
+        macro = self._try_macro()
+        if macro is not None:
+            try:
+                # a path macro's expansion is a descriptor, and the steps that follow it
+                # belong to the path parser, not to a scalar factor
+                return self.parse_path() if macro["kind"] == "path" \
+                    else self.parse_scalar_factor()
+            finally:
+                self._expanding.pop()
         t = self.peek()
         # `IF c THEN a ELSE b` in scalar position. §7.5's IF at the head of a descriptor
         # chooses between bags and stays refused (UNLOWERED); reached here, after LIST or an
@@ -1057,6 +1131,11 @@ class Parser:
 
     def parse_atom(self):
         self.skip_noise()
+        if self._try_macro() is not None:
+            try:
+                return self.parse_atom()
+            finally:
+                self._expanding.pop()
         t = self.peek()
         if t is None:
             raise ParseError("unexpected end of input")

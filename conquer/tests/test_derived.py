@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Section 6.11: derivation rules -- derived fact types and derived subtypes -- and the
-recursion the report deferred to SQL-3.
+"""Sections 6.9 and 6.11: macros, and derivation rules -- derived fact types and derived
+subtypes -- with the recursion the report deferred to SQL-3.
 
 The company fixture gets three rules added at test time: a derived value (a taxed salary),
 a recursive derived relationship (who reports up to whom, the transitive closure of
@@ -56,6 +56,18 @@ def extend(model: dict) -> dict:
          "derivation": "dr.reports"},
         {"id": "et.Boss", "name": "Boss", "kind": "entity", "supertypes": ["et.Employee"],
          "derivation": "dr.boss"},
+    ]
+    m["macros"] = [
+        {"id": "mc.taxed", "name": "Taxed", "parameters": ["s"], "kind": "scalar",
+         "source": "s * 1.5"},
+        {"id": "mc.wellpaid", "name": "WellPaid", "parameters": ["s"], "kind": "condition",
+         "source": "s > 100000"},
+        {"id": "mc.verywell", "name": "VeryWellPaid", "parameters": ["s"], "kind": "condition",
+         "source": "Taxed(s) > 200000"},
+        {"id": "mc.engineers", "name": "Engineers", "parameters": [], "kind": "path",
+         "source": "Employee [has Department: 'ENG']"},
+        {"id": "mc.loop", "name": "Loop", "parameters": ["s"], "kind": "scalar",
+         "source": "Loop(s) + 1"},
     ]
     m["derivationRules"] = [
         {"id": "dr.taxed", "target": {"kind": "factType", "ref": "ft.EmployeeHasTaxedSalary"},
@@ -118,6 +130,29 @@ CASES = [
           "(SELECT manager_nr FROM employee WHERE manager_nr IS NOT NULL)")),
  ("a subtype rule with a bad path fails at the rule, and says so",
   None, refuses("in the derivation rule for Broken")),
+
+ # -- section 6.9 macros: abbreviations, expanded before parsing goes on -------------------
+ ("a scalar macro stands for its body with the argument substituted",
+  "LIST n, Taxed(s) FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  same_as("SELECT emp_name, salary * 1.5 FROM employee WHERE salary IS NOT NULL")),
+ ("and keeps its precedence when it stands inside an expression",
+  "LIST n, 2 * Taxed(s) FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  same_as("SELECT emp_name, salary * 3.0 FROM employee WHERE salary IS NOT NULL")),
+ ("a condition macro stands in a WHERE",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s WHERE WellPaid(s)",
+  same_as("SELECT emp_name FROM employee WHERE salary > 100000")),
+ ("a macro may use another macro",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s WHERE VeryWellPaid(s)",
+  same_as("SELECT emp_name FROM employee WHERE salary * 1.5 > 200000")),
+ ("a path macro stands at the head of a path",
+  "LIST n FROM Engineers() has EmployeeName n",
+  same_as("SELECT emp_name FROM employee WHERE dept_code = 'ENG'")),
+ ("but never itself: recursion is a derivation rule's, not a macro's",
+  "LIST n, Loop(s) FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  refuses("recursive")),
+ ("the argument count is checked",
+  "LIST n, Taxed(s, 2) FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  refuses("takes 1 argument")),
 ]
 
 
@@ -190,6 +225,24 @@ def main(argv=None):
     passed += ok
     print(("ok    %-70s" % "FORML: a derived subtype reads as A Super is a Sub IFF its rule") if ok
           else "FAIL  FORML derived subtype\n        got: %s" % [s for s in sentences if "IFF" in s])
+
+    # a macro is an abbreviation: the normal form has it expanded, --explain says so
+    total += 2
+    import normalise as norm_mod
+    import lower as lower_mod
+    ast = parser_mod.Parser(lexicon, "LIST n, Taxed(s) FROM Employee has EmployeeName n "
+                            "AND ALSO has EmployeeSalary s").parse_query()
+    text = norm_mod.to_conquer(lower_mod.lower(model, ast, lexicon), lexicon)
+    ok = "Taxed(" not in text and "* 1.5" in text
+    passed += ok
+    print(("ok    %-70s" % "--normalise expands a macro, being an abbreviation") if ok
+          else "FAIL  normalise macro\n        %s" % text)
+    interp = verb_mod.explain(model, "LIST n FROM Employee has EmployeeName n AND ALSO "
+                              "has EmployeeSalary s WHERE WellPaid(s)", lexicon)
+    ok = any("Macro" in e and "WellPaid ( s )" in e for e in interp.expanded)
+    passed += ok
+    print(("ok    %-70s" % "--explain says what a macro stood for") if ok
+          else "FAIL  explain macro\n        %s" % interp.expanded)
 
     # --explain says a step through a derived fact type is derived, and how
     total += 1

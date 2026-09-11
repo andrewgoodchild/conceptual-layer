@@ -66,6 +66,12 @@
           }
         }
       ]
+    },
+    "macros": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/macro"
+      }
     }
   },
   "$defs": {
@@ -1335,6 +1341,42 @@
               }
             }
           }
+        }
+      }
+    },
+    "macro": {
+      "description": "Section 6.9: a named, parameterised abbreviation of a scalar expression, a condition or a path expression, expanded at parse time. Not recursive; recursion belongs to derivation rules.",
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "source"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "kind": {
+          "enum": [
+            "scalar",
+            "condition",
+            "path"
+          ]
+        },
+        "source": {
+          "type": "string"
         }
       }
     }

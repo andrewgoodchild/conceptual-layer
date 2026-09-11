@@ -209,9 +209,13 @@ SetExpr
 CCM requires this explicitly rather than inferring a coercion, which is where the report's
 `DefMap` machinery went.
 
-`Query.parameters` covers both ConQuer's macros (§6.9) and ORMCore's `QueryParameter`. Since a
-query is a named relation with a signature, the report's fresh-attribute trick (§6.9 rule 3) is
-unnecessary and the CCM does not have it.
+`Query.parameters` is ORMCore's `QueryParameter`: a named relation with a signature, stepped
+into by an `Invocation`. ConQuer's macros (§6.9) are not that. The report calls them "basically
+an abbreviation" and defines them by substitution, so the CCM keeps them as `macros[]` --
+`{ id, name, parameters, kind: "scalar"|"condition"|"path", source }` -- and the parser expands
+an invocation `α(E1, …, En)` into the body with each parameter replaced, before parsing goes
+on. They never reach the lowered form; `--normalise` shows the expansion. §6.9's ban on
+recursive macros stands: a recursive definition is a derivation rule (§5).
 
 An `OrderSpec` names either a projection or a `Value`. [P59] binds its v_i to *variables in
 the descriptor*, not to result columns, and [P57] sorts on the path's head — neither has to be
