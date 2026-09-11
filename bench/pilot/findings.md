@@ -320,3 +320,12 @@ the compiler.
     writers (run 2 and Opus) reported it as "no way to say IS NULL". It is refused now, with
     the form that was meant: `BUT NOT (has CardPower p WHERE p <> '*')`, which the normal
     form also writes with the parentheses. **Fixed**, two operator cases.
+
+40. **A bound objectified fact instance continued from after AND ALSO lost its continuation
+    in the normal form and the explain text.** `has Assignment a has Project ... AND ALSO a
+    has AssignmentHours h` compiled right (finding 31's anchoring), but `--normalise` wrote
+    `has Project has ProjectName n` with no hours at all, and `--explain` stopped at "and
+    also a has". The superhero selector distrusted a right candidate for it. The normal form
+    now stops at the fact instance and hangs its own continuations on it as filters --
+    `has Assignment [has AssignmentHours h] has Project ...` -- and the verbaliser carries a
+    variable's type through a path that continues from it. **Fixed**, one operator case.

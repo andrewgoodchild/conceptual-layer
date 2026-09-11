@@ -103,6 +103,7 @@ class Interpretation:
 
 class Verbaliser:
     def __init__(self, lexicon: cq.Lexicon):
+        self.var_concepts = {}
         self.lex = lexicon
         self.resolver = lowering.Lowering(lexicon)
         self.out = Interpretation()
@@ -216,6 +217,7 @@ class Verbaliser:
             self.out.sentence.append(name)
             if ast.var:
                 self.out.sentence.append("(called %s)" % ast.var)
+                self.var_concepts[ast.var] = ast.concept
             if ast.denotation is not None:
                 self.denotation(ast, name, kind)
             return ast.concept
@@ -235,7 +237,9 @@ class Verbaliser:
 
         if isinstance(ast, cq.VarRef):
             self.out.sentence.append(ast.name)
-            return None
+            # the variable's type, so a path continuing from it -- `AND ALSO a has
+            # AssignmentHours h` -- reads on instead of stopping at "a has" (finding 40)
+            return self.var_concepts.get(ast.name)
 
         if isinstance(ast, cq.ImplicitHead):
             return head_concept

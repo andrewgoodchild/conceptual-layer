@@ -674,6 +674,13 @@ CASES = [
   "WHERE c > 2)",
   same_as("SELECT COUNT(*) FROM (SELECT dept_code FROM employee WHERE dept_code IS NOT NULL "
           "GROUP BY dept_code HAVING COUNT(*) > 2)")),
+ # An objectified fact instance bound to a variable and continued from after AND ALSO
+ # (finding 40): the rows were right and the normal form dropped the continuation.
+ ("a bound objectified fact instance continued from after AND ALSO",
+  "LIST n, h FROM Employee e has Assignment a has Project has ProjectName n "
+  "AND ALSO a has AssignmentHours h",
+  same_as("SELECT p.proj_name, a.hours FROM assignment a JOIN project p "
+          "ON p.proj_code = a.proj_code")),
  ("2026  ends_with and like",
   "LIST n FROM Employee has EmployeeName n WHERE ends_with(n, 'ing') OR like(n, 'G%')",
   same_as("SELECT emp_name FROM employee WHERE emp_name LIKE '%ing' OR emp_name LIKE 'G%'")),

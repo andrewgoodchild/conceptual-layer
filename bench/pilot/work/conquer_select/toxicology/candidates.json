@@ -1,0 +1,162 @@
+[
+ {
+  "question_id": 201,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "THE COUNT OF Atom [has AtomElement: 'c' AND ALSO has Molecule is of Bond has BondType: '='] * 100 / THE COUNT OF Atom [has Molecule is of Bond has BondType: '=']",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "THE COUNT OF Atom [has AtomElement: 'c' AND ALSO has Molecule [is of Bond has BondType: '=']] * 100 / THE COUNT OF Atom [has Molecule [is of Bond has BondType: '=']]",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "THE COUNT OF Atom [has AtomElement: 'c'] has Molecule is of Bond has BondType: '=' * 100 / THE COUNT OF Atom has Molecule is of Bond has BondType: '='",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 239,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "THE COUNT OF Connected [has ConnectedAtom has AtomId a] WHERE like(a, 'TR%_19')",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "THE DISTINCT COUNT OF b IN Connected has ConnectedAtom has AtomId a AND ALSO has ConnectedAtomid2 has AtomId a2 AND ALSO has Bond has BondId b WHERE like(a,'TR%_19') OR like(a2,'TR%_19')",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "THE COUNT OF Connected [has ConnectedAtom has AtomId a] WHERE like(a, 'TR%_19')",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 243,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST bid FROM DISTINCT Connected has Bond has BondId bid AND ALSO has ConnectedAtom has AtomElement: 'p' AND ALSO has ConnectedAtomid2 has AtomElement: 'n'",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "LIST id FROM DISTINCT Connected has ConnectedAtom has AtomElement e1 AND ALSO has ConnectedAtomid2 has AtomElement e2 AND ALSO has Bond has BondId id WHERE (e1 = 'p' AND e2 = 'n') OR (e1 = 'n' AND e2 = 'p')",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST bid FROM DISTINCT Connected has ConnectedAtom has AtomElement e1 AND ALSO has ConnectedAtomid2 has AtomElement e2 AND ALSO has Bond has BondId bid WHERE (e1 = 'p' AND e2 = 'n') OR (e1 = 'n' AND e2 = 'p')",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 234,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "THE COUNT OF Bond [is of Connected has ConnectedAtom has AtomId: 'TR009_12']",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "THE DISTINCT COUNT OF id IN Connected has ConnectedAtom has AtomId a1 AND ALSO has ConnectedAtomid2 has AtomId a2 AND ALSO has Bond has BondId id WHERE a1 = 'TR009_12' OR a2 = 'TR009_12'",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "THE DISTINCT COUNT OF b IN Connected has ConnectedAtom has AtomId a1 AND ALSO has ConnectedAtomid2 has AtomId a2 AND ALSO has Bond has BondId b WHERE a1 = 'TR009_12' OR a2 = 'TR009_12'",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 215,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "THE COUNT OF DISTINCT Atom [has AtomElement e AND ALSO has Molecule is of Bond has BondType: '-'] WHERE e = 'i' OR e = 's'",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "THE DISTINCT COUNT OF a IN Atom has AtomId a AND ALSO has AtomElement e AND ALSO has Molecule [is of Bond has BondType: '-'] WHERE e = 'i' OR e = 's'",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "THE DISTINCT COUNT OF a IN Atom has AtomId a AND ALSO has AtomElement e AND ALSO has Molecule is of Bond has BondType bt WHERE (e = 'i' OR e = 's') AND bt = '-'",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 230,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST e, lbl FROM Molecule: 'TR060' is of Atom has AtomElement e AND ALSO has MoleculeLabel lbl",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "LIST e, l FROM Atom [has Molecule: 'TR060'] has AtomElement e AND ALSO has Molecule has MoleculeLabel l",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST e, l FROM DISTINCT Atom has AtomElement e AND ALSO has Molecule: 'TR060' has MoleculeLabel l",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 206,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST e FROM Connected [has Bond has BondId: 'TR004_8_9'] has ConnectedAtom has AtomElement e",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "LIST e FROM Connected [has Bond: 'TR004_8_9'] has ConnectedAtom has AtomElement e",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST e FROM DISTINCT Connected [has Bond: 'TR004_8_9'] has ConnectedAtom has AtomElement e",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 212,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST e FROM Atom a [has Molecule has MoleculeLabel: '-'] has AtomElement e AND ALSO THE COUNT OF a GROUPED BY e AS c ORDERED WITH c ASCENDING THE FIRST 1",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "LIST e FROM Atom a [has Molecule has MoleculeLabel: '-'] has AtomElement e AND ALSO THE COUNT OF a GROUPED BY e AS c ORDERED WITH c ASCENDING THE FIRST 1",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST e FROM Atom a has AtomElement e AND ALSO has Molecule has MoleculeLabel: '-' AND ALSO THE COUNT OF a GROUPED BY e AS c ORDERED WITH c ASCENDING THE FIRST 1",
+    "note": null
+   }
+  ]
+ }
+]

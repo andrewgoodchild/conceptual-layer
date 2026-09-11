@@ -1,0 +1,222 @@
+[
+ {
+  "question_id": 422,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST n FROM ForeignData [has ForeignDataMultiverseid: '149934'] has ForeignDataLanguage n",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "LIST lang FROM ForeignData [has ForeignDataMultiverseid: 149934] has ForeignDataLanguage lang",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST lang FROM ForeignData [has ForeignDataMultiverseid: 149934] has ForeignDataLanguage lang",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 346,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST id, a FROM Legality [has LegalityFormat: 'commander'] [has LegalityStatus: 'Legal'] has Card has CardId id AND ALSO has Card has CardArtist a AND ALSO has Card has CardUuid u WHERE THE COUNT OF Card [has CardUuid: !u] [has CardPower <> '*'] = 0",
+    "note": "Starting from Card and walking backward with 'Card is of Legality' compiles to a broken join (it compares cards.id to legalities.uuid, which never match, and the path is also extremely slow). The forward reading 'Legality has Card' joins correctly, so the query starts at Legality instead. 'Unknown power' (power = '*' OR power IS NULL) can't be written with a plain WHERE (no IS NULL support) or with BUT NOT nested under a different head, so it is expressed as a correlated count-equals-zero subquery on Card, keyed by CardUuid."
+   },
+   {
+    "candidate": 2,
+    "answer": null,
+    "note": "'unknown power' means power IS NULL OR power = '*'. ConQuer's WHERE clause has no IS NULL/IS NOT NULL operator, so the NULL half can't be written as a plain comparison. The natural disjunction constructs (BUT NOT ... OR OTHERWISE ...) fail to compile as soon as the query also has the 'is of Legality' join ('cannot compile: node n10 has no anchor'). A correlated-subquery rewrite (THE COUNT OF Card [has CardUuid: !u] [has CardPower: '*'] > 0 OR THE COUNT OF Card [has CardUuid: !u] BUT NOT has CardPower > 0) does compile and its SQL (checked with --sql-only) looks correct, but it never finished executing against the 56,822-row Card table within the attempt/time budget, so I could not confirm the result rows and won't submit an unverified query."
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST id, a FROM Card has CardId id AND ALSO has CardArtist a AND ALSO OPTIONALLY has CardPower p AND ALSO is of Legality [has LegalityFormat: 'commander'] has LegalityStatus: 'Legal' WHERE p = '*' OR NOT SOME Card [has CardId: !id] has CardPower",
+    "note": "Compiles to correct SQL (power = '*' OR power IS NULL, via a NOT SOME correlated existence test, joined to a commander/Legal Legality row) but is very slow to execute against this database (multi-minute; a closely analogous COUNT-only query with the same NOT SOME pattern did finish, returning 29517 for the power-absent-only half). ConQuer's native OR OTHERWISE/BUT NOT union construct compiles correctly by itself for a bare aggregate but hits a compiler bug ('node has no anchor') as soon as another AND ALSO branch is added, so this correlated-subquery form was the only way found to express 'unknown power' alongside other projected columns."
+   }
+  ]
+ },
+ {
+  "question_id": 473,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST f FROM Set has SetCode c AND ALSO has SetIsForeignOnly f WHERE c = 'C14' OR c = 'C18' OR c = 'CSP' OR c = 'MMA' OR c = 'PLIST'",
+    "note": "The schema has no fact type linking Card to Set -- Card only has the plain value CardSetCode, and Set only has SetCode; there is no reading between them, so no path can walk from Card to Set. Worked around by first finding Adarkar Valkyrie's set codes with a separate Card query (it is printed in 5 sets: C14, C18, CSP, MMA, PLIST), then querying Set directly by those literal codes. All five sets have SetIsForeignOnly = 0, so the answer is No."
+   },
+   {
+    "candidate": 2,
+    "answer": null,
+    "note": "Card has no fact type connecting it to Set anywhere in this model. Card only has CardSetCode (a value type) and Set only has SetCode (a different value type); no reading links them. Confirmed with ./try: 'is of' from Card is only ambiguous between ForeignDataHasUu, LegalityHasUu and RulingHasUu ('none of them reaches Set'). So a card's set, and that set's isForeignOnly flag, cannot be reached from Card in this model."
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST f FROM Set has SetIsForeignOnly f AND ALSO has SetCode c WHERE SOME Card [has CardSetCode: !c] [has CardName: 'Adarkar Valkyrie']",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 424,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "THE COUNT OF Card [has CardIsTextless: 1] [has CardLayout: 'normal'] * 100 / THE COUNT OF Card",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "THE COUNT OF Card [has CardIsTextless: 1] [has CardLayout: 'normal'] * 100 / THE COUNT OF Card",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "THE COUNT OF Card [has CardIsTextless: 1] [has CardLayout: 'normal'] * 100 / THE COUNT OF Card",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 344,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST n FROM Legality [has LegalityFormat: 'gladiator'] [has LegalityStatus: 'Banned'] has Card [has CardRarity: 'mythic'] has CardName n",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "LIST id FROM Card has CardId id AND ALSO has CardRarity: 'mythic' AND ALSO is of Legality [has LegalityFormat: 'gladiator'] has LegalityStatus: 'Banned'",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST n FROM Card [has CardRarity: 'mythic'] has CardName n AND ALSO is of Legality [has LegalityFormat: 'gladiator'] has LegalityStatus: 'Banned'",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 377,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "THE COUNT OF Card [has CardOriginalType: 'Summon - Angel'] [has CardSubtypes <> 'Angel']",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "THE COUNT OF Card [has CardOriginalType: 'Summon - Angel'] [has CardSubtypes s] WHERE s <> 'Angel'",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "THE COUNT OF Card [has CardOriginalType: 'Summon - Angel'] has CardSubtypes s WHERE s <> 'Angel'",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 352,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "THE COUNT OF ForeignData [has ForeignDataLanguage: 'Chinese Simplified'] * 100 / THE COUNT OF ForeignData",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "THE COUNT OF ForeignData [has ForeignDataLanguage: 'Chinese Simplified'] * 100 / THE COUNT OF ForeignData",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "THE COUNT OF ForeignData [has ForeignDataLanguage: 'Chinese Simplified'] * 100 / THE COUNT OF ForeignData",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 518,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST f, n FROM Legality [has LegalityFormat: 'legacy'] [has LegalityStatus: 'Banned'] has LegalityFormat f AND ALSO has Card has CardName n",
+    "note": "The format with the most bans was found with a separate grouped-aggregate query (LIST f, c FROM Legality l [has LegalityStatus: 'Banned'] has LegalityFormat f AND ALSO THE COUNT OF l GROUPED BY f AS c ORDERED WITH c DESCENDING THE FIRST 1), which returned 'legacy' with 546 banned cards. The language has no way to nest that grouped top-1 result as a filter inside another query, so the discovered format name is embedded as a literal in the final listing query."
+   },
+   {
+    "candidate": 2,
+    "answer": "LIST fmt, name FROM Legality has LegalityFormat: 'legacy' AND ALSO has LegalityStatus: 'Banned' AND ALSO has Card has CardName name AND ALSO has LegalityFormat fmt",
+    "note": "Determined 'legacy' as the format with the most banned cards (546) via an exploratory grouped-aggregate query (LIST fmt, c FROM Legality has LegalityFormat fmt AND ALSO has LegalityStatus: 'Banned' AND ALSO THE COUNT OF Legality [has LegalityStatus: 'Banned'] GROUPED BY fmt AS c ORDERED WITH c DESCENDING THE FIRST 1), then wrote the final query listing the format and every banned card's name for that format (546 rows, matching the count)."
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST f, n FROM Legality [has LegalityStatus: 'Banned'] has LegalityFormat f AND ALSO has Card has CardName n WHERE f = 'legacy'",
+    "note": "The play format with the most banned cards was determined with a separate, verified grouped-aggregate query (LIST f, c FROM Legality l [has LegalityStatus: 'Banned'] has LegalityFormat f AND ALSO THE COUNT OF l GROUPED BY f AS c ORDERED WITH c DESCENDING THE FIRST 1), which returned format='legacy', count=546. Embedding that whole ordered/grouped query as a scalar subquery inside WHERE compiled but silently dropped the ORDER BY (picking an arbitrary group, not the max), which looks like a second compiler bug, so the determined literal 'legacy' is used directly in the final listing query instead."
+   }
+  ]
+ },
+ {
+  "question_id": 416,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "(THE DISTINCT COUNT OF u IN ForeignData [has ForeignDataLanguage: 'French'] has Card has CardUuid u - THE DISTINCT COUNT OF u IN ForeignData [has ForeignDataLanguage: 'French'] has Card [has CardPower <> '*'] has CardUuid u) * 100 / (THE COUNT OF Card - THE COUNT OF Card [has CardPower <> '*'])",
+    "note": "Both the null-power test and the French-existence test are needed together, but BUT NOT cannot be followed by a WHERE clause, and a correlated 'count of Card where uuid=!u and power<>* = 0' subquery combined with a second correlated ForeignData subquery timed out (both self-joining the ~57k-row Card table per outer row). Rewrote to avoid any IS-NULL test and any Card-self-join: (cards with French data) minus (cards with French data AND real power) gives the French cards with unknown power; likewise (all cards) minus (cards with real power) gives all cards with unknown power. Both subtractions only need one forward join (ForeignData->Card), so they run fast."
+   },
+   {
+    "candidate": 2,
+    "answer": null,
+    "note": "Same 'power IS NULL OR power = *' problem as question 346, here needed on both sides of a percentage joined through ForeignData for language='French'. The '*' half computes fine and fast (e.g. THE COUNT OF ForeignData [has ForeignDataLanguage: 'French'] has Card [has CardPower: '*'] = 236 pairs), but adding the NULL-power half requires the same BUT NOT/OR OTHERWISE-plus-join construct that fails to compile, or a correlated NOT-EXISTS subquery that did not finish executing within the attempt/time budget against the 56,822 Card / 229,186 ForeignData rows. Not submitting an unverified or admittedly-partial ('*'-only) numerator/denominator as if it answered the question asked."
+   },
+   {
+    "candidate": 3,
+    "answer": "((THE COUNT OF Card is of ForeignData [has ForeignDataLanguage: 'French']) - (THE COUNT OF Card has CardPower p AND ALSO is of ForeignData [has ForeignDataLanguage: 'French'] WHERE p <> '*')) * 100 / (THE COUNT OF Card BUT NOT has CardPower OR OTHERWISE [has CardPower: '*'])",
+    "note": "Verified correct via --sql-only (French total minus French-with-a-known-power, over the total unknown-power count, times 100 -- equivalent to COUNT(French AND (power IS NULL OR power='*')) / COUNT(power IS NULL OR power='*') * 100). Each of the three THE COUNT OF sub-parts was individually confirmed fast/correct in isolation (French total = 29298; the unknown-power denominator = 31053), but the full three-way expression did not finish executing within the time available, so the final numeric answer is unverified -- only the compiled SQL was checked by hand for correctness."
+   }
+  ]
+ },
+ {
+  "question_id": 349,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST n, a, p FROM Ruling r has Card has CardUuid u AND ALSO has Card has CardName n AND ALSO has Card has CardArtist a AND ALSO has Card has CardIsPromo p AND ALSO THE COUNT OF r GROUPED BY u AS c ORDERED WITH c DESCENDING THE FIRST 1",
+    "note": null
+   },
+   {
+    "candidate": 2,
+    "answer": "LIST name, artist, promo FROM Card crd has CardName name AND ALSO has CardArtist artist AND ALSO has CardIsPromo promo AND ALSO is of Ruling r AND ALSO THE COUNT OF r GROUPED BY crd AS c ORDERED WITH c DESCENDING THE FIRST 1",
+    "note": null
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST n, a, promo FROM Card cd has CardName n AND ALSO has CardArtist a AND ALSO has CardIsPromo promo AND ALSO THE COUNT OF r IN cd is of Ruling r GROUPED BY cd AS cnt ORDERED WITH cnt DESCENDING THE FIRST 1",
+    "note": null
+   }
+  ]
+ },
+ {
+  "question_id": 462,
+  "candidates": [
+   {
+    "candidate": 1,
+    "answer": "LIST t FROM SetTranslation [has SetTranslationLanguage: 'Italian'] has SetTranslationTranslation t AND ALSO has Set has SetCode c WHERE c = '10E' OR c = 'JUD' OR c = 'UMA'",
+    "note": "Same gap as question 473: no fact type connects Card to Set. Ancestor's Chosen is printed under set codes 10E, JUD and UMA (found with a separate Card query), so those literal codes are used to filter SetTranslation directly via its Set has SetCode reading."
+   },
+   {
+    "candidate": 2,
+    "answer": null,
+    "note": "Same limitation as question 473: no fact type connects Card to Set (Set is only reachable from SetTranslation), so the set containing 'Ancestor's Chosen' -- and hence its Italian SetTranslationTranslation -- cannot be reached from Card in this model."
+   },
+   {
+    "candidate": 3,
+    "answer": "LIST t FROM SetTranslation [has SetTranslationLanguage: 'Italian'] has SetTranslationTranslation t AND ALSO has Set has SetCode c WHERE SOME Card [has CardSetCode: !c] [has CardName: 'Ancestor''s Chosen']",
+    "note": "Ancestor's Chosen was printed in two sets (10th Edition and Judgment), so this legitimately returns two Italian set names ('Set Base Decima Edizione' and 'Sentenza'); the question's 'the set' presumes a single set, so only one of these two rows may match the expected gold answer."
+   }
+  ]
+ }
+]

@@ -511,6 +511,23 @@ class Normaliser:
             if name:
                 leg += " " + name
             return leg + self.trailing(ctx, fact_node)
+        extra = ctx["enters"].get(fact_node, [])
+        name = self.name_for(block, fact_node)
+        if extra or name:
+            # An objectified fact instance that is named, or that plays roles of its own
+            # (`has Assignment a ... AND ALSO a has AssignmentHours h`): stop at it, hang its
+            # own continuations on it as filters, then leave it by its roles. Folding the
+            # enter and the exit into one step lost both (finding 40).
+            stop = self.cname(nodes[fact_node]["concept"])
+            leg = "%s%s %s" % (prefix, self.verb_into(fact, role_in), stop)
+            if name:
+                leg += " " + name
+            for st2 in extra:
+                leg += " [%s]" % self.leg(ctx, st2)
+            texts = [self.leg_out(ctx, fact, ex, self.verb_before(fact, ex["role"]), "",
+                                  self.by_name(fact, ex["role"])) for ex in outs]
+            tail = texts[0] if len(texts) == 1 else "%s [%s]" % (texts[0], "] [".join(texts[1:]))
+            return leg + " " + tail
         texts = []
         for ex in outs:
             verb = self.verb_between(fact, role_in, ex["role"])
