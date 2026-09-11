@@ -313,3 +313,10 @@ the compiler.
     for a computed sort key (`abs(s)`); and the normal form of a projected correlated
     aggregate inlined it in the LIST, where it does not parse -- it is now bound with AS in
     the body, which is how the author wrote it.
+
+39. **A WHERE on a value bound inside a BUT NOT reached the emitter.** `Card BUT NOT has
+    CardPower p WHERE p <> '*'` binds p inside the negated operand and tests it outside, where
+    the SQL cannot see it; the emitter died with "node has no anchor", and two card_games
+    writers (run 2 and Opus) reported it as "no way to say IS NULL". It is refused now, with
+    the form that was meant: `BUT NOT (has CardPower p WHERE p <> '*')`, which the normal
+    form also writes with the parentheses. **Fixed**, two operator cases.

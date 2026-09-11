@@ -57,13 +57,17 @@ def main():
         return
     if "--merge" in sys.argv:
         # fold per-arm result files (from `--arms X --out F`, run in parallel) into results.json
-        files = [a for a in sys.argv[sys.argv.index("--merge") + 1:] if not a.startswith("--")]
+        files = []
+        for a in sys.argv[sys.argv.index("--merge") + 1:]:
+            if a.startswith("--"):
+                break
+            files.append(a)
         results = os.path.join(HERE, "results.json")
         out = json.load(open(results)) if os.path.exists(results) else []
         for f in files:
-            rows = json.load(open(f))
-            arms = {r["arm"] for r in rows}
-            out = [r for r in out if r["arm"] not in arms] + rows
+            added = json.load(open(f))
+            arms = {r["arm"] for r in added}
+            out = [r for r in out if r["arm"] not in arms] + added
         json.dump(out, open(results, "w"), indent=1)
         summarise(out, qs)
         return
@@ -71,7 +75,11 @@ def main():
     # re-scoring eight arms to add one is an hour of correlated subqueries.
     arms = ARMS
     if "--arms" in sys.argv:
-        arms = [a for a in sys.argv[sys.argv.index("--arms") + 1:] if not a.startswith("--")]
+        arms = []
+        for a in sys.argv[sys.argv.index("--arms") + 1:]:
+            if a.startswith("--"):
+                break
+            arms.append(a)
         unknown = [a for a in arms if a not in ARMS]
         if unknown:
             sys.exit("unknown arm(s): %s" % ", ".join(unknown))
