@@ -75,6 +75,36 @@ class Emitter:
         ix = index or Index(model)
         self.roles, self.role_owner = ix.roles, ix.role_owner
         self.alias_n = 0
+        # Section 6.11: a derived concept has no table of its own; its population is a query.
+        # It gets a virtual table in the mapping, rendered as a common table expression when
+        # a statement touches it. Recursive when the rule mentions its own target.
+        self.rules = {r["id"]: r for r in model.get("derivationRules", [])}
+        self.derived: Dict[str, dict] = {}         # virtual table id -> rule
+        self._ctes: Dict[str, tuple] = {}          # built for the statement in hand
+        self._building: set = set()
+        self._depth = 0
+        for c in model.get("concepts", []):
+            rule = self.rules.get(c.get("derivation") or "")
+            if rule is None:
+                continue
+            tid = "v." + c["id"]
+            self.tables[tid] = {"id": tid, "name": c["name"], "derived": rule["id"]}
+            self.derived[tid] = rule
+            if c["kind"] == "fact":
+                cols = []
+                for r in c.get("roles", []):
+                    cid = "%s.%s" % (tid, r["id"].split(".")[-1])
+                    self.columns[cid] = {"id": cid, "table": tid, "name": r.get("name") or
+                                         r["id"].split(".")[-1], "nullable": False}
+                    self.role_map[r["id"]] = {"role": r["id"], "table": tid, "columns": [cid]}
+                    cols.append(cid)
+                self.concept_map[c["id"]] = {"concept": c["id"], "table": tid,
+                                             "identifyingColumns": cols}
+            else:
+                cid = tid + ".id"
+                self.columns[cid] = {"id": cid, "table": tid, "name": "id", "nullable": False}
+                self.concept_map[c["id"]] = {"concept": c["id"], "table": tid,
+                                             "identifyingColumns": [cid]}
 
     # -- naming ------------------------------------------------------------
 
@@ -97,8 +127,39 @@ class Emitter:
 
     def table_name(self, tid: str) -> str:
         t = self.table(tid)
+        if t.get("derived"):
+            self.require_cte(tid)
         name = _quote_ident(t["name"])
         return "%s.%s" % (_quote_ident(t["schema"]), name) if t.get("schema") else name
+
+    def require_cte(self, tid: str):
+        """Make sure the statement being built defines the derived table `tid`. A rule that
+        reaches its own target while being built is recursive; the reference inside it is
+        just the name, and the definition becomes WITH RECURSIVE."""
+        if tid in self._ctes:
+            return
+        if tid in self._building:
+            self._recursive.add(tid)
+            return
+        rule = self.derived[tid]
+        body = rule.get("body")
+        if body is None:
+            raise SqlError("the derivation rule for %s has not been lowered; lower.lower_rules "
+                           "(which conquer.transpile calls) turns its ConQuer into a body"
+                           % self.tables[tid]["name"])
+        self._building.add(tid)
+        try:
+            sql, params = self.emit(body, {})
+        finally:
+            self._building.discard(tid)
+        cols = [self.columns[c]["name"] for c in self.concept_map_columns(tid)]
+        self._ctes[tid] = (self.tables[tid]["name"], cols, sql, params)
+
+    def concept_map_columns(self, tid: str) -> List[str]:
+        for m in self.concept_map.values():
+            if m["table"] == tid:
+                return list(m["identifyingColumns"])
+        return []
 
     def col_names(self, ids: List[str]) -> List[str]:
         missing = [i for i in ids if i not in self.columns]
@@ -110,11 +171,32 @@ class Emitter:
     # -- the main entry ----------------------------------------------------
 
     def emit(self, block: dict, outer: Optional[Dict[str, Anchor]] = None) -> Tuple[str, list]:
-        if block.get("nodeType") == "setExpr":
-            return self.emit_setexpr(block, outer or {})
-        ctx = Context(self, outer or {})
-        ctx.build(block)
-        return ctx.render(block)
+        """Emit a QueryExpr. The outermost call owns the statement: it collects the derived
+        tables the statement touched and prefixes their definitions as a WITH clause, in the
+        order they finished building, which is dependency order."""
+        top = self._depth == 0
+        if top:
+            self._ctes, self._recursive = {}, set()
+        self._depth += 1
+        try:
+            if block.get("nodeType") == "setExpr":
+                sql, params = self.emit_setexpr(block, outer or {})
+            else:
+                ctx = Context(self, outer or {})
+                ctx.build(block)
+                sql, params = ctx.render(block)
+        finally:
+            self._depth -= 1
+        if top and self._ctes:
+            defs, front = [], []
+            for tid, (name, cols, csql, cparams) in self._ctes.items():
+                defs.append("%s(%s) AS (%s)" % (_quote_ident(name),
+                                                ", ".join(_quote_ident(c) for c in cols), csql))
+                front.extend(cparams)
+            sql = "WITH %s%s %s" % ("RECURSIVE " if self._recursive else "",
+                                    ", ".join(defs), sql)
+            params = front + params
+        return sql, params
 
     SET_SQL = {"union": "UNION", "intersect": "INTERSECT", "except": "EXCEPT"}
 

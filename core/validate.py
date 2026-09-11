@@ -351,10 +351,21 @@ def check_query(q, ix, f):
 
 # --------------------------------------------------------------------------- driver
 
+def public(obj):
+    """The model without its internal keys. Keys beginning with `_` (`_ordering`, `_limit`,
+    `_frOp`, `_block`) are the compiler's own, documented as such in model.md, and a lowered
+    derivation-rule body carries them; the schema describes the public shape."""
+    if isinstance(obj, dict):
+        return {k: public(v) for k, v in obj.items() if not str(k).startswith("_")}
+    if isinstance(obj, list):
+        return [public(v) for v in obj]
+    return obj
+
+
 def validate(path, schema):
     findings = Findings()
     with open(path) as fh:
-        m = json.load(fh)
+        m = public(json.load(fh))
 
     if schema is not None:
         from jsonschema import Draft202012Validator
@@ -368,10 +379,28 @@ def validate(path, schema):
     check_schema_refs(m, ix, findings)
     for q in m.get("queries", []):
         check_query(q, ix, findings)
+    rules = {r["id"]: r for r in m.get("derivationRules", [])}
+    for c in m.get("concepts", []):
+        d = c.get("derivation")
+        if d is None:
+            continue
+        rule = rules.get(d)
+        if rule is None:
+            findings.add("ref", c["id"], "derivation %r is not a rule in derivationRules" % d)
+        elif rule["target"]["ref"] != c["id"]:
+            findings.add("derivation-target", c["id"],
+                         "derivation %r targets %r, not this concept" % (d, rule["target"]["ref"]))
+        elif (c["kind"] == "fact") != (rule["target"]["kind"] == "factType"):
+            findings.add("derivation-target", c["id"],
+                         "a %s cannot be the target of a %r rule" % (c["kind"], rule["target"]["kind"]))
     for rule in m.get("derivationRules", []):
         target = rule["target"]
         if target["ref"] not in ix["concepts"]:
             findings.add("ref", rule["id"], "target %r does not exist" % target["ref"])
+        if rule.get("body") is None:
+            if not rule.get("source"):
+                findings.add("derivation-empty", rule["id"], "neither a source nor a body")
+            continue                          # a source is lowered by the compiler, not here
         check_query({"id": rule["id"], "body": rule["body"]}, ix, findings)
         if target["kind"] == "factType" and target["ref"] in ix["concepts"]:
             need = {r["id"] for r in ix["concepts"][target["ref"]].get("roles", [])}

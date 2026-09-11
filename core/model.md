@@ -237,8 +237,10 @@ does not. `conquer/verbalise.py` reports that as a finding rather than hiding it
 no ordering is a RISK, so `--check --strict` refuses to run it, and a limit over an ordering
 that may have ties is a CAUTION.
 
-Recursion is not modelled. ConQuer deferred it because SQL-92 has none; that constraint has
-expired, so adding it later is a decision to take deliberately, not an omission to fix.
+Recursion lives in derivation rules (§5), where ConQuer §6.9 said it would once SQL had a
+fixpoint: a rule whose body mentions its own target is a least fixpoint, emitted as
+`WITH RECURSIVE` over the rule's `SetExpr`. A query itself is not recursive; it walks the
+derived fact type.
 
 ### 4.2 Block
 
@@ -417,6 +419,23 @@ SQL back end needs to choose between a view, a materialised view and on-demand e
 `kind: "valueType"` is a CCM extension. ConQuer's §6.11 second class of rule covers any
 `t ∈ 𝒯𝒫 − ℛℒ`, which includes value types; ORMCore has only `SubtypeDerivationPath`. It does
 not export.
+
+**Authoring form.** A rule carries `source`, the ConQuer-92 it was written in, and the compiler
+lowers that into `body` (`conquer/lower.py lower_rules`, idempotent, called by `transpile`).
+A fact-type rule is `LIST a1, …, an FROM P`, one listed thing per role in role order — that is
+`f(p1:a1, …, pn:an) ::= P` with the binding positional — and the lowered projections carry
+`target`. A subtype rule is a path P; its population is the heads of P, so the body keeps only
+the head projection. Both are `distinct`: a fact population is a set.
+
+**Recursion.** A rule may mention its own target, and the population is the least fixpoint.
+The emitter renders every derived concept a statement touches as a common table expression,
+`WITH RECURSIVE` when one is self-referential; the rule's `SetExpr` supplies the base case
+and the step, as SQL's recursive CTE requires. A rule that references itself other than
+through a `UNITED WITH` fails at the database, which is the same rule SQL applies.
+
+**Mapping.** A derived concept has no table. The emitter gives it a virtual one, `v.<id>`,
+whose columns are its roles (or `id` for a subtype); `conceptMap` and `roleMap` entries for it
+are synthesised, never stored.
 
 ---
 

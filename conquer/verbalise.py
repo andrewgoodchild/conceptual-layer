@@ -461,6 +461,18 @@ class Verbaliser:
                 self.cname(self.lex.rel(to_role)), self.cname(reached))
         self.out.resolved.append(("%s %s" % (self.cname(here), verb), how))
 
+        # Section 6.11: a derived fact type is a rule, and the rule is part of what the
+        # query means. Say it, in the form the rule was written in.
+        fact_id = self.lex.rel(from_role) if kind == "enter" else self.lex.rel(to_role)
+        fact = self.lex.concepts.get(fact_id or "", {})
+        if fact.get("derivation"):
+            rule = next((r for r in self.lex.model.get("derivationRules", [])
+                         if r["id"] == fact["derivation"]), None)
+            if rule is not None:
+                from core import forml
+                self.out.note(NOTE, "expanded", "%s is derived (§6.11): %s" % (
+                    self.cname(fact_id), forml.Verbalizer(self.lex).derivation(rule)))
+
         # Optionality lives on the role the path ENTERS by: reverse engineering puts the
         # column's nullability on the entity's side of an attribute fact, not the value's.
         gate = entered or to_role

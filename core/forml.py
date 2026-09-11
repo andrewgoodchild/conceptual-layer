@@ -320,6 +320,37 @@ class Verbalizer:
                 if modality else ""
         return MODAL[(modality, NEGATIVE)] + (body % {"a": a, "r": verb}) + "."
 
+    def derivation(self, rule: dict) -> str:
+        """Section 6.11's own spelling: the reading with its roles named, IFF the rule.
+
+            A Product p has a taxed price of MoneyAmt a IFF
+              MoneyAmt a = 1.5 * the MoneyAmt that is the ex tax price of a Product p
+
+        A subtype rule reads `A Super is a Sub IFF ...`. The rule text is the ConQuer it was
+        written in, which reads as English already."""
+        target = self.ix.concepts.get(rule.get("target", {}).get("ref", ""))
+        source = " ".join((rule.get("source") or "").split())
+        if target is None or not source:
+            return ""
+        if rule["target"]["kind"] == "factType":
+            m = re.match(r"^\s*LIST\s+(.+?)\s+FROM\s+(.*)$", source, re.S | re.I)
+            attrs = [a.strip() for a in m.group(1).split(",")] if m else []
+            body = m.group(2) if m else source
+            rd = (target.get("readings") or [{}])[0]
+            seq = rd.get("roleSequence", [])
+            text = bind_hyphens(rd.get("text", ""))
+            roles = {r["id"]: i for i, r in enumerate(target.get("roles", []))}
+            for i, rid in enumerate(seq):
+                k = roles.get(rid, i)
+                name = self.player_name(rid)
+                attr = attrs[k] if k < len(attrs) else ""
+                text = text.replace("{%d}" % i, ("%s %s" % (name, attr)).strip())
+            return "%s IFF %s." % (text.strip(), body)
+        sup = (target.get("supertypes") or [""])[0]
+        sup_name = self.ix.concepts.get(sup, {}).get("name", "?")
+        an = lambda w: ("An " if w[:1].lower() in "aeiou" else "A ") + w
+        return "%s is a %s IFF %s." % (an(sup_name), target.get("name", "?"), source)
+
     def value_restriction(self, value_type_name: str, restriction: dict) -> str:
         """A value constraint: "Gender takes a value in {'F', 'M'}"."""
         parts = []
@@ -376,6 +407,10 @@ def verbalize_model(model: dict, index=None) -> List[str]:
         for sup in c.get("supertypes", []) or []:
             sup_name = ix.concepts.get(sup, {}).get("name", "?")
             out.append(v.subtype(c.get("name", "?"), sup_name))
+    for rule in model.get("derivationRules", []):
+        s = v.derivation(rule)
+        if s:
+            out.append(s)
 
     for k in model.get("constraints", []):
         # model.md §2.2 spells a constraint's roles as `roleSequences`, a list of sequences,

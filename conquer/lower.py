@@ -137,9 +137,10 @@ def as_node(x, what="this position") -> str:
 
 
 class Lowering:
-    def __init__(self, lexicon: cq.Lexicon):
+    def __init__(self, lexicon: cq.Lexicon, prefix: str = ""):
         self.lex = lexicon
         self.n = 0
+        self.prefix = prefix                     # keeps a rule body's ids apart from the rest
         self.vars: Dict[str, str] = {}
         self.by_concept: Dict[str, List[str]] = {}
         self.agg_names: Dict[str, str] = {}
@@ -147,7 +148,7 @@ class Lowering:
 
     def fresh(self, prefix: str) -> str:
         self.n += 1
-        return "%s%d" % (prefix, self.n)
+        return "%s%s%d" % (self.prefix, prefix, self.n)
 
     # -- block construction ------------------------------------------------
 
@@ -1058,14 +1059,69 @@ class Lowering:
         return as_value(t)
 
 
+def lower_rules(model: dict, lexicon=None) -> list:
+    """Section 6.11: derivation rules, from their ConQuer text to the CCM's QueryExpr.
+
+    `f(p1:a1, ..., pn:an) ::= P` is written as `LIST a1, ..., an FROM P` on a rule whose target
+    is the fact type f, one listed thing per role in role order; the lowered projections are
+    tagged with the role each populates. `t ::= P` is written as the path P on a rule whose
+    target is the subtype t, and its population is the heads of P. Either may mention its own
+    target: that is the recursion section 6.9 deferred to SQL-3, which every current SQL has.
+    A fact population is a set, so both are distinct.
+
+    Idempotent: a rule that already carries a body is left alone. Returns the rules lowered.
+    """
+    lexicon = lexicon or cq.Lexicon(model)
+    done = []
+    concepts = {c["id"]: c for c in model.get("concepts", [])}
+    for rule in model.get("derivationRules", []):
+        if rule.get("body") is not None or not rule.get("source"):
+            continue
+        target = concepts.get(rule["target"]["ref"])
+        if target is None:
+            raise ParseError("derivation rule %s targets %r, which is not a concept"
+                             % (rule["id"], rule["target"]["ref"]))
+        try:
+            ast = cq.Parser(lexicon, rule["source"]).parse_query()
+            expr = lower(model, ast, lexicon, prefix=rule["id"] + ".")
+        except ParseError as e:
+            raise ParseError("in the derivation rule for %s: %s" % (target["name"], e))
+        kind = rule["target"]["kind"]
+        blocks = expr["operands"] if expr.get("nodeType") == "setExpr" else [expr]
+        if kind == "factType":
+            roles = target.get("roles", [])
+            for b in blocks:
+                pj = b.get("projections", [])
+                if len(pj) != len(roles):
+                    raise ParseError(
+                        "the derivation rule for %s lists %d things but the fact type has %d "
+                        "roles; list one per role, in role order" % (target["name"], len(pj),
+                                                                     len(roles)))
+                for p, r in zip(pj, roles):
+                    p["target"] = r["id"]
+                b["distinct"] = True
+        elif kind == "subtype":
+            for b in blocks:
+                pj = b.get("projections", [])
+                if not pj:
+                    raise ParseError("the derivation rule for %s lists nothing" % target["name"])
+                b["projections"] = pj[:1]           # the heads are the population
+                b["distinct"] = True
+        else:
+            raise ParseError("derivation rule %s: target kind %r is not built" % (rule["id"], kind))
+        rule["body"] = expr
+        done.append(rule)
+    return done
+
+
 SET_OPS = ("union", "intersect", "except")
 SET_WORDS = {"union": "UNITED WITH", "intersect": "INTERSECTED WITH", "except": "MINUS"}
 
 
-def lower(model: dict, query: cq.Query, lexicon=None) -> dict:
+def lower(model: dict, query: cq.Query, lexicon=None, prefix: str = "") -> dict:
     """A Query to its QueryExpr: a Block, or -- when the body is one of section 6.2's set
     operations over whole paths -- a SetExpr over blocks (model.md G3)."""
-    lo = Lowering(lexicon or cq.Lexicon(model))
+    lo = Lowering(lexicon or cq.Lexicon(model), prefix)
     if isinstance(query.body, cq.Binary) and query.body.op in SET_OPS:
         return lo.lower_setexpr(query)
     block = lo.new_block()

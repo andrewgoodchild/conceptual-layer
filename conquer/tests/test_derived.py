@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Section 6.11: derivation rules -- derived fact types and derived subtypes -- and the
+recursion the report deferred to SQL-3.
+
+The company fixture gets three rules added at test time: a derived value (a taxed salary),
+a recursive derived relationship (who reports up to whom, the transitive closure of
+`has manager`), and a derived subtype (the employees who manage someone). Each is queried by
+walking it like any other reading, and checked against the same relation written by hand
+in SQL, recursive CTE included.
+
+    test_derived.py [--model M] [--db D] [--only SUBSTRING] [-v]
+"""
+
+import argparse
+import copy
+import json
+import os
+import sqlite3
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "core"))
+
+import conquer as driver           # noqa: E402
+import forml                       # noqa: E402
+import parser as parser_mod        # noqa: E402
+import sql as sql_mod              # noqa: E402
+import validate as validate_mod    # noqa: E402
+import verbalise as verb_mod       # noqa: E402
+
+
+def extend(model: dict) -> dict:
+    """The fixture plus three derivation rules, written as section 6.11 writes them."""
+    m = copy.deepcopy(model)
+    m["concepts"] += [
+        {"id": "vt.TaxedSalary", "name": "TaxedSalary", "kind": "value",
+         "dataType": {"name": "numeric"}},
+        {"id": "ft.EmployeeHasTaxedSalary", "name": "EmployeeHasTaxedSalary", "kind": "fact",
+         "roles": [{"id": "r.EmployeeHasTaxedSalary.employee", "player": "et.Employee",
+                    "name": "Employee", "ordinal": 0},
+                   {"id": "r.EmployeeHasTaxedSalary.taxed", "player": "vt.TaxedSalary",
+                    "name": "Taxed", "ordinal": 1}],
+         "readings": [{"id": "rd.EmployeeHasTaxedSalary", "text": "{0} has {1}",
+                       "roleSequence": ["r.EmployeeHasTaxedSalary.employee",
+                                        "r.EmployeeHasTaxedSalary.taxed"]}],
+         "derivation": "dr.taxed"},
+        {"id": "ft.EmployeeReportsUpTo", "name": "EmployeeReportsUpTo", "kind": "fact",
+         "roles": [{"id": "r.EmployeeReportsUpTo.employee", "player": "et.Employee",
+                    "name": "Reporter", "ordinal": 0},
+                   {"id": "r.EmployeeReportsUpTo.boss", "player": "et.Employee",
+                    "name": "Superior", "ordinal": 1}],
+         "readings": [{"id": "rd.EmployeeReportsUpTo", "text": "{0} reports up to {1}",
+                       "roleSequence": ["r.EmployeeReportsUpTo.employee",
+                                        "r.EmployeeReportsUpTo.boss"]}],
+         "derivation": "dr.reports"},
+        {"id": "et.Boss", "name": "Boss", "kind": "entity", "supertypes": ["et.Employee"],
+         "derivation": "dr.boss"},
+    ]
+    m["derivationRules"] = [
+        {"id": "dr.taxed", "target": {"kind": "factType", "ref": "ft.EmployeeHasTaxedSalary"},
+         "source": "LIST e, t FROM Employee e has EmployeeSalary s AND ALSO (s * 1.5) AS t"},
+        {"id": "dr.reports", "target": {"kind": "factType", "ref": "ft.EmployeeReportsUpTo"},
+         "source": "(LIST e, b FROM Employee e has manager Employee b) UNITED WITH "
+                   "(LIST e, b FROM Employee e has manager Employee reports up to Employee b)"},
+        {"id": "dr.boss", "target": {"kind": "subtype", "ref": "et.Boss"},
+         "source": "Employee is manager of Employee"},
+    ]
+    return m
+
+
+CLOSURE = ("WITH RECURSIVE r(e, b) AS (SELECT emp_nr, manager_nr FROM employee "
+           "WHERE manager_nr IS NOT NULL UNION SELECT r.e, m.manager_nr FROM r "
+           "JOIN employee m ON m.emp_nr = r.b WHERE m.manager_nr IS NOT NULL) ")
+
+
+def same_as(sql):  return ("same_as", sql)
+def sql_has(s):    return ("sql_has", s)
+def refuses(s):    return ("refuses", s)
+
+
+CASES = [
+ # -- a derived value: f(p1:a1, p2:a2) ::= P ---------------------------------------------
+ ("a derived fact type is walked like any other reading",
+  "LIST n, t FROM Employee has EmployeeName n AND ALSO has TaxedSalary t",
+  same_as("SELECT emp_name, salary * 1.5 FROM employee WHERE salary IS NOT NULL")),
+ ("it is defined once, as a common table expression",
+  "LIST n, t FROM Employee has EmployeeName n AND ALSO has TaxedSalary t",
+  sql_has('WITH "EmployeeHasTaxedSalary"("Employee", "Taxed") AS (')),
+ ("and can be filtered and aggregated as a fact",
+  "THE COUNT OF Employee [has TaxedSalary t] WHERE t > 150000",
+  same_as("SELECT COUNT(*) FROM employee WHERE salary * 1.5 > 150000")),
+ ("its population is a set, whatever the path repeats",
+  "THE COUNT OF Employee has TaxedSalary",
+  same_as("SELECT COUNT(*) FROM employee WHERE salary IS NOT NULL")),
+
+ # -- a recursive derived relationship: the transitive closure of `has manager` ----------
+ ("a rule may mention its own target, and the population is the least fixpoint",
+  "THE COUNT OF Employee reports up to Employee",
+  same_as(CLOSURE + "SELECT COUNT(*) FROM r")),
+ ("which is emitted as WITH RECURSIVE over the UNION the rule wrote",
+  "THE COUNT OF Employee reports up to Employee",
+  sql_has("WITH RECURSIVE")),
+ ("everyone above a given employee",
+  "LIST n FROM Employee: 5 reports up to Employee has EmployeeName n",
+  same_as(CLOSURE + "SELECT m.emp_name FROM r JOIN employee m ON m.emp_nr = r.b WHERE r.e = 5")),
+ ("and everyone below one, entering by the far role's name (B.2)",
+  "LIST n FROM Employee: 1 has Superior has Reporter has EmployeeName n",
+  same_as(CLOSURE + "SELECT m.emp_name FROM r JOIN employee m ON m.emp_nr = r.e WHERE r.b = 1")),
+
+ # -- a derived subtype: t ::= P, the population is the heads of P ------------------------
+ ("a derived subtype's population is the heads of its rule",
+  "THE COUNT OF Boss",
+  same_as("SELECT COUNT(DISTINCT manager_nr) FROM employee WHERE manager_nr IS NOT NULL")),
+ ("and it inherits its supertype's fact types",
+  "LIST n FROM Boss has EmployeeName n",
+  same_as("SELECT emp_name FROM employee WHERE emp_nr IN "
+          "(SELECT manager_nr FROM employee WHERE manager_nr IS NOT NULL)")),
+ ("a subtype rule with a bad path fails at the rule, and says so",
+  None, refuses("in the derivation rule for Broken")),
+]
+
+
+def run(model, conn, lexicon, emitter, query, expect):
+    kind, arg = expect
+    try:
+        _, statement, params = driver.transpile(model, query, lexicon, emitter)
+    except (parser_mod.ParseError, sql_mod.SqlError) as e:
+        if kind == "refuses" and arg.lower() in str(e).lower():
+            return True, "refused as expected"
+        return False, "%s: %s" % (type(e).__name__, e)
+    if kind == "refuses":
+        return False, "expected a refusal mentioning %r" % arg
+    if kind == "sql_has":
+        return (arg in statement), statement
+    got = conn.execute(statement, params).fetchall()
+    want = conn.execute(arg).fetchall()
+    row = lambda r: tuple("" if v is None else str(v) for v in r)
+    if sorted(row(r) for r in got) == sorted(row(r) for r in want):
+        return True, "%d rows, matches reference" % len(got)
+    return False, "got %r, reference %r\n        %s" % (got[:6], want[:6], statement)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--model", default=os.path.join(HERE, ".work", "company.ccm.json"))
+    p.add_argument("--db", default=os.path.join(HERE, ".work", "company.sqlite"))
+    p.add_argument("--only")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+    if not os.path.exists(args.model):
+        print("fixture missing: run ./run-tests.sh first (it builds %s)" % args.model)
+        return 2
+    model = extend(json.load(open(args.model)))
+    conn = sqlite3.connect(args.db)
+    lexicon = parser_mod.Lexicon(model)
+    emitter = sql_mod.Emitter(model)
+
+    passed = total = 0
+    for name, query, expect in CASES:
+        if args.only and args.only.lower() not in name.lower():
+            continue
+        total += 1
+        if query is None:
+            # a broken rule: the failure must name the rule, not the query that touched it
+            broken = copy.deepcopy(model)
+            broken["concepts"].append({"id": "et.Broken", "name": "Broken", "kind": "entity",
+                                       "supertypes": ["et.Employee"], "derivation": "dr.broken"})
+            broken["derivationRules"].append(
+                {"id": "dr.broken", "target": {"kind": "subtype", "ref": "et.Broken"},
+                 "source": "Employee has NoSuchThing"})
+            ok, detail = run(broken, conn, parser_mod.Lexicon(broken), sql_mod.Emitter(broken),
+                             "THE COUNT OF Broken", expect)
+        else:
+            ok, detail = run(model, conn, lexicon, emitter, query, expect)
+        passed += ok
+        print(("ok    %-70s %s" % (name[:70], detail if args.verbose else "")) if ok
+              else "FAIL  %s\n        %s\n        %s" % (name, query, detail))
+
+    # FORML reads the rule back the way section 6.11 writes it
+    total += 2
+    sentences = forml.verbalize_model(model)
+    want = "Employee e has TaxedSalary t IFF Employee e has EmployeeSalary s AND ALSO (s * 1.5) AS t."
+    ok = want in sentences
+    passed += ok
+    print(("ok    %-70s" % "FORML: a derived fact type reads as its reading IFF its rule") if ok
+          else "FAIL  FORML derived fact type\n        got: %s" % [s for s in sentences if "IFF" in s])
+    want = "An Employee is a Boss IFF Employee is manager of Employee."
+    ok = want in sentences
+    passed += ok
+    print(("ok    %-70s" % "FORML: a derived subtype reads as A Super is a Sub IFF its rule") if ok
+          else "FAIL  FORML derived subtype\n        got: %s" % [s for s in sentences if "IFF" in s])
+
+    # --explain says a step through a derived fact type is derived, and how
+    total += 1
+    interp = verb_mod.explain(model, "LIST n, t FROM Employee has EmployeeName n AND ALSO "
+                              "has TaxedSalary t", lexicon)
+    ok = any("IFF" in e and "derived" in e for e in interp.expanded)
+    passed += ok
+    print(("ok    %-70s" % "--explain: a derived step is reported with its rule") if ok
+          else "FAIL  --explain derived step\n        expanded: %s" % interp.expanded)
+
+    # the extended model, rules and all, validates against the CCM schema and its rules
+    total += 1
+    import tempfile
+    tmp = tempfile.mktemp(suffix=".ccm.json")
+    json.dump(model, open(tmp, "w"))
+    schema = json.load(open(os.path.join(HERE, "..", "..", "core", "ccm.schema.json")))
+    findings = validate_mod.validate(tmp, schema)
+    os.unlink(tmp)
+    ok = not findings.errors
+    passed += ok
+    print(("ok    %-70s" % "core/validate accepts a model whose rules are still source text") if ok
+          else "FAIL  validate\n        %s" % findings.errors[:4])
+
+    print("\n%d passed, %d failed, %d total" % (passed, total - passed, total))
+    conn.close()
+    return 0 if passed == total else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

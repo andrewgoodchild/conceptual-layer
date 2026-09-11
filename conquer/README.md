@@ -65,6 +65,8 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `THE FIRST n … PER x` | **new**, `conquer-2026.md` §8 | the first n *within each* x — `ROW_NUMBER() OVER (PARTITION BY x …)`. BIRD Q41's "top 5 in their respective counties" |
 | `(LIST … ORDERED … THE FIRST n)` as a bag | **new**, `conquer-2026.md` §8 | a whole query standing where a set comparator wants a bag, carrying its own ordering and limit. "The department with the most employees" feeding an outer question — BIRD Q244's shape. Must list exactly one thing |
 | `THE FIRST n` / `THE TOP n` / `… AFTER m` | **new** — no ConQuer-92 counterpart | a row limit, with `AFTER m` as the offset. §6.13 defines only Ω, which sorts and no more; `HEAD`/`TAIL` are sort keys, not a count. Sited on the `LIST` statement beside the ordering, outside the algebra, because a bag has no first element until something orders it. `--explain` calls a limit with no ordering a **risk** and one over a possibly-tied ordering a **caution** |
+| `UNITED WITH` / `INTERSECTED WITH` / `MINUS` | §6.2, the CCM's `SetExpr` | over whole queries: `(LIST a FROM …) UNITED WITH (LIST a FROM …)`, or two bare paths listing head and tail. Same arity on both sides; ordered and limited as a whole by a listed name; a chain associates left |
+| derived fact types and subtypes | **§6.11**, `derivationRules` in the model | `f(p1:a1,…) ::= P` written as `LIST a1,… FROM P`; `t ::= P` as the path whose heads are the population. Walked like any reading, emitted as a common table expression, verbalised by FORML as `… IFF …`. A rule may name its own target: **recursion**, the restriction the report parked "until SQL-3", as `WITH RECURSIVE` over the `UNITED WITH` the rule writes |
 | `LIST e1, e2, …` with no `FROM` | **new**, `conquer-2026.md` §10 | several whole-query values in one row — two counts, three differences. Every item must be closed (an aggregate, a constant, arithmetic over those); a name to bind still needs a path. The blind pilot found two questions with no other way to say it |
 | `Q1 [AS a] [VIA x], … EACH P` | §6.5 confluence | gathers side values onto the base path with a **left outer join** — the report's ⟕, and its own answer to "show it if it's there". The base after `EACH` is required; each element before it is kept when absent. Elements are a bare type (`Budget VIA g`) or verb-led (`has Salary AS s`); the dangling-verb form needs an inverse reading |
 | `DOES NOT EQUAL` | §7.5 | lowered as `not (P EQUALS Q)`, since the CCM's `SetOp` has no negated match |
@@ -172,10 +174,6 @@ reason, rather than being silently absent or — worse — silently meaning some
 - **Macros** (§6.9) — `f(descriptor, …)`. Unlike the rest, this one needs a model change
   first: `functions` holds scalar functions, and the CCM has no slot to declare a macro over
   descriptors, so there is nothing to refuse *by name* until one can be written down.
-- **`UNITED WITH` / `INTERSECTED WITH` / `MINUS`.** The CCM defines the set-operation tree
-  for these (`core/model.md` G3); the lowering has not been written, so they raise a message
-  saying so. Only the `Fr`-ed forms (`AND ALSO`, `OR OTHERWISE`, `BUT NOT`) are lowered.
-- **Recursion.** Not in the model either; see `core/model.md` §4.1.
 - **Descending into a subtype.** A path walks from a subtype up to its supertype's roles, not
   the other way. Where reverse engineering reads a 1:1 foreign key as subtyping (rule 7's
   vertical-partitioning trap) the two halves become unreachable from the supertype — which is
@@ -272,6 +270,7 @@ mean, and §6.1a removes the case where it bit in practice.
 | `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 121 cases. |
 | `tests/test_verbalise.py` | The sentence and each section of the `--explain` report. What it *says* is the contract, so the assertions name the wording. 40 cases. |
 | `tests/test_normalise.py` | The §8 normal form: 39 cases naming the text a rule produces, then the round trip over the whole operator suite — recompile the normalised text, same rows, fixed point. |
+| `tests/test_derived.py` | **§6.11 derivation rules** on the fixture: a derived value, a recursive derived relationship checked against a hand-written recursive CTE, a derived subtype; the FORML `IFF` sentences; the `--explain` note; the validator on source-only rules. 15 cases. |
 | `tests/test_mapping.py` | **Does the SQL join the columns the schema says?** Builds a database whose identifiers collide on purpose, derives it, and checks rows both ways round. Exists because the BIRD pilot found a foreign key to a unique column joined to the primary key, returning plausible wrong rows. 16 cases. |
 | `tests/test_errors.py` | **What the compiler says when the query, or the model, is wrong.** Asserts the exception class *and* a phrase from the message — a mistyped name, an unbound variable, half-finished input, a mapping that does not hold together. 26 cases. |
 | `tests/cases/*.cases` | Query cases paired with reference SQL, checked row for row. |

@@ -40,6 +40,7 @@ def transpile(model, text, lexicon=None, emitter=None):
     Emitter, all over the same model.
     """
     lexicon = lexicon or parser_mod.Lexicon(model)
+    lower_mod.lower_rules(model, lexicon)          # section 6.11, once per model
     ast = parser_mod.Parser(lexicon, text).parse_query()
     block = lower_mod.lower(model, ast, lexicon)
     statement, params = (emitter or sql_mod.Emitter(model)).emit(block)
