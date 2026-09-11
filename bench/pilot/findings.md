@@ -153,3 +153,15 @@ Recorded as the arms ran, fixed only after scoring so the run stays comparable.
     arm were literal values, not queries, after the queries timed out. The scorer refused
     them as parse errors, which is the right outcome; a run that scored on agent-reported
     results would have been fooled.
+
+# After the LISA-D round (§6.2, §6.9, §6.11)
+
+- **Q604, unexpressible in every arm, is now one derived fact type away.** `UserHasPostCount
+  ::= LIST u, c FROM User u is owner of Post p AND ALSO THE COUNT OF p GROUPED BY u AS c`,
+  then `LIST THE AVERAGE v IN User [has PostCount c] has UserUpVotes v WHERE c > 10, THE
+  AVERAGE a IN User [has PostCount c] has UserAge a WHERE c > 10` matches the gold exactly.
+  That is the query-as-source shape, done the ORM way: name the derived fact.
+- **Finding 9's construct exposed a scoping bug**: two aggregates side by side that both
+  bound `s` shared the binding, and the second reached into the first's block ("node has no
+  anchor"). An aggregate's path now scopes its own names, as a subquery's does. Fixed with
+  two operator cases.

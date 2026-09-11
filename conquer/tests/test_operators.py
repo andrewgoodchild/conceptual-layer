@@ -728,6 +728,16 @@ CASES = [
   same_as("SELECT (SELECT COUNT(*) FROM employee WHERE gender = 'F') * 100.0 "
           "/ (SELECT COUNT(*) FROM employee), "
           "(SELECT MAX(salary) FROM employee) - (SELECT MIN(salary) FROM employee)")),
+ ("2026  two scalars side by side may bind the same name; each is its own query",
+  "LIST THE COUNT OF Employee [has EmployeeSalary s] WHERE s > 100000, "
+  "THE COUNT OF Employee [has EmployeeSalary s] WHERE s > 50000",
+  same_as("SELECT (SELECT COUNT(*) FROM employee WHERE salary > 100000), "
+          "(SELECT COUNT(*) FROM employee WHERE salary > 50000)")),
+ ("and so may two aggregates in one expression",
+  "(THE COUNT OF Employee [has EmployeeSalary s] WHERE s > 100000) * 100 / "
+  "(THE COUNT OF Employee [has EmployeeSalary s] WHERE s > 0)",
+  same_as("SELECT (SELECT COUNT(*) FROM employee WHERE salary > 100000) * 100.0 / "
+          "(SELECT COUNT(*) FROM employee WHERE salary > 0)")),
  ("2026  a list with a name to bind still needs a path to bind it",
   "LIST n, THE COUNT OF Department", refuses("neither a type")),
 ]

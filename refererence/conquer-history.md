@@ -270,3 +270,28 @@ One restriction, stated plainly: the report's dangling-verb element (`Firstname 
 fact type from the *value's* side and needs an inverse reading to exist. Reverse-engineered
 models carry only the forward reading, so on those the element is written from the junction
 (`has Firstname`). Adding inverse readings is among the refinements Halpin's chapter 8 lists.
+
+## 5. ConQuer-3, thirty-two years late (September 2026)
+
+The 1994 report's own words: ConQuer-92 is LISA-D "restricted in the sense that certain
+restrictions had to be made to ensure that the language can be implemented on top of
+SQL-92 … The resulting language can later be extended further when SQL-3 can be used as a
+target platform, leading to ConQuer-3. Using SQL-3 as the target platform will in
+particular allow us to define recursive queries." SQLite has had recursive common table
+expressions since 2014. This project lifted the restrictions the report itself marked as
+temporary, and built the two sections it had specified but nobody had implemented:
+
+| | in the report | built |
+|---|---|---|
+| §6.2 `UNITED WITH`, `INTERSECTED WITH`, `MINUS` over whole paths | defined | as the CCM's `SetExpr`; a compound `SELECT` |
+| §6.9 macros | defined, "basically an abbreviation", non-recursive | by substitution at parse time; `--normalise` shows the expansion |
+| §6.11 derivation rules: derived fact types `f(p:a,…) ::= P` and subtypes `t ::= P` | defined, with the `IFF` verbalisation | as rules in the model, walked like readings, emitted as CTEs, verbalised by FORML as `… IFF …` |
+| recursion in a rule | deferred to ConQuer-3 | `WITH RECURSIVE` over the rule's `UNITED WITH`; the least fixpoint |
+| `LIST e1, e2` of whole-query scalars | absent | added, `conquer-2026.md` §10 |
+
+What this amounts to is the semantic layer the metric-layer vendors sell, in ORM's own
+terms: a metric is a derived fact type with a reading, a rule, and a sentence. ConQuer-II's
+"derived predicates" and Halpin's later LogiQL work are the same construct with a Datalog
+semantics; the 1994 report gives it a relational one and, now, a fixpoint. Nothing here was
+invented. What is still not built from LISA-D proper: power types (a set as an object), the
+update language, and schema-level queries.

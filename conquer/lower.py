@@ -754,11 +754,17 @@ class Lowering:
             return v, v
 
         inner = self.new_block()
-        _, it = self.lower(inner, ast.path)
-        if ast.over:
-            if ast.over not in self.vars:
-                raise ParseError("%r IN names an attribute the path does not bind" % ast.over)
-            it = self.vars[ast.over]
+        # The aggregate's path is a query of its own: a name it binds is its own, so two
+        # aggregates side by side may both say `[has EmployeeSalary s]` without the second
+        # reaching into the first's block. Names bound further out stay visible, which is
+        # what `!d` correlation relies on.
+        with self.rebinding(ast.path):
+            _, it = self.lower(inner, ast.path)
+            if ast.over:
+                if ast.over not in self.vars:
+                    raise ParseError("%r IN names an attribute the path does not bind"
+                                     % ast.over)
+                it = self.vars[ast.over]
         it = self.ground_aggregate(inner, block, it)
         calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,
                 "arguments": [as_value(it)],
