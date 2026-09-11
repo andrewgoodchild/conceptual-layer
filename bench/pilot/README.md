@@ -1,7 +1,7 @@
 # The blind pilot
 
 One hundred BIRD mini-dev questions, stratified by difficulty and database, answered by
-fresh Sonnet agents that had never seen this repository, in three arms with identical attempt
+fresh Sonnet agents that had never seen this repository, in eight arms with identical attempt
 budgets and feedback loops. The gold SQL was absent from every working directory. Each arm's
 `try` command runs a candidate and shows rows, never correctness.
 
@@ -26,7 +26,9 @@ budgets and feedback loops. The gold SQL was absent from every working directory
 | `results-before-fkfix.json` | as run |
 | `results-before-gaps.json` | after the foreign-key join fix, two databases re-run |
 | `results-three-arms.json` | after the four coverage gaps, four databases re-run |
-| `results.json` | all five arms, the two FORML arms added |
+| `results-five-arms.json` | all five arms, the two FORML arms added |
+| `results.json` | all eight arms: the three no-evidence arms added, every ConQuer arm re-scored with the compiler as of findings 20-35 |
+| `semantic/` | the modellers' how-to and checker; `work/semantic/<db>/` holds each modeller's fragment and merged model, copied to `../models/<db>.semantic.ccm.json` |
 | `findings.md` | every defect the pilot exposed, with its status |
 
 The numbers and what they mean are in `../README.md` under "The blind pilot".

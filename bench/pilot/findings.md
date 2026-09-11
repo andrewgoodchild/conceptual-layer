@@ -176,8 +176,11 @@ Recorded as the arms ran, fixed only after scoring so the run stays comparable.
 
 Three arms with the evidence withheld from the prompt: SQL from the DDL, ConQuer from the
 listing, and ConQuer with the evidence encoded in the model by separate modeller agents as
-derived fact types, subtypes and macros (`semantic/howto.md`). The modellers and the
-query-writers between them found nine more defects, eight of them in the compiler.
+derived fact types, subtypes and macros (`semantic/howto.md`). Result: 56, 54 and 62 of
+100, against 70 and 70 with the evidence in the prompt; 11 gained and 3 lost between the
+two ConQuer arms, 8 of the 11 by name of a definition. The write-up is in `../README.md`.
+The modellers and the query-writers between them found the defects below, nine of them in
+the compiler.
 
 20. **A boolean function as an `AND ALSO` conjunct was dropped.** `Atom [has AtomId i AND
     ALSO like(i, 'TR%_19')]` lowered `like()` as a calculation nothing read, and the count

@@ -305,6 +305,9 @@ kept out of reach. Same model, same attempt budget, same feedback loop for every
 | ConQuer, plus the model verbalised in full FORML | 66 | 3 |
 | SQL from DDL plus the report's FORML excerpt | 74 | 0 |
 | SQL from DDL **plus the model in full FORML** | 73 | 0 |
+| SQL from DDL, **evidence withheld** | 56 | 0 |
+| ConQuer from the model, evidence withheld | 54 | 3 |
+| ConQuer, evidence withheld, **the evidence encoded in the model as definitions** | 62 | 1 |
 
 On the 99 questions ConQuer can now express it ties direct SQL exactly, 70 each, with the
 same four-and-four split of disagreements; a model taught the language from one page wrote
@@ -334,6 +337,44 @@ the schema listing already *is* the model, in the form a ConQuer author uses, so
 sentences add nothing a SQL writer does not already lack. What the agents said they used
 the sentences for -- which values may be absent, which way a relationship is many -- is
 exactly what `--explain` tells them per query anyway.
+
+**Withholding the evidence: the semantic-layer round.** Every BIRD question comes with a
+line of "evidence" -- what a code means, which column a term is, occasionally a formula,
+often a particular value -- and every arm above had it. dbt's claim for a semantic layer is
+that definitions held in the model do that job instead. Three more arms, with the hint
+withheld from the prompt: SQL from the DDL, ConQuer from the listing, and ConQuer against a
+model into which separate modeller agents had encoded the evidence as derived fact types,
+subtypes and macros (`pilot/semantic/howto.md`). The modellers saw the evidence text and
+not the questions; the query writers saw neither.
+
+Withholding the hint costs both languages about the same, 14 points for SQL and 16 for
+ConQuer. Encoding it into the model gets half of that back: 62, eight above bare ConQuer,
+six above SQL without the hint, and eight short of the arm that had the hint in the prompt.
+Question by question it is 11 gained and 3 lost against bare ConQuer. Eight of the eleven
+gains name a definition (`ProlificPostCreator`, `PercentFemaleMarvel`, `Age`,
+`MostSeriousThrombosis`, `Atom19`), and one of them is Q604, which no arm with the hint
+could express and which the LISA-D round said was one derived fact type away; blind, it
+was. Half of the semantic arm's answers use a definition and half do not, and the accuracy
+is the same in each half, 31 of 50: the definitions are used where they fit and do no harm
+where they do not. The three losses are definitions that encode a different reading from
+the gold's -- a normal range, a sort order -- and a wrong definition is wrong everywhere it
+is used, which is the cost of a semantic layer as surely as reuse is its benefit. One more
+answer, a macro whose body joined two unrelated types, was quietly wrong at modelling time
+and is loudly refused now (finding 35): a definition that compiles and runs is not yet a
+definition that is right, and the modellers had nothing to check against.
+
+Why only half. The modellers were told to encode terms and not instances, and BIRD's
+evidence is largely instances -- a date's format, a person's name, "TR009 is the molecule
+id" -- which is what a question supplies and a model should not hold. The eight points
+still missing are mostly that. The other half of the story is finding 28: seven of the
+eleven modellers reported minimum, maximum, average, pattern and absence definitions as
+inexpressible, and were right about the how-to and wrong about the language; once the
+syntax was shown every one of them compiled. What the author cannot see does not exist.
+
+The round also found nine compiler defects (findings 20 to 35), three of them silent
+wrong answers -- a boolean test dropped, a grouped aggregate over a cross product, a bound
+variable joined to the head -- each fixed with tests. All four ConQuer arms were re-scored
+with the fixed compiler; the earlier arms did not move.
 
 Two caveats. Every arm tested its answers before submitting, so the loud-versus-quiet
 distinction collapsed and needs a no-feedback arm to measure. And keeping agents out of the
