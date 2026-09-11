@@ -173,6 +173,7 @@ and says so.
 | 14 a computed grouping key | **done** — `GROUPED BY year(d)`, or `year(d) AS y ... GROUPED BY y`. MetricFlow's time dimension. From the semantic-layer round: a modeller could not say "per year" |
 | 15 the operand of a group function is a descriptor | **done** — `THE COUNT OF Patient BUT NOT has PatientDescription` counts the difference, as B.2 reads. Arithmetic after it stays outside |
 | 16 a subtype named at a node narrows it | **done** — `Patient [is of AbnormalLaboratory]`, `Department [is of Manager]`: a node of its own, joined on identity. Was silently the supertype |
+| 17 a grouped aggregate's path continues from the head | **done** — `... AND ALSO THE SUM OF s IN Employee has EmployeeSalary s GROUPED BY d` sums *those* employees; it was a cross product. Fr, §6.4 |
 | 12 §6.11 derivation rules, and the recursion the report parked | **done** — derived fact types and subtypes as rules in the model, walked like readings, emitted as CTEs, `WITH RECURSIVE` when self-referential, verbalised `… IFF …`. The semantic layer proper: a metric is a derived fact type |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect

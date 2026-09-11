@@ -125,10 +125,17 @@ FORM = [
   "THE AVERAGE (s * 2) AS m WHERE s * 2 > m",
   has("THE AVERAGE v3 IN (Employee has EmployeeName AND ALSO has EmployeeSalary v2 "
       "AND ALSO v2 * 2 AS v3)")),
- ("a grouped aggregate that walks its own path keeps it inside the aggregate",
+ # the IN path restates the head, so it is the head's (Fr), and the normal form says so:
+ # the salary is a continuation of the same Employee, aggregated by name
+ ("a grouped aggregate whose IN path restates the head folds into the head's path",
   "LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO "
   "THE SUM OF s IN Employee has EmployeeSalary s GROUPED BY d AS t",
-  has("THE SUM OF v1 IN Employee has EmployeeSalary v1 GROUPED BY d AS t")),
+  gives("LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO "
+        "has EmployeeSalary v1 AND ALSO THE SUM OF v1 GROUPED BY d AS t")),
+ ("a grouped aggregate whose path starts elsewhere keeps it inside the aggregate",
+  "LIST d, t FROM Department d AND ALSO "
+  "THE SUM OF s IN Employee [has Department d] has EmployeeSalary s GROUPED BY d AS t",
+  has("THE SUM OF v1 IN Employee [has Department d] has EmployeeSalary v1 GROUPED BY d AS t")),
  ("an aggregate of a grouped aggregate (conquer-2026 item 7)",
   "THE AVERAGE c IN (Department d AND ALSO THE COUNT OF Employee [has Department d] "
   "GROUPED BY d AS c)",

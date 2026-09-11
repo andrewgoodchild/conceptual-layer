@@ -53,6 +53,14 @@ def main():
     if "--summarise" in sys.argv:
         summarise(json.load(open(os.path.join(HERE, "results.json"))), qs)
         return
+    # `--arms a b`: score only those, and keep the other arms' rows from the last run --
+    # re-scoring eight arms to add one is an hour of correlated subqueries.
+    arms = ARMS
+    if "--arms" in sys.argv:
+        arms = [a for a in sys.argv[sys.argv.index("--arms") + 1:] if not a.startswith("--")]
+        unknown = [a for a in arms if a not in ARMS]
+        if unknown:
+            sys.exit("unknown arm(s): %s" % ", ".join(unknown))
     conns, models, lexicons, emitters = {}, {}, {}, {}
 
     def conn_for(db):
@@ -63,7 +71,7 @@ def main():
         return conns[db]
 
     out = []
-    for arm in ARMS:
+    for arm in arms:
         for db in sorted({q["db_id"] for q in qs.values()}):
             path = os.path.join(HERE, "work", arm, db, "answers.json")
             try:
@@ -117,7 +125,11 @@ def main():
                 row["gold_rows"] = len(gold)
                 out.append(row)
 
-    json.dump(out, open(os.path.join(HERE, "results.json"), "w"), indent=1)
+    results = os.path.join(HERE, "results.json")
+    if arms is not ARMS and os.path.exists(results):
+        kept = [r for r in json.load(open(results)) if r["arm"] not in arms]
+        out = kept + out
+    json.dump(out, open(results, "w"), indent=1)
     summarise(out, qs)
 
 

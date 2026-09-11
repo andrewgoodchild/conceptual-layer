@@ -366,8 +366,14 @@ CASES = [
  # SQL for it anyway, so the count came back multiplied and silent.
  ("a node joined to nothing is refused, not multiplied",
   "LIST d, c FROM Employee has Department has DepartmentCode d "
-  "AND ALSO THE COUNT OF Employee GROUPED BY d AS c",
+  "AND ALSO THE COUNT OF Project GROUPED BY d AS c",
   refuses("joined to nothing")),
+ # ... but restating the head's own type is Fr: the same employees, not a second range
+ ("restating the head in a grouped aggregate is the correlated form",
+  "LIST d, c FROM Employee has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF Employee GROUPED BY d AS c",
+  same_as("SELECT dept_code, COUNT(*) FROM employee WHERE dept_code IS NOT NULL "
+          "GROUP BY dept_code")),
  ("the correlated form of the same query is fine",
   "LIST d, c FROM Employee e has Department has DepartmentCode d "
   "AND ALSO THE COUNT OF e GROUPED BY d AS c",
@@ -601,6 +607,18 @@ CASES = [
  ("an aggregate's operand takes AND ALSO, and arithmetic after it stays outside",
   "THE COUNT OF Employee AND ALSO has EmployeeGender: 'F' * 100 / THE COUNT OF Employee",
   same_as("SELECT CAST(SUM(gender = 'F') AS REAL) * 100 / COUNT(*) FROM employee")),
+ # Fr: a grouped aggregate's own path continues from the head when it restates the head's
+ # type. Lowered as a fresh range it was a cross product -- primer example 19, silently
+ # wrong on a filtered head; two pilot agents found it from the numbers.
+ ("a grouped aggregate's IN path restating the head continues from it",
+  "LIST d, t FROM Employee [has EmployeeGender: 'F'] has Department d AND ALSO "
+  "THE SUM OF s IN Employee has EmployeeSalary s GROUPED BY d AS t",
+  same_as("SELECT dept_code, SUM(salary) FROM employee WHERE gender = 'F' GROUP BY dept_code")),
+ ("but a path starting elsewhere is its own range, correlated by name",
+  "LIST d, c FROM Department d AND ALSO THE COUNT OF Employee [has Department d] "
+  "GROUPED BY d AS c",
+  same_as("SELECT d.dept_code, COUNT(*) FROM department d JOIN employee e "
+          "ON e.dept_code = d.dept_code GROUP BY d.dept_code")),
  ("2026  ends_with and like",
   "LIST n FROM Employee has EmployeeName n WHERE ends_with(n, 'ing') OR like(n, 'G%')",
   same_as("SELECT emp_name FROM employee WHERE emp_name LIKE '%ing' OR emp_name LIKE 'G%'")),

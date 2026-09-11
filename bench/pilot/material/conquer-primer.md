@@ -43,6 +43,8 @@ EmployeeSalary s` is the step. If a reading is `Atom is connected to Atom`, the 
 
     7  THE AVERAGE h IN Assignment has AssignmentHours h
        `x IN <path>` says WHICH value is aggregated when the path does not end on it.
+       To aggregate a computed value, bind it inside a parenthesised path:
+       THE AVERAGE d IN (Frpm has FrpmEnrollmentK12 k AND ALSO has FrpmEnrollmentAges517 a AND ALSO (k - a) AS d)
 
     8  LIST d, c FROM Employee e has Department has DepartmentCode d
           AND ALSO THE COUNT OF e GROUPED BY d AS c

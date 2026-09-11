@@ -585,9 +585,25 @@ class Lowering:
             return self.lower_set_compare(block, ast, head)
 
         if isinstance(ast, cq.Aggregate):
-            return self.lower_aggregate(block, ast)
+            return self.lower_aggregate(block, ast, head)
 
         raise ParseError("cannot lower %s" % type(ast).__name__)
+
+    def _restates_head(self, block, head, path) -> bool:
+        """Does `path` begin by naming the head's own type (or a supertype of it)?"""
+        first = path
+        while True:
+            if isinstance(first, cq.Seq):
+                first = first.parts[0]
+            elif isinstance(first, (cq.Where, cq.Distinct, cq.Front, cq.Named)):
+                first = first.path
+            elif isinstance(first, cq.Binary):
+                first = first.left
+            else:
+                break
+        return head is not None and isinstance(first, cq.TypeSpec) \
+            and (first.var is None or first.var not in self.vars) \
+            and self._reusable(block, head, first.concept)
 
     def _reusable(self, block, head, concept) -> bool:
         """May a TypeSpec restate the head rather than adding a node of its own?
@@ -773,7 +789,7 @@ class Lowering:
                 "right": {"block": right_block, "node": rt}}
         return {"kind": "not", "operand": cond} if getattr(ast, "negated", False) else cond
 
-    def lower_aggregate(self, block, ast, _head=None):
+    def lower_aggregate(self, block, ast, head=None):
         """Section 6.6's group functions.
 
         Without GROUPED BY the aggregate is a scalar over its own path, so it lowers into a
@@ -782,7 +798,15 @@ class Lowering:
         other way for the grouping attributes and the aggregate to appear side by side.
         """
         if ast.group_by:
-            _, it = self.lower(block, ast.path)
+            # The path is grouped within the enclosing query, and section 6.4's Fr says an
+            # AND ALSO operand continues from the head: `Employee [...] has Department d AND
+            # ALSO THE SUM OF s IN Employee has EmployeeSalary s GROUPED BY d` sums the
+            # salaries of *those* employees. Lowered with no head, the restated Employee was
+            # a second range and the sum was a cross product (pilot, twice). A path that
+            # starts elsewhere -- `THE COUNT OF Atom [has Molecule m]` beside Molecule m --
+            # is its own range, correlated by what it names.
+            _, it = self.lower(block, ast.path, head if self._restates_head(block, head,
+                                                                              ast.path) else None)
             if ast.over:
                 if ast.over not in self.vars:
                     raise ParseError("%r IN names an attribute the path does not bind"

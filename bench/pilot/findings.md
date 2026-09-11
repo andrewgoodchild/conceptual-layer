@@ -236,3 +236,14 @@ query-writers between them found nine more defects, eight of them in the compile
     Noted, not closed. Also open: no string concatenation function, so "full name" comes back
     as two columns where the gold concatenates; and the correlated aggregate of finding 15,
     which cost the codebase_community agent two queries it had to verify on an indexed copy.
+
+30. **A grouped aggregate's `IN` path restating the head was a second range.** Primer
+    example 19, `Employee [...] has Department d AND ALSO THE SUM OF s IN Employee has
+    EmployeeSalary s GROUPED BY d`, lowered the restated `Employee` with no head, so the sum
+    ran over a cross product: each department's figure was (its employees) × (every
+    salary). Silently wrong; the student_club agent caught it from the numbers and the
+    european_football_2 agent from a query that hung. Section 6.4's Fr says the operand
+    continues from the head, and now it does when its path begins by naming the head's
+    type; a path that starts elsewhere (`THE COUNT OF Atom [has Molecule m]`) is still its
+    own range, correlated by what it names. **Fixed**, two operator cases; the "joined to
+    nothing" refusal now fires only for a type that is not the head's.
