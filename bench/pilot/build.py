@@ -14,9 +14,13 @@ DBS = os.path.join(ROOT, "bench/bird/minidev/MINIDEV/dev_databases")
 MAT = os.path.join(HERE, "material")
 
 ARMS = {
-    "direct":   ["ddl"],                 # SQL from the physical schema
-    "conquer":  ["schema", "primer"],    # ConQuer from the conceptual model
-    "modelled": ["ddl", "forml"],        # SQL from the physical schema PLUS the model in prose
+    "direct":        ["ddl"],                       # SQL from the physical schema
+    "conquer":       ["schema", "primer"],          # ConQuer from the conceptual model
+    "modelled":      ["ddl", "forml"],              # SQL from the DDL PLUS the report's FORML excerpt
+    # the second round: the FULL FORML verbalisation (the report's excerpt cut european_football_2
+    # to a quarter), once for each language
+    "conquer_forml": ["schema", "primer", "forml_full"],
+    "modelled_full": ["ddl", "forml_full"],
 }
 
 TRY_SQL = """#!/bin/sh
@@ -31,12 +35,22 @@ exec python3 "$CQ" "$MODEL" --db "$DB" --check --limit 20 "$@"
 """
 
 
-def main():
+def main(argv=None):
+    import argparse
+    p = argparse.ArgumentParser()
+    p.add_argument("--arm", action="append", help="build only this arm (repeatable); leaves the rest alone")
+    p.add_argument("--fresh", action="store_true", help="wipe work/ first. Destroys every answer file.")
+    args = p.parse_args(argv)
     qs = json.load(open(os.path.join(HERE, "questions.json")))
     work = os.path.join(HERE, "work")
-    shutil.rmtree(work, ignore_errors=True)
+    if args.fresh:
+        shutil.rmtree(work, ignore_errors=True)
+    arms = {a: ARMS[a] for a in (args.arm or ARMS)}
     made = []
-    for arm, wants in ARMS.items():
+    for arm, wants in arms.items():
+        if os.path.exists(os.path.join(work, arm)) and not args.fresh:
+            print("%s exists; not touching it (use --fresh to rebuild everything)" % arm)
+            continue
         for db in sorted({q["db_id"] for q in qs}):
             mine = [q for q in qs if q["db_id"] == db]
             d = os.path.join(work, arm, db)
@@ -47,12 +61,13 @@ def main():
                       open(os.path.join(d, "questions.json"), "w"), indent=1)
             for w in wants:
                 src = {"ddl": "%s.ddl.sql" % db, "schema": "%s.schema.txt" % db,
-                       "forml": "%s.forml.md" % db, "primer": "conquer-primer.md"}[w]
+                       "forml": "%s.forml.md" % db, "forml_full": "%s.forml-full.md" % db,
+                       "primer": "conquer-primer.md"}[w]
                 shutil.copy(os.path.join(MAT, src), os.path.join(d, src))
             dbfile = os.path.join(DBS, db, db + ".sqlite")
-            script = TRY_CQ if arm == "conquer" else TRY_SQL
+            script = TRY_CQ if arm.startswith("conquer") else TRY_SQL
             env = 'DB="%s"\n' % dbfile
-            if arm == "conquer":
+            if arm.startswith("conquer"):
                 env += 'CQ="%s"\nMODEL="%s"\n' % (
                     os.path.join(ROOT, "conquer/conquer.py"),
                     os.path.join(ROOT, "bench/models/%s.ccm.json" % db))
@@ -61,7 +76,7 @@ def main():
             os.chmod(os.path.join(d, "try"), 0o755)
             json.dump([], open(os.path.join(d, "answers.json"), "w"))
             made.append((arm, db, len(mine)))
-    for arm in ARMS:
+    for arm in arms:
         n = sum(c for a, _, c in made if a == arm)
         print("%-10s %2d batches, %3d questions" % (arm, sum(1 for a, _, _ in made if a == arm), n))
 

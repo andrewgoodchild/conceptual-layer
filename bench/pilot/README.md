@@ -9,7 +9,9 @@ budgets and feedback loops. The gold SQL was absent from every working directory
 |---|---|---|
 | `direct` | the DDL | SQL |
 | `conquer` | the model's schema listing and a one-page primer | ConQuer |
-| `modelled` | the DDL and the model verbalised in FORML | SQL |
+| `modelled` | the DDL and the report's FORML excerpt | SQL |
+| `conquer_forml` | as `conquer`, plus the full FORML verbalisation | ConQuer |
+| `modelled_full` | the DDL and the full FORML verbalisation | SQL |
 
 | | |
 |---|---|
@@ -20,7 +22,8 @@ budgets and feedback loops. The gold SQL was absent from every working directory
 | `score.py` | BIRD's execution accuracy, plus loud vs quiet failure, per arm |
 | `results-before-fkfix.json` | as run |
 | `results-before-gaps.json` | after the foreign-key join fix, two databases re-run |
-| `results.json` | after the four coverage gaps, four databases re-run |
+| `results-three-arms.json` | after the four coverage gaps, four databases re-run |
+| `results.json` | all five arms, the two FORML arms added |
 | `findings.md` | every defect the pilot exposed, with its status |
 
 The numbers and what they mean are in `../README.md` under "The blind pilot".

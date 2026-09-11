@@ -302,7 +302,9 @@ kept out of reach. Same model, same attempt budget, same feedback loop for every
 | direct SQL from DDL | 70 | 0 |
 | ConQuer from the model, as first run | 57 | 24 |
 | ConQuer, after the fixes the run forced | **70** | 1 |
-| SQL from DDL **plus the model in English** | 74 | 0 |
+| ConQuer, plus the model verbalised in full FORML | 66 | 3 |
+| SQL from DDL plus the report's FORML excerpt | 74 | 0 |
+| SQL from DDL **plus the model in full FORML** | 73 | 0 |
 
 On the 99 questions ConQuer can now express it ties direct SQL exactly, 70 each, with the
 same four-and-four split of disagreements; a model taught the language from one page wrote
@@ -319,6 +321,19 @@ values in one row. Each is fixed, tested and listed in `pilot/findings.md`, and 
 affected databases were re-run with identical prompts to measure it. What is left is one
 question needing a nested aggregate inside arithmetic, and three answers that are probably
 right but take longer than two minutes, which is the pilot's first performance finding.
+
+**The English model helps a SQL writer and not a ConQuer writer.** The second round gave
+both languages the full FORML verbalisation (the first SQL-plus-model arm had only the
+report's excerpt, a quarter of the text on the biggest database). For SQL the gain is
+robust to the amount of text and small: 73 and 74 against 70, with two flips each way
+between the two versions -- noise around a real four points. For ConQuer it did nothing:
+66 against 70, and every point of the difference is one agent on codebase_community that
+gave up on three slow queries and typed the numbers in, which the scorer correctly refused.
+Question by question the two ConQuer arms agree on 89 of 100. The reason is not mysterious:
+the schema listing already *is* the model, in the form a ConQuer author uses, so the
+sentences add nothing a SQL writer does not already lack. What the agents said they used
+the sentences for -- which values may be absent, which way a relationship is many -- is
+exactly what `--explain` tells them per query anyway.
 
 Two caveats. Every arm tested its answers before submitting, so the loud-versus-quiet
 distinction collapsed and needs a no-feedback arm to measure. And keeping agents out of the

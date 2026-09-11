@@ -24,7 +24,7 @@ import conquer as driver          # noqa: E402
 import parser as parser_mod       # noqa: E402
 import sql as sql_mod             # noqa: E402
 
-ARMS = ["direct", "conquer", "modelled"]
+ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full"]
 
 
 TIMEOUT = 120
@@ -48,6 +48,9 @@ def bird_ex(got, want):
 
 def main():
     qs = {q["question_id"]: q for q in json.load(open(os.path.join(HERE, "questions.json")))}
+    if "--summarise" in sys.argv:
+        summarise(json.load(open(os.path.join(HERE, "results.json"))), qs)
+        return
     conns, models, lexicons, emitters = {}, {}, {}, {}
 
     def conn_for(db):
@@ -84,7 +87,7 @@ def main():
                     row["outcome"] = "not_answered"
                     out.append(row); continue
                 try:
-                    if arm == "conquer":
+                    if arm.startswith("conquer"):
                         if db not in models:
                             models[db] = json.load(open(
                                 os.path.join(ROOT, "bench/models/%s.ccm.json" % db)))
@@ -111,7 +114,10 @@ def main():
                 out.append(row)
 
     json.dump(out, open(os.path.join(HERE, "results.json"), "w"), indent=1)
+    summarise(out, qs)
 
+
+def summarise(out, qs):
     n = len(qs)
     print("%d questions, %d in the sample\n" % (len(out), n))
     print("%-10s %8s %8s %8s %8s %8s" % ("arm", "correct", "loud", "quiet", "skipped", "EX"))
@@ -134,14 +140,15 @@ def main():
             cells.append("%d/%d" % (ok, len(sub)))
         print("%-10s %14s %14s %14s" % (arm, *cells))
     print("\nby database (correct / asked)")
-    print("%-26s %10s %10s %10s" % ("database", *ARMS))
-    print("-" * 60)
+    fmt = "%-26s" + " %14s" * len(ARMS)
+    print(fmt % ("database", *ARMS))
+    print("-" * (26 + 15 * len(ARMS)))
     for db in sorted({x["db_id"] for x in out}):
         cells = []
         for arm in ARMS:
             sub = [x for x in out if x["arm"] == arm and x["db_id"] == db]
             cells.append("%d/%d" % (sum(1 for x in sub if x["outcome"] == "ok"), len(sub)))
-        print("%-26s %10s %10s %10s" % (db, *cells))
+        print(fmt % (db, *cells))
     print("\nagreement: questions every arm got right / every arm got wrong")
     by_q = collections.defaultdict(dict)
     for x in out:
@@ -149,8 +156,8 @@ def main():
     full = [q for q, v in by_q.items() if len(v) == len(ARMS)]
     allok = [q for q in full if all(v == "ok" for v in by_q[q].values())]
     nonok = [q for q in full if all(v != "ok" for v in by_q[q].values())]
-    print("  scored by all three arms: %d" % len(full))
-    print("  all three correct:        %d" % len(allok))
+    print("  scored by every arm:      %d" % len(full))
+    print("  every arm correct:        %d" % len(allok))
     print("  none correct:             %d" % len(nonok))
     only = {a: [q for q in full if by_q[q][a] == "ok"
                 and all(by_q[q][b] != "ok" for b in ARMS if b != a)] for a in ARMS}

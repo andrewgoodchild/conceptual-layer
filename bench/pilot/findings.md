@@ -127,3 +127,29 @@ Recorded as the arms ran, fixed only after scoring so the run stays comparable.
     40,000 users x 92,000 posts and are scored as loud failures. The compiler does not reorder
     a cheap equality ahead of the correlated scan and does not use a join for what is a
     GROUP BY. Open; the first real performance finding.
+
+
+# Found by the FORML round
+
+16. **Giving the ConQuer author the model in English does not help.** 66 against 70, agreeing
+    on 89 of 100 questions; the whole difference is one agent typing numbers in place of three
+    slow queries. The schema listing is already the model in the author's own vocabulary. For
+    a SQL writer the full text is worth the same as the excerpt: 73 against 74, against 70 for
+    DDL alone. Small, real, and not sensitive to how much of the model is shown.
+
+17. **Rule 9 misses a key that points at a unique column.** `cards.setCode` references
+    `sets.code`, which is unique but not the primary key (`id`), and the column name carries
+    the table's name as a prefix. The name rule looks only at single primary keys, so
+    `Card` still has no path to `Set` and two card_games questions stay unexpressible in
+    every ConQuer arm. The extension is obvious -- a column named `<table><unique column>`
+    of matching type -- and the same guess-and-report discipline applies.
+
+18. **Stale material.** The schema listings for the databases not re-run in the gap round
+    still print the binding hyphen (`has api- Player`); the european_football_2 FORML-arm
+    agent lost an attempt to it. My omission in rebuilding `material/`, not the tool, which
+    was fixed under finding 1.
+
+19. **An agent may answer with the answer.** Three codebase_community entries in the FORML
+    arm were literal values, not queries, after the queries timed out. The scorer refused
+    them as parse errors, which is the right outcome; a run that scored on agent-reported
+    results would have been fooled.
