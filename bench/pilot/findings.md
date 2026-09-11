@@ -165,3 +165,9 @@ Recorded as the arms ran, fixed only after scoring so the run stays comparable.
   bound `s` shared the binding, and the second reached into the first's block ("node has no
   anchor"). An aggregate's path now scopes its own names, as a subquery's does. Fixed with
   two operator cases.
+- **Q1481, the other one, is two macros away.** `SegSum(seg) ::= THE SUM OF v IN (Yearmonth
+  [...] has Customer [...] [has CustomerSegment s2] AND ALSO (IF s2 = seg THEN x ELSE 0) AS v)
+  WHERE ...` and `N() ::= THE COUNT OF ...`, then `LIST (SegSum('SME') - SegSum('LAM')) / N(),
+  ...` for the three differences in one row, matching the gold exactly -- including its
+  quirk that an empty conditional sum is 0, which the scalar IF reproduces where a filtered
+  SUM would give NULL. Sections 6.9, 6.3's IF and the side-by-side LIST, together.
