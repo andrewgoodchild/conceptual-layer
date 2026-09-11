@@ -158,6 +158,8 @@ class Verbaliser:
             # difference between the two before running the query.
             key = {"head": "the first thing named", "tail": "the last thing named"}.get(
                 item.end, item.key)
+            if key is None and item.expr is not None:      # a computed key: abs(s), k - a
+                key = self.scalar_words(item.expr)
             self.out.sentence.append(
                 ", ordered by %s %s"
                 % (key, "descending" if item.direction == "desc" else "ascending"))

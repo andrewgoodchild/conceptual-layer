@@ -605,7 +605,7 @@ class Normaliser:
                          if c["id"] == v["calculation"]), None)
             if calc is None:
                 return "?", 3
-            if self.is_grouped(calc):
+            if self.is_grouped(calc) or calc["id"] in getattr(self, "bound_calcs", {}):
                 return self.calc_name(block, calc["id"]), 3
             return self.calculation(block, calc)
         if kind == "conditional":
@@ -753,8 +753,24 @@ class Normaliser:
                     and re.fullmatch(r"[a-z][A-Za-z0-9_]*", name) \
                     and name.casefold() not in taken and name not in self.names.values():
                 self.names[nid] = name
+        # A projected ungrouped aggregate over a path of its own -- `THE COUNT OF Assignment
+        # [has Employee: !e]` beside a LIST with a FROM -- is bound in the body with AS and
+        # projected by name, which is the form the parser reads; inline in the LIST it does
+        # not parse (an aggregate is a descriptor, not a scalar factor).
+        self.bound_calcs = {}
+        for p in block.get("projections", []):
+            src = p["source"]
+            if src.get("kind") != "calculation":
+                continue
+            calc = next((c for c in block.get("calculations", [])
+                         if c["id"] == src["calculation"]), None)
+            if calc is not None and calc.get("_block") is not None and not self.is_grouped(calc):
+                self.bound_calcs[calc["id"]] = self.calc_name(block, calc["id"])
         cols = [self.top(block, p["source"]) for p in block.get("projections", [])]
         body = self.render(block)
+        for cid, name in self.bound_calcs.items():
+            calc = next(c for c in block["calculations"] if c["id"] == cid)
+            body += " AND ALSO %s AS %s" % (self.calculation(block, calc)[0], name)
         text = "LIST %s FROM %s" % (", ".join(cols), body) if cols else body
         ordering = block.get("_ordering") or []
         if ordering:

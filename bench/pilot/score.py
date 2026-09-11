@@ -25,7 +25,9 @@ import parser as parser_mod       # noqa: E402
 import sql as sql_mod             # noqa: E402
 
 ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
-        "direct_noev", "conquer_noev", "conquer_sem"]
+        "direct_noev", "conquer_noev", "conquer_sem",
+        "conquer_run2", "conquer_run3", "conquer_opus", "direct_opus",
+        "conquer_noev_lookup", "conquer_verified", "conquer_select", "conquer_vote"]
 SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
 
 
@@ -52,6 +54,18 @@ def main():
     qs = {q["question_id"]: q for q in json.load(open(os.path.join(HERE, "questions.json")))}
     if "--summarise" in sys.argv:
         summarise(json.load(open(os.path.join(HERE, "results.json"))), qs)
+        return
+    if "--merge" in sys.argv:
+        # fold per-arm result files (from `--arms X --out F`, run in parallel) into results.json
+        files = [a for a in sys.argv[sys.argv.index("--merge") + 1:] if not a.startswith("--")]
+        results = os.path.join(HERE, "results.json")
+        out = json.load(open(results)) if os.path.exists(results) else []
+        for f in files:
+            rows = json.load(open(f))
+            arms = {r["arm"] for r in rows}
+            out = [r for r in out if r["arm"] not in arms] + rows
+        json.dump(out, open(results, "w"), indent=1)
+        summarise(out, qs)
         return
     # `--arms a b`: score only those, and keep the other arms' rows from the last run --
     # re-scoring eight arms to add one is an hour of correlated subqueries.
@@ -125,6 +139,10 @@ def main():
                 row["gold_rows"] = len(gold)
                 out.append(row)
 
+    if "--out" in sys.argv:                      # this run's rows only; merge later
+        json.dump(out, open(sys.argv[sys.argv.index("--out") + 1], "w"), indent=1)
+        summarise(out, qs)
+        return
     results = os.path.join(HERE, "results.json")
     if arms is not ARMS and os.path.exists(results):
         kept = [r for r in json.load(open(results)) if r["arm"] not in arms]

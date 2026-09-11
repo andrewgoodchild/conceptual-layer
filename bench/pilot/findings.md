@@ -289,3 +289,27 @@ the compiler.
     value. Both are now refused with the correlation that was meant (`WHERE SOME Set [has
     SetCode: !csc]`). **Fixed**, three operator cases. The underlying gap is finding 17:
     Card and Set are unlinked in the model, which rule 9 does not yet see.
+
+# The ablation round (12 Sep)
+
+36. **Finding 15, fixed: a correlated aggregate is decorrelated.** `THE COUNT OF Post [has
+    owner User: !u]` was a scalar subquery re-run per user, (users × posts) work on a column
+    with no index: Q604 and Q672 timed out at two minutes in three arms. When the inner
+    block is tied to the enclosing row by equalities alone, the emitter now renders it as a
+    grouped derived table over the correlation columns, `LEFT JOIN`ed on them, with
+    `COALESCE(v, 0)` for a count; any other mention of the enclosing row falls back to the
+    subquery. Q604's shape runs in 0.3 seconds and gives the same rows. Three operator
+    cases, and the correlated-average case now compares rows rather than text.
+
+37. **An aggregate over a grouped block whose argument is a group key counted one group's
+    rows.** `THE COUNT OF d IN (Employee e has Department d AND ALSO THE COUNT OF e GROUPED
+    BY d AS c WHERE c > 2)` was rendered `SELECT COUNT(d) ... GROUP BY d HAVING ...`, a
+    per-group count of which the scalar subquery returns the first: 3 where the answer is
+    1. The codebase_community verifier found it, four phrasings deep, and kept the slow
+    correlated draft rather than a fast wrong one. Any aggregate over a grouped block is now
+    a derived table, whatever its argument. **Fixed**, one operator case.
+
+38. **Small things the run-3 writers reported, fixed:** `--explain` printed "ordered by None"
+    for a computed sort key (`abs(s)`); and the normal form of a projected correlated
+    aggregate inlined it in the LIST, where it does not parse -- it is now bound with AS in
+    the body, which is how the author wrote it.

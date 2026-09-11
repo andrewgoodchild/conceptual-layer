@@ -238,6 +238,28 @@ class Emitter:
             params = front + params
         return sql, params
 
+    def emit_decorrelated(self, block: dict, outer: Dict[str, Anchor]):
+        """Emit an aggregate block as a grouped derived table over its correlation columns.
+        Returns (sql, params, [(inner ref, outer ref)]) or None when the block is not
+        correlated by equalities alone -- then the correlated subquery is the right form."""
+        self._depth += 1
+        try:
+            ctx = Context(self, outer)
+            ctx.decorrelate = True
+            ctx.build(block)
+            sql, params = ctx.render(block)
+        except SqlError:
+            return None
+        finally:
+            self._depth -= 1
+        if not ctx.corr:
+            return None
+        # any other mention of an enclosing alias is a correlation the join cannot carry
+        for alias in ctx.outer_aliases:
+            if re.search(r'\b%s\."' % re.escape(alias), sql):
+                return None
+        return sql, params, ctx.corr
+
     SET_SQL = {"union": "UNION", "intersect": "INTERSECT", "except": "EXCEPT"}
 
     def emit_setexpr(self, expr: dict, outer: Dict[str, Anchor]) -> Tuple[str, list]:
@@ -287,6 +309,15 @@ class Context:
         self.p_order: list = []
         self.p_limit: list = []
         self._sink: list = self.p_where
+        # Decorrelation (finding 15). An aggregate correlated to the enclosing row by an
+        # equality -- `THE COUNT OF Post [has owner User: !u]` -- is a scalar subquery
+        # re-run per outer row, which on a column with no index is (outer × inner) work:
+        # two minutes and more on codebase_community. In `decorrelate` mode the context
+        # records each (inner column, outer column) equality instead of emitting it, and
+        # the caller turns the block into a grouped derived table joined on those columns.
+        self.outer_aliases: set = {a.alias for a in outer.values() if a.alias}
+        self.decorrelate = False
+        self.corr: List[Tuple[str, str]] = []      # (inner ref, outer ref)
         self.concept: Dict[str, str] = {}
         self.calc_sql: Dict[str, Tuple[str, list]] = {}
         self.optional: set = set()      # fact nodes reached by an outer join
@@ -460,6 +491,9 @@ class Context:
             existing = self.anchors.get(s["to"]) or self.anchors.get(union.find(s["to"]))
             if existing is not None and existing.alias is not None:
                 self.equate(existing, anchor)
+                # the node keeps its own column too: when the equality is a correlation
+                # being decorrelated, nothing else anchors it and it would be re-ranged
+                self.anchors.setdefault(s["to"], anchor)
             else:
                 self.anchors[s["to"]] = anchor
                 self.anchors[union.find(s["to"])] = anchor
@@ -520,6 +554,10 @@ class Context:
         elif b.references and a.alias \
                 and self.em.columns[b.references[0]]["table"] == a.table:
             ra = ["%s.%s" % (a.alias, _quote_ident(c)) for c in self.em.col_names(b.references)]
+        if self.decorrelate and (a.alias in self.outer_aliases) != (b.alias in self.outer_aliases):
+            inner, outer = (rb, ra) if a.alias in self.outer_aliases else (ra, rb)
+            self.corr.extend(p for p in zip(inner, outer) if p not in self.corr)
+            return
         for x, y in zip(ra, rb):
             self.where.append("%s = %s" % (x, y))
 
@@ -761,27 +799,48 @@ class Context:
 
         sub = dict(inner)
         arg = calc["arguments"][0]
-        grouped_inner = arg.get("kind") == "calculation" and any(
-            c["id"] == arg["calculation"] and isinstance(c.get("aggregation"), dict)
+        grouped_inner = any(
+            isinstance(c.get("aggregation"), dict)
             and c["aggregation"].get("context") not in (None, "universal")
             for c in inner.get("calculations", []))
         if grouped_inner:
-            # conquer-2026.md §7: an aggregate of a per-group aggregate. `THE AVERAGE c IN
+            # conquer-2026.md §7: an aggregate over a grouped block. `THE AVERAGE c IN
             # Department d AND ALSO THE COUNT OF Employee [has Department d] GROUPED BY d AS
             # c` -- c is grouped inside the inner block, so the inner block is rendered as
             # it is (SELECT COUNT(..) AS v ... GROUP BY ...) and the outer aggregate ranges
-            # over that as a derived table. AVG(COUNT(..)) is not SQL.
+            # over that as a derived table. AVG(COUNT(..)) is not SQL. The same when the
+            # thing aggregated is a group key: `THE COUNT OF d IN (... GROUPED BY d AS c
+            # WHERE c > 2)` counts the groups that pass, not the rows of the first group --
+            # which is what SELECT COUNT(d) ... GROUP BY d HAVING ... returned (finding 37).
             sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
             sql, params = self.em.emit(sub, self.anchors)
-            self.calc_sql[calc["id"]] = (
-                "(SELECT %s(%s\"v\") FROM (%s))" % (fn, "DISTINCT " if agg.get("distinct")
-                                                    else "", sql), params)
+            over = "%s\"v\"" % ("DISTINCT " if agg.get("distinct") else "")
+            if fn == "COUNT" and " AS \"v\"" not in sql:
+                over = "*"                  # an instance of several columns: count rows
+            self.calc_sql[calc["id"]] = ("(SELECT %s(%s) FROM (%s))" % (fn, over, sql), params)
             node = calc.get("_result")
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
             return
         sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
         sub["_aggregate"] = (fn, agg.get("distinct", False))
+        flat = self.em.emit_decorrelated(sub, self.anchors)
+        if flat is not None:
+            dsql, dparams, corr = flat
+            alias = self.em.alias("agg")
+            with self.binding(self.p_join):
+                self._sink.extend(dparams)
+                cond = " AND ".join('%s."k%d" = %s' % (alias, i, outer_ref)
+                                    for i, (_, outer_ref) in enumerate(corr))
+            self.joins.append(("LEFT JOIN", "(%s) AS %s" % (dsql, alias), cond))
+            text = '%s."v"' % alias
+            if fn == "COUNT":
+                text = "COALESCE(%s, 0)" % text      # a scalar COUNT of nothing is 0
+            self.calc_sql[calc["id"]] = (text, [])
+            node = calc.get("_result")
+            if node:
+                self.anchors[node] = _ScalarAnchor(self, calc["id"])
+            return
         sql, params = self.em.emit(sub, self.anchors)
         # The parameters belong where the subquery's text lands, not where it was built:
         # calculations are built before the conditions that name them, so binding them here
@@ -848,6 +907,10 @@ class Context:
                     select_items.append("%s AS %s" % (self.value(src), _quote_ident(p["name"])))
         if not select_items:
             select_items = ["1"]
+        if self.corr and agg:
+            select_items = ["%s AS \"k%d\"" % (ref, i) for i, (ref, _) in enumerate(self.corr)] \
+                + ["%s AS \"v\"" % select_items[0]]
+            self.groups.extend(ref for ref, _ in self.corr)
 
         # Correlation with an enclosing block needs no clause of its own: the sub-block was
         # built with the outer anchors in scope, so it already references their aliases.

@@ -410,10 +410,10 @@ CASES = [
   "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG'",
   same_as("SELECT emp_name FROM employee WHERE dept_code = 'ENG'")),
  ("denotation  Type: !x (correlates a sub-query to an outer instance)",
-  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
-  "AND ALSO has Department d WHERE s > THE AVERAGE Employee [has Department: !d] "
-  "has EmployeeSalary",
-  sql_has("dept_code\" = ")),
+  "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s AND ALSO "
+  "has Department d WHERE s > THE AVERAGE Employee [has Department: !d] has EmployeeSalary",
+  same_as("SELECT emp_name FROM employee e WHERE salary > "
+          "(SELECT AVG(salary) FROM employee x WHERE x.dept_code = e.dept_code)")),
  ("denotation on a value type",
   "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeGender: 'X'",
   same_as("SELECT emp_name FROM employee WHERE gender = 'X'")),
@@ -651,6 +651,29 @@ CASES = [
   "WHERE SOME Employee [has Department has DepartmentCode: !c]",
   same_as("SELECT proj_name FROM project p WHERE EXISTS "
           "(SELECT 1 FROM employee e WHERE e.dept_code = p.proj_code)")),
+ # Finding 36: an aggregate correlated to the enclosing row by equality is emitted as a
+ # grouped derived table joined on the correlation, not a per-row subquery -- the same
+ # rows in 0.3s where the subquery took minutes on an unindexed column.
+ ("a correlated aggregate is decorrelated into a grouped join",
+  "LIST n FROM Employee e has EmployeeName n WHERE THE COUNT OF Assignment [has Employee: !e] > 1",
+  sql_has("LEFT JOIN (SELECT")),
+ ("and gives the correlated subquery's rows, zero for an employee with none",
+  "LIST n, c FROM Employee e has EmployeeName n AND ALSO "
+  "THE COUNT OF Assignment [has Employee: !e] AS c",
+  same_as("SELECT emp_name, (SELECT COUNT(*) FROM assignment a WHERE a.emp_nr = e.emp_nr) "
+          "FROM employee e")),
+ ("but not when the inner block mentions the outer row in another way",
+  "LIST n FROM Employee e has EmployeeName n AND ALSO has EmployeeSalary s "
+  "WHERE THE COUNT OF Employee [has EmployeeSalary x WHERE x > !s] > 2",
+  refuses("")),
+ # Finding 37: an aggregate over a grouped block whose argument is a group key. It was
+ # rendered as SELECT COUNT(key) ... GROUP BY key HAVING ..., a per-group count of which
+ # the scalar subquery returned the first: 3 where the answer is 1. A verifier agent found it.
+ ("an aggregate over a grouped block counts the groups",
+  "THE COUNT OF d IN (Employee e has Department d AND ALSO THE COUNT OF e GROUPED BY d AS c "
+  "WHERE c > 2)",
+  same_as("SELECT COUNT(*) FROM (SELECT dept_code FROM employee WHERE dept_code IS NOT NULL "
+          "GROUP BY dept_code HAVING COUNT(*) > 2)")),
  ("2026  ends_with and like",
   "LIST n FROM Employee has EmployeeName n WHERE ends_with(n, 'ing') OR like(n, 'G%')",
   same_as("SELECT emp_name FROM employee WHERE emp_name LIKE '%ing' OR emp_name LIKE 'G%'")),

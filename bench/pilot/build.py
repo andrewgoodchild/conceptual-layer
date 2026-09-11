@@ -29,7 +29,27 @@ ARMS = {
     "conquer_noev":  {"materials": ["schema", "primer"], "evidence": False},
     "conquer_sem":   {"materials": ["schema_sem", "primer", "forml_sem"], "evidence": False,
                       "model": "semantic"},
+    # the ablations (12 Sep): each adds one thing to the `conquer` arm, or to the no-evidence
+    # arm where the thing addresses what withholding the evidence took away
+    "conquer_run2":  ["schema", "primer"],           # a second independent writer: candidates
+    "conquer_run3":  ["schema", "primer"],           # a third
+    "conquer_opus":  ["schema", "primer"],           # the same arm, a stronger writer
+    "direct_opus":   ["ddl"],                        # and the baseline with the same writer
+    "conquer_noev_lookup": {"materials": ["schema", "primer"], "evidence": False,
+                            "lookup": True},         # a value-grounding tool, no evidence
+    "conquer_verified": {"materials": ["schema", "primer"], "draft": "conquer"},
+                                                     # a verifier over the conquer arm's answers
+    "conquer_select": {"materials": ["schema", "primer"],
+                       "candidates": ["conquer", "conquer_run2", "conquer_run3"]},
+                                                     # a selector over three writers' candidates
 }
+
+LOOKUP = """#!/bin/sh
+# Where does a literal live? Searches every column for a value equal to, containing, or
+# resembling the text, and names the value type that holds it. Says nothing about meaning.
+export DB MODEL ROOT
+exec python3 "$LOOKUP" "$@"
+"""
 
 TRY_SQL = """#!/bin/sh
 # Run a candidate SQL statement and show what it returns. Says nothing about correctness.
@@ -88,6 +108,22 @@ def main(argv=None):
             body = script.split("\n", 1)
             open(os.path.join(d, "try"), "w").write(body[0] + "\n" + env + body[1])
             os.chmod(os.path.join(d, "try"), 0o755)
+            if spec.get("lookup"):
+                lenv = env + 'ROOT="%s"\nLOOKUP="%s"\n' % (ROOT, os.path.join(HERE, "lookup.py"))
+                lb = LOOKUP.split("\n", 1)
+                open(os.path.join(d, "lookup"), "w").write(lb[0] + "\n" + lenv + lb[1])
+                os.chmod(os.path.join(d, "lookup"), 0o755)
+            if spec.get("draft"):
+                shutil.copy(os.path.join(work, spec["draft"], db, "answers.json"),
+                            os.path.join(d, "draft.json"))
+            if spec.get("candidates"):
+                cands = {}
+                for i, a in enumerate(spec["candidates"], 1):
+                    for x in json.load(open(os.path.join(work, a, db, "answers.json"))):
+                        cands.setdefault(x["question_id"], []).append(
+                            {"candidate": i, "answer": x.get("answer"), "note": x.get("note")})
+                json.dump([{"question_id": q["question_id"], "candidates": cands.get(q["question_id"], [])}
+                           for q in mine], open(os.path.join(d, "candidates.json"), "w"), indent=1)
             json.dump([], open(os.path.join(d, "answers.json"), "w"))
             made.append((arm, db, len(mine)))
     for arm in arms:
