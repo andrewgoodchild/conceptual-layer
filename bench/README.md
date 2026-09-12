@@ -308,6 +308,7 @@ kept out of reach. Same model, same attempt budget, same feedback loop for every
 | SQL from DDL, **evidence withheld** | 56 | 0 |
 | ConQuer from the model, evidence withheld | 54 | 3 |
 | ConQuer, evidence withheld, **the evidence encoded in the model as definitions** | 62 | 1 |
+| SQL from DDL, evidence withheld, **the same definitions as English** | 64 | 0 |
 | ConQuer, plus a verifier pass | 73 | 0 |
 | **ConQuer, written by Opus** | **76** | 0 |
 | SQL from DDL, written by Opus | 74 | 0 |
@@ -352,8 +353,19 @@ not the questions; the query writers saw neither.
 
 Withholding the hint costs both languages about the same, 14 points for SQL and 16 for
 ConQuer. Encoding it into the model gets half of that back: 62, eight above bare ConQuer,
-six above SQL without the hint, and eight short of the arm that had the hint in the prompt.
-Question by question it is 11 gained and 3 lost against bare ConQuer. Eight of the eleven
+and eight short of the arm that had the hint in the prompt. Question by question it is 11
+gained and 3 lost against bare ConQuer.
+
+**The gain belongs to the definitions, not to the language.** The arm this round first left
+out is the one dbt's own claim is about: a SQL writer, evidence withheld, given the same
+definitions rendered as English sentences. It scores 64, which is +8 on its own no-evidence
+baseline of 56 — the same +8 ConQuer gets, from the same material, two points higher in
+absolute terms and so inside the noise band. Four questions are gained by both arms and
+nobody else. Whatever a semantic layer is worth here, the compiler is not what delivers it;
+writing the definitions down is. That is the same lesson the FORML arms taught about the
+plain model, now measured for the definitions too, and it is worth stating plainly because
+the first write-up of this round attributed the gain to ConQuer without having run the
+control. Eight of the eleven
 gains name a definition (`ProlificPostCreator`, `PercentFemaleMarvel`, `Age`,
 `MostSeriousThrombosis`, `Atom19`), and one of them is Q604, which no arm with the hint
 could express and which the LISA-D round said was one derived fact type away; blind, it

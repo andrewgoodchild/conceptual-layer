@@ -365,3 +365,14 @@ the answer) and 15 (correlated-aggregate timeouts) recurred; 15 is now fixed (36
     rows than either side. It had survived the whole pilot because no agent happened to put a
     disjunction inside a bracket, and the hand-written case for `OR OTHERWISE` puts it after
     a base path, which is the shape that works.
+
+43. **The semantic-layer result was reported without its control, and the control changes
+    it.** The round claimed that definitions in the model recover half of what withholding
+    the evidence costs, and read that as a result about ConQuer. The missing arm is the one
+    dbt's claim is actually about: the same definitions as English, in front of a SQL writer.
+    It scores 64 against its own no-evidence baseline of 56 -- +8, the same as ConQuer's +8,
+    two points higher in absolute terms and inside the noise band. Four questions are gained
+    by both arms and by nothing else. The definitions do the work; the compiler does not.
+    The write-up in `../README.md` now says so. Two lessons: run the control before writing
+    the claim down, and a result that flatters the thing being built deserves the control
+    first, not last.

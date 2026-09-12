@@ -15,6 +15,7 @@ budgets and feedback loops. The gold SQL was absent from every working directory
 | `direct_noev` | the DDL, **no evidence** | SQL |
 | `conquer_noev` | the schema listing and the primer, **no evidence** | ConQuer |
 | `conquer_sem` | as `conquer_noev`, against a model in which separate modeller agents encoded the evidence as derived fact types, subtypes and macros (`semantic/`); the FORML states each as `... IFF ...` | ConQuer |
+| `modelled_sem` | the control for `conquer_sem`: the DDL plus the same definitions as English, evidence withheld | SQL |
 | `conquer_run2`, `conquer_run3` | `conquer` again, two more independent writers | ConQuer |
 | `conquer_vote` | no agent: `vote.py` keeps, per question, the candidate of the three writers whose result set the most of them share | ConQuer |
 | `conquer_select` | a selector agent given the three writers' candidates, choosing one | ConQuer |
