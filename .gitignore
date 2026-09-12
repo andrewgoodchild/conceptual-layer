@@ -20,3 +20,6 @@ __pycache__/
 *.pyc
 .DS_Store
 refererence/THE12077.pdf
+
+# Spider 2.0, cloned by hand for the probe (2 GB)
+bench/spider2/

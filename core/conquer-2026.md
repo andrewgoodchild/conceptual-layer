@@ -146,6 +146,50 @@ constant, or arithmetic, a call or a conditional over those. Each item lowers as
 of its own and the result is one row. A list with a name to bind still needs a path to bind it,
 and says so.
 
+## A probe into Spider 2.0, and what it says about the ceiling
+
+The weights above come from BIRD, whose gold queries average 31 tokens. Spider 2.0 is the
+benchmark the field moved to, and its locally runnable SQLite slice was worth a look because
+the questions it asks are the ones a data team actually asks. 135 tasks over 30 databases,
+gold SQL visible for 24 of them, expected result sets for all 135.
+
+Two things it is not. It is not a scale test for the offline slice: those databases average
+100 columns to BIRD's 73, and 14 tables to BIRD's 7. The 812-column warehouse schemas that
+make Spider 2.0 famous are the BigQuery and Snowflake two thirds, which need cloud accounts.
+And it is not, on this evidence, a single-query benchmark at all.
+
+| In the 24 visible SQLite golds | |
+|---|---|
+| median gold length, all 135 tasks | 143 tokens, against BIRD's mean of 31 |
+| use a CTE | 88%, median 3 per query, up to 7 |
+| use a window function | 33%; `RANK`, `ROW_NUMBER`, `NTILE`, `LAG` in 29% |
+| use `CASE WHEN` | 42% |
+| use `UNION`, `EXCEPT` or `INTERSECT` | 29% |
+| use string concatenation | 21% |
+
+The typical query is an analytics pipeline: `local003` scores customers on recency, frequency
+and monetary value in three named CTEs, each applying `NTILE(5)` over a grouped aggregate,
+then joins the three. Nothing in ConQuer-92 names an intermediate result *inside a query*.
+§6.11's derivation rules name one in the **model**, which is the right answer when the
+quantity is a business term and the wrong one when it is a step in this afternoon's analysis;
+§6.9's macros are substitution, not relations. So the gap is not a handful of missing
+functions on the §6.3 library, the way items 1 to 10 above were. It is that a path language
+expresses one traversal and these questions are several, composed.
+
+That is a fair thing to have learned and it bounds the claim this project can make. ConQuer
+ties SQL on BIRD's shape of question, which is one question answered by one traversal. On
+Spider 2.0's shape it would mostly not compile. Closing that means query-level named
+intermediates -- LISA-D's own `WITH`, in effect -- and that is a language change, not a
+function.
+
+Caveat worth keeping: 24 visible golds is a thin sample of 135, and the constructs were
+counted by pattern, not parsed. The direction is not in doubt; the percentages are indicative.
+
+One design detail worth stealing regardless: Spider 2.0 accepts **several** result sets per
+question, 91 of the 135 having more than one and some as many as twelve. BIRD scores against
+a single gold, which is why so many of its residual failures are arguments about the
+question rather than the answer.
+
 ## Not on the list, and why
 
 - **`BETWEEN`** (29): two comparisons in a `WHERE` say the same thing. Sugar, later.
