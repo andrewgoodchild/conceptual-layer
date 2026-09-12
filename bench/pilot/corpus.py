@@ -27,6 +27,7 @@ of `run-tests.sh`.
 import argparse
 import collections
 import json
+import re
 import os
 import sys
 import time
@@ -110,8 +111,11 @@ def rows(db, statement, params):
         conn.close()
 
 
+_ALIAS = re.compile(r"\b([a-z]{3,6})\d+\b")
+
+
 def describe(entry):
-    return entry.get("error") or entry.get("sql", "")
+    return _ALIAS.sub(r"\1#", entry.get("error") or entry.get("sql", ""))
 
 
 def main(argv=None):
@@ -146,6 +150,10 @@ def main(argv=None):
     if args.arm:                      # compare like with like when only some arms are run
         was = {k: v for k, v in was.items() if k.split("/")[0] in set(args.arm)}
 
+    # Alias serials are per-Emitter and the Emitter is shared across a model's queries, so
+    # adding an *arm* renumbers every query that follows it alphabetically without changing a
+    # thing about what they mean. Normalise the serials before diffing, or a new arm reports
+    # four hundred false changes.
     gone = sorted(set(was) - set(now))
     fresh = sorted(set(now) - set(was))
     changed = sorted(k for k in set(was) & set(now)
