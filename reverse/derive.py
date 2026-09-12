@@ -493,11 +493,17 @@ class Deriver:
         (FORML 2 section 1.2) so it verbalises "at most one eye Colour" and a query says
         `has eye Colour`. Same shape as a ring reading, same guess, reported the same way.
         """
+        # An n-ary fact type's *first* verb part reads exactly like a binary one between the
+        # same pair, so it belongs in the same grouping: f1's `races` and the denormalised
+        # `races_ext` both read `Race has Season`, and a query could reach neither -- the
+        # compiler refused, correctly and uselessly. Its later roles already have verb parts
+        # of their own, so only slot 0 to slot 1 is at stake, and only that part is rewritten.
         groups: Dict[tuple, List[dict]] = {}
         for c in self.concepts:
-            if c["kind"] != "fact" or len(c.get("roles", [])) != 2:
+            if c["kind"] != "fact" or len(c.get("roles", [])) < 2:
                 continue
-            if len(c.get("readings", [])) != 1 or c["readings"][0]["text"] != "{0} has {1}":
+            text = (c.get("readings") or [{}])[0].get("text", "")
+            if len(c.get("readings", [])) != 1 or not text.startswith("{0} has {1}"):
                 continue                      # a ring, or already read from the names
             key = (c["roles"][0]["player"], c["roles"][1]["player"])
             groups.setdefault(key, []).append(c)
@@ -509,32 +515,50 @@ class Deriver:
             adjectives, plain = {}, 0
             for c in facts:
                 col = self.fk_source.get(c["roles"][1]["id"])
-                if not col:
-                    plain = 2                 # not a foreign key role: nothing to read
-                    break
-                rest = [w for w in words(strip_key_suffix(col))
+                rest = [w for w in words(strip_key_suffix(col or ""))
                         if w.casefold() not in player and singular(w.casefold()) not in player]
                 adj = " ".join(w.lower() for w in rest)
-                if not adj:
-                    # the column says only the target's own name (`post_id` -> Post). One
-                    # such fact type can keep the plain reading and still be told apart,
-                    # since the others' readings are longer and match first.
-                    plain += 1
+                if adj and adj not in adjectives.values():
+                    adjectives[c["id"]] = adj
                     continue
-                if adj in adjectives.values():
-                    plain = 2                 # two columns saying the same thing
-                    break
-                adjectives[c["id"]] = adj
+                # The column says nothing the target's name does not (`post_id` -> Post), or
+                # says what another column already said -- f1's two `year` columns. What is
+                # left that tells them apart is the table each came from: `races_ext` beyond
+                # `race` is "ext". One fact type may keep the plain reading and still be told
+                # apart, since the others' readings are longer and match first.
+                adj = self.table_adjective(c, player)
+                if adj and adj not in adjectives.values():
+                    adjectives[c["id"]] = adj
+                else:
+                    plain += 1
             if plain > 1 or len(adjectives) + plain != len(facts):
                 continue                      # nothing to gain, or a partial rename
             for c in facts:
                 adj = adjectives.get(c["id"])
                 if adj is None:
                     continue
-                c["readings"][0]["text"] = "{0} has %s- {1}" % adj
+                text = c["readings"][0]["text"]
+                c["readings"][0]["text"] = "{0} has %s- {1}%s" % (adj, text[len("{0} has {1}"):])
                 self.reading_guesses.append(
                     (c["name"], "%s has %s %s" % (self.by_id[c["roles"][0]["player"]]["name"],
                                                   adj, self.by_id[far]["name"])))
+
+    def table_adjective(self, fact: dict, far_player: set) -> str:
+        """What this fact type's own table name says beyond its two players' names.
+
+        The last thing available when the foreign key columns cannot tell two fact types
+        apart, and it is what a denormalised copy is usually called: `races` and `races_ext`
+        differ by "ext" and nothing else in the schema records the difference.
+        """
+        entry = next((m for m in self.mapping["conceptMap"] if m["concept"] == fact["id"]), None)
+        if entry is None:
+            return ""
+        table = next((t for t in self.mapping["tables"] if t["id"] == entry["table"]), None)
+        near = {w.casefold() for w in words(self.by_id[fact["roles"][0]["player"]]["name"])}
+        known = near | far_player
+        rest = [w for w in words(table["name"] if table else "")
+                if w.casefold() not in known and singular(w.casefold()) not in known]
+        return " ".join(w.lower() for w in rest)
 
     def guess_ring_readings(self, table_name: str, name: str, roles: List[dict],
                             labels: List[Optional[str]]):

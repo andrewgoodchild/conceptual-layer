@@ -34,6 +34,11 @@ CREATE TABLE tiny    (a INTEGER, b INTEGER);
 -- which reverse engineering turns into an entity type claiming a business concept exists.
 CREATE TABLE order_junk (junk_key INTEGER PRIMARY KEY, is_gift TEXT, is_rush TEXT,
                          channel TEXT, payment_type TEXT, priority TEXT);
+-- no primary key, but one column is named like this table's own identifier: rule 9b
+CREATE TABLE venue (venue_id INTEGER NOT NULL, venue_name TEXT NOT NULL, city TEXT);
+-- an association with no key, no foreign keys and no single unique column: the identifier is
+-- the two reference-looking columns together, which is the shape half of Spider 2.0 is in
+CREATE TABLE album_venue (album_id INTEGER NOT NULL, venue_id INTEGER NOT NULL);
 -- a declared foreign key the data does not satisfy
 CREATE TABLE review (review_id INTEGER PRIMARY KEY, album_id INTEGER,
                      FOREIGN KEY (album_id) REFERENCES album(album_id));
@@ -59,6 +64,11 @@ def build(path):
                                     ("card", "cash"), ("high", "normal", "low")))
     conn.executemany("INSERT INTO order_junk VALUES (?,?,?,?,?,?)",
                      [(i,) + c for i, c in enumerate(combos, 1)])
+    conn.executemany("INSERT INTO venue VALUES (?,?,?)",
+                     [(i, "venue %d" % i, "city %d" % (i % 4)) for i in range(1, 61)])
+    # each album played at three venues: neither column alone identifies a row, both do
+    conn.executemany("INSERT INTO album_venue VALUES (?,?)",
+                     [(1 + (i // 3), 1 + (i % 60)) for i in range(180)])
     # 40 reviews, ten of them pointing at albums that do not exist
     conn.executemany("INSERT INTO review VALUES (?,?)",
                      [(i, i if i <= 30 else 500 + i) for i in range(1, 41)])
@@ -190,6 +200,29 @@ def cases(a):
            all(getattr(f, "kind", "") != "sound" for f in a.findings), "by construction")
 
 
+def key_cases(analysis, cat):
+    """Rule 9b applied, not merely reported: `apply_keys` mutates the catalogue before the
+    derivation, because rule 1 reads no shape at all from a table with no key."""
+    before = {t.name: list(t.primary_key) for t in cat.tables}
+    applied = dict((t, cols) for t, cols, _ in pop.apply_keys(analysis, cat))
+
+    yield ("a column named like its own table's identifier becomes the key",
+           applied.get("venue") == ["venue_id"], str(applied.get("venue")))
+    yield ("an association with no single unique column is keyed by both references",
+           applied.get("album_venue") == ["album_id", "venue_id"],
+           str(applied.get("album_venue")))
+    yield ("a column unique only by coincidence, and not named like an identifier, is not",
+           "played" not in applied,
+           "played.plays is unique here and means nothing; rule 9b leaves it to the report")
+    yield ("a table too small for its data to be evidence is left alone",
+           "tiny" not in applied, "")
+    yield ("a table that declares a key is not second-guessed",
+           all(t.primary_key == before[t.name] for t in cat.tables
+               if before[t.name] and t.name not in applied), "")
+    yield ("the catalogue now carries the keys, which is what rule 1 reads",
+           next(t for t in cat.tables if t.name == "venue").primary_key == ["venue_id"], "")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--only")
@@ -204,7 +237,7 @@ def main(argv=None):
         cat = catalog_mod.from_sqlite(path)
         a = pop.analyse(conn, cat)
         passed = failed = 0
-        for name, ok, note in cases(a):
+        for name, ok, note in list(cases(a)) + list(key_cases(a, cat)):
             if args.only and args.only.lower() not in name.lower():
                 continue
             if ok:

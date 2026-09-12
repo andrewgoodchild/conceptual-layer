@@ -28,8 +28,9 @@ LITE = os.path.join(ROOT, "bench/spider2/spider2-lite")
 DBS = os.path.join(LITE, "resource/databases/spider2-localdb")
 MODELS = os.path.join(ROOT, "bench/spider2-models")
 GOLD = os.path.join(LITE, "evaluation_suite/gold/exec_result")
-# the task list's db name is not always the file name
-DB_FILE = {"sqlite-sakila": "SQLITE_SAKILA", "Db-IMDB": "DB_IMDB"}
+# the task list's db name is not always the file name, and a name that does not exist would
+# be *created* as an empty database by sqlite3.connect rather than reported as missing
+DB_FILE = {"Db-IMDB": "DB_IMDB"}
 
 
 def task(iid):
@@ -74,6 +75,9 @@ def main(argv=None):
 
     t = task(args.instance_id)
     db = DB_FILE.get(t["db"], t["db"])
+    if not os.path.exists(os.path.join(DBS, db + ".sqlite")):
+        raise SystemExit("no database %s.sqlite in %s -- see the README for the download"
+                         % (db, os.path.relpath(DBS, ROOT)))
     model = json.load(open(os.path.join(MODELS, "%s.ccm.json" % db)))
     print("%s  [%s]\n%s\n" % (t["instance_id"], db, t["question"]))
 

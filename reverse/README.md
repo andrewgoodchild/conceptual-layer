@@ -62,7 +62,8 @@ alone.
 | 7 | Key is a single FK to another PK | subtype | heuristic | yes, **reported** |
 | 8 | Discriminator column + nullable groups | subtypes flattened into one table | heuristic | **reported only** |
 | 9 | Column name matches exactly one other table's single PK, same type, no FK declared | fact type | guess | **on request**: `--infer-fks` applies it and reports each one; a name matching several tables, or a type mismatch, is reported and left alone |
-| 10 | Names: singularisation, prefix stripping, abbreviations, readings | every name in the model | guess | yes, **all reported** |
+| 9b | A table with **no declared key at all**, whose population supports one | primary key on the catalogue, before the derivation | population | **on request**: `--infer-keys`. Rule 1 reads no shape without a key, and **223 of the 412 tables in Spider 2.0's local databases declare neither key nor foreign key** — sixteen of those thirty databases derived to nothing. Taken only for a single column carrying its own table's name (`categories.categoryid`), or for the whole set of reference-looking columns of an association. A unique-by-coincidence column is reported and left alone |
+| 10 | Names: singularisation, prefix stripping, abbreviations, readings | every name in the model | guess | yes, **all reported**. Two fact types between the same pair of types that read the same are separated by an adjective read off the foreign key column, and where the columns say the same thing, off what the table name says beyond its two players (`races` and `races_ext` differ by "ext"). An n-ary fact type's first verb part is in that grouping too: without it, f1's `Race has Season` named two fact types and could reach neither |
 
 Rule 4 is the one hard prerequisite. It fails **silently** on a database with no declared
 foreign keys — an association table just looks like an entity with a composite key. A schema
@@ -153,6 +154,10 @@ rule 7 fires and says so. That is the correct behaviour, not a bug.
   "is not strictly correct".
 - The `information_schema` backend is written to the standard and tested only against the
   SQLite backend's output shape. It has not been run against a live PostgreSQL or SQL Server.
+- A table with no declared key whose data supports no *named* identifier stays blocked, even
+  where some column is unique. Rule 9b will not make a reference the identity of the table
+  that holds it: a `played` table whose `album_id` happens not to repeat is a play log, not a
+  one-to-one with album, and the population cannot tell the difference. Reported, not applied.
 
 ## On the `.orm` output
 

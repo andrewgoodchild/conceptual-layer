@@ -131,6 +131,13 @@ def main(argv=None):
                    help="apply undeclared foreign keys guessed from column names (rule 9): a "
                         "column named exactly like one other table's single primary key, of "
                         "the same type. Each one is reported as the guess it is")
+    p.add_argument("--infer-keys", action="store_true",
+                   help="read the data and give a table with no declared key the identifier "
+                        "its population supports (Bird's Step 9 §3.3.9, rule 9b). Rule 1 can "
+                        "read no shape at all without a key, and half the tables in some "
+                        "schemas declare none. Taken only where one candidate is named like "
+                        "an identifier and stands clear of the rest; each one is reported as "
+                        "the guess it is. SQLite only.")
     p.add_argument("--infer-domains", action="store_true",
                    help="read the data and put the value domains it supports on the value "
                         "types: a column holding a handful of distinct values over a large "
@@ -168,16 +175,37 @@ def main(argv=None):
         p.error("--analyse-data needs a SQLite file; it reads the data, not just the catalog")
     if args.infer_domains and not args.sqlite:
         p.error("--infer-domains needs a SQLite file; it reads the data, not just the catalog")
+    if args.infer_keys and not args.sqlite:
+        p.error("--infer-keys needs a SQLite file; it reads the data, not just the catalog")
 
     name = args.name or default_name
-    model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks)
-
-    if args.analyse_data or args.infer_domains:
+    analysis, keys = None, []
+    reads_data = args.analyse_data or args.infer_domains or args.infer_keys
+    if reads_data:
         import sqlite3
         import population as population_mod
-        with sqlite3.connect(args.sqlite) as data_conn:
-            data_conn.text_factory = lambda b: b.decode("utf-8", "replace")
-            analysis = population_mod.analyse(data_conn, cat, ignore_names=args.ignore_names)
+        data_conn = sqlite3.connect(args.sqlite)
+        data_conn.text_factory = lambda b: b.decode("utf-8", "replace")
+        analysis = population_mod.analyse(data_conn, cat, ignore_names=args.ignore_names)
+        if args.infer_keys:
+            # before the derivation, not after: rule 1 reads no shape without a key, and
+            # rule 9's name-based foreign keys need a target key to point at
+            keys = population_mod.apply_keys(analysis, cat)
+
+    model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks)
+    for table, cols, evidence in keys:
+        report.refine("rule 9b", "population", "%s (%s)" % (table, ", ".join(cols)),
+                      "No primary key is declared, and %s has no duplicate values (%s) and "
+                      "is named like an identifier, so it is the one this draft uses. "
+                      "Applied because --infer-keys asked for it: without a key rule 1 reads "
+                      "no shape at all and the table derives to nothing."
+                      % (", ".join(cols), evidence),
+                      "Confirm and declare the key. Uniqueness in the current population is "
+                      "not uniqueness, and a wrong identifier is a wrong identity in every "
+                      "query that walks this table.")
+
+    if reads_data:
+        with data_conn:
             if args.infer_domains:
                 # types first: a domain mined from an integer column has integer values, and
                 # applying it as text is what made `DriveId: '1'` match nothing

@@ -411,6 +411,31 @@ def _unique(conn, tables, out: Analysis) -> None:
             if distinct == n:
                 out.findings.append(Finding("unique", t.name, list(cols), n, distinct))
 
+        # An association table names two things and is identified by both, and its foreign
+        # keys are exactly what it is short of: `customercustomerdemo(customerid,
+        # customertypeid)` in Spider 2.0's northwind declares no key, no foreign key, and no
+        # single unique column, so every candidate above misses it. The columns that *look*
+        # like references are the ones to try together.
+        if not any(f.table == t.name and f.kind == "unique" for f in out.findings):
+            refs = [c.name for c in t.columns if _looks_like_a_reference(c.name)]
+            if len(refs) >= 2:
+                try:
+                    distinct = conn.execute(
+                        "SELECT COUNT(*) FROM (SELECT DISTINCT %s FROM %s)"
+                        % (_q(refs), _t(t.name))).fetchone()[0]
+                except sqlite3.Error:
+                    distinct = -1
+                if distinct == n:
+                    out.findings.append(Finding("unique", t.name, refs, n, distinct))
+
+
+_KEY_SUFFIXES = ("id", "_id", "no", "_no", "nr", "_nr", "code", "_code", "key", "_key")
+
+
+def _looks_like_a_reference(column: str) -> bool:
+    low = column.casefold()
+    return any(low.endswith(sfx) and len(low) > len(sfx) for sfx in _KEY_SUFFIXES)
+
 
 # -- 3.9-g: subset constraints, i.e. candidate foreign keys -----------------------------
 
@@ -703,6 +728,116 @@ def _contained(conn, table, cols, target, key) -> Optional[int]:
 
 
 # -- reporting --------------------------------------------------------------------------
+
+def apply_keys(analysis: Analysis, catalog, tables=None) -> List[tuple]:
+    """Give a keyless table the identifier its data supports. Returns what was applied, as
+    (table, columns, why) -- the caller reports it, because the report does not exist yet.
+
+    Rule 1 needs a primary key or a foreign key to read any shape at all, and **223 of the
+    412 tables in Spider 2.0's local databases declare neither**: sixteen of those thirty
+    databases derived to nothing. Bird's Step 9 has mined the candidate identifiers all
+    along (§3.3.9, `_unique` above) and the report has always listed them; it just never
+    applied one. This applies one, and it must run *before* the derivation, because rule 9's
+    name-based foreign keys need a target key to point at.
+
+    Choosing between candidates is the whole difficulty, and the rule is deliberately timid:
+    a column named after its own table is what a schema means by an identifier, and where
+    nothing is named that way the guess is only taken when one candidate stands clear of the
+    rest. A wrong key is a wrong identity for every query that walks the table, so a refusal
+    here costs one table and a bad guess costs the schema.
+    """
+    applied = []
+    by_table = {t.name: t for t in (tables or catalog.tables)}
+    # what the schema calls its tables: a column whose name points at one of *them* is a
+    # reference, whatever the population says about its uniqueness
+    from derive import singular, words                             # noqa: PLC0415
+    elsewhere = {" ".join(w.casefold() for w in words(singular(n))) for n in by_table}
+    for f in analysis.of_kind("unique"):
+        t = by_table.get(f.table)
+        if t is None or t.primary_key or t.is_view:
+            continue
+        candidates = [g for g in analysis.of_kind("unique") if g.table == f.table]
+        if f is not candidates[0]:
+            continue                                  # scored once per table
+        never_null = {g.columns[0] for g in analysis.of_kind("never-null") if g.table == f.table}
+        scored = []
+        for g in candidates:
+            cols = [c for c in t.columns if c.name in g.columns]
+            if len(cols) != len(g.columns):
+                continue
+            if any(c.nullable and c.name not in never_null for c in cols):
+                continue                              # an identifier cannot be absent
+            score = _key_score(t, g.columns, elsewhere)
+            # Bird's significance rule guards a constraint inferred from the data *alone*.
+            # A column named after its own table is not that: the name makes the claim and
+            # the population is only asked not to refute it, which an eight-row lookup table
+            # does as well as a large one. Everything weaker still needs the population.
+            if score < NAMED_FOR_ITS_TABLE and not g.significant:
+                continue
+            scored.append((score, g.columns, g.evidence))
+        if not scored:
+            continue
+        scored.sort(key=lambda x: (-x[0], len(x[1]), x[1]))
+        if scored[0][0] < NAMED_FOR_ITS_TABLE:
+            # A single column is taken only when it carries its own table's name. The
+            # fixture's `played` has a unique `album_id` -- a reference that happens not to
+            # repeat -- and making that the identity would assert the table is one-to-one
+            # with album, which is an artefact of this population and a claim nobody made.
+            continue
+        if len(scored) > 1 and scored[1][0] == scored[0][0]:
+            continue                                  # two equally good: say so, guess neither
+        t.primary_key = list(scored[0][1])
+        applied.append((t.name, list(scored[0][1]), scored[0][2]))
+    return applied
+
+
+# `categories.categoryid`: the score a column gets for carrying its own table's name plus an
+# identifier suffix, which is what a schema means when it means "this is the key".
+NAMED_FOR_ITS_TABLE = 5
+
+
+def _key_score(table, columns: Sequence[str], elsewhere=frozenset()) -> int:
+    """How much a column set reads like the table's identifier. Naming is rule 10's signal
+    and it is the only one available before the model exists.
+
+    The discriminating question is not "is this column unique" -- the population answers that
+    and answers it wrongly as often as not -- but "does this name point at *another* table".
+    `played.album_id` does, so it is a reference that happens not to repeat, and making it the
+    identity would assert a one-to-one with album that nobody claimed. `collisions.case_id`
+    points at nothing in the schema, so it is this table's own natural key. Rule 9 reads the
+    same signal in the other direction to find foreign keys.
+    """
+    from derive import singular, strip_key_suffix, words          # noqa: PLC0415
+    own = {w.casefold() for w in words(singular(table.name))}
+    score = 0
+    if len(columns) > 1:
+        # A composite of reference-looking columns is an association's identifier, and that
+        # is the only composite this proposes. It meets the single-column threshold because
+        # the shape itself is the evidence: every column a reference, and the whole set
+        # unique over a population large enough to mean something.
+        return NAMED_FOR_ITS_TABLE if all(_looks_like_a_reference(c) for c in columns) else 0
+    col = columns[0]
+    parts = [w.casefold() for w in words(strip_key_suffix(col))]
+    stem = set(parts)
+    if not _looks_like_a_reference(col):
+        return 0                                      # not spelled like an identifier at all
+    score += 2
+    if stem and stem <= own:
+        score += 3                                    # `categories.categoryid`: its own name
+    elif not stem:
+        score += 2                                    # bare `id`
+    elif " ".join(parts) in elsewhere or singular(" ".join(parts)) in elsewhere:
+        return 0                                      # it names another table: a reference
+    else:
+        score += 2                                    # a natural key: `collisions.case_id`
+    if table.columns and table.columns[0].name == col:
+        score += 1
+    kind = (getattr(table.columns[[c.name for c in table.columns].index(col)],
+                    "data_type", "") or "").casefold()
+    if "int" in kind:
+        score += 1
+    return score
+
 
 def apply_column_types(analysis: Analysis, model: dict, report) -> None:
     """Give a value type reached only by undeclared columns the type its data has.
