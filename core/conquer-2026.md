@@ -177,6 +177,7 @@ and says so.
 | 18 a bound variable anchors an operand | **done** — `... AND ALSO b has Y` continues from b, not the head; it was a self-join on unrelated identifiers |
 | 19 type-incompatible unification refused | **done** — `Card ... AND ALSO Set ...` and `Set: !value` are refused with the correlation form, not emitted as a join on nothing |
 | 20 decorrelation | **done** — an aggregate correlated by equality is a grouped derived table joined on the key, not a per-row subquery; finding 15's timeouts gone |
+| 21 the leftmost operand of a disjunction | **done** — `[A OR OTHERWISE B]` was A AND B; every operand that only restricts is an alternative. Found by the metamorphic laws, which are now part of the suite |
 | 12 §6.11 derivation rules, and the recursion the report parked | **done** — derived fact types and subtypes as rules in the model, walked like readings, emitted as CTEs, `WITH RECURSIVE` when self-referential, verbalised `… IFF …`. The semantic layer proper: a metric is a derived fact type |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect

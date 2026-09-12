@@ -36,6 +36,7 @@ budgets and feedback loops. The gold SQL was absent from every working directory
 | `results.json` | all eight arms: the three no-evidence arms added, every ConQuer arm re-scored with the compiler as of findings 20-35 |
 | `semantic/` | the modellers' how-to and checker; `work/semantic/<db>/` holds each modeller's fragment and merged model, copied to `../models/<db>.semantic.ccm.json` |
 | `lookup.py`, `vote.py`, `ablation.py` | the ablation round's tooling: the value-lookup tool, the execution-consistency vote, and the table of each arm against its base with the per-question flips and the oracle |
+| `corpus.py`, `corpus-baseline.json` | every ConQuer query the pilot wrote, recompiled against a recorded baseline: the SQL diffed character for character, and with `--rows` the old and the new run side by side to say whether the answer moved. Eleven hundred queries over eleven schemas, in under a second. Run it after any compiler change, and `--update` when the change is intended |
 | `results-eight-arms.json` | the eight arms before the ablation round; `results.json` is all sixteen, every ConQuer arm scored with the compiler as of finding 40 |
 | `findings.md` | every defect the pilot exposed, with its status |
 

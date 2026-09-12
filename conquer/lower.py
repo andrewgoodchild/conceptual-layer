@@ -758,10 +758,23 @@ class Lowering:
             raise ParseError("unknown operator %r" % ast.op)
 
         base, rest = self.fr_chain(ast)
-        h, _ = self.lower(block, base, head)       # the leftmost operand supplies the head
         # Once any operand is OR-ed, none of them may be merged into the block: a merged
         # operand is a hard filter that no later alternative could widen.
         disjunctive = any(op == "or" for op, _ in rest)
+        if disjunctive and head is not None and binds_nothing(base):
+            # ... and the leftmost operand is an operand too. `[A OR OTHERWISE B]` merged A
+            # into the block and OR-ed B against nothing, so it meant A AND B -- silently,
+            # and with the opposite answer (finding 41). Only when the base is a pure
+            # restriction: where it establishes the head or binds a name, it is the path the
+            # alternatives restrict, not one of them.
+            h = head
+            sub = self.new_block()
+            sub["_frOp"] = "and"           # the first term of the fold; its operator is unread
+            h2, _ = self.lower(sub, base, h)
+            self.unify(sub, h, h2)
+            block["subBlocks"].append(sub)
+        else:
+            h, _ = self.lower(block, base, head)   # the leftmost operand supplies the head
 
         for op, operand in rest:
             # An operand that starts at a bound variable is anchored there, not at the head.

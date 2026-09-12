@@ -336,3 +336,17 @@ the answer) and 15 (correlated-aggregate timeouts) recurred; 15 is now fixed (36
     now stops at the fact instance and hangs its own continuations on it as filters --
     `has Assignment [has AssignmentHours h] has Project ...` -- and the verbaliser carries a
     variable's type through a path that continues from it. **Fixed**, one operator case.
+
+41. **`[A OR OTHERWISE B]` meant A AND B.** The leftmost operand of an Fr chain was merged
+    into the block before the rule that a disjunction may merge nothing was applied, so the
+    first alternative became a hard filter and the second was AND-ed against it. The comment
+    beside the rule says exactly why that is wrong; it guarded the operands after the first
+    and not the first. Silent, and with the opposite answer. **Fixed**: an operand that only
+    restricts is an alternative wherever it sits in the chain, and where it establishes the
+    head or binds a name it is still the path the alternatives restrict. Two operator cases.
+
+    Found by `conquer/tests/test_metamorphic.py`, not by anyone thinking to write the case:
+    inclusion and exclusion over generated filters said the union of two filters held fewer
+    rows than either side. It had survived the whole pilot because no agent happened to put a
+    disjunction inside a bracket, and the hand-written case for `OR OTHERWISE` puts it after
+    a base path, which is the shape that works.

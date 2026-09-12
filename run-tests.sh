@@ -72,6 +72,10 @@ python3 "$root/conquer/tests/test_derived.py" \
         --model "$work/company.ccm.json" --db "$work/company.sqlite"
 
 echo
+python3 "$root/conquer/tests/test_metamorphic.py" \
+        --model "$work/company.ccm.json" --db "$work/company.sqlite"
+
+echo
 python3 "$root/core/tests/test_validate.py"
 
 echo

@@ -1,0 +1,437 @@
+#!/usr/bin/env python3
+"""Laws a query language obeys whatever the schema, checked over generated paths.
+
+The cases in `test_operators.py` assert what someone thought to assert. These assert
+relations that must hold *between* queries the compiler itself produces, over paths walked
+at random through whatever model it is given, with literals drawn from the data:
+
+    monotone      COUNT(T [P]) <= COUNT(T)
+    complement    COUNT(T [P]) + COUNT(T BUT NOT P) = COUNT(T)
+    conjunction   COUNT(T [P] [Q]) <= COUNT(T [P]) and <= COUNT(T [Q])
+    commutative   COUNT(T [P] [Q]) = COUNT(T [Q] [P])
+    inclusion     COUNT(T [P OR OTHERWISE Q]) = COUNT(T[P]) + COUNT(T[Q]) - COUNT(T [P] [Q])
+    distinct      DISTINCT COUNT OF P <= COUNT OF P
+    grain         the grouped counts of a path sum to the count of that path
+    domain        COUNT(T [has V: v]) summed over V's values = COUNT(T [has V])
+    subtype       COUNT(Sub) <= COUNT(Super)
+
+Neither side of any of these is a reference answer: both are the compiler's own output, and
+a violation says the two disagree, so one of them is wrong. That is the shape of nearly
+every silent wrong answer the blind pilot found -- a conjunct dropped from a filter, a
+grouped aggregate over a cross product, a join to the wrong column, a subtype that did not
+narrow. Each of those is an arithmetic contradiction here, found in seconds, rather than a
+plausible number in an answer file that only a careful reader would doubt.
+
+A generated query the compiler *refuses* is not a failure: the generator knows the shape of
+the schema, not the whole language, and a refusal is the compiler doing its job. Refusals
+are counted and shown with -v so a generator that has stopped producing anything useful is
+visible. Any other exception is a failure, because a law's operands must compile or be
+refused, never crash.
+
+    test_metamorphic.py --model M --db D [--cases N] [--seed S] [--only LAW] [-v]
+"""
+
+import argparse
+import collections
+import json
+import os
+import random
+import sqlite3
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "core"))
+
+import ccm                          # noqa: E402
+import conquer as driver            # noqa: E402
+import parser as parser_mod         # noqa: E402
+import sql as sql_mod               # noqa: E402
+
+REFUSALS = (parser_mod.ParseError, parser_mod.Ambiguous, sql_mod.SqlError)
+TIMEOUT = 30
+
+
+class Refused(Exception):
+    """The compiler declined a generated query. Not a finding."""
+
+
+class Schema:
+    """The model as a graph of forward readings, plus the data behind each role."""
+
+    def __init__(self, model, conn):
+        self.model, self.conn = model, conn
+        self.concepts = {c["id"]: c for c in model["concepts"]}
+        self.role_map = {m["role"]: m for m in model["mapping"]["roleMap"]}
+        self.columns = {c["id"]: c for c in model["mapping"]["columns"]}
+        self.tables = {t["id"]: t for t in model["mapping"]["tables"]}
+        self.player = {}
+        for c in model["concepts"]:
+            for r in c.get("roles", []):
+                self.player[r["id"]] = r["player"]
+        # concept -> [(verb, target concept, the target's role)] for readings in role order.
+        # Only forward readings: the inverse needs a verb the model does not always carry.
+        self.steps = collections.defaultdict(list)
+        for c in model["concepts"]:
+            if c.get("kind") != "fact" or len(c.get("roles", [])) != 2:
+                continue
+            for rd in c.get("readings", []):
+                text = rd.get("text", "")
+                if "{0}" not in text or "{1}" not in text:
+                    continue
+                if text.index("{0}") > text.index("{1}"):
+                    continue                      # an inverse reading: no forward verb here
+                verb = ccm.unbind(text[text.index("{0}") + 3:text.index("{1}")])
+                if not verb:
+                    continue
+                seq = rd.get("roleSequence") or [r["id"] for r in c["roles"]]
+                if len(seq) != 2:
+                    continue
+                self.steps[self.player[seq[0]]].append((verb, self.player[seq[1]], seq[1]))
+        self.entities = sorted(cid for cid, c in self.concepts.items()
+                               if c.get("kind") == "entity" and self.steps.get(cid))
+        self._values = {}
+
+    def name(self, cid):
+        return self.concepts[cid]["name"]
+
+    def is_value(self, cid):
+        return self.concepts[cid].get("kind") == "value"
+
+    def values_of(self, role_id, limit=200):
+        """Distinct values the data holds for a role, read straight from its column so the
+        literals a filter is built from do not come from the compiler under test."""
+        if role_id in self._values:
+            return self._values[role_id]
+        out = []
+        entry = self.role_map.get(role_id)
+        if entry and len(entry.get("columns", [])) == 1:
+            col = self.columns[entry["columns"][0]]
+            table = self.tables[entry["table"]]["name"]
+            try:
+                rows = self.conn.execute(
+                    'SELECT DISTINCT "%s" FROM "%s" WHERE "%s" IS NOT NULL LIMIT %d'
+                    % (col["name"], table, col["name"], limit)).fetchall()
+                out = [r[0] for r in rows]
+            except sqlite3.Error:
+                out = []
+        self._values[role_id] = out
+        return out
+
+    def literal(self, cid, role_id, rng):
+        """A ConQuer literal for one of the values the data actually holds, or None."""
+        vals = [v for v in self.values_of(role_id)
+                if not isinstance(v, bytes) and "'" not in str(v) and str(v).strip() != ""]
+        if not vals:
+            return None
+        v = rng.choice(vals)
+        kind = (self.concepts[cid].get("dataType") or {}).get("name", "")
+        numeric = any(k in kind.lower() for k in ("int", "real", "num", "dec", "float"))
+        if numeric:
+            try:
+                float(v)
+                return str(v)
+            except (TypeError, ValueError):
+                pass
+        return "'%s'" % str(v)
+
+    def walk(self, head, rng, depth):
+        """A chain of forward steps from `head`: [(verb, target concept, role)]."""
+        chain, here = [], head
+        for _ in range(depth):
+            options = self.steps.get(here) or []
+            if not options:
+                break
+            verb, to, role = rng.choice(options)
+            chain.append((verb, to, role))
+            here = to
+            if self.is_value(to):
+                break
+        return chain
+
+    def chain_text(self, chain):
+        return " ".join("%s %s" % (verb, self.name(to)) for verb, to, _ in chain)
+
+
+class Runner:
+    def __init__(self, model, conn):
+        self.model, self.conn = model, conn
+        self.lex = parser_mod.Lexicon(model)
+        self.em = sql_mod.Emitter(model)
+        self.cache = {}
+        self.refusals = 0
+        self.refused = []            # a sample, so a degraded generator is visible with -v
+
+    def rows(self, text):
+        if text in self.cache:
+            got = self.cache[text]
+            if isinstance(got, Refused):
+                raise got
+            return got
+        try:
+            _, statement, params = driver.transpile(self.model, text, self.lex, self.em)
+        except REFUSALS as e:
+            self.refusals += 1
+            if len(self.refused) < 8:
+                self.refused.append("%s   %s: %s" % (text[:70], type(e).__name__, str(e)[:70]))
+            self.cache[text] = Refused("%s: %s" % (type(e).__name__, e))
+            raise self.cache[text]
+        end = time.time() + TIMEOUT
+        self.conn.set_progress_handler(lambda: 1 if time.time() > end else 0, 20000)
+        try:
+            out = self.conn.execute(statement, params).fetchall()
+        except sqlite3.Error as e:
+            self.refusals += 1
+            self.cache[text] = Refused("sqlite: %s" % e)
+            raise self.cache[text]
+        finally:
+            self.conn.set_progress_handler(None, 0)
+        self.cache[text] = out
+        return out
+
+    def count(self, text):
+        out = self.rows(text)
+        if len(out) != 1 or len(out[0]) != 1 or out[0][0] is None:
+            raise Refused("not a single number: %r" % (out[:2],))
+        return out[0][0]
+
+
+# -- the laws ----------------------------------------------------------------------------
+# Each takes (schema, runner, rng) and returns (name, ok, detail) or None when this draw
+# produced nothing to test.
+
+def law_monotone(s, run, rng):
+    t, f = draw_filter(s, rng)
+    if f is None:
+        return None
+    whole, part = run.count("THE COUNT OF %s" % t), run.count("THE COUNT OF %s [%s]" % (t, f))
+    return ("a filter never adds rows", part <= whole,
+            "%s [%s]: %d of %d" % (t, f, part, whole))
+
+
+def law_complement(s, run, rng):
+    t, f = draw_filter(s, rng)
+    if f is None:
+        return None
+    whole = run.count("THE COUNT OF %s" % t)
+    yes = run.count("THE COUNT OF %s [%s]" % (t, f))
+    no = run.count("THE COUNT OF %s BUT NOT %s" % (t, f))
+    return ("a filter and its complement partition the type", yes + no == whole,
+            "%s [%s]: %d + %d = %d, whole %d" % (t, f, yes, no, yes + no, whole))
+
+
+def law_conjunction(s, run, rng):
+    t, f, g = draw_two_filters(s, rng)
+    if f is None:
+        return None
+    both = run.count("THE COUNT OF %s [%s] [%s]" % (t, f, g))
+    a = run.count("THE COUNT OF %s [%s]" % (t, f))
+    b = run.count("THE COUNT OF %s [%s]" % (t, g))
+    return ("a conjunction is no larger than either side", both <= a and both <= b,
+            "%s [%s] [%s]: %d, sides %d and %d" % (t, f, g, both, a, b))
+
+
+def law_commutative(s, run, rng):
+    t, f, g = draw_two_filters(s, rng)
+    if f is None:
+        return None
+    one = run.count("THE COUNT OF %s [%s] [%s]" % (t, f, g))
+    two = run.count("THE COUNT OF %s [%s] [%s]" % (t, g, f))
+    return ("two filters commute", one == two,
+            "%s: [%s] [%s] = %d, reversed %d" % (t, f, g, one, two))
+
+
+def law_inclusion(s, run, rng):
+    t, f, g = draw_two_filters(s, rng)
+    if f is None:
+        return None
+    either = run.count("THE COUNT OF %s [%s OR OTHERWISE %s]" % (t, f, g))
+    a = run.count("THE COUNT OF %s [%s]" % (t, f))
+    b = run.count("THE COUNT OF %s [%s]" % (t, g))
+    both = run.count("THE COUNT OF %s [%s] [%s]" % (t, f, g))
+    return ("inclusion and exclusion", either == a + b - both,
+            "%s: either %d, %d + %d - %d = %d" % (t, either, a, b, both, a + b - both))
+
+
+def law_distinct(s, run, rng):
+    t, f = draw_filter(s, rng)
+    if f is None:
+        return None
+    plain = run.count("THE COUNT OF %s [%s]" % (t, f))
+    distinct = run.count("THE DISTINCT COUNT OF %s [%s]" % (t, f))
+    return ("a distinct count is no larger", distinct <= plain,
+            "%s [%s]: distinct %d, plain %d" % (t, f, distinct, plain))
+
+
+def law_grain(s, run, rng):
+    """The grouped counts of a path sum to the count of the same path. A grouped aggregate
+    whose operand ranges independently of the group makes a cross product, and the sum then
+    exceeds the total: the shape of the primer's own example 19 (finding 30)."""
+    head, chain = draw_value_chain(s, rng)
+    if head is None:
+        return None
+    t, path = s.name(head), s.chain_text(chain)
+    grouped = run.rows("LIST v, c FROM %s x %s v AND ALSO THE COUNT OF x GROUPED BY v AS c"
+                       % (t, path))
+    total = run.count("THE COUNT OF %s %s" % (t, path))
+    summed = sum(r[1] for r in grouped if r[1] is not None)
+    return ("grouped counts sum to the whole", summed == total,
+            "%s %s: groups %d summing to %d, whole %d" % (t, path, len(grouped), summed, total))
+
+
+def law_domain(s, run, rng):
+    """Every value of a value type, counted separately, adds up to the whole walk. Catches a
+    denotation that matches nothing and a filter that matches too much.
+
+    Both sides count rows of the same walk, not heads: a bracket is a semijoin and would
+    dedupe the head, while the per-value counts are per pair, so on a one-to-many step the
+    two grains differ for a good reason and the law would be testing the wrong thing."""
+    head, chain = draw_value_chain(s, rng)
+    if head is None:
+        return None
+    role = chain[-1][2]
+    vals = s.values_of(role, limit=30)
+    if not vals or len(vals) > 25:
+        return None
+    t, path = s.name(head), s.chain_text(chain)
+    whole = run.count("THE COUNT OF %s %s" % (t, path))
+    total = 0
+    for v in vals:
+        lit = literal_for(s, chain[-1][1], v)
+        if lit is None:
+            return None
+        total += run.count("THE COUNT OF %s %s: %s" % (t, path, lit))
+    return ("a value type's domain partitions the walk", total == whole,
+            "%s %s: %d values summing to %d, whole %d" % (t, path, len(vals), total, whole))
+
+
+def law_subtype(s, run, rng):
+    subs = [c for c in s.model["concepts"] if c.get("supertypes") and c.get("kind") != "fact"]
+    if not subs:
+        return None
+    c = rng.choice(subs)
+    sup = s.concepts.get(c["supertypes"][0])
+    if sup is None:
+        return None
+    a = run.count("THE COUNT OF %s" % c["name"])
+    b = run.count("THE COUNT OF %s" % sup["name"])
+    return ("a subtype is no larger than its supertype", a <= b,
+            "%s %d of %s %d" % (c["name"], a, sup["name"], b))
+
+
+LAWS = [law_monotone, law_complement, law_conjunction, law_commutative, law_inclusion,
+        law_distinct, law_grain, law_domain, law_subtype]
+
+
+# -- drawing -----------------------------------------------------------------------------
+
+def literal_for(s, cid, v):
+    if isinstance(v, bytes) or "'" in str(v) or str(v).strip() == "":
+        return None
+    kind = (s.concepts[cid].get("dataType") or {}).get("name", "")
+    if any(k in kind.lower() for k in ("int", "real", "num", "dec", "float")):
+        try:
+            float(v)
+            return str(v)
+        except (TypeError, ValueError):
+            pass
+    return "'%s'" % str(v)
+
+
+def draw_value_chain(s, rng, tries=12):
+    """A head entity and a chain of forward steps ending on a value type."""
+    for _ in range(tries):
+        if not s.entities:
+            return None, None
+        head = rng.choice(s.entities)
+        chain = s.walk(head, rng, rng.randint(1, 3))
+        if chain and s.is_value(chain[-1][1]):
+            return head, chain
+    return None, None
+
+
+def draw_filter(s, rng):
+    """(head type name, a filter body that binds nothing)."""
+    head, chain = draw_value_chain(s, rng)
+    if head is None:
+        return None, None
+    lit = s.literal(chain[-1][1], chain[-1][2], rng)
+    if lit is None:
+        return None, None
+    return s.name(head), "%s: %s" % (s.chain_text(chain), lit)
+
+
+def draw_two_filters(s, rng, tries=10):
+    """Two filters on the same head, different value types where the schema allows."""
+    for _ in range(tries):
+        t, f = draw_filter(s, rng)
+        if f is None:
+            continue
+        for _ in range(tries):
+            head = [c for c in s.entities if s.name(c) == t]
+            if not head:
+                break
+            chain = s.walk(head[0], rng, rng.randint(1, 3))
+            if not chain or not s.is_value(chain[-1][1]):
+                continue
+            lit = s.literal(chain[-1][1], chain[-1][2], rng)
+            g = "%s: %s" % (s.chain_text(chain), lit) if lit else None
+            if g and g != f:
+                return t, f, g
+    return None, None, None
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--model", required=True)
+    p.add_argument("--db", required=True)
+    p.add_argument("--cases", type=int, default=40, help="draws per law")
+    p.add_argument("--seed", type=int, default=20260912)
+    p.add_argument("--only")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    model = json.load(open(args.model))
+    conn = sqlite3.connect("file:%s?mode=ro" % args.db, uri=True)
+    conn.text_factory = lambda b: b.decode("utf-8", "replace")
+    s = Schema(model, conn)
+    run = Runner(model, conn)
+
+    passed = failed = drawn = 0
+    for law in LAWS:
+        label = law.__name__[4:]
+        if args.only and args.only.lower() not in label.lower():
+            continue
+        rng = random.Random(args.seed + hash(label) % 10000)
+        for _ in range(args.cases):
+            try:
+                got = law(s, run, rng)
+            except Refused:
+                continue
+            if got is None:
+                continue
+            name, ok, detail = got
+            drawn += 1
+            if ok:
+                passed += 1
+                if args.verbose:
+                    print("ok    %-46s %s" % (name, detail))
+            else:
+                failed += 1
+                print("FAIL  %s\n        %s" % (name, detail))
+
+    print("\n%d passed, %d failed, %d total (%d generated queries the compiler refused)"
+          % (passed, failed, drawn, run.refusals))
+    if args.verbose and run.refused:
+        print("refused, a sample:")
+        for r in run.refused:
+            print("  " + r)
+    if drawn == 0:
+        print("nothing was drawn: the generator found no usable path in this model")
+        return 2
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

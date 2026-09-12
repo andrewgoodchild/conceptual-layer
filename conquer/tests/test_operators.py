@@ -115,6 +115,16 @@ CASES = [
   "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG' "
   "OR OTHERWISE has Department: 'HR'",
   same_as("SELECT emp_name FROM employee WHERE dept_code IN ('ENG','HR')")),
+ # ... and the leftmost operand of a disjunction is an operand too. Merged into the block it
+ # was a hard filter, so `[A OR OTHERWISE B]` meant A AND B (finding 41, found by the
+ # metamorphic laws, not by anyone thinking to write this case).
+ ("FRONT_UNION  where the disjunction is the whole filter",
+  "THE COUNT OF Employee [has EmployeeGender: 'F' OR OTHERWISE has Department: 'ENG']",
+  same_as("SELECT COUNT(*) FROM employee WHERE gender = 'F' OR dept_code = 'ENG'")),
+ ("FRONT_UNION  three alternatives fold left",
+  "THE COUNT OF Employee [has EmployeeGender: 'F' OR OTHERWISE has Department: 'ENG' "
+  "OR OTHERWISE has Department: 'HR']",
+  same_as("SELECT COUNT(*) FROM employee WHERE gender = 'F' OR dept_code IN ('ENG','HR')")),
  ("FRONT_DIFFERENCE  BUT NOT",
   "LIST n FROM Employee has EmployeeName n BUT NOT has Department: 'ENG'",
   same_as("SELECT emp_name FROM employee WHERE dept_code <> 'ENG'")),
