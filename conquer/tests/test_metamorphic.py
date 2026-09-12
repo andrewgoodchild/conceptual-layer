@@ -57,6 +57,11 @@ import parser as parser_mod         # noqa: E402
 import sql as sql_mod               # noqa: E402
 
 REFUSALS = (parser_mod.ParseError, parser_mod.Ambiguous, sql_mod.SqlError)
+# How long one generated query may run before it is abandoned and counted as refused rather
+# than failed. Thirty seconds suits an indexed schema; several of Spider 2.0's local databases
+# declare no index at all, where a filter that becomes an EXISTS scans the whole table once
+# per row, and there `--timeout 3` is the difference between a sweep and an afternoon. A query
+# too slow to finish is a performance artefact, never a soundness signal.
 TIMEOUT = 30
 
 
@@ -162,8 +167,9 @@ class Schema:
 
 
 class Runner:
-    def __init__(self, model, conn):
+    def __init__(self, model, conn, timeout=TIMEOUT):
         self.model, self.conn = model, conn
+        self.timeout = timeout
         self.lex = parser_mod.Lexicon(model)
         self.em = sql_mod.Emitter(model)
         self.cache = {}
@@ -184,7 +190,7 @@ class Runner:
                 self.refused.append("%s   %s: %s" % (text[:70], type(e).__name__, str(e)[:70]))
             self.cache[text] = Refused("%s: %s" % (type(e).__name__, e))
             raise self.cache[text]
-        end = time.time() + TIMEOUT
+        end = time.time() + self.timeout
         self.conn.set_progress_handler(lambda: 1 if time.time() > end else 0, 20000)
         try:
             out = self.conn.execute(statement, params).fetchall()
@@ -447,10 +453,27 @@ def law_limit(s, run, rng):
     k = rng.randint(1, min(n - 1, 5))
     whole = run.rows("LIST v FROM %s %s v" % (t, path))
     firsts = run.rows("LIST v FROM %s %s v ORDERED WITH v ASCENDING THE FIRST %d" % (t, path, k))
-    want = sorted((r[0] for r in whole), key=lambda x: (x is None, x))[:k]
+    want = sorted((r[0] for r in whole), key=_sqlite_order)[:k]
     return ("the first n of an ordering are the n smallest",
             sorted(map(repr, (r[0] for r in firsts))) == sorted(map(repr, want)),
             "%s %s: first %d of %d rows" % (t, path, k, n))
+
+
+def _sqlite_order(v):
+    """Sort the way the database does, so the oracle is the database's own rule rather than
+    Python's. SQLite orders by storage class first -- NULL, then numbers, then text, then
+    blobs -- and only then by value. A column holding both a number and a string is legal
+    there and is not sortable in Python at all: AdventureWorks has one, and the law that
+    checks `THE FIRST n` of an ascending order crashed on it rather than failing."""
+    if v is None:
+        return (0, 0)
+    if isinstance(v, bool):
+        return (1, int(v))
+    if isinstance(v, (int, float)):
+        return (1, v)
+    if isinstance(v, str):
+        return (2, v)
+    return (3, v)
 
 
 def law_setop(s, run, rng):
@@ -574,6 +597,8 @@ def main(argv=None):
     p.add_argument("--model", required=True)
     p.add_argument("--db", required=True)
     p.add_argument("--cases", type=int, default=40, help="draws per law")
+    p.add_argument("--timeout", type=float, default=TIMEOUT,
+                   help="seconds one generated query may run before it is abandoned")
     p.add_argument("--seed", type=int, default=20260912)
     p.add_argument("--only")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -583,7 +608,7 @@ def main(argv=None):
     conn = sqlite3.connect("file:%s?mode=ro" % args.db, uri=True)
     conn.text_factory = lambda b: b.decode("utf-8", "replace")
     s = Schema(model, conn)
-    run = Runner(model, conn)
+    run = Runner(model, conn, args.timeout)
 
     passed = failed = drawn = 0
     for law in LAWS:

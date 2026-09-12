@@ -17,20 +17,55 @@ databases**: those are a separate 435 MB download named in `spider2-lite/README.
 into `spider2-lite/resource/databases/spider2-localdb/`. Then:
 
     python3 reverse/reverse.py <db>.sqlite -o bench/spider2-models -n <name> \
-            --infer-fks --infer-domains
+            --infer-keys --infer-fks --infer-domains
+    python3 bench/spider2-trial/survey.py            what the thirty models came out as
     python3 conquer/tests/test_metamorphic.py --model bench/spider2-models/<name>.ccm.json \
             --db <db>.sqlite
+    python3 bench/spider2-trial/try.py --all         re-score every recorded attempt
     python3 bench/spider2-trial/try.py local039 --query "LIST ..."
+
+`--infer-keys` is not optional here: **223 of these 412 tables declare neither a primary key
+nor a foreign key**, and rule 1 reads no shape at all without one.
 
 `try.py` compiles one ConQuer query, runs it, and scores it against **every** result set the
 task accepts -- 91 of the 135 local tasks accept more than one, which is a better design than
-BIRD's single gold and is why the harness reports which one matched.
+BIRD's single gold and is why the harness reports which one matched. `attempts.json` records
+the queries written so far and `--all` re-scores them, so a change to the compiler or to the
+reverse engineering can be checked against real questions in seconds. `survey.py` reports
+what each model derived to, how many tables stayed blocked, and how many pairs of types no
+verb can tell apart.
+
+## What the thirty databases derive to
+
+The first pass got models out of fourteen of the thirty. The blocker was not subtle:
+
+| | before | after |
+|---|---|---|
+| databases that derived **nothing at all** | 16 of 30 | **0** |
+| entity types across all thirty | — | 345 |
+| tables still blocked | 223 | 62 |
+| pairs of types no verb can tell apart | — | 2 |
+
+**223 of the 412 tables declare neither a primary key nor a foreign key**, and rule 1 reads
+no shape at all without one. Bird's Step 9 had mined the candidate identifiers all along and
+the report had always listed them; nothing applied one. `--infer-keys` (rule 9b) does, before
+the derivation rather than after, because rule 9's name-based foreign keys need a target key
+to point at. Two smaller things came with it: two fact types between the same pair of types
+that read identically are now separated by an adjective (f1's `races` and `races_ext` both
+read `Race has Season` and a query could reach neither), and a view whose definition no
+longer resolves is skipped and reported instead of taking its whole schema down — one such
+view in `oracle_sql` was costing all 38 tables.
+
+`survey.py` prints that table. The 62 tables still blocked are the honest residue: a table
+with no key whose data supports no *named* identifier stays blocked, because rule 9b will not
+make a reference the identity of the table that holds it.
 
 ## What the property suite found on unseen schemas
 
-Five models (BowlingLeague, EntertainmentAgency, IPL, Pagila, f1), about 2,300 generated
-assertions. Four defects, every one of them a *silent wrong answer* rather than a crash, and
-none of them reachable from the fixture or from BIRD:
+First pass: five models, about 2,300 generated assertions. Second pass, after the reverse
+engineering was fixed: **all thirty models, 5,304 assertions, 0 failures**
+(`--cases 15 --timeout 3`). Six defects between the two passes, every one of them a *silent
+wrong answer* rather than a crash, and none of them reachable from the fixture or from BIRD:
 
 | | what happened | why the old corpus hid it |
 |---|---|---|
@@ -40,14 +75,24 @@ none of them reachable from the fixture or from BIRD:
 | a calculation out of scope | a grouped aggregate whose argument is a value bound with `AS` outside, reached from inside a condition block, raised `KeyError` out of the emitter | the shape needs a `WHERE` with a disjunction between the `AS` and the aggregate |
 
 The first three are fixed; the fourth is now a refusal that names the problem. The suite also
-had one oracle bug of its own: a column *declared* `NUMERIC` may hold dates (SQLite gives
-DATE numeric affinity), and the law that compares `THE SUM OF` against adding the listed
-values was comparing SQL's coercion with Python's. It asks the data now.
+had two oracle bugs of its own, both about trusting a type it should have measured: a column
+*declared* `NUMERIC` may hold dates (SQLite gives DATE numeric affinity), so the law comparing
+`THE SUM OF` against adding the listed values was comparing SQL's coercion with Python's; and
+a column may hold a number *and* a string, which SQLite sorts by storage class and Python
+cannot sort at all, so the law checking `THE FIRST n` of an ascending order crashed on
+AdventureWorks rather than failing. Both ask the data now.
+
+Running the laws over all thirty takes a while and `--cases 12` is the practical setting:
+several of these databases declare no indexes at all, so a generated query whose filter
+becomes an `EXISTS` scans a hundred thousand rows per row. That is the database's shape, not
+the compiler's — but it is worth knowing before waiting on a sweep.
 
 ## The tasks
 
 Four of the 24 visible-gold local tasks, written by hand against the reverse-engineered
 models. Three match a gold result set exactly.
+
+Recorded in `attempts.json`; `try.py --all` re-scores them all in seconds.
 
 | task | db | needs | result |
 |---|---|---|---|
@@ -55,7 +100,13 @@ models. Three match a gold result set exactly.
 | local039 | Pagila | a computed measure summed per group, top 1 | **match** |
 | local131 | EntertainmentAgency | three conditional counts pivoted per row, zeros kept | **match** |
 | local210 | delivery_center | two grouped counts compared: a CTE joined to a CTE | **match** |
-| local309 | f1 | top 1 *per year*, for a driver **and** a constructor, in one row | partial |
+| local163 | education_business | an average per group, then the row closest to it | **match** |
+| local309 | f1 | top 1 *per year*, for a driver **and** a constructor, in one row | unscoreable |
+
+Two of those were impossible when the trial started. `local210` needs a CTE joined to a CTE,
+which is what `DEFINE` is for. `local163` needs two chained definitions on a database that
+**derived to nothing at all** before rule 9b — eighteen tables, not one of them declaring a
+key.
 
 The first pass through these four settled what the gap actually is. It is **not**
 expressibility -- three went in on the first or second attempt, one of them a five-predicate
@@ -81,14 +132,24 @@ LIST i, n, f, m, p FROM Hub has HubId i AND ALSO Hub has HubName n
      WHERE p > 20 ORDERED WITH p DESCENDING
 ```
 
-`local309` is still partial, and for a different reason than it looked. The per-year top 1 is
-exactly what `THE FIRST 1 PER y` is for and it agrees with gold on **73 of 75 years** (1964 and
-1988 are years where the championship and the raw points total disagree, and gold is not
-computing a raw sum either). Composing the two halves needs them joined on Season -- and in
-this model **`Race has Season` is ambiguous**, because `races` and the denormalised
-`races_ext` both connect Race to Season and both carry the generic reading. Rule 10
-disambiguates two binary fact types between the same pair by reading an adjective off the
-foreign key column; `races_ext` is ternary, so it is outside that rule. The compiler refuses
-loudly and says which two fact types it cannot tell apart, which is the right behaviour, but
-it means the question cannot be asked of this model. That is a reverse-engineering gap, not a
-language one, and it is the honest residue of the trial.
+`local309` now compiles and runs — two definitions joined on Season, 75 rows, both halves on
+one row — and it is the benchmark that cannot score it. **Running the shipped gold SQL
+against the shipped database reproduces none of the three result sets shipped for the task**:
+against `local309_a.csv` it differs on 8 of 75 rows, and `_b` and `_c` have 74 rows where it
+produces 75. The eight are 1958, 1964, 1965, 1970, 1972, 1973, 1974 and 1988 — the seasons
+where the championship and the raw points total disagree, and the CSV holds the championship
+winner while the SQL sums points. Somebody who knew the sport wrote the answer; the query did
+not. The ConQuer answer matches the shipped SQL on all 75 rows.
+
+That is one measured instance of the annotation problem Jin et al. (CIDR'26) put at 66% for
+Spider2.0-Snow, and it is only visible because this benchmark ships the query as well as the
+answer. `local029` fails the same test differently: its two accepted result sets disagree with
+*each other* about the third customer's average payment (137.0014 against 119.8763), so no
+answer can satisfy both. Neither task is in `attempts.json`; the procedural lesson is that
+**when an answer disagrees with a recorded result, run the recorded query before believing
+either.**
+
+Getting there needed the reverse engineering rather than the language. `Race has Season` was
+ambiguous between `races` and the denormalised `races_ext`, so the compiler refused — loudly
+and correctly, and uselessly. Rule 10 now separates them by what the table name says beyond
+its two players: `has year` and `has ext`.

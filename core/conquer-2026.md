@@ -250,6 +250,28 @@ there is no way to say that: `THE FIRST n PER x` gives either one, `THE LIST OF`
 nested bags, and nothing joins two whole grouped queries. That is item 27 below, and it is the
 same gap the CTE measurement above points at from the other side.
 
+### What the trial cost the reverse engineering, and what it bought
+
+Repeating the probe after fixing what the first pass exposed (findings 46-52):
+
+| | before | after |
+|---|---|---|
+| Spider 2.0 databases that derived nothing | 16 of 30 | **0** |
+| tables blocked by rule 1 | 223 of 412 | 62 |
+| hand-written tasks matching an accepted result | 3 of 4 | **5 of 6** |
+
+The two new matches are the point. `local210` needs a CTE joined to a CTE, which is what
+§11's `DEFINE` is for. `local163` needs an average per group and then the row closest to it
+-- two chained definitions -- on `education_business`, a database that **derived to nothing
+at all** before rule 9b. Neither question could have been asked a day earlier, and neither
+needed anything invented: §6.11 already named intermediates and Bird's Step 9 had already
+mined the keys.
+
+`local309` is the one that still does not match, and the reason turned out not to be the
+compiler. Running the benchmark's own gold SQL against the benchmark's own database
+reproduces **none** of the three result sets it ships for that task; the ConQuer answer
+matches the gold SQL on all 75 rows. Finding 51.
+
 ## Not on the list, and why
 
 - **`BETWEEN`** (29): two comparisons in a `WHERE` say the same thing. Sugar, later.

@@ -499,3 +499,60 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     `races_ext` is ternary, so it keeps the generic reading. The compiler refuses loudly and
     names both fact types, which is right, but the question cannot be asked. That is the next
     reverse-engineering job, not a language one.
+
+51. **Spider 2.0's `local309` cannot be scored against its own artifacts.** The trial's last
+    open question was whether the ConQuer answer for "the top driver and the top constructor
+    of each year" was right, since it agreed with the recorded result on 73 of 75 years.
+    Running the benchmark's **own gold SQL against the benchmark's own database** settles it:
+    the shipped query reproduces none of the three result sets shipped for the task. Against
+    `local309_a.csv` it differs on 8 of 75 rows; `_b` and `_c` have 74 rows where it produces
+    75. The rows it differs on are 1958, 1964, 1965, 1970, 1972, 1973, 1974 and 1988 -- the
+    seasons where the championship and the raw points total disagree, and the CSV holds the
+    championship winner (Vanwall in 1958, Surtees in 1964) while the SQL sums points. The
+    recorded answer was written by someone who knew the sport; the query was not.
+
+    The ConQuer answer matches the shipped SQL on all 75 rows. So the compiler was right and
+    the trial's own scoring was wrong, which is only visible because the benchmark ships the
+    query as well as the answer -- BIRD ships one gold and there is nothing to cross-check.
+    This is one measured instance of what Jin et al. (CIDR'26) put at 66% for Spider2.0-Snow,
+    and the lesson for this bench is procedural: **when an answer disagrees with a recorded
+    result, run the recorded query too before believing either.**
+
+    `local029` fails the same test differently: its two accepted result sets disagree with
+    *each other*. Both say customer `1b6c7548…` is third; `_a` records the average payment as
+    137.0014 and `_b` as 119.8763. A task that accepts two mutually inconsistent answers
+    cannot tell a right one from a wrong one, and it is not in `attempts.json` for that
+    reason.
+
+
+52. **Half the tables in a benchmark's databases declared no key, and rule 1 read nothing from
+    any of them.** The Spider 2.0 survey: **223 of 412 tables declare neither a primary key
+    nor a foreign key**, and sixteen of the thirty databases derived to zero concepts --
+    northwind, Baseball, education_business, city_legislation and eleven more produced no
+    model at all, so no question could be asked of them. Bird's Step 9 had been mining the
+    candidate identifiers since it was written (`_unique`) and the report had been listing
+    them; nothing ever applied one. **Built**: rule 9b, `--infer-keys`, which runs *before*
+    the derivation because rule 9's name-based foreign keys need a target key to point at.
+    Every database now derives something: 345 entity types across the thirty, and the blocked
+    table count falls from 223 to 62.
+
+    The discriminating signal was not the one I reached for first. "Is this column unique"
+    is what the population answers, and it answers it wrongly as often as not: the fixture's
+    `played.album_id` happens not to repeat, and taking it would assert the table is
+    one-to-one with album. The question that separates a key from a reference is **"does this
+    name point at another table"** -- `album_id` does, `collisions.case_id` does not -- which
+    is rule 9's own signal read backwards. A column named for its own table
+    (`categories.categoryid`) is the strongest form and the only one allowed past Bird's
+    significance threshold, because there the *name* makes the claim and an eight-row lookup
+    table only has to not refute it.
+
+    Two smaller things fell out of the same survey. Rule 10 now separates two fact types that
+    read alike using what the *table* name says beyond its two players, where the foreign key
+    columns say the same thing -- f1's `races` and `races_ext` both read `Race has Season` and
+    a query could reach neither, which is what made `local309` unaskable. And a view whose
+    definition no longer resolves is skipped and reported rather than raising out of the
+    catalogue reader: one such view in `oracle_sql` was costing all 38 of its tables.
+
+    The residue is honest and stated: a table with no key whose data supports no *named*
+    identifier stays blocked. Rule 9b will not invent an identity, and 62 tables is what that
+    costs.

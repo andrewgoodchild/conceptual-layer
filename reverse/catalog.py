@@ -85,6 +85,9 @@ class Table:
 @dataclass
 class Catalog:
     tables: List[Table] = field(default_factory=list)
+    # names the source listed but could not describe: a view whose definition no longer
+    # resolves. Reported so the worklist says what was skipped rather than silently losing it.
+    unreadable: List[str] = field(default_factory=list)
 
     def table(self, name: str) -> Optional[Table]:
         target = _fold(name)
@@ -106,9 +109,17 @@ def from_sqlite(path: str) -> Catalog:
 
     def table_info(name):
         """PRAGMA table_info, once per table. Implicit foreign keys ask for their target's
-        columns, and a schema with many keys into a few hub tables re-asked every time."""
+        columns, and a schema with many keys into a few hub tables re-asked every time.
+
+        A view whose definition no longer resolves -- Spider 2.0's `oracle_sql` has one that
+        selects `ehp.start_date` from something without that column -- makes PRAGMA raise.
+        One such view used to take the whole schema down with it, which is thirty-eight
+        tables lost to a broken definition nobody was going to query anyway."""
         if name not in info_cache:
-            info_cache[name] = conn.execute('PRAGMA table_info("%s")' % name).fetchall()
+            try:
+                info_cache[name] = conn.execute('PRAGMA table_info("%s")' % name).fetchall()
+            except sqlite3.Error:
+                info_cache[name] = []
         return info_cache[name]
 
     try:
@@ -122,6 +133,9 @@ def from_sqlite(path: str) -> Catalog:
             table = Table(name=row["name"], is_view=(row["type"] == "view"))
 
             info = table_info(row["name"])
+            if not info:
+                catalog.unreadable.append(row["name"])
+                continue                      # a view whose definition no longer resolves
             pk_ordered = []
             for col in info:
                 table.columns.append(Column(

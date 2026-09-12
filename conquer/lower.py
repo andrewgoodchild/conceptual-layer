@@ -1358,6 +1358,29 @@ def define(model: dict, name: str, source: str, lexicon) -> dict:
     model["concepts"].append(concept)
     model.setdefault("derivationRules", []).append(
         {"id": rid, "target": {"kind": rule_kind, "ref": concept["id"]}, "source": source})
+    if rule_kind == "factType" and model.get("constraints"):
+        # What the definition is keyed by, so the rest of the compiler knows the traversal
+        # into it cannot multiply. A fact population is a set, so the whole tuple is always
+        # unique; and where the definition groups -- `LIST h, orders ... GROUPED BY h` --
+        # the grouping keys are a key, which is what makes `Hub has FebFinished` functional
+        # rather than something the fan-out check has to be suspicious of.
+        roles = [r["id"] for r in concept["roles"]]
+        keys = [roles]
+        grouped = [c for c in blocks[0].get("calculations", [])
+                   if isinstance(c.get("aggregation"), dict)
+                   and c["aggregation"].get("context") not in (None, "universal")]
+        contexts = {tuple(sorted(c["aggregation"]["context"])) for c in grouped
+                    if all(isinstance(x, str) for x in c["aggregation"]["context"])}
+        if grouped and len(contexts) == 1 and len(contexts) == len(
+                {tuple(sorted(map(str, c["aggregation"]["context"]))) for c in grouped}):
+            by = set(contexts.pop())
+            reached = [r for r, p in zip(roles, listed)
+                       if p["source"].get("kind") == "node" and p["source"]["node"] in by]
+            if len(reached) == len(by) and reached != roles:
+                keys.insert(0, reached)
+        for i, seq in enumerate(keys):
+            model.setdefault("constraints", []).append(
+                {"id": "uc.%s.%d" % (name, i), "kind": "uniqueness", "roleSequences": [seq]})
     return model
 
 

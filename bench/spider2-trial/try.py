@@ -9,6 +9,7 @@ cell as text, column names and column order ignored -- so a pass means the numbe
 and says nothing about presentation.
 
     try.py <instance_id> --query "<conquer>" [--sql] [--rows N]
+    try.py --all                       re-run every attempt in attempts.json and score it
 """
 
 import argparse
@@ -65,13 +66,59 @@ def cell_text(v):
         return s
 
 
+def score(instance_id, query):
+    """(matched file or None, rows produced, error). The whole attempt, no printing."""
+    t = task(instance_id)
+    db = DB_FILE.get(t["db"], t["db"])
+    path = os.path.join(DBS, db + ".sqlite")
+    if not os.path.exists(path):
+        return None, 0, "no database %s.sqlite" % db
+    model = json.load(open(os.path.join(MODELS, "%s.ccm.json" % db)))
+    try:
+        _, statement, params = driver.transpile(model, query)
+    except Exception as e:                                        # noqa: BLE001
+        return None, 0, "%s: %s" % (type(e).__name__, str(e)[:140])
+    conn = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+    conn.text_factory = lambda b: b.decode("utf-8", "replace")
+    try:
+        got = conn.execute(statement, params).fetchall()
+    except sqlite3.Error as e:
+        return None, 0, "sqlite: %s" % e
+    mine = sorted(tuple(cell_text(c) for c in r) for r in got)
+    for name, _header, rows in accepted(instance_id):
+        if rows == mine:
+            return name, len(got), None
+    return None, len(got), None
+
+
+def run_all():
+    """Every recorded attempt, re-scored. The point of recording them is that a change to the
+    compiler or to the reverse engineering can be checked against real questions in seconds."""
+    attempts = json.load(open(os.path.join(HERE, "attempts.json")))
+    matched = 0
+    for a in attempts:
+        name, rows, err = score(a["instance_id"], a["query"])
+        if name:
+            matched += 1
+        print("%-6s %-10s %-52s %s"
+              % ("MATCH" if name else "no", a["instance_id"], a["note"][:52],
+                 err or ("%s, %d row(s)" % (name or "no accepted set", rows))))
+    print("\n%d of %d attempts match an accepted result set" % (matched, len(attempts)))
+    return 0 if matched == len(attempts) else 1
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("instance_id")
-    p.add_argument("--query", required=True)
+    p.add_argument("instance_id", nargs="?")
+    p.add_argument("--query")
+    p.add_argument("--all", action="store_true", help="re-run every attempt in attempts.json")
     p.add_argument("--sql", action="store_true", help="print the emitted SQL")
     p.add_argument("--rows", type=int, default=5, help="how many result rows to show")
     args = p.parse_args(argv)
+    if args.all:
+        return run_all()
+    if not args.instance_id or not args.query:
+        p.error("give an instance id and --query, or --all")
 
     t = task(args.instance_id)
     db = DB_FILE.get(t["db"], t["db"])

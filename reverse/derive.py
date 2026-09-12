@@ -696,6 +696,13 @@ class Deriver:
                     "join in every query that walks it.")
 
     def run(self) -> Tuple[dict, Report]:
+        for name in getattr(self.catalog, "unreadable", []):
+            self.report.block(
+                "read", name,
+                "The source lists this, but describing it failed -- a view whose definition "
+                "no longer resolves against the tables it names. Nothing about it could be "
+                "read, so it is not in the model.",
+                "Fix or drop the view in the source schema. Everything else was read.")
         if self.infer:
             self.infer_foreign_keys()
         kinds = {}
