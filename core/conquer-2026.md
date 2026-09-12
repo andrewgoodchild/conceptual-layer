@@ -146,6 +146,32 @@ constant, or arithmetic, a call or a conditional over those. Each item lowers as
 of its own and the result is one row. A list with a name to bind still needs a path to bind it,
 and says so.
 
+## 11. A derivation rule scoped to one query
+
+**Weight: the one thing the Spider 2.0 trial found the language actually short of.**
+
+Three of the four visible-gold tasks written by hand went in on the first or second attempt,
+one of them a five-predicate filter across four joins. The fourth, `local309`, asks for the
+top driver *and* the top constructor of each year on one row, and there is nothing to say:
+`THE FIRST n PER x` gives either one, `THE LIST OF` gives both as nested bags, and nothing
+joins two whole grouped results. Roughly a third of the local slice wants a pipeline of that
+shape; `local210` wants two monthly counts compared.
+
+§6.11 already names an intermediate and the emitter already renders one as a common table
+expression. §6.9's macros are substitution, which composes text and not queries. What is
+missing is only the ability to declare a rule without editing the model.
+
+**Change.** `DEFINE <Name> ::= <query>`, any number of them, before the query that uses them.
+`::=` is §6.11's own derivation operator with its left-hand side scoped to one query. The
+concept is shaped by what the definition lists: one thing makes a derived subtype of it, two
+or more a derived fact type whose verb is the name, and a computed column gets a value type
+of its own. A definition may be written in terms of an earlier one. Everything after that is
+the existing rule machinery, so a definition is emitted as a CTE, verbalised by FORML as
+`… IFF …`, and printed back by `--normalise` with the query it belongs to.
+
+The join key has to be a type the model has, which is the conceptual model asserting itself:
+an intermediate hangs off the schema rather than floating free.
+
 ## A probe into Spider 2.0, and what it says about the ceiling
 
 The weights above come from BIRD, whose gold queries average 31 tokens. Spider 2.0 is the
@@ -258,7 +284,7 @@ same gap the CTE measurement above points at from the other side.
 | 21 the leftmost operand of a disjunction | **done** — `[A OR OTHERWISE B]` was A AND B; every operand that only restricts is an alternative. Found by the metamorphic laws, which are now part of the suite |
 | 22 aggregate locality | **done** — an aggregate over a value the block repeats is refused, from ORM's uniqueness constraints, and the message names `[...]` as the fix. Malloy's name for it; the fan trap's. No line of the compiler had read the `constraints` array before. Finding 44 |
 | 23 §6.5 gathers a nested relation again | **done** — a side path the model allows to be many per junction comes back as a list, not as more rows, which is [HPW93]'s definition; the report flattened it only because SQL-92 could not. `THE LIST OF` is the group function it lowers to, and it carries its own `ORDERED WITH … THE FIRST n`: top-n-per-group with no window function. Finding 45 |
-| 27 a query-level named intermediate | **not built.** The one thing the Spider 2.0 trial showed the language actually needs: a way to name a whole grouped result and use it, so two of them can sit on one row. §6.11 names one in the *model* and §6.9's macros are substitution, neither of which composes a query. About a third of the local slice wants it |
+| 27 a query-level named intermediate | **done** — `DEFINE <Name> ::= <query>` before the query: §6.11's derivation operator scoped to one query, so two grouped results can sit on one row. No new machinery below the parser; a definition is a rule, and a rule was already a CTE. Answers Spider 2.0's `local210` exactly |
 | 24 a schema may not shadow the language | **done** — an n-ary reading contributed `and` as a verb part and ate the `AND` of every `AND ALSO`. A verb part that is a keyword phrase is no longer registered, and each further role of an n-ary gets a verb part of its own. Found by the Spider 2.0 trial; finding 46 |
 | 25 an undeclared column type is read from the data | **done** — rule 6c. SQLite allows a column with no type; calling it text made every filter on it compare a string with a number and match nothing. Finding 47 |
 | 26 a bracket keeps its disjunction | **done** — `[A] [B OR OTHERWISE C]` meant `(A AND B) OR C`. Finding 48, the half of finding 41 that fix did not reach |

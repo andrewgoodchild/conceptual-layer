@@ -472,3 +472,30 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     out of scope. Writing the `WHERE` after the aggregate instead compiles and answers the
     question. No fixture query reproduces the shape, so this one is pinned by the trial rather
     than by the suite.
+
+50. **Nothing composed two grouped results, and §6.11 had been able to all along.** The
+    Spider 2.0 trial's residue (`../spider2-trial/`): `local210` wants February's and March's
+    finished-order counts per hub compared, `local309` wants the top driver and the top
+    constructor of each year on one row. Both are "a CTE joined to a CTE", and ConQuer had
+    `THE FIRST n PER x` for either half, `THE LIST OF` for both as nested bags, and nothing
+    for the join. Meanwhile §6.11's derivation rules name an intermediate *in the model* and
+    the emitter has always rendered one as a common table expression -- including one whose
+    body is grouped and limited, which nothing had ever tried. **Built**: `DEFINE <Name> ::=
+    <query>` before the query, using §6.11's own `::=` with its left-hand side scoped to one
+    query. The concept is shaped by what the definition lists (one thing a subtype, two or
+    more a fact type read `has <Name>`, a computed column a value type of its own) and
+    everything after that is the existing rule machinery. `local210` now matches gold exactly.
+
+    The lesson is the one this file keeps recording from the other direction. Three defects
+    earlier this week were things the compiler did that it should not; this is a thing it
+    could do and nobody had asked it to. Before inventing a construct, check what the report
+    already has: the whole change below the parser is a function that builds a concept.
+
+    Two limits worth stating. The join key has to be a type the model has -- an intermediate
+    hangs off the schema rather than floating free, so a key that is a computed value has
+    nothing to hang on. And `local309` is still not expressible on that model, because
+    `Race has Season` is ambiguous between `races` and the denormalised `races_ext`: rule 10
+    reads an adjective off the foreign key to tell two *binary* fact types apart and
+    `races_ext` is ternary, so it keeps the generic reading. The compiler refuses loudly and
+    names both fact types, which is right, but the question cannot be asked. That is the next
+    reverse-engineering job, not a language one.

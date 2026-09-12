@@ -67,6 +67,7 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `THE FIRST n` / `THE TOP n` / `… AFTER m` | **new** — no ConQuer-92 counterpart | a row limit, with `AFTER m` as the offset. §6.13 defines only Ω, which sorts and no more; `HEAD`/`TAIL` are sort keys, not a count. Sited on the `LIST` statement beside the ordering, outside the algebra, because a bag has no first element until something orders it. `--explain` calls a limit with no ordering a **risk** and one over a possibly-tied ordering a **caution** |
 | `UNITED WITH` / `INTERSECTED WITH` / `MINUS` | §6.2, the CCM's `SetExpr` | over whole queries: `(LIST a FROM …) UNITED WITH (LIST a FROM …)`, or two bare paths listing head and tail. Same arity on both sides; ordered and limited as a whole by a listed name; a chain associates left |
 | macros `α(E1, …)` | **§6.9**, `macros` in the model | a named abbreviation of a scalar, a condition or a path, expanded by substitution before parsing goes on, never recursive. `--normalise` shows the expansion; `--explain` says what stood for what |
+| `DEFINE <Name> ::= <query>` before the query | **new**, `conquer-2026.md` §11 | a §6.11 derivation rule scoped to one query: name a whole result and walk it as though the model declared it. One thing listed makes a **subtype**, two or more a **fact type** read `has <Name>`. Emitted as a common table expression, like any derived concept. This is what lets two grouped results sit on one row — see *Composition* below |
 | derived fact types and subtypes | **§6.11**, `derivationRules` in the model | `f(p1:a1,…) ::= P` written as `LIST a1,… FROM P`; `t ::= P` as the path whose heads are the population. Walked like any reading, emitted as a common table expression, verbalised by FORML as `… IFF …`. A rule may name its own target: **recursion**, the restriction the report parked "until SQL-3", as `WITH RECURSIVE` over the `UNITED WITH` the rule writes |
 | `LIST e1, e2, …` with no `FROM` | **new**, `conquer-2026.md` §10 | several whole-query values in one row — two counts, three differences. Every item must be closed (an aggregate, a constant, arithmetic over those); a name to bind still needs a path. The blind pilot found two questions with no other way to say it |
 | `Q1 [AS a] [VIA x], … EACH P` | §6.5 confluence | gathers side values onto the base path. The base after `EACH` is required; each element before it is kept when absent. Elements are a bare type (`Budget VIA g`) or verb-led (`has Salary AS s`); the dangling-verb form needs an inverse reading. An element the model allows to be **many per junction** comes back as a nested list rather than splitting the row — see *Nesting* below; one that is at most one per junction is the report's ⟕, a left outer join |
@@ -194,6 +195,52 @@ because a fact type pinned that way pins what it leads to. `MINIMUM` and `MAXIMU
 refused: repetition cannot change them. Nor is a `DISTINCT` aggregate, which says the
 repetition was meant to be dropped. A model that declares no uniqueness constraints at all
 has not said anything is many-to-one, and the check does not run.
+
+## Composition: `DEFINE`, a derivation rule for one query
+
+The Spider 2.0 trial (`bench/spider2-trial/`) found that expressibility was not what the
+language was short of — a five-predicate filter across four joins went in on the second
+attempt — but **composition**. Ask for the top driver *and* the top constructor of each
+year, on one row, and there is nothing to say: `THE FIRST n PER x` gives you either one,
+`THE LIST OF` gives you both as nested bags, and nothing joins two whole grouped results.
+
+§6.11 already names an intermediate, and the emitter already renders one as a common table
+expression. What was missing was a way to declare one without editing the model:
+
+```
+DEFINE FebFinished ::= LIST h, orders FROM Order [has OrderStatus: 'FINISHED']
+         [has OrderCreatedMonth: 2] has Store has Hub h
+         AND ALSO THE COUNT OF Order GROUPED BY h AS orders
+DEFINE MarFinished ::= … the same for month 3 …
+
+LIST i, n, f, m, p FROM Hub has HubId i AND ALSO Hub has HubName n
+     AND ALSO has FebFinished FebFinishedOrders f
+     AND ALSO has MarFinished MarFinishedOrders m
+     AND ALSO round((m - f) * 100 / f, 2) AS p
+     WHERE p > 20 ORDERED WITH p DESCENDING
+```
+
+Two `WITH` clauses and a join, and it answers Spider 2.0's `local210` exactly. The rules are
+the report's, not new machinery: what a `DEFINE` adds is a concept shaped by what the query
+lists, and then `lower_rules` treats it like any rule in the model.
+
+- **One thing listed** makes a derived **subtype** of that thing: `DEFINE BigEarner ::= LIST e
+  FROM Employee e has EmployeeSalary s WHERE s > 150000`, then `BigEarner has EmployeeName n`.
+- **Two or more** make a derived **fact type** whose verb is the name: `DEFINE TopEarner ::=
+  LIST d, e FROM …`, then `Department has TopEarner has EmployeeName a`. A bare path with no
+  `LIST` defines the relation of its two ends.
+- A listed thing that is **computed** rather than reached gets a value type of its own, named
+  `<Name><Column>` — `FebFinishedOrders` above. Name the listed column well and the query
+  reads well.
+- A definition may be written in terms of an earlier one, so a chain of stages composes.
+- `--explain` reports each one as the derivation rule it is, in FORML: *"TopEarner is derived
+  (§6.11): Department d has TopEarner Employee e IFF …"*. `--normalise` prints the
+  definitions back with the query, because a normal form that dropped them would not be a
+  query anyone could run.
+
+The join key has to be something the model has a type for. That is not a limitation so much
+as the conceptual model asserting itself: an intermediate hangs off the schema, it does not
+float free, and if your key is a computed value there is nothing to hang it on.
 
 ## Nesting: §6.5 as [HPW93] meant it
 

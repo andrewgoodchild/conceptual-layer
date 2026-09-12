@@ -109,6 +109,18 @@ QUERY_CASES = [
   "LIST d, t FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b "
   "AND ALSO is of Employee e AND ALSO THE AVERAGE b GROUPED BY d AS t", ParseError,
   "matches without joining"),
+ # §11's query-local derivation rules
+ ("DEFINE with a name the model already uses",
+  "DEFINE Employee ::= LIST e FROM Employee e LIST n FROM Employee has EmployeeName n",
+  ParseError, "already has something called that"),
+ ("DEFINE with nothing after it",
+  "DEFINE X ::= LIST e FROM Employee e", ParseError, "nothing asks anything of it"),
+ ("DEFINE with no ::=",
+  "DEFINE X LIST e FROM Employee e LIST e FROM Employee e", ParseError, "must be followed by ::="),
+ ("DEFINE whose body does not parse says which definition",
+  "DEFINE X ::= LIST e FROM Employe e LIST n FROM Employee has EmployeeName n",
+  ParseError, "in the definition of X"),
+
  ("counting rows a second fan-out multiplies",
   "LIST d, c FROM Department has DepartmentCode d AND ALSO is of Employee e "
   "AND ALSO is of Employee e2 AND ALSO THE COUNT OF e GROUPED BY d AS c", ParseError,

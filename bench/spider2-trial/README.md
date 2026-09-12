@@ -54,18 +54,41 @@ models. Three match a gold result set exactly.
 | local038 | Pagila | five filters over four joins, top 1 by count | **match** |
 | local039 | Pagila | a computed measure summed per group, top 1 | **match** |
 | local131 | EntertainmentAgency | three conditional counts pivoted per row, zeros kept | **match** |
+| local210 | delivery_center | two grouped counts compared: a CTE joined to a CTE | **match** |
 | local309 | f1 | top 1 *per year*, for a driver **and** a constructor, in one row | partial |
 
-`local309` is the interesting failure. The per-year top 1 is exactly what `THE FIRST 1 PER y`
-is for, and it agrees with gold on **73 of 75 years** (the two it differs on, 1964 and 1988,
-are years where the championship and the raw points total disagree, and gold is not computing
-a raw sum either). What ConQuer cannot do is put the driver answer and the constructor answer
-on one row: they are two independent groupings of the same table, and the language has no way
-to join two whole grouped queries. `THE LIST OF` gathers both, but as nested bags, which is a
-different result shape from the one the task accepts.
+The first pass through these four settled what the gap actually is. It is **not**
+expressibility -- three went in on the first or second attempt, one of them a five-predicate
+filter across four joins -- it is **composition**. `local210` and `local309` both want two
+whole grouped results side by side, and `THE FIRST n PER x` gives you either one while
+`THE LIST OF` gives you both as nested bags.
 
-That is the honest shape of the gap. It is not that the questions are too hard to express --
-three of four went in on the first or second attempt, one of them a five-predicate filter --
-it is that Spider 2.0 asks for **pipelines**, and ConQuer-92 has no query-level named
-intermediate. `core/conquer-2026.md` has the measurement: of the 20 visible golds that use
-CTEs, 13 chain, so about a third of the slice needs a construct that is not there.
+§6.11 already names an intermediate and the emitter already renders one as a common table
+expression, so the fix was to let a query declare a rule without editing the model:
+**`DEFINE <Name> ::= <query>`**, `conquer-2026.md` §11. `local210` now matches gold exactly --
+two monthly counts per hub, joined, compared:
+
+```
+DEFINE FebFinished ::= LIST h, orders FROM Order [has OrderStatus: 'FINISHED']
+         [has OrderCreatedMonth: 2] has Store has Hub h
+         AND ALSO THE COUNT OF Order GROUPED BY h AS orders
+DEFINE MarFinished ::= … the same for month 3 …
+
+LIST i, n, f, m, p FROM Hub has HubId i AND ALSO Hub has HubName n
+     AND ALSO has FebFinished FebFinishedOrders f
+     AND ALSO has MarFinished MarFinishedOrders m
+     AND ALSO round((m - f) * 100 / f, 2) AS p
+     WHERE p > 20 ORDERED WITH p DESCENDING
+```
+
+`local309` is still partial, and for a different reason than it looked. The per-year top 1 is
+exactly what `THE FIRST 1 PER y` is for and it agrees with gold on **73 of 75 years** (1964 and
+1988 are years where the championship and the raw points total disagree, and gold is not
+computing a raw sum either). Composing the two halves needs them joined on Season -- and in
+this model **`Race has Season` is ambiguous**, because `races` and the denormalised
+`races_ext` both connect Race to Season and both carry the generic reading. Rule 10
+disambiguates two binary fact types between the same pair by reading an adjective off the
+foreign key column; `races_ext` is ternary, so it is outside that rule. The compiler refuses
+loudly and says which two fact types it cannot tell apart, which is the right behaviour, but
+it means the question cannot be asked of this model. That is a reverse-engineering gap, not a
+language one, and it is the honest residue of the trial.

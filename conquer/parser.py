@@ -362,7 +362,7 @@ PHRASES = sorted(
     | set(UNLOWERED)
     | {"LIST", "FROM", "WHERE", "NOT", "SOME", "DISTINCT", "ONLY", "ORDERED WITH", "ORDERED",
        "ASCENDING", "DESCENDING", "GROUPED BY", "EACH", "AS", "VIA", "OPTIONALLY",
-       "THE FIRST", "THE TOP", "AFTER", "THEN", "ELSE", "PER",
+       "THE FIRST", "THE TOP", "AFTER", "THEN", "ELSE", "PER", "DEFINE",
        "THE", "A", "AN", "AND"},
     key=lambda p: (-len(p.split()), -len(p)))
 KEYWORD_PHRASES = frozenset(PHRASES)
@@ -773,6 +773,30 @@ class Parser:
         if not self.eof():
             raise ParseError("unconsumed input near %r" % self._context())
         return q
+
+    def parse_definition(self) -> Optional[str]:
+        """`DEFINE <Name> ::=`, consumed; the name, or None if that is not what is here.
+
+        conquer-2026.md §11. §6.11's derivation operator is `::=`, and this is that operator
+        with its left-hand side scoped to one query: what follows names a result the query
+        may then walk as though the model declared it. Only the header is parsed here,
+        because the body has to be parsed against a lexicon that already knows the
+        definitions before it.
+        """
+        if not self.try_phrase("DEFINE"):
+            return None
+        t = self.peek()
+        if t is None or t.kind != "word":
+            raise ParseError("DEFINE must be followed by a name for what is being defined")
+        name = t.text
+        self.i += 1
+        for ch in (":", ":", "="):
+            tok = self.peek()
+            if tok is None or tok.kind != "punct" or tok.text != ch:
+                raise ParseError("DEFINE %s must be followed by ::= and then a query that "
+                                 "lists what it holds" % name)
+            self.i += 1
+        return name
 
     def parse_subquery(self) -> SubQuery:
         """`( LIST ... )` -- the opening parenthesis already consumed."""

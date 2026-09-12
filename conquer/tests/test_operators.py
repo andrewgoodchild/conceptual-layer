@@ -885,6 +885,42 @@ CASES = [
  ("EACH  a bare type with no connecting fact type is refused",
   "LIST n, b FROM DepartmentBudget AS b EACH Employee has EmployeeName n",
   refuses("no fact type connects")),
+ # -- conquer-2026 §11: a derivation rule scoped to one query ---------------------------
+ # §6.11 already names an intermediate and the emitter already renders one as a CTE; DEFINE
+ # is that without editing the model. It is what the Spider 2.0 trial found the language
+ # actually short of: two grouped results that have to sit on one row.
+ ("DEFINE  two grouped intermediates on one row, which nothing else could say",
+  "DEFINE TopEarner ::= LIST d, e FROM Employee e [has EmployeeSalary s] has Department d "
+  "ORDERED WITH s DESCENDING THE FIRST 1 PER d "
+  "DEFINE FirstHired ::= LIST d, e FROM Employee e [has EmployeeHired h] has Department d "
+  "ORDERED WITH h ASCENDING THE FIRST 1 PER d "
+  "LIST c, a, b FROM Department has DepartmentCode c "
+  "AND ALSO has TopEarner has EmployeeName a AND ALSO has FirstHired has EmployeeName b",
+  same_as("SELECT d.dept_code, "
+          "(SELECT e.emp_name FROM employee e WHERE e.dept_code = d.dept_code "
+          " AND e.salary IS NOT NULL ORDER BY e.salary DESC LIMIT 1), "
+          "(SELECT e.emp_name FROM employee e WHERE e.dept_code = d.dept_code "
+          " ORDER BY e.hired ASC LIMIT 1) FROM department d")),
+ ("DEFINE  each definition is a common table expression",
+  "DEFINE TopEarner ::= LIST d, e FROM Employee e [has EmployeeSalary s] has Department d "
+  "ORDERED WITH s DESCENDING THE FIRST 1 PER d "
+  "LIST c, a FROM Department has DepartmentCode c AND ALSO has TopEarner has EmployeeName a",
+  sql_has("WITH \"TopEarner\"")),
+ ("DEFINE  one thing listed is a subtype, walked like any other",
+  "DEFINE BigEarner ::= LIST e FROM Employee e has EmployeeSalary s WHERE s > 150000 "
+  "LIST n FROM BigEarner has EmployeeName n",
+  same_as("SELECT emp_name FROM employee WHERE salary > 150000")),
+ ("DEFINE  a bare path defines the relation of its two ends",
+  "DEFINE Named ::= Employee has EmployeeName "
+  "LIST n FROM Employee has Named EmployeeName n",
+  same_as("SELECT DISTINCT emp_name FROM employee WHERE emp_name IS NOT NULL")),
+ ("DEFINE  a definition may be written in terms of an earlier one",
+  "DEFINE BigEarner ::= LIST e FROM Employee e has EmployeeSalary s WHERE s > 150000 "
+  "DEFINE BigDept ::= LIST d FROM BigEarner has Department d "
+  "LIST c FROM BigDept has DepartmentCode c",
+  same_as("SELECT DISTINCT dept_code FROM employee WHERE salary > 150000 "
+          "AND dept_code IS NOT NULL")),
+
  ("IF  the conditional descriptor is refused",
   "IF Employee has EmployeeSalary > 100000 THEN Employee has EmployeeName",
   refuses("conditional descriptor")),

@@ -18,6 +18,7 @@ The pipeline is the one in core/README.md:
 """
 
 import argparse
+import copy
 import json
 import os
 import sqlite3
@@ -32,6 +33,42 @@ import sql as sql_mod          # noqa: E402
 import verbalise as verb_mod   # noqa: E402
 
 
+def expand_definitions(model, text, lexicon=None):
+    """Take `DEFINE <Name> ::= <query>` off the front, adding each to a copy of the model.
+
+    Returns (model, the query that is left, lexicon). Costs nothing when there is no DEFINE,
+    which is every query in the corpus and every query in the suite.
+
+    Each definition is parsed against a lexicon that already knows the ones before it, so a
+    definition may be written in terms of an earlier one. That is also why the body is
+    located by parsing rather than by splitting the text: only the parser knows where a
+    query ends.
+    """
+    if "DEFINE" not in text:
+        return model, text, lexicon, []
+    model = copy.deepcopy(model)                 # the caller's model is not ours to extend
+    lexicon, defined = None, []
+    while True:
+        lexicon = lexicon or parser_mod.Lexicon(model)
+        p = parser_mod.Parser(lexicon, text)
+        name = p.parse_definition()
+        if name is None:
+            return model, text, lexicon, defined
+        start = p.toks[p.i].pos if p.i < len(p.toks) else len(text)
+        try:
+            p._parse_query_parts()
+        except parser_mod.ParseError as e:
+            raise type(e)("in the definition of %s: %s" % (name, e))
+        end = p.toks[p.i].pos if p.i < len(p.toks) else len(text)
+        lower_mod.define(model, name, text[start:end], lexicon)
+        defined.append(name)
+        text, lexicon = text[end:], None
+        if not text.strip():
+            raise parser_mod.ParseError(
+                "%s is defined but nothing asks anything of it; a DEFINE comes before the "
+                "query that uses it" % name)
+
+
 def transpile(model, text, lexicon=None, emitter=None):
     """Text to (block, SQL, parameters).
 
@@ -39,6 +76,9 @@ def transpile(model, text, lexicon=None, emitter=None):
     builds the indexes once. Without them a single query used to build two Lexicons and an
     Emitter, all over the same model.
     """
+    extended, text, lexicon, _ = expand_definitions(model, text, lexicon)
+    if extended is not model:
+        model, emitter = extended, None          # the definitions changed the model
     lexicon = lexicon or parser_mod.Lexicon(model)
     lower_mod.lower_rules(model, lexicon)          # section 6.11, once per model
     ast = parser_mod.Parser(lexicon, text).parse_query()
@@ -139,14 +179,27 @@ def render_rows(cursor, limit=None):
 
 def normalise(model, text, lexicon=None):
     """Text to the report's section 8 normal form: what the compiler understood, in ConQuer."""
+    model, text, lexicon, defined = expand_definitions(model, text, lexicon)
     lexicon = lexicon or parser_mod.Lexicon(model)
+    lower_mod.lower_rules(model, lexicon)
+    parts = []
+    for name in defined:
+        # the rule's body, already lowered: the normal form has to carry the definitions or
+        # it is not a query anyone could run
+        rule = next(r for r in model["derivationRules"] if r["id"] == "rule." + name)
+        parts.append("DEFINE %s ::= %s" % (name, norm_mod.to_conquer(rule["body"], lexicon)))
     ast = parser_mod.Parser(lexicon, text).parse_query()
-    return norm_mod.to_conquer(lower_mod.lower(model, ast, lexicon), lexicon)
+    parts.append(norm_mod.to_conquer(lower_mod.lower(model, ast, lexicon), lexicon))
+    return " ".join(parts)
 
 
 def interpret(model, text, lexicon, as_json=False):
     """Return (rendered report, risk count), or (None, 0) if it will not parse."""
-    interp = verb_mod.explain(model, text, lexicon)
+    # `explain` reads the query, `normalise` reads the whole thing: a definition is already
+    # reported by the §6.11 machinery, as the rule it is, but the normal form has to carry it
+    extended, body, lex, _ = expand_definitions(model, text, lexicon)
+    interp = verb_mod.explain(extended, body, lex or lexicon)
+    interp.query = text
     try:
         interp.normalised = normalise(model, text, lexicon)
     except (parser_mod.ParseError, sql_mod.SqlError):

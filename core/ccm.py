@@ -47,9 +47,19 @@ class Index:
 
         for c in model.get("concepts", []):
             self.concepts[c["id"]] = c
-            self.by_name.setdefault(c["name"].casefold(), c["id"])
-            for alias in c.get("aliases", []):
-                self.by_name.setdefault(alias.casefold(), c["id"])
+            # A derived fact type is a relationship, not an object type: nothing can be an
+            # instance of it, so naming it where a type goes is meaningless, and registering
+            # the name costs something real. `match_verb` backs off a hyphen-bound adjective
+            # that is also a type name (rule 10's `has manager` vs the Manager subtype), so a
+            # derived fact type called TopEarner made `has TopEarner-` unreachable: the verb
+            # lost to its own name. Objectified is the exception -- there the name IS an
+            # object type, which is what objectification means.
+            nameable = not (c["kind"] == "fact" and c.get("derivation")
+                            and not c.get("isObjectified"))
+            if nameable:
+                self.by_name.setdefault(c["name"].casefold(), c["id"])
+                for alias in c.get("aliases", []):
+                    self.by_name.setdefault(alias.casefold(), c["id"])
             for r in c.get("roles", []):
                 self.roles[r["id"]] = r
                 self.role_owner[r["id"]] = c["id"]

@@ -214,18 +214,20 @@ def normalise(model, lexicon, text):
 def round_trip(model, conn, lexicon, emitter, query):
     """(ok, detail): compile, normalise, recompile, compare rows; then check the fixed point."""
     row = lambda r: tuple("" if v is None else str(v) for v in r)
-    block, statement, params = driver.transpile(model, query, lexicon, emitter)
+    _, statement, params = driver.transpile(model, query, lexicon, emitter)
     want = sorted(row(r) for r in conn.execute(statement, params).fetchall())
-    text = norm_mod.to_conquer(block, lexicon)
+    # `driver.normalise`, not `to_conquer` on the block: a query may define things for its
+    # own duration (§11) and the normal form has to carry those, or it is not a query
+    text = driver.normalise(model, query, lexicon)
     try:
-        block2, statement2, params2 = driver.transpile(model, text, lexicon, emitter)
+        _, statement2, params2 = driver.transpile(model, text, lexicon, emitter)
     except (parser_mod.ParseError, sql_mod.SqlError) as e:
         return False, "normalised form does not compile: %s\n        %s" % (e, text)
     got = sorted(row(r) for r in conn.execute(statement2, params2).fetchall())
     if got != want:
         return False, "normalised form gives %d rows, original %d\n        %s" % (
             len(got), len(want), text)
-    again = norm_mod.to_conquer(block2, lexicon)
+    again = driver.normalise(model, text, lexicon)
     if again != text:
         return False, "not a fixed point:\n        %s\n        %s" % (text, again)
     return True, text

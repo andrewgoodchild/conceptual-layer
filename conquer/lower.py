@@ -1287,6 +1287,87 @@ class Lowering:
         return as_value(t)
 
 
+def define(model: dict, name: str, source: str, lexicon) -> dict:
+    """`DEFINE <Name> ::= <query>`: a §6.11 derivation rule scoped to one query.
+
+    conquer-2026.md §11. The trial on Spider 2.0 found that expressibility was not what the
+    language was short of -- a five-predicate filter over four joins went in on the second
+    attempt -- but *composition*: `local309` wants the top driver and the top constructor of
+    each year side by side on a row, and nothing joined two whole grouped results. §6.11
+    already names an intermediate and the emitter already renders one as a common table
+    expression; what was missing was a way to declare one without editing the model.
+
+    So this adds no new machinery. It reads what the query lists, gives the result a concept
+    of the right shape, and hands it to `lower_rules` like any other rule:
+
+        one thing listed     a derived *subtype* of that thing -- `DEFINE BigSpender ::=
+                             LIST c FROM Customer c ...`, then `BigSpender has ...`
+        two or more          a derived *fact type* read `<Name>` -- `DEFINE TopEarner ::=
+                             LIST d, e FROM ...`, then `Department has TopEarner has ...`
+
+    A listed thing that is computed rather than reached gets a value type of its own, because
+    the point of an intermediate is often the computed column.
+    """
+    if name.casefold() in lexicon.by_name:
+        raise ParseError("DEFINE %s: the model already has something called that" % name)
+    try:
+        ast = cq.Parser(lexicon, source).parse_query()
+        probe = lower(model, ast, lexicon, prefix="def.%s.p." % name)
+    except ParseError as e:
+        raise ParseError("in the definition of %s: %s" % (name, e))
+    blocks = probe["operands"] if probe.get("nodeType") == "setExpr" else [probe]
+    listed = blocks[0].get("projections", [])
+    if not listed:
+        raise ParseError("DEFINE %s lists nothing, so there is no result to name" % name)
+
+    concept_of = {n["id"]: n["concept"] for b in blocks for n in b.get("nodes", [])}
+    players, new_value_types = [], []
+    for p in listed:
+        src = p["source"]
+        cid = concept_of.get(src["node"]) if src.get("kind") == "node" else None
+        if cid is None:
+            # a computed column: nothing in the model is its type, so give it one
+            cid = "vt.%s.%s" % (name, p["name"])
+            new_value_types.append({"id": cid, "name": "%s%s" % (name, p["name"].capitalize()),
+                                    "kind": "value", "dataType": {"name": "text"}})
+        players.append((p["name"], cid))
+
+    rid = "rule." + name
+    if len(players) == 1:
+        target = players[0][1]
+        kind = model_kind(model, target)
+        if kind == "fact":
+            raise ParseError("DEFINE %s lists one thing and it is a relationship, which has "
+                             "no instances to be a subtype of; list what it relates" % name)
+        concept = {"id": "%s.%s" % ("et" if kind == "entity" else "vt", name), "name": name,
+                   "kind": kind, "supertypes": [target], "derivation": rid}
+        rule_kind = "subtype"
+    else:
+        roles = [{"id": "r.%s.%s" % (name, label), "player": cid, "isMandatory": False}
+                 for label, cid in players]
+        # the defined name is the verb, as rule 10 spells a bound adjective; every role past
+        # the second gets a verb part of its own, as an n-ary reading does
+        text = "{0} has %s- {1}" % name + "".join(
+            " and has %s- {%d}" % (players[i][0], i) for i in range(2, len(players)))
+        concept = {"id": "ft." + name, "name": name, "kind": "fact", "roles": roles,
+                   "readings": [{"text": text, "roleSequence": [r["id"] for r in roles]}],
+                   "derivation": rid}
+        rule_kind = "factType"
+
+    model["concepts"].extend(new_value_types)
+    model["concepts"].append(concept)
+    model.setdefault("derivationRules", []).append(
+        {"id": rid, "target": {"kind": rule_kind, "ref": concept["id"]}, "source": source})
+    return model
+
+
+def model_kind(model, cid):
+    for c in model.get("concepts", []):
+        if c["id"] == cid:
+            return c["kind"]
+    return "entity"
+
+
 def lower_rules(model: dict, lexicon=None) -> list:
     """Section 6.11: derivation rules, from their ConQuer text to the CCM's QueryExpr.
 
