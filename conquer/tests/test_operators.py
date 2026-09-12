@@ -269,6 +269,31 @@ CASES = [
   "LIST d, c FROM Employee e has Department has DepartmentCode d "
   "AND ALSO THE COUNT OF e GROUPED BY d AS c", sql_has("AS \"c\"")),
 
+ # -- aggregate locality (Malloy's name for it; ORM's uniqueness constraints decide it) ----
+ # Joining the employees repeats each department's budget, so SUM over that join is the
+ # department's budget times its headcount. The refusal is in test_errors.py; here is what
+ # the language offers instead, and that the forms which cannot be wrong are left alone.
+ ("locality  the bracket is the fix: a semijoin cannot multiply",
+  "LIST d, t FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b "
+  "AND ALSO [is of Employee] AND ALSO THE SUM OF b GROUPED BY d AS t",
+  same_as("SELECT dept_code, budget FROM department d WHERE budget IS NOT NULL "
+          "AND EXISTS (SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code)")),
+ ("locality  MAXIMUM is unchanged by repetition, so it is not refused",
+  "LIST d, m FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b "
+  "AND ALSO is of Employee e AND ALSO THE MAXIMUM b GROUPED BY d AS m",
+  same_as("SELECT dept_code, budget FROM department d WHERE budget IS NOT NULL "
+          "AND EXISTS (SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code)")),
+ ("locality  a DISTINCT aggregate says the repetition was meant to be dropped",
+  "LIST d, c FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b "
+  "AND ALSO is of Employee e AND ALSO THE DISTINCT COUNT OF b GROUPED BY d AS c",
+  same_as("SELECT dept_code, 1 FROM department d WHERE budget IS NOT NULL "
+          "AND EXISTS (SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code)")),
+ ("locality  aggregating over the fan-out itself is what it is for",
+  "LIST d, c FROM Department has DepartmentCode d AND ALSO is of Employee e "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c",
+  same_as("SELECT dept_code, COUNT(*) FROM employee WHERE dept_code IS NOT NULL "
+          "GROUP BY dept_code")),
+
  # -- section 6.3 scalar expressions, and B.5's scalar-expression LIST ----------
  ("scalar  a / b in a projection",
   "LIST n, s / 12 FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
@@ -797,13 +822,35 @@ CASES = [
  ("EACH  verb-led element, gathered from the junction's side",
   "LIST n, s FROM has EmployeeSalary AS s EACH Employee has EmployeeName n",
   same_as("SELECT e.emp_name, e.salary FROM employee e")),
- ("EACH  the gathered value is outer-joined, the base is not",
+ # A side path that can be many per junction is gathered as a NESTED relation, which is
+ # what §6.5 meant in [HPW93] before ConQuer-92 flattened it -- and the report says it did
+ # that only "since SQL-92 is not able to deal with nested relations". An employee with two
+ # assignments is one employee with two hours, not two employees; flattening repeated the
+ # name, and repeated every other gathered value and any aggregate beside it.
+ ("EACH  a gathered value that can be many comes back nested, not as more rows",
   "LIST n, h FROM has Assignment has AssignmentHours AS h EACH Employee has EmployeeName n",
-  same_as("SELECT e.emp_name, a.hours FROM employee e "
-          "LEFT JOIN assignment a ON a.emp_nr = e.emp_nr")),
- ("EACH  and the SQL says so",
+  same_as("SELECT e.emp_name, (SELECT json_group_array(a.hours) FROM assignment a "
+          "WHERE a.emp_nr = e.emp_nr) FROM employee e")),
+ ("EACH  so every employee is one row, assignments or not",
   "LIST n, h FROM has Assignment has AssignmentHours AS h EACH Employee has EmployeeName n",
-  sql_has("LEFT JOIN")),
+  rows(6)),
+ ("EACH  and an employee with no assignment gathers the empty bag, not null",
+  "LIST n, h FROM has Assignment has AssignmentHours AS h EACH Employee has EmployeeName n "
+  "AND ALSO has EmployeeName: 'Betty Holberton'",
+  same_as("SELECT 'Betty Holberton', '[]'")),
+ ("EACH  a gathered value the model makes functional is still flattened",
+  "LIST n, s FROM has EmployeeSalary AS s EACH Employee has EmployeeName n",
+  sql_has_count("JSON_GROUP_ARRAY", 0)),
+ ("EACH  a nested element takes an order and a cut of its own",
+  "LIST n, h FROM has Assignment has AssignmentHours AS h ORDERED WITH h DESCENDING "
+  "THE FIRST 1 EACH Employee has EmployeeName n",
+  same_as("SELECT e.emp_name, (SELECT json_group_array(v) FROM "
+          "(SELECT a.hours AS v FROM assignment a WHERE a.emp_nr = e.emp_nr "
+          "ORDER BY a.hours DESC LIMIT 1)) FROM employee e")),
+ ("EACH  PER inside an element is refused: the element is already per junction",
+  "LIST n, h FROM has Assignment has AssignmentHours AS h ORDERED WITH h DESCENDING "
+  "THE FIRST 1 PER n EACH Employee has EmployeeName n",
+  refuses("already one bag per junction")),
  ("EACH  a bare type attaches by the one fact type between them",
   "LIST n, b FROM DepartmentBudget AS b VIA d EACH Employee has EmployeeName n "
   "AND ALSO has Department d",

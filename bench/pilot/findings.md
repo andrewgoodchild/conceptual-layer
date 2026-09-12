@@ -376,3 +376,49 @@ the answer) and 15 (correlated-aggregate timeouts) recurred; 15 is now fixed (36
     The write-up in `../README.md` now says so. Two lessons: run the control before writing
     the claim down, and a result that flatters the thing being built deserves the control
     first, not last.
+
+44. **The fan trap was never checked, and the model had always known how.** An aggregate in a
+    block that also joins a one-to-many leg is computed over the multiplied rows: one
+    department's budget summed once per employee. `--explain` cautioned about grain in
+    general terms and nothing refused anything, and no agent in the pilot ever read the
+    caution. Meanwhile all eleven reverse-engineered models carry ORM uniqueness constraints
+    -- 865 of 1584 roles are functional to enter -- and **no line of the compiler read the
+    `constraints` array at all**. Malloy's name for getting this right is aggregate
+    locality; MetricFlow prevents the same thing by refusing to join into a `foreign` entity.
+    **Built**: `Index.is_functional` and `Index.uniqueness` in `core/ccm.py`, and
+    `check_aggregate_locality` in `lower.py`, which refuses a sum, average, count or list
+    whose value the block repeats, and names `[...]` -- the semijoin ConQuer already had --
+    as the fix.
+
+    Two things the first version got wrong, both worth recording. Reading only *single-role*
+    uniqueness refuses correct queries: crossing a many-to-many fans out, but a constraint
+    spanning both roles of the associative fact type means one row per pair, so the count is
+    right. The test has to be "is this fact instance pinned by values the group already
+    fixes", run to a fixed point. The false positive was found by the metamorphic laws
+    within a minute of the check going in, which is the second time that file has caught
+    something no case would have. And the measured payoff is smaller than the pitch: across
+    the 616 distinct pilot queries, 337 blocks hold an aggregate, 30 of those also enter a
+    fan-out role, and **none of them trips the check** -- the corpus is unchanged, character
+    for character. The fan trap is real, cheap to refuse, and rare in this corpus, because
+    `[...]` and the sub-block promotion of an operand that binds nothing already cover most
+    shapes an author writes.
+
+45. **§6.5 was flattened for SQL-92's sake and nothing had revisited it.** The report says
+    so outright: "since SQL-92 is not able to deal with nested relations, we have changed
+    the definition slightly as opposed to the one used in [HPW93]". LISA-D's confluence
+    returned a nested relation; the flattened version is an outer join, which does not gather
+    an employee's two assignments onto the employee -- it turns the employee into two rows,
+    and repeats every other gathered value and every aggregate beside them. So the operator
+    whose whole job is "show it if it's there" was quietly multiplying the thing it gathered
+    onto. **Built**: a side path the model allows to be many per junction is gathered as a
+    nested relation again (`json_group_array`, one row per junction, the empty bag where
+    absent); one that is at most one per junction is flattened exactly as before. The same
+    functionality test as finding 44, pointed at the other place rows get multiplied.
+
+    It needed no new machinery in the emitter, which is the useful part: a nest is an
+    aggregate over a block, and aggregates over blocks already decorrelate into a grouped
+    derived table. What it needed was a group function whose result is a bag. `THE LIST OF`
+    is that, it is what a nested element reads back as under `--normalise`, and because a bag
+    is the only result an order or a cut means anything to, it carries its own `ORDERED WITH
+    ... THE FIRST n` -- which is top-n-per-group without a window function, and the shape
+    Spider 2.0 asks for over and over.

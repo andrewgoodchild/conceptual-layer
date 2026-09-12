@@ -162,6 +162,11 @@ class Aggregate:
     distinct: bool = False
     group_by: List[str] = field(default_factory=list)
     over: Optional[str] = None      # B.2's `<variable> IN`: which attribute is aggregated
+    # Only `THE LIST OF` can carry these: it is the one group function whose result is a bag,
+    # and a bag is the only result an order or a cut means anything to. Parsed straight after
+    # the path, so an ORDERED WITH written after the whole body still orders the whole body.
+    ordering: List["OrderItem"] = field(default_factory=list)
+    limit: Optional["Limit"] = None
 
 
 @dataclass
@@ -236,10 +241,20 @@ class Limit:
 
 @dataclass
 class ConfluenceElement:
-    """One side path of a confluence: what to gather, what to call it, where to attach it."""
+    """One side path of a confluence: what to gather, what to call it, where to attach it.
+
+    `ordering` and `limit` are an extension, and are only meaningful on a side path that
+    fans out: B.2's <confluence element> has nowhere to put them because a flattened
+    confluence gathers at most one value per junction, and one value has no order. Once the
+    gathered relation is nested again (lower.fans_out) it is a bag per junction, and the
+    first n of it in some order is exactly the question ("their three most recent orders")
+    that a flat result cannot ask.
+    """
     path: object                 # a TypeSpec, or a Seq/Step -- verb-led, or ending in a verb
     name: Optional[str] = None   # AS
     via: Optional[str] = None    # VIA: a variable bound in the base path; default its head
+    ordering: List["OrderItem"] = field(default_factory=list)
+    limit: Optional["Limit"] = None
 
 
 @dataclass
@@ -327,10 +342,16 @@ VALUE_CMP = {"IS EQUAL TO": "=", "IS NOT EQUAL TO": "<>", "IS LESS THAN OR EQUAL
              "IS LESS THAN": "<", "IS GREATER THAN OR EQUAL TO": ">=",
              "IS GREATER THAN": ">", "=": "=", "<>": "<>", "!=": "<>",
              "<=": "<=", ">=": ">=", "<": "<", ">": ">"}
+# `THE LIST OF` is the one group function whose result is a bag rather than a scalar: it
+# gathers what the path reaches into a nested relation instead of reducing it. §6.6 does not
+# have it because SQL-92 could not return one -- the same sentence in §6.5 that made
+# confluence flat -- and it is what makes "each department and its staff" one row per
+# department. It is also the normal form a nested confluence element reads back as.
 AGGREGATES = {"THE COUNT OF": ("count", False), "THE DISTINCT COUNT OF": ("count", True),
               "THE SUM OF": ("sum", False), "THE DISTINCT SUM OF": ("sum", True),
               "THE MINIMUM": ("min", False), "THE MAXIMUM": ("max", False),
-              "THE AVERAGE": ("avg", False)}
+              "THE AVERAGE": ("avg", False),
+              "THE LIST OF": ("list", False), "THE DISTINCT LIST OF": ("list", True)}
 LOGIC = {"AND": "and", "OR": "or", "EXCLUSIVE OR": "xor", "IMPLIES": "implies",
          "IFF": "iff", "&": "and", "|": "or", "||": "xor", "=>": "implies", "<=>": "iff"}
 
@@ -665,7 +686,14 @@ class Parser:
                 raise ParseError("VIA must be followed by a variable name")
             self.i += 1
             via = t.text
-        return ConfluenceElement(path, name, via)
+        # after AS and VIA, so a key may name what the element itself bound
+        ordering = self.parse_ordering()
+        limit = self.parse_limit()
+        if limit is not None and limit.per is not None:
+            raise ParseError("PER inside a confluence element: the element is already one "
+                             "bag per junction, so THE FIRST %d is per junction already"
+                             % limit.count)
+        return ConfluenceElement(path, name, via, ordering, limit)
 
     def _each_ahead(self, operator_only=False) -> bool:
         """Is there an `EACH` in the unconsumed remainder?
@@ -1004,6 +1032,13 @@ class Parser:
             # attaches at descriptor level, outside.
             if self.try_phrase("WHERE"):
                 inner = Where(inner, self.parse_condition())
+            ordering, limit = [], None
+            if func == "list":
+                ordering = self.parse_ordering()
+                limit = self.parse_limit()
+                if limit is not None and limit.per is not None:
+                    raise ParseError("PER inside THE LIST OF: the gathered bag is already "
+                                     "one per row of the query around it")
             group = []
             if self.try_phrase("GROUPED BY"):
                 while True:
@@ -1024,7 +1059,7 @@ class Parser:
                         self.i += 1
                         continue
                     break
-            return Aggregate(func, inner, distinct, group, over)
+            return Aggregate(func, inner, distinct, group, over, ordering, limit)
 
         parts = [ImplicitHead() if self._at_verb() and not self._starts_descriptor()
                  else self.parse_atom()]

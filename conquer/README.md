@@ -59,7 +59,7 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `THE AVERAGE c IN (… GROUPED BY … AS c)` | `conquer-2026.md` §7 | an aggregate of a per-group aggregate. The inner grouping becomes a derived table; `AVG(COUNT(…))` is not SQL. The operand is parenthesised because it is a whole descriptor, not a path |
 | `starts_with` / `contains` / `ends_with` / `like`, `instr` | new, `conquer-2026.md` §5 | boolean functions stand as conditions on their own: `WHERE starts_with(n, 'Riverside')` |
 | `year` / `month` / `day` / `today()` / `days_between` | `conquer-2026.md` §6 | spelled per dialect through `sqlTemplate` — `year()` is `strftime('%Y', …)` on SQLite, where `YEAR()` is a runtime error |
-| `THE COUNT OF` / `SUM OF` / `MINIMUM` / `MAXIMUM` / `AVERAGE`, `DISTINCT` variants | §6.6 | `THE AVERAGE Employee has EmployeeSalary` |
+| `THE COUNT OF` / `SUM OF` / `MINIMUM` / `MAXIMUM` / `AVERAGE`, `DISTINCT` variants | §6.6 | `THE AVERAGE Employee has EmployeeSalary`. An aggregate over a value the query *repeats* is refused — see *Aggregate locality* below |
 | `LIST … FROM …` | B.5 | `LIST n, s FROM Employee has EmployeeName n …` |
 | `ORDERED` / `ORDERED WITH … DESCENDING` | §6.13, [P57]–[P59] | sorts on the head by default; `ORDERED WITH HEAD/TAIL` names the ends of the path, the direction may be written either side of the key, and the key may be a computed expression (`ORDERED WITH abs(lo) DESCENDING`) |
 | `THE FIRST n … PER x` | **new**, `conquer-2026.md` §8 | the first n *within each* x — `ROW_NUMBER() OVER (PARTITION BY x …)`. BIRD Q41's "top 5 in their respective counties" |
@@ -69,7 +69,9 @@ semantics are stated, the CCM block is where SQL is one step away.
 | macros `α(E1, …)` | **§6.9**, `macros` in the model | a named abbreviation of a scalar, a condition or a path, expanded by substitution before parsing goes on, never recursive. `--normalise` shows the expansion; `--explain` says what stood for what |
 | derived fact types and subtypes | **§6.11**, `derivationRules` in the model | `f(p1:a1,…) ::= P` written as `LIST a1,… FROM P`; `t ::= P` as the path whose heads are the population. Walked like any reading, emitted as a common table expression, verbalised by FORML as `… IFF …`. A rule may name its own target: **recursion**, the restriction the report parked "until SQL-3", as `WITH RECURSIVE` over the `UNITED WITH` the rule writes |
 | `LIST e1, e2, …` with no `FROM` | **new**, `conquer-2026.md` §10 | several whole-query values in one row — two counts, three differences. Every item must be closed (an aggregate, a constant, arithmetic over those); a name to bind still needs a path. The blind pilot found two questions with no other way to say it |
-| `Q1 [AS a] [VIA x], … EACH P` | §6.5 confluence | gathers side values onto the base path with a **left outer join** — the report's ⟕, and its own answer to "show it if it's there". The base after `EACH` is required; each element before it is kept when absent. Elements are a bare type (`Budget VIA g`) or verb-led (`has Salary AS s`); the dangling-verb form needs an inverse reading |
+| `Q1 [AS a] [VIA x], … EACH P` | §6.5 confluence | gathers side values onto the base path. The base after `EACH` is required; each element before it is kept when absent. Elements are a bare type (`Budget VIA g`) or verb-led (`has Salary AS s`); the dangling-verb form needs an inverse reading. An element the model allows to be **many per junction** comes back as a nested list rather than splitting the row — see *Nesting* below; one that is at most one per junction is the report's ⟕, a left outer join |
+| `… AS h ORDERED WITH k DESCENDING THE FIRST n EACH P` | **new** | an order and a cut *inside* a gathered element: their three most recent orders, per row. Only meaningful once the element is nested, which is why B.2's `<confluence element>` has nowhere to put it |
+| `THE LIST OF [x IN] P`, `THE DISTINCT LIST OF` | **new**, §6.6's shape | the one group function whose result is a **bag**: it gathers instead of reducing. `json_group_array` on SQLite. Carries its own `ORDERED WITH … THE FIRST n`, written straight after the path. This is what a nested confluence element reads back as under `--normalise` |
 | `DOES NOT EQUAL` | §7.5 | lowered as `not (P EQUALS Q)`, since the CCM's `SetOp` has no negated match |
 | `DISTINCT` | §6.2 | |
 
@@ -142,6 +144,7 @@ view"*. The stored artifact is the path expression; the text is regenerated from
 - a grouped aggregate is declared once with `AS` and referred to by name ([V29]); an aggregate
   over a path aggregates its last node, and anything else is named — `THE AVERAGE v IN (…)`;
 - an outer join is `OPTIONALLY`, whether it was written that way or as a confluence element;
+  a *nested* confluence element is `THE LIST OF …`, which is what it lowers to;
 - brackets only where precedence needs them.
 
 The proof it is faithful is a round trip, `tests/test_normalise.py`: every query in the
@@ -152,6 +155,81 @@ nothing left implicit. `--explain` prints it too, under **Normalised**, beside t
 same information, two languages — one for a reader who does not know ConQuer, one for a
 reader who wrote the query and wants to compare. `refererence/conquer-verbalisation-lineage.md`
 sets this beside the other query verbalisers.
+
+## Aggregate locality
+
+A block is one flat join, so its rows are one per combination of everything the query
+reaches. An aggregate over that is right only when the block has one row per (what is
+aggregated, what it is grouped by). Branch off the way to the aggregated value with a path
+that fans out and it is not:
+
+```
+LIST d, t FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b
+             AND ALSO is of Employee e AND ALSO THE SUM OF b GROUPED BY d AS t
+```
+
+Each department has one budget and three employees, so the budget is on the row three times
+and `SUM` adds it three times. The query is well formed, the SQL runs, and the number is
+wrong by a factor nothing in the answer shows. Malloy calls getting this right *aggregate
+locality*; it is the classic fan trap, and it is the one class of silent wrong answer a
+conceptual model already holds the answer to — a uniqueness constraint on a role says
+whether entering through it can multiply.
+
+So it is refused, and the message names the bracket that fixes it:
+
+> THE SUM OF here is computed over rows this query multiplies: one Department has many
+> Employee … Put the multiplying path in brackets — `[Department has Employee]` matches
+> without joining, so it cannot multiply — or aggregate over Employee itself.
+
+§6.4's `[…]` is `Ds(Fr(Q))`, a semijoin. ConQuer already had the operator that cannot
+multiply; what it lacked was anything that noticed when you had not used it.
+
+Read with care, because reading only the *single-role* constraints refuses correct queries.
+`Employee x has Project has ProjectName v … THE COUNT OF x GROUPED BY v` crosses a
+many-to-many, so entering `Assignment` does fan out — but `Assignment` carries a uniqueness
+constraint spanning **both** its roles, so there is one row per (employee, project) and the
+count is right. A fan-out is harmless when some uniqueness constraint of the fact type it
+reaches is satisfied by values the group already fixes, and that test runs to a fixed point,
+because a fact type pinned that way pins what it leads to. `MINIMUM` and `MAXIMUM` are never
+refused: repetition cannot change them. Nor is a `DISTINCT` aggregate, which says the
+repetition was meant to be dropped. A model that declares no uniqueness constraints at all
+has not said anything is many-to-one, and the check does not run.
+
+## Nesting: §6.5 as [HPW93] meant it
+
+§6.5's confluence is the one place ConQuer-92 says it knowingly departed from LISA-D:
+
+> Since SQL-92 is not able to deal with nested relations, we have changed the definition
+> slightly as opposed to the one used in [HPW93].
+
+LISA-D's confluence gathered a **nested relation**. Flattened to an outer join it costs more
+than it looks: gathering an employee's assignments does not put three rows of hours on one
+employee, it turns the employee into three rows, and every other gathered value and every
+aggregate beside them is repeated with them. SQLite can deal with nested relations, so a side
+path the model allows to be many per junction is gathered as one again:
+
+```
+LIST n, h FROM has Assignment has AssignmentHours AS h EACH Employee has EmployeeName n
+  →  Ada Lovelace   [120,40]
+     Betty Holberton []
+```
+
+`json_group_array` per junction, and an absent side path gathers the empty bag rather than a
+null. A side path that is at most one per junction is still flattened, exactly as before —
+so `has EmployeeSalary AS s` is a column, not a list of one. That is the same functionality
+test the locality check uses, and the two features are the same idea pointed at the two
+places rows get multiplied.
+
+A nested element takes an order and a cut of its own, which a flat one had no use for:
+
+```
+LIST n, h FROM has Assignment has AssignmentHours AS h ORDERED WITH h DESCENDING THE FIRST 1
+             EACH Employee has EmployeeName n
+```
+
+That is top-n-per-group without a window function. The same thing is directly expressible as
+a group function, `THE LIST OF`, which is what the confluence lowers to and what
+`--normalise` prints it back as.
 
 ## What it does not
 

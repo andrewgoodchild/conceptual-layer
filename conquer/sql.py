@@ -148,6 +148,17 @@ class Emitter:
 
     # -- naming ------------------------------------------------------------
 
+    # SQL-92 had no way to return a nested relation, which is the reason ConQuer-92 gives
+    # for flattening LISA-D's confluence (§6.5). SQLite does: json_group_array gathers a
+    # column into one JSON array per group. `fn.list` is that group function, and it is
+    # named here rather than in the model's function library so a model built before it
+    # existed can still be queried.
+    AGGREGATE_SQL = {"fn.list": "json_group_array"}
+
+    def aggregate_name(self, fid: str, spec) -> str:
+        return (self.AGGREGATE_SQL.get(fid)
+                or (spec or {}).get("name") or fid.split(".")[-1]).upper()
+
     def alias(self, hint: str) -> str:
         # Aliases are generated, so strip anything needing quotes -- Northwind's
         # "Order Details" would otherwise produce the alias `order 1`.
@@ -755,7 +766,7 @@ class Context:
         if inner is None and agg:
             # A grouped aggregate over the enclosing block (binding-sql92.md §4): the
             # aggregate is rendered in the SELECT list and the context nodes become GROUP BY.
-            fn = (spec or {}).get("name", calc["function"].split(".")[-1]).upper()
+            fn = self.em.aggregate_name(calc["function"], spec)
             own_agg: list = []
             arg = calc["arguments"][0]
             with self.binding(own_agg):
@@ -795,10 +806,28 @@ class Context:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
             return
 
-        fn = (spec or {}).get("name", calc["function"].split(".")[-1]).upper()
+        fn = self.em.aggregate_name(calc["function"], spec)
 
         sub = dict(inner)
         arg = calc["arguments"][0]
+
+        if calc.get("_ordering") or calc.get("_limit"):
+            # A nested relation with an order and a cut -- "their three most recent orders".
+            # SQLite takes no ORDER BY inside an aggregate call and no LIMIT at all there, so
+            # the bag is ordered and trimmed as a derived table and gathered outside it.
+            sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
+            sub["_ordering"] = calc.get("_ordering") or []
+            sub["_limit"] = calc.get("_limit")
+            sql, params = self.em.emit(sub, self.anchors)
+            if ' AS "v"' not in sql:
+                raise SqlError("an ordered or limited element gathers one column, but this "
+                               "instance is identified by several; gather one of its roles")
+            self.calc_sql[calc["id"]] = ('(SELECT %s("v") FROM (%s))' % (fn, sql), params)
+            node = calc.get("_result")
+            if node:
+                self.anchors[node] = _ScalarAnchor(self, calc["id"])
+            return
+
         grouped_inner = any(
             isinstance(c.get("aggregation"), dict)
             and c["aggregation"].get("context") not in (None, "universal")
@@ -836,6 +865,8 @@ class Context:
             text = '%s."v"' % alias
             if fn == "COUNT":
                 text = "COALESCE(%s, 0)" % text      # a scalar COUNT of nothing is 0
+            elif fn == "JSON_GROUP_ARRAY":
+                text = "COALESCE(%s, json_array())" % text     # ...and of nothing is empty
             self.calc_sql[calc["id"]] = (text, [])
             node = calc.get("_result")
             if node:
@@ -884,7 +915,12 @@ class Context:
             if agg:
                 fn, distinct = agg
                 source = block["projections"][0]["source"]
-                src = self.count_source(source) if fn == "COUNT" else self.value(source)
+                if fn == "JSON_GROUP_ARRAY":
+                    # an instance identified by several columns nests as all of them
+                    refs = self.refs_of(source)
+                    src = refs[0] if len(refs) == 1 else "json_array(%s)" % ", ".join(refs)
+                else:
+                    src = self.count_source(source) if fn == "COUNT" else self.value(source)
                 if src == "*" and distinct:
                     raise SqlError("a distinct count needs a single column, but this "
                                    "instance is identified by several; count one of its "

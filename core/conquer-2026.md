@@ -239,6 +239,8 @@ question rather than the answer.
 | 19 type-incompatible unification refused | **done** — `Card ... AND ALSO Set ...` and `Set: !value` are refused with the correlation form, not emitted as a join on nothing |
 | 20 decorrelation | **done** — an aggregate correlated by equality is a grouped derived table joined on the key, not a per-row subquery; finding 15's timeouts gone |
 | 21 the leftmost operand of a disjunction | **done** — `[A OR OTHERWISE B]` was A AND B; every operand that only restricts is an alternative. Found by the metamorphic laws, which are now part of the suite |
+| 22 aggregate locality | **done** — an aggregate over a value the block repeats is refused, from ORM's uniqueness constraints, and the message names `[...]` as the fix. Malloy's name for it; the fan trap's. No line of the compiler had read the `constraints` array before. Finding 44 |
+| 23 §6.5 gathers a nested relation again | **done** — a side path the model allows to be many per junction comes back as a list, not as more rows, which is [HPW93]'s definition; the report flattened it only because SQL-92 could not. `THE LIST OF` is the group function it lowers to, and it carries its own `ORDERED WITH … THE FIRST n`: top-n-per-group with no window function. Finding 45 |
 | 12 §6.11 derivation rules, and the recursion the report parked | **done** — derived fact types and subtypes as rules in the model, walked like readings, emitted as CTEs, `WITH RECURSIVE` when self-referential, verbalised `… IFF …`. The semantic layer proper: a metric is a derived fact type |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect

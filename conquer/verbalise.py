@@ -145,12 +145,24 @@ class Verbaliser:
             shown = []
             for el in q.body.elements:
                 what = el.name or self._element_name(el.path)
-                shown.append("%s%s" % (what, " at %s" % el.via if el.via else ""))
+                trim = []
+                for item in el.ordering:
+                    trim.append("ordered by %s %s"
+                                % (item.key or "it",
+                                   "descending" if item.direction == "desc" else "ascending"))
+                if el.limit is not None:
+                    trim.append("the first %d of them" % el.limit.count)
+                shown.append("%s%s%s" % (what, " at %s" % el.via if el.via else "",
+                                         " (%s)" % ", ".join(trim) if trim else ""))
             self.out.sentence.append(", also showing " + ", ".join(shown))
             self.out.note(NOTE, "expanded",
                 "Confluence (§6.5): the base path is required, what follows EACH; the "
-                "gathered values (%s) are outer-joined and come back empty where absent. "
-                "Rows are never dropped for lacking one." % ", ".join(shown))
+                "gathered values (%s) come back empty where absent, and rows are never "
+                "dropped for lacking one. A gathered value the model allows to be many per "
+                "row -- an employee's assignments, not their salary -- comes back as a "
+                "nested list rather than splitting the row into one per value. That is "
+                "LISA-D's definition of confluence; the report flattened it only because "
+                "SQL-92 could not return a nested relation." % ", ".join(shown))
         else:
             self.path(q.body, None)
         for item in q.ordering:

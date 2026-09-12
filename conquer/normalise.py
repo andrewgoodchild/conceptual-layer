@@ -65,7 +65,8 @@ SET_CMP_WORDS = {"subset": "WHICH ARE ALL IN", "superset": "THAT INCLUDES ALL",
                  "properSuperset": "IS A PROPER SUPERSET OF", "disjoint": "IS DISJOINT FROM"}
 AGG_WORDS = {"count": "THE COUNT OF", "sum": "THE SUM OF", "min": "THE MINIMUM",
              "max": "THE MAXIMUM", "avg": "THE AVERAGE"}
-DISTINCT_AGG_WORDS = {"count": "THE DISTINCT COUNT OF", "sum": "THE DISTINCT SUM OF"}
+DISTINCT_AGG_WORDS = {"count": "THE DISTINCT COUNT OF", "sum": "THE DISTINCT SUM OF",
+                      "list": "THE DISTINCT LIST OF"}
 FR_WORDS = {"and": "AND ALSO", "or": "OR OTHERWISE"}
 LOGIC_WORDS = {"and": "AND", "or": "OR", "xor": "EXCLUSIVE OR", "implies": "IMPLIES",
                "iff": "IFF"}
@@ -75,11 +76,30 @@ def node_source(v) -> Optional[str]:
     return v["node"] if isinstance(v, dict) and v.get("kind") == "node" else None
 
 
+def written_names(thing) -> set:
+    """Every variable name the lowered query already carries, at any depth -- sub-blocks,
+    condition blocks and the bag blocks that hang off aggregates included."""
+    found = set()
+    if isinstance(thing, dict):
+        if isinstance(thing.get("name"), str) and "id" in thing:
+            found.add(thing["name"])
+        for v in thing.values():
+            found |= written_names(v)
+    elif isinstance(thing, list):
+        for v in thing:
+            found |= written_names(v)
+    return found
+
+
 class Normaliser:
-    def __init__(self, index):
+    def __init__(self, index, block=None):
         self.ix = index
         self.names: Dict[str, str] = {}          # node id (or calc:id) -> variable name
         self.fresh_n = 0
+        # Names the query already uses. A generated `v2` that collides with a written `v2`
+        # somewhere else in the query is two things called one thing, and the normal form
+        # stops being a fixed point: normalising it again renumbers from a different start.
+        self.taken: set = set(written_names(block)) if block is not None else set()
 
     # -- names ---------------------------------------------------------------------------
 
@@ -100,14 +120,17 @@ class Normaliser:
         """§8's VNm: anything referred to has to be called something."""
         name = self.name_for(block, nid)
         if name is None:
-            self.fresh_n += 1
-            name = "v%d" % self.fresh_n
+            name = self.fresh()
             self.names[nid] = name
         return name
 
     def fresh(self, prefix="v") -> str:
-        self.fresh_n += 1
-        return "%s%d" % (prefix, self.fresh_n)
+        while True:
+            self.fresh_n += 1
+            name = "%s%d" % (prefix, self.fresh_n)
+            if name not in self.taken:
+                self.taken.add(name)
+                return name
 
     def calc_name(self, block, cid) -> str:
         """A grouped aggregate is referred to by name: the column's if it is projected,
@@ -664,13 +687,24 @@ class Normaliser:
         inner = calc.get("_block")
         if inner is None:
             return self.calc_name(block, calc["id"])
+        # Only a bag-valued group function carries these, and they are written where they
+        # were parsed: straight after the path, before GROUPED BY or AS.
+        trim = ""
+        if calc.get("_ordering"):
+            trim += " ORDERED WITH " + ", ".join(
+                "%s %s" % (self.top(inner, v), "DESCENDING" if d == "desc" else "ASCENDING")
+                for v, d in calc["_ordering"])
+        if calc.get("_limit"):
+            trim += " THE FIRST %d" % calc["_limit"]["count"]
+            if calc["_limit"].get("offset"):
+                trim += " AFTER %d" % calc["_limit"]["offset"]
         arg = calc["arguments"][0]
         nid = node_source(arg)
         if nid is not None and self.linear(inner):
-            return "%s %s" % (word, self.nested(inner, terminal=nid))
+            return "%s %s%s" % (word, self.nested(inner, terminal=nid), trim)
         if nid is not None:
             name = self.ensure_name(inner, nid)
-            return "%s %s IN (%s)" % (word, name, self.nested(inner))
+            return "%s %s IN (%s)%s" % (word, name, self.nested(inner), trim)
         if arg.get("kind") == "calculation":
             c = next((c for c in inner.get("calculations", []) if c["id"] == arg["calculation"]),
                      None)
@@ -809,5 +843,5 @@ SET_OP_WORDS = {"union": "UNITED WITH", "intersect": "INTERSECTED WITH", "except
 
 def to_conquer(block: dict, index) -> str:
     """The §8 arrow: a lowered QueryExpr back as normalised ConQuer."""
-    n = Normaliser(index)
+    n = Normaliser(index, block)
     return n.setexpr(block) if block.get("nodeType") == "setExpr" else n.query(block)

@@ -897,6 +897,7 @@ class Lowering:
         # aggregates side by side may both say `[has EmployeeSalary s]` without the second
         # reaching into the first's block. Names bound further out stay visible, which is
         # what `!d` correlation relies on.
+        ordering = []
         with self.rebinding(ast.path):
             _, it = self.lower(inner, ast.path)
             if ast.over:
@@ -904,11 +905,19 @@ class Lowering:
                     raise ParseError("%r IN names an attribute the path does not bind"
                                      % ast.over)
                 it = self.vars[ast.over]
+            # while the aggregate's own names are still bound: a sort key inside THE LIST OF
+            # names what the aggregated path bound, not what the query around it did
+            if ast.ordering:
+                ordering = resolve_ordering(self, ast.ordering, inner, it, it)
         it = self.ground_aggregate(inner, block, it)
         calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,
                 "arguments": [as_value(it)],
                 "aggregation": {"context": "universal", "distinct": ast.distinct},
                 "_block": inner}
+        if ordering:
+            calc["_ordering"] = ordering
+        if ast.limit is not None:
+            calc["_limit"] = {"count": ast.limit.count, "offset": ast.limit.offset}
         block["calculations"].append(calc)
         v = {"kind": "calculation", "calculation": calc["id"]}
         self.agg_names[calc["id"]] = ast.func
@@ -934,13 +943,73 @@ class Lowering:
             else:
                 junction = head
             jc = self.concept_of(as_node(junction, "a confluence junction"))
-            node = self._attach(block, el.path, junction, jc)
+            # Attached into a side block of its own, because whether it belongs there is not
+            # known until it has been walked: a gathered value that is one per junction is
+            # spliced back into the query, and one that is many stays where it is and is
+            # returned nested.
+            side = self.new_block()
+            node = self._attach(side, el.path, junction, jc)
             label = el.name or self.lex.concepts.get(self.concept_of(node), {}).get(
                 "name", "gathered%d" % (i + 1))
-            if el.name:
-                self.vars[el.name] = node
-            out.append((label, node))
+            if self.fans_out(side):
+                value = self.nest(block, side, node, label, el)
+            else:
+                for key in ("nodes", "steps", "unifications", "conditions",
+                            "calculations", "subBlocks"):
+                    block[key].extend(side[key])
+                value = node
+                if el.name:
+                    self.vars[el.name] = node
+            out.append((label, value))
         return out
+
+    def fans_out(self, side) -> bool:
+        """Does this side path reach many instances for one junction?
+
+        §6.5's confluence is the one place ConQuer-92 knowingly departed from LISA-D: there
+        it gathered a *nested relation*, and the report says why it does not here -- "since
+        SQL-92 is not able to deal with nested relations, we have changed the definition
+        slightly as opposed to the one used in [HPW93]" (§6.5). The change cost more than it
+        looks: an outer join to a side path that fans out does not gather three phone numbers
+        onto a person, it turns the person into three rows, and every other gathered value
+        and every aggregate beside it is repeated with them.
+
+        SQLite can deal with nested relations, so a side path that fans out is gathered as
+        one, and only the ones that cannot multiply are still flattened. Silence in the model
+        keeps the flattened reading: without uniqueness constraints nothing is known to be
+        one-per-junction, and nesting everything would be as wrong as nesting nothing.
+        """
+        return getattr(self.lex, "uniqueness_known", False) and any(
+            st["kind"] == "enter" and not self.lex.is_functional(st["role"])
+            for st in side["steps"])
+
+    def nest(self, block, side, node, label, el):
+        """Gather a side path as a nested relation: a list-valued calculation over its own
+        block, correlated at the junction. The emitter renders it the way it renders any
+        other aggregate over a block -- which is the point: nesting needed no new machinery,
+        only a group function whose result is a bag."""
+        calc = {"id": self.fresh("calc"), "function": "fn.list",
+                "arguments": [as_value(node)],
+                "aggregation": {"context": "universal", "distinct": False},
+                "_block": side}
+        if el.name:
+            self.vars[el.name] = node      # so the element's own sort key may name it
+        if el.ordering:
+            calc["_ordering"] = resolve_ordering(self, el.ordering, side, node, node)
+        if el.limit is not None:
+            calc["_limit"] = {"count": el.limit.count, "offset": el.limit.offset}
+        block["calculations"].append(calc)
+        # Names the side path bound belong to the side path: its nodes are not in this block,
+        # so a later mention of one would select a column from an alias nothing declares.
+        inside = {n["id"] for n in side["nodes"]}
+        for name, bound in list(self.vars.items()):
+            if not isinstance(bound, dict) and bound in inside:
+                del self.vars[name]
+        value = {"kind": "calculation", "calculation": calc["id"]}
+        self.agg_names[calc["id"]] = label
+        if el.name:
+            self.vars[el.name] = value
+        return value
 
     def _attach(self, block, path, junction, jc):
         """Walk one side path from the junction, every step an outer join."""
@@ -1338,6 +1407,7 @@ def _lower_query(self, query, block):
                 lo, [cq.OrderItem(key=query.limit.per, direction="asc")], block, head, tail)
             block["_limit"]["per"] = per_value
     check_rooted(block)
+    check_aggregate_locality(block, lo.lex)
     return head, tail
 
 
@@ -1397,6 +1467,164 @@ def check_rooted(block, ancestry=()):
     for cond in block.get("conditions", []):
         for nested in nested_blocks(cond):
             check_rooted(nested, inner)
+
+
+# min and max are unchanged by repetition -- the largest of a bag is the largest of that bag
+# with duplicates in it -- so a path that fans out cannot make them wrong. Every other group
+# function counts each duplicate.
+FANOUT_SAFE = {"min", "max"}
+
+
+def check_aggregate_locality(block, lex, ancestry=()):
+    """Refuse an aggregate over a value the block repeats. Malloy calls this aggregate
+    locality; ORM calls the information it needs a uniqueness constraint.
+
+    A block is one flat join, so its rows are one per combination of everything it reaches.
+    A grouped aggregate is correct exactly when the block has one row per (what is
+    aggregated, what it is grouped by) -- then every value is added once. When a path
+    branches off that and fans out -- `Department d has Budget b AND ALSO d is of Employee
+    e` -- the budget is on the row once per employee and SUM adds it that many times. The
+    query is well formed, the SQL runs, and the number is wrong by a factor nobody can see.
+    This is the fan trap, and it is the one class of error a conceptual model already holds
+    the answer to.
+
+    Reading the constraints as ORM means them matters, and reading only the single-role ones
+    is not enough. `Employee x has Project has ProjectName v ... THE COUNT OF x GROUPED BY v`
+    walks a many-to-many, so entering Assignment fans out -- but Assignment carries a
+    uniqueness constraint spanning *both* its roles, so for one (employee, project) there is
+    one row, and the count is right. A fan-out is harmless when some uniqueness constraint of
+    the fact type it reaches is satisfied by values the group already fixes; the test below
+    is that, run to a fixed point, because a fact type pinned that way pins what it leads to.
+
+    The refusal is not a dead end, because ConQuer already has the operator that fixes it.
+    §6.4's `[...]` is Ds(Fr(Q)), a semijoin: it requires the fact without joining to it, so
+    it cannot multiply. `... AND ALSO [d is of Employee]` sums each budget once.
+
+    Silence in the model is not evidence: a model that declares no uniqueness constraint at
+    all has not said that anything is many-to-one, so the check does not run.
+    """
+    if not getattr(lex, "uniqueness_known", False):
+        return
+
+    scope = list(ancestry) + [block]
+    parent: Dict[str, str] = {}
+
+    def find(x):
+        while parent.get(x, x) != x:
+            parent[x] = parent.get(parent[x], parent[x])
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+
+    for b in scope:
+        for u in b.get("unifications", []):
+            for other in u["nodes"][1:]:
+                union(u["nodes"][0], other)
+
+    # How each node was reached, over the whole enclosing scope: a sub-block's path starts at
+    # one of its parent's nodes, so a chain that stops at the block boundary is not a chain.
+    up: Dict[str, str] = {}
+    for b in scope:
+        for st in b.get("steps", []):
+            up.setdefault(find(st["to"]), find(st["from"]))
+
+    # ...but only this block's own steps multiply this block's own rows. A fan-out inside a
+    # sub-block is under an EXISTS, which matches without joining.
+    own = block.get("steps", [])
+    fanout = [st for st in own
+              if st["kind"] == "enter" and not lex.is_functional(st["role"])]
+    if not fanout:
+        return
+
+    # which nodes fill which role of each fact node this block reaches, either way round
+    fills: Dict[Tuple[str, str], str] = {}
+    for st in own:
+        if st["kind"] == "enter":
+            fills[(find(st["to"]), st["role"])] = find(st["from"])
+        else:
+            fills[(find(st["from"]), st["role"])] = find(st["to"])
+
+    def chain(nid):
+        seen, x = set(), find(nid)
+        while x is not None and x not in seen:
+            seen.add(x)
+            x = up.get(x)
+        return seen
+
+    def settled(keyed):
+        """The fan-out steps whose fact instance the group already pins, and everything that
+        follows from them. Run to a fixed point: pinning Assignment pins the Project it
+        leads to, which may pin the next one."""
+        keyed, accepted = set(keyed), set()
+        while True:
+            grew = False
+            for st in fanout:
+                if st["id"] in accepted:
+                    continue
+                node = find(st["to"])
+                if not any(all(fills.get((node, r)) in keyed for r in seq)
+                           for seq in lex.uniqueness(lex.role_owner[st["role"]])):
+                    continue
+                accepted.add(st["id"])
+                keyed.add(node)
+                grew = True
+            for st in own:                       # what a pinned row leads to is pinned too
+                if find(st["from"]) in keyed and find(st["to"]) not in keyed \
+                        and (st["kind"] == "exit" or lex.is_functional(st["role"])):
+                    keyed.add(find(st["to"]))
+                    grew = True
+            if not grew:
+                return keyed, accepted
+
+    for calc in block.get("calculations", []):
+        agg = calc.get("aggregation")
+        if not isinstance(agg, dict):
+            continue                                  # a scalar calculation repeats no bag
+        if calc.get("_block") is not None:
+            # an ungrouped aggregate ranges over a bag of its own; that block is checked as
+            # a block, with this one as its scope
+            check_aggregate_locality(calc["_block"], lex, tuple(scope))
+            continue
+        func = calc["function"].rsplit(".", 1)[-1]
+        if func in FANOUT_SAFE or agg.get("distinct"):
+            continue
+        # what one row of the answer holds fixed: the value aggregated, and the group keys
+        keyed = set()
+        context = agg.get("context")
+        for thing in list(calc.get("arguments", [])) + (context if isinstance(context, list)
+                                                        else []):
+            for nid in ({thing} if isinstance(thing, str) else Lowering._nodes_named(thing)):
+                keyed |= chain(nid)
+        if not keyed:
+            continue                                  # nothing walked: no rows to repeat
+        keyed, accepted = settled(keyed)
+        offender = next((st for st in fanout if st["id"] not in accepted
+                         and find(st["to"]) not in keyed), None)
+        if offender is not None:
+            raise ParseError(_fanout_message(lex, func, offender["role"]))
+
+    for sub in block.get("subBlocks", []):
+        check_aggregate_locality(sub, lex, tuple(scope))
+    for cond in block.get("conditions", []):
+        for nested in nested_blocks(cond):
+            check_aggregate_locality(nested, lex, tuple(scope))
+
+
+def _fanout_message(lex, func, role) -> str:
+    fact = lex.role_owner[role]
+    near = lex.concepts.get(lex.player(role), {}).get("name", "it")
+    far = next((lex.concepts.get(r["player"], {}).get("name", "them")
+                for r in lex.concepts[fact].get("roles", []) if r["id"] != role),
+               lex.concepts[fact].get("name", "them"))
+    return ("THE %s OF here is computed over rows this query multiplies: one %s has many %s, "
+            "and nothing in the model says otherwise, so the value is counted once per %s "
+            "rather than once per %s. Put the multiplying path in brackets -- `[%s has %s]` "
+            "matches without joining, so it cannot multiply -- or aggregate over %s itself."
+            % (func.upper(), near, far, far, near, near, far, far))
 
 
 def nested_blocks(cond):

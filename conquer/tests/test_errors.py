@@ -97,6 +97,22 @@ QUERY_CASES = [
  ("sorting by a name the query does not have",
   "LIST n FROM Employee has EmployeeName n ORDERED WITH typo DESCENDING", ParseError,
   "neither a variable this query binds"),
+
+ # aggregate locality: the fan trap, refused from the uniqueness constraints (lower.py's
+ # check_aggregate_locality). Each department has one budget and many employees, so joining
+ # the employees puts the budget on the row once per employee and SUM adds it that often.
+ ("summing a value the query multiplies",
+  "LIST d, t FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b "
+  "AND ALSO is of Employee e AND ALSO THE SUM OF b GROUPED BY d AS t", ParseError,
+  "one Department has many Employee"),
+ ("and the message names the bracket that fixes it",
+  "LIST d, t FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b "
+  "AND ALSO is of Employee e AND ALSO THE AVERAGE b GROUPED BY d AS t", ParseError,
+  "matches without joining"),
+ ("counting rows a second fan-out multiplies",
+  "LIST d, c FROM Department has DepartmentCode d AND ALSO is of Employee e "
+  "AND ALSO is of Employee e2 AND ALSO THE COUNT OF e GROUPED BY d AS c", ParseError,
+  "computed over rows this query multiplies"),
 ]
 
 

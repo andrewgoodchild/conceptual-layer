@@ -70,9 +70,51 @@ class Index:
                 self.twin[fact["id"]] = entity["id"]
                 self.twin[entity["id"]] = fact["id"]
 
+        # Which traversals can multiply, from ORM's uniqueness constraints. A constraint
+        # spanning a single role r says each instance of Player(r) fills r at most once, so
+        # entering Rel(r) through r reaches at most one fact and cannot turn one row into
+        # many; a constraint spanning two or more roles says nothing of the kind, because
+        # either role alone repeats. model.md §2.3 does not name this function -- LISA-D's
+        # path expressions have no rows to multiply -- but a compiler that emits joins does,
+        # and every consumer that needs it was about to compute it for itself.
+        self._functional: set = set()
+        self.uniqueness_of: Dict[str, List[List[str]]] = {}   # fact type -> role sequences
+        self.uniqueness_known = False
+        for c in model.get("constraints", []):
+            if c.get("kind") != "uniqueness":
+                continue
+            self.uniqueness_known = True
+            for seq in c.get("roleSequences", []):
+                if len(seq) == 1:
+                    self._functional.add(seq[0])
+                owner = self.role_owner.get(seq[0]) if seq else None
+                if owner is not None:
+                    self.uniqueness_of.setdefault(owner, []).append(list(seq))
+        # A unary fact type is a set: an instance is in its population or it is not, so
+        # entering one is functional whether or not the constraint was written down.
+        for c in model.get("concepts", []):
+            if c.get("kind") == "fact" and len(c.get("roles", [])) == 1:
+                self._functional.add(c["roles"][0]["id"])
+
         self._closure: Dict[str, frozenset] = {}
 
     # -- model.md §2.3 -----------------------------------------------------
+
+    def is_functional(self, role_id: str) -> bool:
+        """Does entering this role's fact type through it reach at most one fact?
+
+        Meaningless unless `uniqueness_known`: a model that declares no uniqueness at all
+        has not said that anything is many-to-one, and reading silence as "everything fans
+        out" would condemn every query it can express.
+        """
+        return role_id in self._functional
+
+    def uniqueness(self, fact_id: str) -> List[List[str]]:
+        """Every role sequence a uniqueness constraint spans over this fact type. A spanning
+        one is what says `Assignment` holds one row per (employee, project) even though
+        neither role alone is unique -- which is the difference between a query that
+        multiplies its rows and one that does not."""
+        return self.uniqueness_of.get(fact_id, [])
 
     def player(self, role_id: str) -> Optional[str]:
         role = self.roles.get(role_id)

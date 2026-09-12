@@ -173,8 +173,9 @@ def ring_readings(table: str, player: str, labels) -> Optional[List[Tuple[str, T
 # be queried has to carry one. Reverse engineering emits the standard library; a modeller can
 # add to it. `isAggregate` is derived from a parameter being a bag, exactly as §3 says.
 def standard_functions() -> List[dict]:
-    def fn(name, symbol=None, boolean=False, params=("a", "b"), bag=(), template=None):
-        return {"id": "fn." + name, "name": name,
+    def fn(name, symbol=None, boolean=False, params=("a", "b"), bag=(), template=None,
+           sqlname=None):
+        return {"id": "fn." + name, "name": sqlname or name,
                 **({"operatorSymbol": symbol} if symbol else {}),
                 **({"sqlTemplate": template} if template else {}),
                 "isBoolean": boolean,
@@ -196,6 +197,10 @@ def standard_functions() -> List[dict]:
         fn("min", params=("bag",), bag=("bag",)),
         fn("max", params=("bag",), bag=("bag",)),
         fn("avg", params=("bag",), bag=("bag",)),
+        # the one group function whose result is a bag: it gathers rather than reduces, so
+        # `EACH` can hand back LISA-D's nested relation instead of multiplying the rows
+        # (conquer/lower.py fans_out). SQLite spells it json_group_array.
+        fn("list", params=("bag",), bag=("bag",), sqlname="json_group_array"),
         # a small library so a model can express what real questions ask
         fn("abs", params=("a",)), fn("round", params=("a", "digits")),
         fn("length", params=("a",)), fn("lower", params=("a",)), fn("upper", params=("a",)),
