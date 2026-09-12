@@ -624,3 +624,25 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     still 91% key recall at 100% precision. That last part is the point of having it -- a
     recall change that costs no precision is the only kind worth taking, and without the
     harness there would have been no way to know which kind this was.
+
+55. **Before scoring against a benchmark, score the benchmark against itself.** The question
+    was whether to re-run BIRD or Spider 2.0. Answering it needed one measurement neither
+    benchmark publishes: run each **shipped gold query** against the **shipped database** and
+    grade it with the **shipped evaluator**. `bench/spider2-trial/calibrate.py` does that, and
+    of the 24 local tasks that ship their SQL, **it reproduces the shipped answer for 14 and
+    fails for 9**. Nine of twenty-three gradable tasks cannot tell a right answer from a
+    wrong one. The other 111 ship an answer and no query, so nothing can check them.
+
+    Two of the nine are tasks the ConQuer attempts *pass*: `local131` and `local210` score 1
+    under the benchmark's own evaluator while the benchmark's own gold scores 0.
+
+    Getting this right needed a correction of my own first. `try.py` had been scoring with a
+    multiset-of-rows comparison I wrote, and Spider 2.0's `compare_pandas_table` is
+    **column-wise**: every gold column must appear somewhere in the prediction, matched within
+    1e-2, extra predicted columns ignored, row order required unless the task's `ignore_order`
+    says otherwise. Mine was stricter in one direction and looser in the other and agreed with
+    theirs by luck. My first calibration run used my rule and reported 43%; theirs reports 39%
+    on the same data, and the difference is exactly the point -- **scoring by a rule of one's
+    own is scoring a different benchmark**. `try.py` now lifts theirs out of `evaluate.py`,
+    which needs doing by hand because that module imports BigQuery and Snowflake clients at
+    module level and the offline slice needs neither.

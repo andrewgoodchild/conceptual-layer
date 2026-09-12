@@ -27,6 +27,9 @@ into `spider2-lite/resource/databases/spider2-localdb/`. Then:
 `--infer-keys` is not optional here: **223 of these 412 tables declare neither a primary key
 nor a foreign key**, and rule 1 reads no shape at all without one.
 
+`calibrate.py` asks the benchmark what it scores itself — see *Can this be scored at all?*
+below, and run it before believing any number from this slice.
+
 `try.py` compiles one ConQuer query, runs it, and scores it against **every** result set the
 task accepts -- 91 of the 135 local tasks accept more than one, which is a better design than
 BIRD's single gold and is why the harness reports which one matched. `attempts.json` records
@@ -115,12 +118,38 @@ several of these databases declare no indexes at all, so a generated query whose
 becomes an `EXISTS` scans a hundred thousand rows per row. That is the database's shape, not
 the compiler's — but it is worth knowing before waiting on a sweep.
 
+## Can this be scored at all?
+
+Before scoring anything against a benchmark, ask what the benchmark scores itself.
+`calibrate.py` runs each **shipped gold query** against the **shipped database** and grades
+it with the **shipped evaluator**, honouring each task's own `condition_cols` and
+`ignore_order`:
+
+> of 24 local tasks that ship their gold SQL, it reproduces the shipped answer for **14** and
+> fails for **9** (1 could not be run)
+
+**Nine of twenty-three gradable tasks cannot tell a right answer from a wrong one**, because
+the query and the answer the benchmark ships for them disagree. `local309` is the clearest:
+the CSV holds championship winners and the SQL sums points. `local029` ships two accepted
+answers that contradict each other. This is the same measurement Jin et al. (CIDR'26) report
+as 66% for Spider2.0-Snow, asked of the slice that runs offline, and it is the reason a raw
+execution-accuracy number from these 135 tasks would not mean much: the other 111 ship an
+answer and no query, so nothing can check them at all, and there is no reason to think they
+are cleaner.
+
+Two of the nine are tasks the ConQuer answers **pass** — `local131` and `local210` score 1
+under the benchmark's own evaluator while the benchmark's own gold query scores 0.
+
 ## The tasks
 
 Four of the 24 visible-gold local tasks, written by hand against the reverse-engineered
 models. Three match a gold result set exactly.
 
-Recorded in `attempts.json`; `try.py --all` re-scores them all in seconds.
+Recorded in `attempts.json`; `try.py --all` re-scores them all in seconds, **through Spider
+2.0's own `compare_pandas_table`** rather than a rule of our own. Theirs is column-wise, not
+row-wise: every gold column must appear somewhere in the prediction, matched within 1e-2,
+extra predicted columns ignored, row order required unless the task says otherwise. Scoring
+by a different rule is scoring a different benchmark.
 
 | task | db | needs | result |
 |---|---|---|---|
