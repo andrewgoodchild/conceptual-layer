@@ -850,7 +850,7 @@
    "100",
    "="
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(atom3.\"atom_id\") FROM \"atom\" AS atom3 WHERE atom3.\"element\" IS NOT NULL AND atom3.\"element\" = ? AND EXISTS (SELECT 1 FROM \"bond\" AS bond4 WHERE bond4.\"molecule_id\" = atom3.\"molecule_id\" AND atom3.\"molecule_id\" IS NOT NULL AND bond4.\"bond_type\" IS NOT NULL AND bond4.\"bond_type\" = ?)) * ?) AS REAL) / (SELECT COUNT(atom7.\"atom_id\") FROM \"atom\" AS atom7 WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond8 WHERE bond8.\"molecule_id\" = atom7.\"molecule_id\" AND atom7.\"molecule_id\" IS NOT NULL AND bond8.\"bond_type\" IS NOT NULL AND bond8.\"bond_type\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(atom3.\"atom_id\") FROM \"atom\" AS atom3 WHERE EXISTS (SELECT 1 WHERE atom3.\"element\" IS NOT NULL AND atom3.\"element\" = ? AND EXISTS (SELECT 1 FROM \"bond\" AS bond4 WHERE bond4.\"molecule_id\" = atom3.\"molecule_id\" AND atom3.\"molecule_id\" IS NOT NULL AND bond4.\"bond_type\" IS NOT NULL AND bond4.\"bond_type\" = ?))) * ?) AS REAL) / (SELECT COUNT(atom7.\"atom_id\") FROM \"atom\" AS atom7 WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond8 WHERE bond8.\"molecule_id\" = atom7.\"molecule_id\" AND atom7.\"molecule_id\" IS NOT NULL AND bond8.\"bond_type\" IS NOT NULL AND bond8.\"bond_type\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Atom [has AtomElement: 'c' AND ALSO has Molecule is of Bond has BondType: '='] * 100 / THE COUNT OF Atom [has Molecule is of Bond has BondType: '=']"
  },
  "conquer/toxicology/206": {
@@ -1567,7 +1567,7 @@
    "100.0",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh64.\"id\") FROM \"superhero\" AS superh64 JOIN \"colour\" AS colour65 ON colour65.\"id\" = superh64.\"skin_colour_id\" WHERE superh64.\"skin_colour_id\" IS NOT NULL AND colour65.\"colour\" IS NOT NULL AND colour65.\"colour\" = ? AND EXISTS (SELECT 1 FROM \"gender\" AS gender66 WHERE gender66.\"id\" = superh64.\"gender_id\" AND superh64.\"gender_id\" IS NOT NULL AND gender66.\"gender\" IS NOT NULL AND gender66.\"gender\" = ?)) * ?) AS REAL) / (SELECT COUNT(superh69.\"id\") FROM \"superhero\" AS superh69 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender70 WHERE gender70.\"id\" = superh69.\"gender_id\" AND superh69.\"gender_id\" IS NOT NULL AND gender70.\"gender\" IS NOT NULL AND gender70.\"gender\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh64.\"id\") FROM \"superhero\" AS superh64 WHERE EXISTS (SELECT 1 FROM \"colour\" AS colour65 WHERE colour65.\"id\" = superh64.\"skin_colour_id\" AND superh64.\"skin_colour_id\" IS NOT NULL AND colour65.\"colour\" IS NOT NULL AND colour65.\"colour\" = ? AND EXISTS (SELECT 1 FROM \"gender\" AS gender66 WHERE gender66.\"id\" = superh64.\"gender_id\" AND superh64.\"gender_id\" IS NOT NULL AND gender66.\"gender\" IS NOT NULL AND gender66.\"gender\" = ?))) * ?) AS REAL) / (SELECT COUNT(superh69.\"id\") FROM \"superhero\" AS superh69 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender70 WHERE gender70.\"id\" = superh69.\"gender_id\" AND superh69.\"gender_id\" IS NOT NULL AND gender70.\"gender\" IS NOT NULL AND gender70.\"gender\" = ?))) AS \"head\"",
   "text": "LIST THE COUNT OF Superhero [has skin Colour has ColourColour: 'Blue' AND ALSO has Gender has GenderGender: 'Female'] * 100.0 / THE COUNT OF Superhero [has Gender has GenderGender: 'Female']"
  },
  "conquer_forml/superhero/785": {
@@ -1586,7 +1586,7 @@
    "100.0",
    "Marvel Comics"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh54.\"id\") FROM \"superhero\" AS superh54 JOIN \"gender\" AS gender55 ON gender55.\"id\" = superh54.\"gender_id\" WHERE superh54.\"gender_id\" IS NOT NULL AND gender55.\"gender\" IS NOT NULL AND gender55.\"gender\" = ? AND EXISTS (SELECT 1 FROM \"publisher\" AS publis56 WHERE publis56.\"id\" = superh54.\"publisher_id\" AND superh54.\"publisher_id\" IS NOT NULL AND publis56.\"publisher_name\" IS NOT NULL AND publis56.\"publisher_name\" = ?)) * ?) AS REAL) / (SELECT COUNT(superh59.\"id\") FROM \"superhero\" AS superh59 WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis60 WHERE publis60.\"id\" = superh59.\"publisher_id\" AND superh59.\"publisher_id\" IS NOT NULL AND publis60.\"publisher_name\" IS NOT NULL AND publis60.\"publisher_name\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh54.\"id\") FROM \"superhero\" AS superh54 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender55 WHERE gender55.\"id\" = superh54.\"gender_id\" AND superh54.\"gender_id\" IS NOT NULL AND gender55.\"gender\" IS NOT NULL AND gender55.\"gender\" = ? AND EXISTS (SELECT 1 FROM \"publisher\" AS publis56 WHERE publis56.\"id\" = superh54.\"publisher_id\" AND superh54.\"publisher_id\" IS NOT NULL AND publis56.\"publisher_name\" IS NOT NULL AND publis56.\"publisher_name\" = ?))) * ?) AS REAL) / (SELECT COUNT(superh59.\"id\") FROM \"superhero\" AS superh59 WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis60 WHERE publis60.\"id\" = superh59.\"publisher_id\" AND superh59.\"publisher_id\" IS NOT NULL AND publis60.\"publisher_name\" IS NOT NULL AND publis60.\"publisher_name\" = ?))) AS \"head\"",
   "text": "LIST THE COUNT OF Superhero [has Gender has GenderGender: 'Female' AND ALSO has Publisher has PublisherName: 'Marvel Comics'] * 100.0 / THE COUNT OF Superhero [has Publisher has PublisherName: 'Marvel Comics']"
  },
  "conquer_forml/superhero/794": {
@@ -4716,7 +4716,7 @@
    "3025",
    "2014-04-23 20:29:39.0"
   ],
-  "sql": "SELECT posts250.\"FavoriteCount\" AS \"f\" FROM \"comments\" AS commen248 JOIN \"users\" AS users249 ON users249.\"Id\" = commen248.\"UserId\" LEFT JOIN \"posts\" AS posts250 ON posts250.\"Id\" = commen248.\"PostId\" WHERE commen248.\"UserId\" IS NOT NULL AND commen248.\"PostId\" IS NOT NULL AND users249.\"Id\" = ? AND EXISTS (SELECT 1 WHERE commen248.\"CreationDate\" IS NOT NULL AND commen248.\"CreationDate\" = ?)",
+  "sql": "SELECT posts249.\"FavoriteCount\" AS \"f\" FROM \"comments\" AS commen248 LEFT JOIN \"posts\" AS posts249 ON posts249.\"Id\" = commen248.\"PostId\" WHERE commen248.\"PostId\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"users\" AS users250 WHERE users250.\"Id\" = commen248.\"UserId\" AND commen248.\"UserId\" IS NOT NULL AND users250.\"Id\" = ? AND EXISTS (SELECT 1 WHERE commen248.\"CreationDate\" IS NOT NULL AND commen248.\"CreationDate\" = ?))",
   "text": "LIST f FROM Comment [has User: '3025' AND ALSO has CommentCreationDate: '2014-04-23 20:29:39.0'] has Post OPTIONALLY has PostFavoriteCount f"
  },
  "conquer_run2/codebase_community/567": {
@@ -5020,7 +5020,7 @@
    "100",
    "1983-07-16"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(result219.\"resultId\") FROM \"results\" AS result219 JOIN \"races\" AS races220 ON races220.\"raceId\" = result219.\"raceId\" WHERE races220.\"date\" = ? AND EXISTS (SELECT 1 WHERE result219.\"time\" IS NOT NULL)) * ?) AS REAL) / (SELECT COUNT(result223.\"resultId\") FROM \"results\" AS result223 WHERE EXISTS (SELECT 1 FROM \"races\" AS races224 WHERE races224.\"raceId\" = result223.\"raceId\" AND races224.\"date\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(result219.\"resultId\") FROM \"results\" AS result219 WHERE EXISTS (SELECT 1 FROM \"races\" AS races220 WHERE races220.\"raceId\" = result219.\"raceId\" AND races220.\"date\" = ? AND EXISTS (SELECT 1 WHERE result219.\"time\" IS NOT NULL))) * ?) AS REAL) / (SELECT COUNT(result223.\"resultId\") FROM \"results\" AS result223 WHERE EXISTS (SELECT 1 FROM \"races\" AS races224 WHERE races224.\"raceId\" = result223.\"raceId\" AND races224.\"date\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Result [has Race has RaceDate: '1983-07-16' AND ALSO has ResultTime] * 100 / THE COUNT OF Result [has Race has RaceDate: '1983-07-16']"
  },
  "conquer_run2/formula_1/892": {
@@ -5047,7 +5047,7 @@
    "Hamilton",
    "1"
   ],
-  "sql": "SELECT races213.\"name\" AS \"rn\", result211.\"points\" AS \"p\" FROM \"results\" AS result211 JOIN \"drivers\" AS driver212 ON driver212.\"driverId\" = result211.\"driverId\" JOIN \"races\" AS races213 ON races213.\"raceId\" = result211.\"raceId\" WHERE driver212.\"forename\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver214 WHERE driver214.\"driverId\" = result211.\"driverId\" AND driver214.\"surname\" = ?) ORDER BY races213.\"date\" ASC LIMIT ?",
+  "sql": "SELECT races212.\"name\" AS \"rn\", result211.\"points\" AS \"p\" FROM \"results\" AS result211 JOIN \"races\" AS races212 ON races212.\"raceId\" = result211.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver213 WHERE driver213.\"driverId\" = result211.\"driverId\" AND driver213.\"forename\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver214 WHERE driver214.\"driverId\" = result211.\"driverId\" AND driver214.\"surname\" = ?)) ORDER BY races212.\"date\" ASC LIMIT ?",
   "text": "LIST rn, p FROM Result res has Driver [has DriverForename: 'Lewis' AND ALSO has DriverSurname: 'Hamilton'] AND ALSO res has Race has RaceName rn AND ALSO res has Race has RaceDate rd AND ALSO res has ResultPoints p ORDERED WITH rd ASCENDING THE FIRST 1"
  },
  "conquer_run2/formula_1/909": {
@@ -5058,7 +5058,7 @@
    "100",
    "European Grand Prix"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(races207.\"raceId\") FROM \"races\" AS races207 WHERE races207.\"name\" = ? AND EXISTS (SELECT 1 FROM \"circuits\" AS circui208 WHERE circui208.\"circuitId\" = races207.\"circuitId\" AND circui208.\"country\" IS NOT NULL AND circui208.\"country\" = ?)) * ?) AS REAL) / (SELECT COUNT(races210.\"raceId\") FROM \"races\" AS races210 WHERE EXISTS (SELECT 1 WHERE races210.\"name\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(races207.\"raceId\") FROM \"races\" AS races207 WHERE EXISTS (SELECT 1 WHERE races207.\"name\" = ? AND EXISTS (SELECT 1 FROM \"circuits\" AS circui208 WHERE circui208.\"circuitId\" = races207.\"circuitId\" AND circui208.\"country\" IS NOT NULL AND circui208.\"country\" = ?))) * ?) AS REAL) / (SELECT COUNT(races210.\"raceId\") FROM \"races\" AS races210 WHERE EXISTS (SELECT 1 WHERE races210.\"name\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Race [has RaceName: 'European Grand Prix' AND ALSO has Circuit has CircuitCountry: 'Germany'] * 100 / THE COUNT OF Race [has RaceName: 'European Grand Prix']"
  },
  "conquer_run2/formula_1/915": {
@@ -5076,7 +5076,7 @@
    "Hamilton",
    "1"
   ],
-  "sql": "SELECT races201.\"name\" AS \"n\" FROM \"results\" AS result199 JOIN \"drivers\" AS driver200 ON driver200.\"driverId\" = result199.\"driverId\" JOIN \"races\" AS races201 ON races201.\"raceId\" = result199.\"raceId\" WHERE result199.\"rank\" IS NOT NULL AND driver200.\"forename\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver202 WHERE driver202.\"driverId\" = result199.\"driverId\" AND driver202.\"surname\" = ?) ORDER BY result199.\"rank\" ASC LIMIT ?",
+  "sql": "SELECT races200.\"name\" AS \"n\" FROM \"results\" AS result199 JOIN \"races\" AS races200 ON races200.\"raceId\" = result199.\"raceId\" WHERE result199.\"rank\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"drivers\" AS driver201 WHERE driver201.\"driverId\" = result199.\"driverId\" AND driver201.\"forename\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver202 WHERE driver202.\"driverId\" = result199.\"driverId\" AND driver202.\"surname\" = ?)) ORDER BY result199.\"rank\" ASC LIMIT ?",
   "text": "LIST n FROM Result res has Driver [has DriverForename: 'Lewis' AND ALSO has DriverSurname: 'Hamilton'] AND ALSO res has Race has RaceName n AND ALSO res has ResultRank rk ORDERED WITH rk ASCENDING THE FIRST 1"
  },
  "conquer_run2/formula_1/977": {
@@ -5377,7 +5377,7 @@
    "100",
    "="
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(atom166.\"atom_id\") FROM \"atom\" AS atom166 WHERE atom166.\"element\" IS NOT NULL AND atom166.\"element\" = ? AND EXISTS (SELECT 1 WHERE atom166.\"molecule_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"bond\" AS bond167 WHERE bond167.\"molecule_id\" = atom166.\"molecule_id\" AND bond167.\"bond_type\" IS NOT NULL AND bond167.\"bond_type\" = ?))) * ?) AS REAL) / (SELECT COUNT(atom170.\"atom_id\") FROM \"atom\" AS atom170 WHERE EXISTS (SELECT 1 WHERE atom170.\"molecule_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"bond\" AS bond171 WHERE bond171.\"molecule_id\" = atom170.\"molecule_id\" AND bond171.\"bond_type\" IS NOT NULL AND bond171.\"bond_type\" = ?)))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(atom166.\"atom_id\") FROM \"atom\" AS atom166 WHERE EXISTS (SELECT 1 WHERE atom166.\"element\" IS NOT NULL AND atom166.\"element\" = ? AND EXISTS (SELECT 1 WHERE atom166.\"molecule_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"bond\" AS bond167 WHERE bond167.\"molecule_id\" = atom166.\"molecule_id\" AND bond167.\"bond_type\" IS NOT NULL AND bond167.\"bond_type\" = ?)))) * ?) AS REAL) / (SELECT COUNT(atom170.\"atom_id\") FROM \"atom\" AS atom170 WHERE EXISTS (SELECT 1 WHERE atom170.\"molecule_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"bond\" AS bond171 WHERE bond171.\"molecule_id\" = atom170.\"molecule_id\" AND bond171.\"bond_type\" IS NOT NULL AND bond171.\"bond_type\" = ?)))) AS \"head\"",
   "text": "THE COUNT OF Atom [has AtomElement: 'c' AND ALSO has Molecule [is of Bond has BondType: '=']] * 100 / THE COUNT OF Atom [has Molecule [is of Bond has BondType: '=']]"
  },
  "conquer_run2/toxicology/206": {
@@ -7243,7 +7243,7 @@
    "100",
    "="
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(atom3.\"atom_id\") FROM \"atom\" AS atom3 WHERE atom3.\"element\" IS NOT NULL AND atom3.\"element\" = ? AND EXISTS (SELECT 1 FROM \"bond\" AS bond4 WHERE bond4.\"molecule_id\" = atom3.\"molecule_id\" AND atom3.\"molecule_id\" IS NOT NULL AND bond4.\"bond_type\" IS NOT NULL AND bond4.\"bond_type\" = ?)) * ?) AS REAL) / (SELECT COUNT(atom7.\"atom_id\") FROM \"atom\" AS atom7 WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond8 WHERE bond8.\"molecule_id\" = atom7.\"molecule_id\" AND atom7.\"molecule_id\" IS NOT NULL AND bond8.\"bond_type\" IS NOT NULL AND bond8.\"bond_type\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(atom3.\"atom_id\") FROM \"atom\" AS atom3 WHERE EXISTS (SELECT 1 WHERE atom3.\"element\" IS NOT NULL AND atom3.\"element\" = ? AND EXISTS (SELECT 1 FROM \"bond\" AS bond4 WHERE bond4.\"molecule_id\" = atom3.\"molecule_id\" AND atom3.\"molecule_id\" IS NOT NULL AND bond4.\"bond_type\" IS NOT NULL AND bond4.\"bond_type\" = ?))) * ?) AS REAL) / (SELECT COUNT(atom7.\"atom_id\") FROM \"atom\" AS atom7 WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond8 WHERE bond8.\"molecule_id\" = atom7.\"molecule_id\" AND atom7.\"molecule_id\" IS NOT NULL AND bond8.\"bond_type\" IS NOT NULL AND bond8.\"bond_type\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Atom [has AtomElement: 'c' AND ALSO has Molecule is of Bond has BondType: '='] * 100 / THE COUNT OF Atom [has Molecule is of Bond has BondType: '=']"
  },
  "conquer_select/toxicology/206": {
@@ -9115,7 +9115,7 @@
    "100",
    "="
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(atom3.\"atom_id\") FROM \"atom\" AS atom3 WHERE atom3.\"element\" IS NOT NULL AND atom3.\"element\" = ? AND EXISTS (SELECT 1 FROM \"bond\" AS bond4 WHERE bond4.\"molecule_id\" = atom3.\"molecule_id\" AND atom3.\"molecule_id\" IS NOT NULL AND bond4.\"bond_type\" IS NOT NULL AND bond4.\"bond_type\" = ?)) * ?) AS REAL) / (SELECT COUNT(atom7.\"atom_id\") FROM \"atom\" AS atom7 WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond8 WHERE bond8.\"molecule_id\" = atom7.\"molecule_id\" AND atom7.\"molecule_id\" IS NOT NULL AND bond8.\"bond_type\" IS NOT NULL AND bond8.\"bond_type\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(atom3.\"atom_id\") FROM \"atom\" AS atom3 WHERE EXISTS (SELECT 1 WHERE atom3.\"element\" IS NOT NULL AND atom3.\"element\" = ? AND EXISTS (SELECT 1 FROM \"bond\" AS bond4 WHERE bond4.\"molecule_id\" = atom3.\"molecule_id\" AND atom3.\"molecule_id\" IS NOT NULL AND bond4.\"bond_type\" IS NOT NULL AND bond4.\"bond_type\" = ?))) * ?) AS REAL) / (SELECT COUNT(atom7.\"atom_id\") FROM \"atom\" AS atom7 WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond8 WHERE bond8.\"molecule_id\" = atom7.\"molecule_id\" AND atom7.\"molecule_id\" IS NOT NULL AND bond8.\"bond_type\" IS NOT NULL AND bond8.\"bond_type\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Atom [has AtomElement: 'c' AND ALSO has Molecule is of Bond has BondType: '='] * 100 / THE COUNT OF Atom [has Molecule is of Bond has BondType: '=']"
  },
  "conquer_verified/toxicology/206": {
@@ -10054,7 +10054,7 @@
    "100",
    "="
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(atom3.\"atom_id\") FROM \"atom\" AS atom3 WHERE atom3.\"element\" IS NOT NULL AND atom3.\"element\" = ? AND EXISTS (SELECT 1 FROM \"bond\" AS bond4 WHERE bond4.\"molecule_id\" = atom3.\"molecule_id\" AND atom3.\"molecule_id\" IS NOT NULL AND bond4.\"bond_type\" IS NOT NULL AND bond4.\"bond_type\" = ?)) * ?) AS REAL) / (SELECT COUNT(atom7.\"atom_id\") FROM \"atom\" AS atom7 WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond8 WHERE bond8.\"molecule_id\" = atom7.\"molecule_id\" AND atom7.\"molecule_id\" IS NOT NULL AND bond8.\"bond_type\" IS NOT NULL AND bond8.\"bond_type\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(atom3.\"atom_id\") FROM \"atom\" AS atom3 WHERE EXISTS (SELECT 1 WHERE atom3.\"element\" IS NOT NULL AND atom3.\"element\" = ? AND EXISTS (SELECT 1 FROM \"bond\" AS bond4 WHERE bond4.\"molecule_id\" = atom3.\"molecule_id\" AND atom3.\"molecule_id\" IS NOT NULL AND bond4.\"bond_type\" IS NOT NULL AND bond4.\"bond_type\" = ?))) * ?) AS REAL) / (SELECT COUNT(atom7.\"atom_id\") FROM \"atom\" AS atom7 WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond8 WHERE bond8.\"molecule_id\" = atom7.\"molecule_id\" AND atom7.\"molecule_id\" IS NOT NULL AND bond8.\"bond_type\" IS NOT NULL AND bond8.\"bond_type\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Atom [has AtomElement: 'c' AND ALSO has Molecule is of Bond has BondType: '='] * 100 / THE COUNT OF Atom [has Molecule is of Bond has BondType: '=']"
  },
  "conquer_vote/toxicology/206": {

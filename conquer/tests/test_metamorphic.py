@@ -327,9 +327,22 @@ def _listable(s, run, t, path, cap=4000):
     return n if 0 < n <= cap else None
 
 
-def _numeric(s, cid):
+def _numeric(s, cid, role_id=None):
+    """Is this value type a number, as the *data* has it?
+
+    The declared type is not enough. SQLite gives a column declared DATE numeric affinity, so
+    `drivers_ext.dob` arrives typed `num` and holds '1950-10-12'; SUM over it coerces the
+    leading digits and returns a year total, while adding the listed values in Python returns
+    nothing. The law would have been comparing two wrong answers. Where the data is to hand,
+    it decides.
+    """
     kind = (s.concepts[cid].get("dataType") or {}).get("name", "")
-    return any(k in kind.lower() for k in ("int", "real", "num", "dec", "float", "double"))
+    if not any(k in kind.lower() for k in ("int", "real", "num", "dec", "float", "double")):
+        return False
+    if role_id is None:
+        return True
+    seen = [v for v in s.values_of(role_id) if v is not None]
+    return bool(seen) and all(isinstance(v, (int, float)) for v in seen)
 
 
 def law_extremes(s, run, rng):
@@ -364,7 +377,7 @@ def law_listed(s, run, rng):
     if len(listed) != n:
         return ("an aggregate counts what listing returns", False,
                 "%s %s: count %d, listed %d" % (t, path, n, len(listed)))
-    if not _numeric(s, chain[-1][1]):
+    if not _numeric(s, chain[-1][1], chain[-1][2]):
         return ("an aggregate counts what listing returns", True,
                 "%s %s: %d rows" % (t, path, n))
     total = run.count("THE SUM OF %s %s" % (t, path))

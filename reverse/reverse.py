@@ -179,6 +179,9 @@ def main(argv=None):
             data_conn.text_factory = lambda b: b.decode("utf-8", "replace")
             analysis = population_mod.analyse(data_conn, cat, ignore_names=args.ignore_names)
             if args.infer_domains:
+                # types first: a domain mined from an integer column has integer values, and
+                # applying it as text is what made `DriveId: '1'` match nothing
+                population_mod.apply_column_types(analysis, model, report)
                 population_mod.apply_domains(analysis, model, report)
             if args.analyse_data:
                 population_mod.report_into(analysis, report)

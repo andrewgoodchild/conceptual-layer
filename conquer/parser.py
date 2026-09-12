@@ -356,6 +356,7 @@ LOGIC = {"AND": "and", "OR": "or", "EXCLUSIVE OR": "xor", "IMPLIES": "implies",
          "IFF": "iff", "&": "and", "|": "or", "||": "xor", "=>": "implies", "<=>": "iff"}
 
 # Longest first, so "AND ALSO" wins over "AND" and "IS LESS THAN OR EQUAL TO" over "IS LESS THAN".
+# The same set, unordered, is what a schema-derived verb part may not be (Lexicon._add_verb).
 PHRASES = sorted(
     set(FR_SET) | set(SET_OP) | set(SET_CMP) | set(VALUE_CMP) | set(AGGREGATES) | set(LOGIC)
     | set(UNLOWERED)
@@ -364,6 +365,7 @@ PHRASES = sorted(
        "THE FIRST", "THE TOP", "AFTER", "THEN", "ELSE", "PER",
        "THE", "A", "AN", "AND"},
     key=lambda p: (-len(p.split()), -len(p)))
+KEYWORD_PHRASES = frozenset(PHRASES)
 
 NOISE = {"A", "AN", "EACH"}          # articles the report's examples use freely
 
@@ -429,6 +431,7 @@ class Lexicon(Index):
         # verb part -> [(fact id, from role, to role)]. A reading's hyphen-bound adjective
         # (`has manager- {1}`) is part of the verb part here: `has manager`.
         self.verbs: dict = {}
+        self.shadowed: set = set()        # verb parts a keyword outranks; see _add_verb
         for c in model["concepts"]:
             if c["kind"] != "fact":
                 continue
@@ -452,6 +455,14 @@ class Lexicon(Index):
                 self.role_names.setdefault(r["name"].casefold(), []).append(rid)
 
     def _add_verb(self, verb: str, entry: tuple):
+        # A schema may not shadow the language. Reverse engineering reads an n-ary table as
+        # `{0} has {1} and {2}`, which contributes "and" as the verb part between slots 1 and
+        # 2 -- and then `... has RaceName v AND ALSO ...` consumed the AND as a step and
+        # refused at ALSO, on every f1 query, because a verb was tried before a keyword.
+        # Appendix B.2's role reference is how such a role is walked: `Drive Constructor`.
+        if verb.upper() in KEYWORD_PHRASES:
+            self.shadowed.add(verb)
+            return
         entries = self.verbs.setdefault(verb, [])
         if entry not in entries:            # an explicit inverse reading and a derived one
             entries.append(entry)

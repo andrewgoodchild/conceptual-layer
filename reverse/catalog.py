@@ -34,6 +34,11 @@ class Column:
     nullable: bool
     position: int
     default: Optional[str] = None
+    # SQLite lets a column be created with no type at all, and several of Spider 2.0's local
+    # databases do. `data_type` still reads TEXT there, because everything downstream needs a
+    # type; this says the catalogue never gave one, so Bird's Step 9 may read it off the data
+    # (population.py rule 6c) without ever second-guessing a type that was declared.
+    declared: bool = True
 
 
 @dataclass
@@ -125,6 +130,7 @@ def from_sqlite(path: str) -> Catalog:
                     nullable=not col["notnull"],
                     position=col["cid"],
                     default=col["dflt_value"],
+                    declared=bool((col["type"] or "").strip()),
                 ))
                 if col["pk"]:
                     pk_ordered.append((col["pk"], col["name"]))

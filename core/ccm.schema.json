@@ -133,9 +133,10 @@
           }
         },
         "values": {
+          "description": "The values the type may take, each as the type takes them: a value constraint on an integer column enumerates integers, and spelling them as strings is how a filter comes to match nothing.",
           "type": "array",
           "items": {
-            "type": "string"
+            "type": ["string", "number", "boolean"]
           }
         }
       }

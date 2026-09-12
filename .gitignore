@@ -21,5 +21,8 @@ __pycache__/
 .DS_Store
 refererence/THE12077.pdf
 
-# Spider 2.0, cloned by hand for the probe (2 GB)
+# Spider 2.0, cloned by hand for the probe (2 GB), plus the 435 MB of local databases it
+# does not carry and the models reverse engineered from them. bench/spider2-trial/README.md
+# says how to restore both.
 bench/spider2/
+bench/spider2-models/

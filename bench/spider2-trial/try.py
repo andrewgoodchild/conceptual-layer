@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Compile one ConQuer query against a Spider 2.0 local model, run it, and score it against
+the task's accepted result sets.
+
+Spider 2.0 accepts several result sets per task (91 of the 135 local tasks do), which is a
+better design than BIRD's single gold and is the reason this scores against all of them and
+reports which one matched. The comparison is deliberately blunt -- the multiset of rows, each
+cell as text, column names and column order ignored -- so a pass means the numbers are right
+and says nothing about presentation.
+
+    try.py <instance_id> --query "<conquer>" [--sql] [--rows N]
+"""
+
+import argparse
+import csv
+import json
+import os
+import sqlite3
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "conquer"))
+
+import conquer as driver          # noqa: E402
+
+LITE = os.path.join(ROOT, "bench/spider2/spider2-lite")
+DBS = os.path.join(LITE, "resource/databases/spider2-localdb")
+MODELS = os.path.join(ROOT, "bench/spider2-models")
+GOLD = os.path.join(LITE, "evaluation_suite/gold/exec_result")
+# the task list's db name is not always the file name
+DB_FILE = {"sqlite-sakila": "SQLITE_SAKILA", "Db-IMDB": "DB_IMDB"}
+
+
+def task(iid):
+    for line in open(os.path.join(LITE, "spider2-lite.jsonl")):
+        row = json.loads(line)
+        if row["instance_id"] == iid:
+            return row
+    raise SystemExit("no such task: %s" % iid)
+
+
+def accepted(iid):
+    """Every result set the benchmark accepts for this task, as a multiset of rows."""
+    out = []
+    for name in sorted(os.listdir(GOLD)):
+        if not name.startswith(iid + "_") or not name.endswith(".csv"):
+            continue
+        with open(os.path.join(GOLD, name), newline="") as f:
+            rows = list(csv.reader(f))
+        out.append((name, rows[0], sorted(tuple(cell_text(c) for c in r) for r in rows[1:])))
+    return out
+
+
+def cell_text(v):
+    if v is None:
+        return ""
+    if isinstance(v, float):
+        return ("%.4f" % v).rstrip("0").rstrip(".")
+    s = str(v)
+    try:                                   # 30 and 30.0 are the same number in a CSV
+        return ("%.4f" % float(s)).rstrip("0").rstrip(".")
+    except ValueError:
+        return s
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("instance_id")
+    p.add_argument("--query", required=True)
+    p.add_argument("--sql", action="store_true", help="print the emitted SQL")
+    p.add_argument("--rows", type=int, default=5, help="how many result rows to show")
+    args = p.parse_args(argv)
+
+    t = task(args.instance_id)
+    db = DB_FILE.get(t["db"], t["db"])
+    model = json.load(open(os.path.join(MODELS, "%s.ccm.json" % db)))
+    print("%s  [%s]\n%s\n" % (t["instance_id"], db, t["question"]))
+
+    _, statement, params = driver.transpile(model, args.query)
+    if args.sql:
+        print(statement, "\n")
+    conn = sqlite3.connect("file:%s?mode=ro" % os.path.join(DBS, db + ".sqlite"), uri=True)
+    conn.text_factory = lambda b: b.decode("utf-8", "replace")
+    got = conn.execute(statement, params).fetchall()
+    mine = sorted(tuple(cell_text(c) for c in r) for r in got)
+
+    for r in got[:args.rows]:
+        print("   ", r)
+    print("    %d row(s)\n" % len(got))
+
+    for name, header, rows in accepted(args.instance_id):
+        verdict = "MATCH" if rows == mine else "no"
+        print("  %-5s %-18s %d row(s)  %s" % (verdict, name, len(rows), ",".join(header)))
+        if verdict == "no" and len(rows) == len(mine):
+            diff = [(a, b) for a, b in zip(rows, mine) if a != b][:2]
+            for a, b in diff:
+                print("        gold %s\n        mine %s" % (a, b))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

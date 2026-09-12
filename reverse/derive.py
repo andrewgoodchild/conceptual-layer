@@ -1028,7 +1028,15 @@ class Deriver:
             roles.append({"_slot": label.lower(), "player": target, "isMandatory": False})
             players.append((label, fk))
 
-        slots = " and ".join("{%d}" % i for i in range(1, len(roles)))
+        # Each further role gets a verb part of its own, carrying the role's label as a
+        # bound adjective the way rule 10's binary readings do. `{0} has {1} and {2}` read
+        # more naturally but contributed "and" as the verb part between slots 1 and 2, and
+        # a schema may not shadow the language: `... has RaceName v AND ALSO ...` consumed
+        # the AND as a step and refused at ALSO (Spider 2.0's f1, every query). It also left
+        # every role past the second reachable only through a verb part identical to the one
+        # before it, which is an ambiguity on any table with four keys.
+        slots = "{1}" + "".join(
+            " and has %s- {%d}" % (players[i][0].casefold(), i) for i in range(2, len(roles)))
         reading = "{0} has %s" % slots if len(roles) > 1 else "{0}"
         readings = self.guess_ring_readings(table.name, name, roles, [l for l, _ in players])
         ft = self.fact_type(name, roles, reading, readings)

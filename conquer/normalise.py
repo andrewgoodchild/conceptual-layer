@@ -413,8 +413,15 @@ class Normaliser:
                 text = "DISTINCT " + text
         for sub, at in anchored_ops:
             word = "BUT NOT" if sub.get("negated") else FR_WORDS.get(sub.get("_frOp"), "AND ALSO")
-            text = "%s %s %s %s" % (text, word, self.ensure_name(block, at),
-                                    self.render(sub, at, from_parent=True))
+            body = self.render(sub, at, from_parent=True)
+            if not text.strip() and not sub.get("negated"):
+                # The leftmost operand of a fold supplies the base and its operator is unread
+                # (lower.py says so where it sets it). `[A OR OTHERWISE B]` is one filter
+                # block whose own first sub-block carries `and`, and writing that word here
+                # produced `[AND ALSO A OR OTHERWISE B]`, which does not parse.
+                text = "%s %s" % (self.ensure_name(block, at), body) if at else body
+                continue
+            text = "%s %s %s %s" % (text, word, self.ensure_name(block, at), body)
 
         # anything not reached from the head: a second root in the same block
         for nid in nodes:
@@ -445,7 +452,14 @@ class Normaliser:
 
         if conditions:
             text += " WHERE " + " AND ".join(self.top(block, c, cond=True) for c in conditions)
-        return text.strip()
+        text = text.strip()
+        # The leftmost operand of an Fr fold supplies the base and its operator is unread
+        # (lower.py says so where it sets it). A block that is nothing but the fold -- which
+        # is what `[A OR OTHERWISE B]` lowers to -- would otherwise open with the word:
+        # `[AND ALSO A OR OTHERWISE B]`, which does not parse.
+        if text.startswith("AND ALSO "):
+            text = text[len("AND ALSO "):]
+        return text
 
     def named_elsewhere(self, block, nid, base, cond) -> bool:
         """A node that is projected, ordered by, unified, or in another condition cannot fold

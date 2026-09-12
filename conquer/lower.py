@@ -99,6 +99,14 @@ def binds_nothing(ast) -> bool:
         return all(binds_nothing(p) for p in ast.parts)
     if isinstance(ast, (cq.Constant, cq.ImplicitHead, cq.VarRef, cq.RoleSpec)):
         return True
+    if isinstance(ast, cq.Binary) and ast.op in ("and", "or", "butnot"):
+        # An Fr chain names nothing when none of its operands does, and then the whole chain
+        # is one filter. Falling through to False sent `[A OR OTHERWISE B]` down the branch
+        # that lowers an operand into the *enclosing* block, where its alternatives became
+        # siblings of whatever came before and the OR bound across it: `Employee [has
+        # Department: 'ENG'] [has EmployeeGender: 'M' OR OTHERWISE has EmployeeGender: 'F']`
+        # returned every employee who was either male and in ENG or female anywhere.
+        return binds_nothing(ast.left) and binds_nothing(ast.right)
     return False                    # conditions, comparisons, aggregates: keep them in-block
 
 

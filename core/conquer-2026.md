@@ -207,6 +207,23 @@ question, 91 of the 135 having more than one and some as many as twelve. BIRD sc
 a single gold, which is why so many of its residual failures are arguments about the
 question rather than the answer.
 
+## A trial on Spider 2.0's local slice
+
+Written up in `bench/spider2-trial/README.md`. Eight of the 30 local SQLite databases reverse
+engineered, the metamorphic laws pointed at five of them (about 2,300 assertions), and four of
+the 24 visible-gold tasks written by hand. Three match a gold result set exactly; the fourth,
+`local309`, agrees with gold on 73 of 75 years for the half of the question ConQuer can ask.
+
+Two things that trial settled. The first is that **an unseen corpus finds a different class of
+bug**: four silent wrong answers (findings 46-49), none of them reachable from the company
+fixture or from BIRD, three of them fixed within the hour because the property suite localised
+them. The second is that **expressibility is not the binding constraint on these questions** --
+a five-predicate filter across four joins went in on the second attempt -- but **composition
+is**. `local309` asks for two independent groupings of one table side by side on a row, and
+there is no way to say that: `THE FIRST n PER x` gives either one, `THE LIST OF` gives both as
+nested bags, and nothing joins two whole grouped queries. That is item 27 below, and it is the
+same gap the CTE measurement above points at from the other side.
+
 ## Not on the list, and why
 
 - **`BETWEEN`** (29): two comparisons in a `WHERE` say the same thing. Sugar, later.
@@ -241,6 +258,10 @@ question rather than the answer.
 | 21 the leftmost operand of a disjunction | **done** — `[A OR OTHERWISE B]` was A AND B; every operand that only restricts is an alternative. Found by the metamorphic laws, which are now part of the suite |
 | 22 aggregate locality | **done** — an aggregate over a value the block repeats is refused, from ORM's uniqueness constraints, and the message names `[...]` as the fix. Malloy's name for it; the fan trap's. No line of the compiler had read the `constraints` array before. Finding 44 |
 | 23 §6.5 gathers a nested relation again | **done** — a side path the model allows to be many per junction comes back as a list, not as more rows, which is [HPW93]'s definition; the report flattened it only because SQL-92 could not. `THE LIST OF` is the group function it lowers to, and it carries its own `ORDERED WITH … THE FIRST n`: top-n-per-group with no window function. Finding 45 |
+| 27 a query-level named intermediate | **not built.** The one thing the Spider 2.0 trial showed the language actually needs: a way to name a whole grouped result and use it, so two of them can sit on one row. §6.11 names one in the *model* and §6.9's macros are substitution, neither of which composes a query. About a third of the local slice wants it |
+| 24 a schema may not shadow the language | **done** — an n-ary reading contributed `and` as a verb part and ate the `AND` of every `AND ALSO`. A verb part that is a keyword phrase is no longer registered, and each further role of an n-ary gets a verb part of its own. Found by the Spider 2.0 trial; finding 46 |
+| 25 an undeclared column type is read from the data | **done** — rule 6c. SQLite allows a column with no type; calling it text made every filter on it compare a string with a number and match nothing. Finding 47 |
+| 26 a bracket keeps its disjunction | **done** — `[A] [B OR OTHERWISE C]` meant `(A AND B) OR C`. Finding 48, the half of finding 41 that fix did not reach |
 | 12 §6.11 derivation rules, and the recursion the report parked | **done** — derived fact types and subtypes as rules in the model, walked like readings, emitted as CTEs, `WITH RECURSIVE` when self-referential, verbalised `… IFF …`. The semantic layer proper: a metric is a derived fact type |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect

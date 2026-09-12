@@ -67,7 +67,7 @@ DOMAIN_MAX_LENGTH = 120
 class Finding:
     """One constraint the data supports, with the evidence it rests on."""
     kind: str            # never-null | unique | inclusion | inclusion-1to1 | violated |
-                         # value-domain | junk
+                         # value-domain | junk | column-type
     table: str
     columns: List[str]
     rows: int                       # the population it was drawn from
@@ -77,7 +77,8 @@ class Finding:
     score: float = 0.0              # how much the signals of _rank agree, 0..6
     signals: List[str] = field(default_factory=list)
     preferred: bool = False         # the best-scoring target for this column
-    values: Optional[List[str]] = None   # value-domain: the values the population holds
+    values: Optional[List[str]] = None   # value-domain: the values the population holds;
+                                        # column-type: the one type they are stored as
 
     @property
     def corroborated(self) -> bool:
@@ -162,7 +163,53 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
                 *(( SHAPE_ONLY, SHAPE_ONLY_THRESHOLD) if ignore_names else (None, None)))
     _violations(conn, live, out)
     _value_domains(conn, live, out)      # after inclusions: a candidate key is not a domain
+    _undeclared_types(conn, live, out)
     return out
+
+
+# -- undeclared column types ------------------------------------------------------------
+
+def _undeclared_types(conn, tables, out: Analysis) -> None:
+    """What a column with no declared type actually holds.
+
+    SQLite lets a column be created with no type at all, and several of Spider 2.0's local
+    databases do it -- `drives.drive_id` in f1 is one. `conceptual_type` had nothing to read
+    and fell back to text, so the model said text, `--schema` printed the domain as `'1'`,
+    and `Drive has DriveId: '1'` compared a string with an integer in a column with no
+    affinity to convert either: zero rows, no error, no warning. Exactly the silent wrong
+    answer this compiler exists to make impossible.
+
+    A declared type is never second-guessed here, however badly it fits: the catalogue is a
+    statement about the universe of discourse and the population is only today's data. This
+    speaks only where the catalogue is silent, which is Bird's Step 9 working as intended.
+    """
+    for t in tables:
+        if not out.row_counts.get(t.name):
+            continue
+        for col in t.columns:
+            if getattr(col, "declared", True):
+                continue
+            try:
+                rows = conn.execute(
+                    "SELECT typeof(%s), COUNT(*) FROM %s WHERE %s IS NOT NULL "
+                    "GROUP BY 1 ORDER BY 2 DESC"
+                    % (_q([col.name]), _t(t.name), _q([col.name]))).fetchall()
+            except sqlite3.Error:
+                continue
+            if not rows:
+                continue
+            kinds = {k: n for k, n in rows}
+            seen = sum(kinds.values())
+            # one type, or integers among reals: a column holding both is a number either way
+            if set(kinds) <= {"integer", "real"}:
+                name = "real" if kinds.get("real") else "integer"
+            elif len(kinds) == 1:
+                name = {"text": "text", "blob": "blob"}.get(rows[0][0], rows[0][0])
+            else:
+                continue                      # mixed storage: text is the honest description
+            out.findings.append(Finding("column-type", t.name, [col.name],
+                                        out.row_counts[t.name], distinct=seen,
+                                        values=[name]))
 
 
 # -- value domains ----------------------------------------------------------------------
@@ -657,6 +704,57 @@ def _contained(conn, table, cols, target, key) -> Optional[int]:
 
 # -- reporting --------------------------------------------------------------------------
 
+def apply_column_types(analysis: Analysis, model: dict, report) -> None:
+    """Give a value type reached only by undeclared columns the type its data has.
+
+    Same discipline as `apply_domains`: a value type reached by more than one column is left
+    alone unless every one of them agrees, because two columns sharing a name do not share a
+    population. A value type any *declared* column reaches is left alone outright -- the
+    declaration wins.
+    """
+    mined = {(f.table, f.columns[0]): f.values[0]
+             for f in analysis.of_kind("column-type") if f.significant and f.values}
+    if not mined:
+        return
+    player = {r["id"]: r["player"] for c in model.get("concepts", []) for r in c.get("roles", [])}
+    concepts = {c["id"]: c for c in model.get("concepts", [])}
+    columns = {c["id"]: c for c in model["mapping"]["columns"]}
+    tables = {t["id"]: t for t in model["mapping"]["tables"]}
+    reached: Dict[str, set] = {}
+    for rm in model["mapping"]["roleMap"]:
+        cid = player.get(rm["role"])
+        if not cid or concepts.get(cid, {}).get("kind") != "value":
+            continue
+        for col in rm.get("columns", []):
+            c = columns.get(col)
+            if c:
+                reached.setdefault(cid, set()).add((tables[c["table"]]["name"], c["name"]))
+
+    applied = []
+    for cid, pairs in reached.items():
+        found = {mined.get(p) for p in pairs}
+        if len(found) != 1 or None in found:
+            continue                     # some column declares a type, or they disagree
+        name = found.pop()
+        if concepts[cid].get("dataType", {}).get("name") == name:
+            continue
+        concepts[cid]["dataType"] = {"name": name}
+        for p in pairs:
+            for c in model["mapping"]["columns"]:
+                if tables[c["table"]]["name"] == p[0] and c["name"] == p[1]:
+                    c["dataType"] = {"name": name}
+        applied.append("%s (%s)" % (concepts[cid]["name"], name))
+    if applied:
+        report.refine("rule 6c", "population", "%d undeclared column types read from the data"
+                      % len(applied),
+                      "These columns are declared with no type at all, so the conceptual type "
+                      "fell back to text and every filter on them compared a string with a "
+                      "number: zero rows, silently. The population says what they hold: %s."
+                      % ", ".join(sorted(applied)[:12]),
+                      "Check them. A column with no declared type is a defect in the source "
+                      "schema, and the right repair is there, not here.")
+
+
 def apply_domains(analysis: Analysis, model: dict, report) -> None:
     """Put the significant value domains on the value types they belong to.
 
@@ -693,7 +791,18 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
                 continue
             if concepts[cid].get("restriction"):
                 continue                      # a declared CHECK is sound; do not overwrite it
-            concepts[cid]["restriction"] = {"values": list(f.values)}
+            # A domain mined from a column whose type the data supplied (rule 6c) holds
+            # that column's values, not their spelling: `DriveId: '1'` against an integer
+            # column with no affinity matches nothing, so the listing has to print 1.
+            name = (concepts[cid].get("dataType") or {}).get("name")
+            values = list(f.values)
+            if name in ("integer", "real"):
+                cast = int if name == "integer" else float
+                try:
+                    values = [cast(v) for v in values]
+                except (TypeError, ValueError):
+                    pass
+            concepts[cid]["restriction"] = {"values": values}
             applied += 1
     if applied:
         report.refine("rule 6b", "population", "%d value constraints applied" % applied,

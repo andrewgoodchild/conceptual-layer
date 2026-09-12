@@ -83,6 +83,7 @@ class Emitter:
         self._ctes: Dict[str, tuple] = {}          # built for the statement in hand
         self._building: set = set()
         self._depth = 0
+        self._contexts: List["Context"] = []       # the blocks being emitted, outermost first
         concepts = {c["id"]: c for c in model.get("concepts", [])}
         for c in concepts.values():
             self._virtual_table(c, concepts)
@@ -234,8 +235,12 @@ class Emitter:
                 sql, params = self.emit_setexpr(block, outer or {})
             else:
                 ctx = Context(self, outer or {})
-                ctx.build(block)
-                sql, params = ctx.render(block)
+                self._contexts.append(ctx)
+                try:
+                    ctx.build(block)
+                    sql, params = ctx.render(block)
+                finally:
+                    self._contexts.pop()
         finally:
             self._depth -= 1
         if top and self._ctes:
@@ -257,8 +262,12 @@ class Emitter:
         try:
             ctx = Context(self, outer)
             ctx.decorrelate = True
-            ctx.build(block)
-            sql, params = ctx.render(block)
+            self._contexts.append(ctx)
+            try:
+                ctx.build(block)
+                sql, params = ctx.render(block)
+            finally:
+                self._contexts.pop()
         except SqlError:
             return None
         finally:
@@ -901,10 +910,21 @@ class Context:
         return "%s(%s)" % (name.upper(), ", ".join(args))
 
     def use_calc(self, cid: str) -> str:
-        """Splice a calculation into the SQL, binding its parameters at that point."""
-        sql, params = self.calc_sql[cid]
-        self._sink.extend(params)
-        return sql
+        """Splice a calculation into the SQL, binding its parameters at that point.
+
+        A nested block may name a calculation of an enclosing one -- `... AS hrs WHERE c
+        AND ALSO THE SUM OF hrs GROUPED BY n`, where the condition puts the aggregate under
+        an EXISTS while `hrs` stays outside. The block is emitted with the enclosing anchors
+        in scope, so the enclosing calculations are in scope with them; looking only in this
+        context raised a bare KeyError (Spider 2.0, Pagila). The parameters bind here, where
+        the text lands, not where the calculation was built."""
+        for ctx in [self] + self.em._contexts[::-1]:
+            if cid in ctx.calc_sql:
+                sql, params = ctx.calc_sql[cid]
+                self._sink.extend(params)
+                return sql
+        raise SqlError("this query names a computed value that is not in scope where it is "
+                       "used; bind it with AS in the same part of the query that reads it")
 
     # -- rendering ---------------------------------------------------------
 

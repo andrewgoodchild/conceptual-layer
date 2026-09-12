@@ -58,6 +58,7 @@ alone.
 | 5 | `UNIQUE` on one column | uniqueness constraint on that role | sound | yes (composite reported) |
 | 6 | `CHECK (c IN …)`, `CHECK (c BETWEEN …)` | value restriction | sound | yes (anything else reported) |
 | 6b | A column holding a handful of distinct values over a large population | value restriction on the value type, from the data rather than a CHECK | population | **on request**: `--infer-domains` applies it and reports each one. Identifiers and references are excluded, and a value type reached by more than one column is reported and left alone |
+| 6c | A column the catalogue declares with **no type at all** | the conceptual type its data has, read with `typeof()` | population | **on request**, with `--infer-domains`. SQLite allows an untyped column and Spider 2.0's databases use it; the fallback called them text, so `--schema` printed `DriveId '1'` and a filter on it compared a string with an integer in a column with no affinity to convert either — zero rows, silently. A declared type is never second-guessed, however badly it fits: this speaks only where the catalogue is silent |
 | 7 | Key is a single FK to another PK | subtype | heuristic | yes, **reported** |
 | 8 | Discriminator column + nullable groups | subtypes flattened into one table | heuristic | **reported only** |
 | 9 | Column name matches exactly one other table's single PK, same type, no FK declared | fact type | guess | **on request**: `--infer-fks` applies it and reports each one; a name matching several tables, or a type mismatch, is reported and left alone |

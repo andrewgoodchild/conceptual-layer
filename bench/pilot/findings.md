@@ -422,3 +422,53 @@ the answer) and 15 (correlated-aggregate timeouts) recurred; 15 is now fixed (36
     is the only result an order or a cut means anything to, it carries its own `ORDERED WITH
     ... THE FIRST n` -- which is top-n-per-group without a window function, and the shape
     Spider 2.0 asks for over and over.
+
+The next four came from the Spider 2.0 trial (`../spider2-trial/`), which reverse engineered
+eight of that benchmark's local SQLite databases and pointed the metamorphic laws at five of
+them. Every one is a silent wrong answer, and not one was reachable from the company fixture
+or from BIRD -- which is the argument for a second corpus, not for more tests on the first.
+
+46. **A schema could shadow the language's keywords.** Reverse engineering reads an n-ary
+    associative table as `{0} has {1} and {2}`, which contributes **`and`** as the verb part
+    between slots 1 and 2. The parser tries a verb before a keyword, so `... has RaceName v
+    AND ALSO ...` consumed the `AND` as a step and refused at `ALSO`. Every f1 query with an
+    `AND ALSO` in it, and f1 has five such tables. **Fixed** in two places, because fixing
+    only the first would have been a regression: a verb part that is exactly a keyword phrase
+    is no longer registered (`Lexicon._add_verb`), and the generated reading now gives each
+    further role a verb part of its own carrying the role's label -- `{0} has {1} and has
+    constructor- {2}` -- which also removes a pre-existing ambiguity on any table with four
+    keys, where every role past the second had the same verb part as the one before it.
+
+47. **A column with no declared type was called text, and every filter on it matched nothing.**
+    SQLite lets a column be created with no type at all and several of Spider 2.0's databases
+    do. `conceptual_type` had nothing to read and fell back to text; `--infer-domains` then
+    mined the values and stored them as strings; `--schema` printed `DriveId '1'`; and
+    `Drive has DriveId: '1'` compared a string with an integer in a column with no affinity
+    to convert either. Zero rows, no error, no warning. **Fixed**: rule 6c reads the type off
+    the population where -- and only where -- the catalogue declares none (`Column.declared`
+    now distinguishes "declared TEXT" from "declared nothing"), and a domain mined from a
+    numeric column is stored as numbers. 15 columns in f1 alone; none in any BIRD model,
+    which is why it had never shown.
+
+48. **A bracket leaked its disjunction across the bracket before it.** `Employee [has
+    Department: 'ENG'] [has EmployeeGender: 'M' OR OTHERWISE has EmployeeGender: 'F']`
+    returned every employee: `((ENG AND M) OR F)`. `binds_nothing` had no case for `Binary`,
+    so it fell through to False, and a bracket that binds nothing but contains an Fr chain
+    took the branch that lowers an operand into the *enclosing* block -- where its
+    alternatives became siblings of the earlier bracket's sub-block and the fold ran across
+    both. Finding 41 is the same defect one level out; this is the half it did not reach.
+    **Fixed**: an Fr chain binds nothing when none of its operands does. 12 of the 1086
+    corpus queries changed their SQL and none changed its answer. `--normalise` needed a
+    change with it: the leftmost operand of a fold supplies the base and its operator is
+    unread, so a block that is nothing *but* a fold was printing `[AND ALSO A OR OTHERWISE
+    B]`, which does not parse.
+
+49. **A calculation named from a block that cannot see it crashed the emitter.** `... AND ALSO
+    days_between(r, d) * 24 AS hrs WHERE <disjunction> AND ALSO THE SUM OF hrs GROUPED BY n
+    AS h` (Pagila, local039 as first written) put the aggregate under an EXISTS while `hrs`
+    stayed outside, and `use_calc` raised a bare `KeyError: 'calc43'`. **Fixed** to the extent
+    that matters: `use_calc` now looks through the enclosing blocks, which are in scope for a
+    nested block exactly as their anchors are, and says so plainly when the value really is
+    out of scope. Writing the `WHERE` after the aggregate instead compiles and answers the
+    question. No fixture query reproduces the shape, so this one is pinned by the trial rather
+    than by the suite.
