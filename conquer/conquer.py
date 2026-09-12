@@ -69,7 +69,7 @@ def expand_definitions(model, text, lexicon=None):
                 "query that uses it" % name)
 
 
-def transpile(model, text, lexicon=None, emitter=None):
+def transpile(model, text, lexicon=None, emitter=None, permissive=False):
     """Text to (block, SQL, parameters).
 
     `lexicon` and `emitter` are optional so a caller running many queries against one model
@@ -82,7 +82,7 @@ def transpile(model, text, lexicon=None, emitter=None):
     lexicon = lexicon or parser_mod.Lexicon(model)
     lower_mod.lower_rules(model, lexicon)          # section 6.11, once per model
     ast = parser_mod.Parser(lexicon, text).parse_query()
-    block = lower_mod.lower(model, ast, lexicon)
+    block = lower_mod.lower(model, ast, lexicon, permissive=permissive)
     statement, params = (emitter or sql_mod.Emitter(model)).emit(block)
     return block, statement, params
 
@@ -211,7 +211,7 @@ def interpret(model, text, lexicon, as_json=False):
 
 def run_one(model, conn, text, show_sql=False, sql_only=False, show_ccm=False, limit=None,
             lexicon=None, emitter=None, explain=False, check=False, strict=False,
-            as_json=False, normalise_only=False):
+            as_json=False, normalise_only=False, permissive=False):
     if normalise_only:
         try:
             print(normalise(model, text, lexicon))
@@ -238,7 +238,7 @@ def run_one(model, conn, text, show_sql=False, sql_only=False, show_ccm=False, l
         print("")
 
     try:
-        block, statement, params = transpile(model, text, lexicon, emitter)
+        block, statement, params = transpile(model, text, lexicon, emitter, permissive)
     except parser_mod.Ambiguous as e:
         print("ambiguous: %s" % e)
         return 1
@@ -249,6 +249,8 @@ def run_one(model, conn, text, show_sql=False, sql_only=False, show_ccm=False, l
         print("cannot compile: %s" % e)
         return 1
 
+    for note in block.get("_suppressed", []):
+        print("  suppressed (--permissive): %s" % note)
     if show_ccm:
         printable = json.loads(json.dumps(block, default=str))
         print(json.dumps(printable, indent=2))
@@ -327,6 +329,11 @@ def main(argv=None):
     p.add_argument("--explain", action="store_true",
                    help="read the query back in English and report how it was interpreted, "
                         "without running it")
+    p.add_argument("--permissive", action="store_true",
+                   help="do not refuse what is merely meaningless: emit the SQL anyway and "
+                        "print what would have been said. The instrument for measuring "
+                        "whether refusing helps -- run the SQL a refusal prevented and see "
+                        "whether it was the right answer. Never a good idea in earnest.")
     p.add_argument("--normalise", action="store_true",
                    help="print the query back in normalised ConQuer (report section 8): every "
                         "step explicit, every abbreviation expanded, every referenced thing "
@@ -369,13 +376,14 @@ def main(argv=None):
                 failures += run_one(model, conn, text, args.show_sql, args.sql_only,
                                     args.show_ccm, args.limit, lexicon, emitter,
                                     args.explain, args.check, args.strict, args.json,
-                                    args.normalise)
+                                    args.normalise, args.permissive)
             return 1 if failures else 0
         if not args.query:
             p.error("give a query, -f FILE, --repl or --schema")
         return run_one(model, conn, " ".join(args.query), args.show_sql, args.sql_only,
                        args.show_ccm, args.limit, lexicon, emitter,
-                       args.explain, args.check, args.strict, args.json, args.normalise)
+                       args.explain, args.check, args.strict, args.json, args.normalise,
+                       args.permissive)
     finally:
         if conn:
             conn.close()

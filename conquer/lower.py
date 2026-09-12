@@ -146,8 +146,15 @@ def as_node(x, what="this position") -> str:
 
 
 class Lowering:
-    def __init__(self, lexicon: cq.Lexicon, prefix: str = ""):
+    def __init__(self, lexicon: cq.Lexicon, prefix: str = "", permissive: bool = False):
         self.lex = lexicon
+        # The experimental instrument for "do refusals help?". With `permissive` the checks
+        # that are a *judgement* -- the fan trap, an impossible unification, a node joined to
+        # nothing -- record what they would have said and let the query through, so the SQL
+        # the author would have got can be run and compared with the right answer. Parse
+        # failures are not in this set: there is no SQL behind them to compare.
+        self.permissive = permissive
+        self.suppressed: List[str] = []
         self.n = 0
         self.prefix = prefix                     # keeps a rule body's ids apart from the rest
         self.vars: Dict[str, str] = {}
@@ -194,12 +201,20 @@ class Lowering:
         b = as_node(b, "a unification")
         if a == b:
             return
-        self.check_unifiable(a, b)
+        if not self.check_unifiable(a, b):
+            return
         for u in block["unifications"]:
             if a in u["nodes"] or b in u["nodes"]:
                 u["nodes"] = sorted(set(u["nodes"]) | {a, b})
                 return
         block["unifications"].append({"id": self.fresh("u"), "nodes": [a, b]})
+
+    def refuse(self, message: str):
+        """Refuse, or -- under `permissive` -- note it and carry on."""
+        if self.permissive:
+            self.suppressed.append(message)
+            return
+        raise ParseError(message)
 
     def check_unifiable(self, a, b):
         """Two nodes said to be one instance must be able to be one: `Card ... AND ALSO Set
@@ -209,21 +224,24 @@ class Lowering:
         value is written); an instance and a value, or two unrelated instances, may not."""
         ca, cb = self.node_concept.get(a), self.node_concept.get(b)
         if ca is None or cb is None or ca == cb:
-            return
+            return True
         da, db = self.lex.concepts.get(ca, {}), self.lex.concepts.get(cb, {})
         na, nb = da.get("name", ca), db.get("name", cb)
         if (da.get("kind") == "value") != (db.get("kind") == "value"):
-            raise ParseError("%s and %s cannot be the same thing: one is a value, the other an "
-                             "instance. To pick a %s by a value, filter on the fact that "
-                             "carries it: `%s [has <ValueType>: !x]`"
-                             % (na, nb, na if da.get("kind") != "value" else nb,
-                                na if da.get("kind") != "value" else nb))
+            self.refuse("%s and %s cannot be the same thing: one is a value, the other an "
+                        "instance. To pick a %s by a value, filter on the fact that "
+                        "carries it: `%s [has <ValueType>: !x]`"
+                        % (na, nb, na if da.get("kind") != "value" else nb,
+                           na if da.get("kind") != "value" else nb))
+            return False
         if da.get("kind") != "value" and not self.lex.compatible(ca, cb):
-            raise ParseError("%s and %s cannot be the same thing: no %s is a %s. AND ALSO "
-                             "continues from the head, so `... AND ALSO %s ...` says the "
-                             "head is a %s; to reach a %s walk to it from the head, or "
-                             "correlate through a value it shares: `WHERE SOME %s [has "
-                             "<ValueType>: !x]`" % (na, nb, na, nb, nb, nb, nb, nb))
+            self.refuse("%s and %s cannot be the same thing: no %s is a %s. AND ALSO "
+                        "continues from the head, so `... AND ALSO %s ...` says the "
+                        "head is a %s; to reach a %s walk to it from the head, or "
+                        "correlate through a value it shares: `WHERE SOME %s [has "
+                        "<ValueType>: !x]`" % (na, nb, na, nb, nb, nb, nb, nb))
+            return False
+        return True
 
     # -- verb resolution (the schema-driven, ambiguous part) ---------------
 
@@ -1450,14 +1468,17 @@ SET_OPS = ("union", "intersect", "except")
 SET_WORDS = {"union": "UNITED WITH", "intersect": "INTERSECTED WITH", "except": "MINUS"}
 
 
-def lower(model: dict, query: cq.Query, lexicon=None, prefix: str = "") -> dict:
+def lower(model: dict, query: cq.Query, lexicon=None, prefix: str = "",
+          permissive: bool = False) -> dict:
     """A Query to its QueryExpr: a Block, or -- when the body is one of section 6.2's set
     operations over whole paths -- a SetExpr over blocks (model.md G3)."""
-    lo = Lowering(lexicon or cq.Lexicon(model), prefix)
+    lo = Lowering(lexicon or cq.Lexicon(model), prefix, permissive)
     if isinstance(query.body, cq.Binary) and query.body.op in SET_OPS:
         return lo.lower_setexpr(query)
     block = lo.new_block()
     lo.lower_query(query, block)
+    if lo.suppressed:
+        block["_suppressed"] = list(lo.suppressed)
     return block
 
 
@@ -1518,15 +1539,19 @@ def _lower_query(self, query, block):
             (per_value, _), = resolve_ordering(
                 lo, [cq.OrderItem(key=query.limit.per, direction="asc")], block, head, tail)
             block["_limit"]["per"] = per_value
-    check_rooted(block)
-    check_aggregate_locality(block, lo.lex)
+    check_rooted(block, refuse=lo.refuse)
+    check_aggregate_locality(block, lo.lex, refuse=lo.refuse)
     return head, tail
 
 
 Lowering.lower_query = _lower_query
 
 
-def check_rooted(block, ancestry=()):
+def _raise(message):
+    raise ParseError(message)
+
+
+def check_rooted(block, ancestry=(), refuse=None):
     """Every node a block declares must be reached by something in it (model.md §7.2).
 
     A node nothing reaches is a second, independent range over its concept, and the emitter
@@ -1567,7 +1592,7 @@ def check_rooted(block, ancestry=()):
             # one lone node is one range -- `LIST e FROM Employee e` is every Employee,
             # multiplied by nothing; it is a second unjoined node that multiplies
             concept = n["concept"].split(".")[-1]
-            raise ParseError(
+            (refuse or _raise)(
                 "%s is named here but joined to nothing, so it ranges over every %s "
                 "independently and multiplies the answer. Bind a variable to the one you "
                 "mean and use that -- `%s x ... THE COUNT OF x` rather than "
@@ -1575,10 +1600,10 @@ def check_rooted(block, ancestry=()):
 
     inner = list(ancestry) + [block]
     for sub in block.get("subBlocks", []):
-        check_rooted(sub, inner)
+        check_rooted(sub, inner, refuse)
     for cond in block.get("conditions", []):
         for nested in nested_blocks(cond):
-            check_rooted(nested, inner)
+            check_rooted(nested, inner, refuse)
 
 
 # min and max are unchanged by repetition -- the largest of a bag is the largest of that bag
@@ -1587,7 +1612,7 @@ def check_rooted(block, ancestry=()):
 FANOUT_SAFE = {"min", "max"}
 
 
-def check_aggregate_locality(block, lex, ancestry=()):
+def check_aggregate_locality(block, lex, ancestry=(), refuse=None):
     """Refuse an aggregate over a value the block repeats. Malloy calls this aggregate
     locality; ORM calls the information it needs a uniqueness constraint.
 
@@ -1699,7 +1724,7 @@ def check_aggregate_locality(block, lex, ancestry=()):
         if calc.get("_block") is not None:
             # an ungrouped aggregate ranges over a bag of its own; that block is checked as
             # a block, with this one as its scope
-            check_aggregate_locality(calc["_block"], lex, tuple(scope))
+            check_aggregate_locality(calc["_block"], lex, tuple(scope), refuse)
             continue
         func = calc["function"].rsplit(".", 1)[-1]
         if func in FANOUT_SAFE or agg.get("distinct"):
@@ -1717,13 +1742,13 @@ def check_aggregate_locality(block, lex, ancestry=()):
         offender = next((st for st in fanout if st["id"] not in accepted
                          and find(st["to"]) not in keyed), None)
         if offender is not None:
-            raise ParseError(_fanout_message(lex, func, offender["role"]))
+            (refuse or _raise)(_fanout_message(lex, func, offender["role"]))
 
     for sub in block.get("subBlocks", []):
-        check_aggregate_locality(sub, lex, tuple(scope))
+        check_aggregate_locality(sub, lex, tuple(scope), refuse)
     for cond in block.get("conditions", []):
         for nested in nested_blocks(cond):
-            check_aggregate_locality(nested, lex, tuple(scope))
+            check_aggregate_locality(nested, lex, tuple(scope), refuse)
 
 
 def _fanout_message(lex, func, role) -> str:

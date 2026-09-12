@@ -687,3 +687,39 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
     So the probe's answer is: buildable today (the template databases are public), scoreable
     only after an email, and a third of it out of scope by construction.
+
+57. **Whether refusals help an LLM is measurable, and the pilot half-measured it by
+    accident.** The claim has been architectural all along: the compiler refuses queries that
+    are well formed and meaningless, and that is supposed to turn a silent wrong answer into
+    a correction. It splits into two claims that need different evidence.
+
+    **(a) Does a refusal catch a query that would have been wrong?** Measurable with no agents
+    at all, and now instrumented: `--permissive` records each judgement instead of raising and
+    emits the SQL anyway, so the counterfactual can be run. On the fixture's fan trap it
+    returns `ENG 7200000` where the answer is 2,400,000 -- the budget times the headcount.
+    `test_errors.py` now asserts that every judgement refusal is suppressible, because a
+    refusal that cannot be suppressed is one whose cost can never be measured.
+
+    **(b) Does the author recover?** Needs a writer. But `results.json` already carries
+    `attempts`, and splitting each arm on it is suggestive:
+
+    | arm | first attempt | after iterating |
+    |---|---|---|
+    | direct | 61/76 (80%) | 9/24 (**38%**) |
+    | conquer | 50/65 (77%) | 21/35 (**60%**) |
+    | direct_opus | 53/62 (85%) | 21/38 (55%) |
+    | conquer_opus | 48/57 (84%) | 28/43 (65%) |
+
+    ConQuer is slightly *worse* on the first attempt and much better at recovering, and the
+    two cancel to the 70 v 71 tie. That is the signature the refusal hypothesis predicts --
+    harder to write, tells you when you are wrong -- and it holds at both writer strengths.
+    It is **not significant**: Fisher on the recovery rates gives **p = 0.115**, and
+    `attempts` conflates a refusal with a syntax error and with "I ran it and disliked the
+    rows", so even a significant result would not isolate refusals.
+
+    **The experiment that would settle it** needs one arm, not two. Re-run `conquer` with the
+    `try` script logging *every* attempt rather than the last; then for each logged attempt
+    the compiler refused, recompile it with `--permissive`, run it, and compare with the gold.
+    Every refusal is then a data point for (a) -- no power problem, unlike an end-to-end
+    ablation -- and the recovery split on the same run gives (b). Cost: one arm, 100
+    questions, a tenth of the original pilot. The instrument is built; the run is not.

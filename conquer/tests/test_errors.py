@@ -128,6 +128,13 @@ QUERY_CASES = [
 ]
 
 
+# Which refusals `--permissive` has to be able to suppress: the ones that are a judgement
+# about meaning rather than a failure to parse. A parse error has no SQL behind it to run.
+SUPPRESSIBLE = {"one Department has many Employee", "matches without joining",
+                "computed over rows this query multiplies", "cannot be the same thing",
+                "joined to nothing"}
+
+
 # -- a good query against a bad model ---------------------------------------------------
 # Each mutation breaks the relational mapping the way a hand-edited or partially generated
 # model plausibly would. model.md §6 makes the mapping mandatory for a query to compile.
@@ -221,6 +228,29 @@ def main(argv=None):
         else:
             failed += 1
             print("FAIL  %s\n        %s\n        %s" % (name, query, note))
+
+    # -- the same refusals, under --permissive --------------------------------------------
+    # The instrument for "do refusals help?": each judgement the compiler makes has to be
+    # suppressible, or the counterfactual cannot be run. A refusal that is still a refusal
+    # under --permissive is one whose cost can never be measured.
+    for name, query, want, phrase in QUERY_CASES:
+        if args.only and args.only.lower() not in name.lower():
+            continue
+        if phrase not in SUPPRESSIBLE:
+            continue
+        try:
+            block, statement, _ = driver.transpile(model, query, permissive=True)
+            ok = bool(block.get("_suppressed")) and bool(statement)
+            note = "emits SQL and records: %s" % (block.get("_suppressed") or ["nothing"])[0][:60]
+        except Exception as e:                                        # noqa: BLE001
+            ok, note = False, "still refused: %s: %s" % (type(e).__name__, str(e)[:70])
+        if ok:
+            passed += 1
+            if args.verbose:
+                print("ok    %-52s %s" % ("permissive: " + name, note))
+        else:
+            failed += 1
+            print("FAIL  permissive: %s\n        %s" % (name, note))
 
     print("\n%d passed, %d failed, %d total" % (passed, failed, passed + failed))
     return 1 if failed else 0
