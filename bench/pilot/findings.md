@@ -556,3 +556,49 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     The residue is honest and stated: a table with no key whose data supports no *named*
     identifier stays blocked. Rule 9b will not invent an identity, and 62 tables is what that
     costs.
+
+53. **The key and reference rules had never been scored, and scoring them was the whole
+    improvement.** Rules 9b and 9c are guesses, and the only evidence they worked was that
+    more tables derived. More tables is not better tables. The measurement that settles it
+    was sitting in the benchmark all along: **a database that declares its keys is a labelled
+    set.** Strip the declarations out of the catalogue, run the inference against the data
+    alone, compare. `reverse/tests/test_inference.py` does that, and the literature reports
+    the same way -- Jiang & Naumann's HoPF (JIIS 54:439-461, 2020) retrieves 88% of primary
+    keys and 91% of foreign keys.
+
+    Baseline on eleven Spider 2.0 schemas, 124 tables: **primary keys 75% recall / 96%
+    precision, foreign keys 55% / 92%.** Every defect after that was found by reading the
+    harness's output rather than by thinking:
+
+    - `_unique` tested single columns and *one guessed* composite, so a composite key was
+      found only by luck. Replaced with the level-wise minimal-UCC search the literature
+      uses, bounded by a sound prune -- a combination whose column cardinalities multiply to
+      less than the row count cannot be unique, so it is skipped without asking the database.
+    - a column named exactly `id` scored **nothing**, because the suffix test required
+      something before the suffix. Six tables in WWE, and `id` is the commonest key name there
+      is.
+    - `film_category.film_id` was read as "named after its own table" and taken as the key.
+      An association is named after the things it associates, so "does this name point at
+      *another* table" has to be asked first. Two false positives, both fixed by reordering
+      two `if`s.
+    - the association fallback was unreachable for the table it was written for: it hung off
+      a loop over unique *findings*, and a table whose every column repeats has none.
+    - a subtype's key is a reference -- `Faculty(StaffID, ...)` -- and rejecting it for that
+      reason lost the key, and then lost the three references that would have pointed at it.
+    - the scored inclusion findings, which have carried containment, coverage and Zhang et
+      al.'s randomness test since they were written, **were reported and never applied**.
+      Applying them is rule 9c, and it is worth 20 points of reference recall on its own.
+
+    After: **primary keys 91% / 100%, foreign keys 75% / 97%.** Above HoPF on keys, below it
+    on reference recall, above it on both precisions.
+
+    Two things worth keeping from the exercise. **Precision against *declared* references
+    understates precision**, because a schema's declared set is usually incomplete: six
+    further proposals point at columns the schema declares nothing for, and
+    `match_games.winningteamid -> teams` is an omission in BowlingLeague rather than a
+    mistake here. They are counted apart. And **rule 9c changes the model rather than adding
+    to it**: `tags.WikiPostId` stops being a value and becomes a reference to Post, which is
+    truer and breaks every query written for the old shape -- 110 of the 1086 pilot queries
+    changed and 17 stopped compiling. So it rides with `--infer-keys`, which is asked for,
+    rather than with `--infer-fks`, which the BIRD pipeline passes. A migration is not a free
+    upgrade.

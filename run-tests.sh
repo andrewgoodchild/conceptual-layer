@@ -48,6 +48,9 @@ echo
 python3 "$root/reverse/tests/test_population.py"
 
 echo
+python3 "$root/reverse/tests/test_inference.py"
+
+echo
 python3 "$root/conquer/tests/test_operators.py" \
         --model "$work/company.ccm.json" --db "$work/company.sqlite"
 

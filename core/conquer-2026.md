@@ -250,6 +250,27 @@ there is no way to say that: `THE FIRST n PER x` gives either one, `THE LIST OF`
 nested bags, and nothing joins two whole grouped queries. That is item 27 below, and it is the
 same gap the CTE measurement above points at from the other side.
 
+### Measuring the reverse engineering instead of assuming it
+
+Rules 9b and 9c guess a key and a reference from the data. The only evidence they worked was
+that more tables derived, and more tables is not better tables. The labelled set was in the
+benchmark all along: a database that *declares* its keys can have them stripped out of the
+catalogue, and what the inference proposes can be compared with what was there.
+`reverse/tests/test_inference.py`, eleven Spider 2.0 schemas, 124 tables:
+
+| | before | after | HoPF (Jiang & Naumann 2020) |
+|---|---|---|---|
+| primary keys | 75% recall, 96% precision | **91%, 100%** | 88% |
+| foreign keys | 55% recall, 92% precision | **75%, 97%** | 91% |
+
+Six defects, every one found by reading the harness rather than by thinking: a composite key
+was found only by luck (now the level-wise minimal-UCC search the literature uses, with the
+cardinality-product prune); a column named exactly `id` scored nothing; an association was
+read as named after itself; the association fallback was unreachable for the table it was
+written for; a subtype's key was rejected for being a reference, which then cost three
+references; and the scored inclusion findings -- containment, coverage and Zhang et al.'s
+randomness test -- **had been reported and never applied**. Finding 53.
+
 ### What the trial cost the reverse engineering, and what it bought
 
 Repeating the probe after fixing what the first pass exposed (findings 46-52):

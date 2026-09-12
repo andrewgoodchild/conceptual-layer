@@ -42,30 +42,48 @@ The first pass got models out of fourteen of the thirty. The blocker was not sub
 | | before | after |
 |---|---|---|
 | databases that derived **nothing at all** | 16 of 30 | **0** |
-| entity types across all thirty | — | 345 |
-| tables still blocked | 223 | 62 |
-| pairs of types no verb can tell apart | — | 2 |
+| entity types across all thirty | — | 368 |
+| tables still blocked | 223 | **39** |
+| pairs of types no verb can tell apart | — | **0** |
 
 **223 of the 412 tables declare neither a primary key nor a foreign key**, and rule 1 reads
 no shape at all without one. Bird's Step 9 had mined the candidate identifiers all along and
 the report had always listed them; nothing applied one. `--infer-keys` (rule 9b) does, before
-the derivation rather than after, because rule 9's name-based foreign keys need a target key
-to point at. Two smaller things came with it: two fact types between the same pair of types
-that read identically are now separated by an adjective (f1's `races` and `races_ext` both
-read `Race has Season` and a query could reach neither), and a view whose definition no
-longer resolves is skipped and reported instead of taking its whole schema down — one such
-view in `oracle_sql` was costing all 38 tables.
+the derivation rather than after, because a foreign key points *at a key* and there is
+nothing to aim at until they exist. Two smaller things came with it: two fact types between
+the same pair of types that read identically are now separated by an adjective (f1's `races`
+and `races_ext` both read `Race has Season` and a query could reach neither), and a view whose
+definition no longer resolves is skipped and reported instead of taking its whole schema down
+— one such view in `oracle_sql` was costing all 38 tables.
 
-`survey.py` prints that table. The 62 tables still blocked are the honest residue: a table
-with no key whose data supports no *named* identifier stays blocked, because rule 9b will not
-make a reference the identity of the table that holds it.
+**How good are those guesses?** The benchmark answers it: eleven of these schemas declare
+everything, so stripping the declarations out of the catalogue and asking again is a labelled
+test. `reverse/tests/test_inference.py` reports precision and recall the way the literature
+does, and Jiang & Naumann's HoPF (JIIS 54:439–461, 2020) is the bar at 88% of primary keys
+and 91% of foreign keys.
+
+| over 124 tables | first pass | now |
+|---|---|---|
+| primary keys | 75% recall, 96% precision | **91% recall, 100% precision** |
+| foreign keys | 55% recall, 92% precision | **75% recall, 97% precision** |
+
+Precision is the one that matters: a missing key costs a table, a wrong key is a wrong
+identity in every query that walks it. The jump in references came from applying what was
+already being measured — containment, coverage and Zhang et al.'s (VLDB 2010) randomness test
+had been scored and *reported* since they were written, and nothing ever put them on the
+catalogue. That is rule 9c, and it rides with `--infer-keys` rather than `--infer-fks`
+because it changes the model rather than adding to it.
+
+`survey.py` prints that table. The 39 still blocked are the honest residue, and they cluster:
+twelve in `log` and nine in `modern_data`, both of which are unkeyed event tables with no
+identity to find. Rule 9b will not invent one.
 
 ## What the property suite found on unseen schemas
 
-First pass: five models, about 2,300 generated assertions. Second pass, after the reverse
-engineering was fixed: **all thirty models, 5,304 assertions, 0 failures**
-(`--cases 15 --timeout 3`). Six defects between the two passes, every one of them a *silent
-wrong answer* rather than a crash, and none of them reachable from the fixture or from BIRD:
+First pass: five models, about 2,300 generated assertions. Since the reverse engineering was
+fixed: **all thirty models, 5,168 assertions, 0 failures** (`--cases 15 --timeout 3`). Six
+defects across the passes, every one of them a *silent wrong answer* rather than a crash, and
+none of them reachable from the fixture or from BIRD:
 
 | | what happened | why the old corpus hid it |
 |---|---|---|

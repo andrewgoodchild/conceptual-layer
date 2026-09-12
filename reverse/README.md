@@ -62,7 +62,8 @@ alone.
 | 7 | Key is a single FK to another PK | subtype | heuristic | yes, **reported** |
 | 8 | Discriminator column + nullable groups | subtypes flattened into one table | heuristic | **reported only** |
 | 9 | Column name matches exactly one other table's single PK, same type, no FK declared | fact type | guess | **on request**: `--infer-fks` applies it and reports each one; a name matching several tables, or a type mismatch, is reported and left alone |
-| 9b | A table with **no declared key at all**, whose population supports one | primary key on the catalogue, before the derivation | population | **on request**: `--infer-keys`. Rule 1 reads no shape without a key, and **223 of the 412 tables in Spider 2.0's local databases declare neither key nor foreign key** — sixteen of those thirty databases derived to nothing. Taken only for a single column carrying its own table's name (`categories.categoryid`), or for the whole set of reference-looking columns of an association. A unique-by-coincidence column is reported and left alone |
+| 9b | A table with **no declared key at all**, whose population supports one | primary key on the catalogue, before the derivation | population | **on request**: `--infer-keys`. Rule 1 reads no shape without a key, and **223 of the 412 tables in Spider 2.0's local databases declare neither key nor foreign key** — sixteen of those thirty databases derived to nothing. The candidates are the table's *minimal unique column combinations*, found by the level-wise search below; the choice among them is by name and shape. Measured by `tests/test_inference.py`: **91% recall at 100% precision** over eleven stripped schemas |
+| 9c | A column whose values are all present in another table's key, where the *shape* of the match says reference | foreign key on the catalogue | population | **on request**, with `--infer-fks` on a SQLite file. Rule 9 reads a column's *name*; this reads its values — containment, coverage, type agreement and `_spread`, which is Zhang et al.'s randomness test. The scoring had been mined and reported since it was written and nothing ever applied it. **75% recall at 97% precision**, against 54% recall for names alone |
 | 10 | Names: singularisation, prefix stripping, abbreviations, readings | every name in the model | guess | yes, **all reported**. Two fact types between the same pair of types that read the same are separated by an adjective read off the foreign key column, and where the columns say the same thing, off what the table name says beyond its two players (`races` and `races_ext` differ by "ext"). An n-ary fact type's first verb part is in that grouping too: without it, f1's `Race has Season` named two fact types and could reach neither |
 
 Rule 4 is the one hard prerequisite. It fails **silently** on a database with no declared
@@ -144,6 +145,33 @@ recovered from a 1:1 foreign key (A), only *suspected* from a discriminator (B),
 **no trace at all** when each concrete class gets its own table (C). And `flight_extra` is
 vertical partitioning, not subtyping — but in the catalog the two are indistinguishable, so
 rule 7 fires and says so. That is the correct behaviour, not a bug.
+
+## How good are the guesses? Strip a schema that knows, and ask
+
+`tests/test_inference.py` is the answer to "does any of this work". A database that *does*
+declare its keys is a labelled set: remove the declarations from the catalogue, run the
+inference against the data alone, and compare. That is how the literature reports this --
+Jiang & Naumann's HoPF (JIIS 54:439-461, 2020) retrieves 88% of primary keys and 91% of
+foreign keys -- and it is the only way to know whether a rule is finding keys or inventing
+them.
+
+Over eleven Spider 2.0 schemas that declare everything, 124 tables, stripped:
+
+| | before | after |
+|---|---|---|
+| primary keys | 75% recall, 96% precision | **91% recall, 100% precision** |
+| foreign keys | 55% recall, 92% precision | **75% recall, 97% precision** |
+
+Precision is the number that matters. A missing key costs one table; a wrong key is a wrong
+identity in every query that walks it, and a wrong foreign key is a join that answers a
+different question without saying so. The two remaining contradicted references are both
+`Faculty_Categories.StaffID`, which the schema points at `Faculty` and the scoring points at
+`Staff` -- a subtype sitting between the column and the table it is named after.
+
+Scoring against *declared* foreign keys understates precision, because a schema's declared
+set is usually incomplete: six more proposals are onto columns the schema declares nothing
+for, and `match_games.winningteamid -> teams` is not a mistake there, it is an omission. Those
+are counted apart rather than as errors.
 
 ## Known limits
 

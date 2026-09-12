@@ -26,7 +26,7 @@
  },
  {
   "instance_id": "local309",
-  "query": "DEFINE TopDriver ::= LIST s, f FROM Result has Race has year Season s AND ALSO Result has Driver d AND ALSO d has DriverForename fn AND ALSO d has DriverSurname sn AND ALSO Result has ResultPoints p AND ALSO concat(concat(fn, ' '), sn) AS f AND ALSO THE SUM OF p GROUPED BY s, f AS t ORDERED WITH t DESCENDING THE FIRST 1 PER s DEFINE TopConstructor ::= LIST s, cn FROM Result has Race has year Season s AND ALSO Result has Constructor has ConstructorName cn AND ALSO Result has ResultPoints p AND ALSO THE SUM OF p GROUPED BY s, cn AS t ORDERED WITH t DESCENDING THE FIRST 1 PER s LIST y, d, c FROM Season has SeasonYear y AND ALSO has TopDriver TopDriverF d AND ALSO has TopConstructor ConstructorName c ORDERED WITH y ASCENDING",
+  "query": "DEFINE TopDriver ::= LIST s, f FROM Result has Race has Season s AND ALSO Result has Driver d AND ALSO d has DriverForename fn AND ALSO d has DriverSurname sn AND ALSO Result has ResultPoints p AND ALSO concat(concat(fn, ' '), sn) AS f AND ALSO THE SUM OF p GROUPED BY s, f AS t ORDERED WITH t DESCENDING THE FIRST 1 PER s DEFINE TopConstructor ::= LIST s, cn FROM Result has Race has Season s AND ALSO Result has Constructor has ConstructorName cn AND ALSO Result has ResultPoints p AND ALSO THE SUM OF p GROUPED BY s, cn AS t ORDERED WITH t DESCENDING THE FIRST 1 PER s LIST y, d, c FROM Season has SeasonYear y AND ALSO has TopDriver TopDriverF d AND ALSO has TopConstructor ConstructorName c ORDERED WITH y ASCENDING",
   "note": "top 1 per year, for a driver and a constructor, in one row"
  }
 ]

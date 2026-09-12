@@ -41,7 +41,10 @@ the doubt. Data can refute a constraint outright; it can only ever make one plau
 from __future__ import annotations
 
 import bisect
+import itertools
 import sqlite3
+
+import catalog as catalog_mod
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -146,24 +149,37 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
     does -- there string comparison is not weak evidence, it is no evidence, and including it
     only adds noise.
     """
+    out = analyse_keys(conn, catalog, tables)
+    live = [t for t in (tables or catalog.tables) if not t.is_view]
+    _junk_dimensions(conn, live, out)
+    _inclusions(conn, live, out, include_declared,
+                *(( SHAPE_ONLY, SHAPE_ONLY_THRESHOLD) if ignore_names else (None, None)))
+    _violations(conn, live, out)
+    _value_domains(conn, live, out)      # after inclusions: a candidate key is not a domain
+    _undeclared_types(conn, live, out)
+    return out
+
+
+def analyse_keys(conn: sqlite3.Connection, catalog, tables=None) -> Analysis:
+    """Row counts, mandatory roles and candidate identifiers, and nothing else.
+
+    Split out because order matters and it is not the order the algorithms were written in.
+    A foreign key points *at a key*, so the inclusion search has nothing to aim at until the
+    keys exist -- and on a schema that declares none, they do not exist until rule 9b has run.
+    Jiang & Naumann call detecting the two together holistic and make it the point of HoPF;
+    here it is enough to run this part, apply what it finds, and only then go looking for
+    references.
+    """
     out = Analysis()
     live = [t for t in (tables or catalog.tables) if not t.is_view]
-
     for t in live:
         try:
             out.row_counts[t.name] = conn.execute(
                 "SELECT COUNT(*) FROM %s" % _t(t.name)).fetchone()[0]
         except sqlite3.Error as e:
             out.skipped.append("%s: %s" % (t.name, e))
-
-    _junk_dimensions(conn, live, out)
     _never_null(conn, live, out)
     _unique(conn, live, out)
-    _inclusions(conn, live, out, include_declared,
-                *(( SHAPE_ONLY, SHAPE_ONLY_THRESHOLD) if ignore_names else (None, None)))
-    _violations(conn, live, out)
-    _value_domains(conn, live, out)      # after inclusions: a candidate key is not a domain
-    _undeclared_types(conn, live, out)
     return out
 
 
@@ -371,16 +387,27 @@ def _never_null(conn, tables, out: Analysis) -> None:
 # -- 3.9-b: unique column combinations --------------------------------------------------
 
 def _unique(conn, tables, out: Analysis) -> None:
-    """Bird's Algorithm 3.9-b, over a restricted search space.
+    """Bird's Algorithm 3.9-b: the minimal unique column combinations of a keyless table.
 
-    Hers starts by assuming every role unique and weakens the assumption against each pair of
-    rows -- O(|Pop|²·|Roles|²), which is the shape TANE and its successors exist to improve on.
-    That machinery earns its keep on wide tables; ours are narrow, and only tables *without* a
-    declared key are worth asking about, so single columns and the foreign-key column set
-    cover the useful cases in a handful of `COUNT(DISTINCT …)` queries.
+    Hers assumes every role unique and weakens the assumption against each pair of rows --
+    O(|Pop|^2 x |Roles|^2), the shape TANE and its successors exist to improve on. The modern
+    form of the same question is UCC discovery (Papenbrock & Naumann's HyUCC and DUCC), and a
+    primary key is one of the UCCs a table has; Jiang & Naumann's HoPF is built on exactly
+    that observation.
 
-    Only keyless tables are examined. A table that already declares a key does not need a
-    second opinion from its data.
+    This is the standard level-wise search, bounded three ways so it stays a handful of
+    queries rather than a research problem:
+
+      * only keyless tables, and within them only columns that are never null, because an
+        identifier cannot be absent;
+      * **the cardinality product**, which is a sound prune: a combination whose column
+        cardinalities multiply to less than the row count cannot possibly be unique, so it
+        is skipped without asking the database;
+      * arity and query caps, because the useful keys are small and the search is not.
+
+    Only *minimal* combinations are recorded: a superset of a unique combination is unique
+    and says nothing further. That matters for what follows, because the thing that makes a
+    key a key is being the smallest such set.
     """
     for t in tables:
         if t.primary_key or t.is_view:
@@ -388,53 +415,92 @@ def _unique(conn, tables, out: Analysis) -> None:
         n = out.row_counts.get(t.name, 0)
         if not n:
             continue
-        candidates: List[List[str]] = [[c.name] for c in t.columns]
-        for fk in t.foreign_keys:
-            if len(fk.columns) > 1:
-                candidates.append(list(fk.columns))
-        if len(t.foreign_keys) > 1:
-            joined = [c for fk in t.foreign_keys for c in fk.columns]
-            if len(joined) == len(set(x.casefold() for x in joined)):
-                candidates.append(joined)
-        seen = set()
-        for cols in candidates:
-            key = tuple(c.casefold() for c in cols)
-            if key in seen:
-                continue
-            seen.add(key)
-            try:
-                distinct = conn.execute(
-                    "SELECT COUNT(*) FROM (SELECT DISTINCT %s FROM %s)"
-                    % (_q(cols), _t(t.name))).fetchone()[0]
-            except sqlite3.Error:
-                continue
-            if distinct == n:
-                out.findings.append(Finding("unique", t.name, list(cols), n, distinct))
+        never_null = {f.columns[0].casefold() for f in out.of_kind("never-null")
+                      if f.table == t.name}
+        usable = [c for c in t.columns
+                  if not c.nullable or c.name.casefold() in never_null]
+        card = _cardinalities(conn, t, usable)
+        if not card:
+            continue
 
-        # An association table names two things and is identified by both, and its foreign
-        # keys are exactly what it is short of: `customercustomerdemo(customerid,
-        # customertypeid)` in Spider 2.0's northwind declares no key, no foreign key, and no
-        # single unique column, so every candidate above misses it. The columns that *look*
-        # like references are the ones to try together.
-        if not any(f.table == t.name and f.kind == "unique" for f in out.findings):
-            refs = [c.name for c in t.columns if _looks_like_a_reference(c.name)]
-            if len(refs) >= 2:
-                try:
-                    distinct = conn.execute(
-                        "SELECT COUNT(*) FROM (SELECT DISTINCT %s FROM %s)"
-                        % (_q(refs), _t(t.name))).fetchone()[0]
-                except sqlite3.Error:
-                    distinct = -1
-                if distinct == n:
-                    out.findings.append(Finding("unique", t.name, refs, n, distinct))
+        minimal: List[Tuple[str, ...]] = [(c,) for c in card if card[c] == n]
+        rest = sorted((c for c in card if card[c] < n), key=lambda c: -card[c])
+        asked = 0
+        for k in range(2, MAX_KEY_ARITY + 1):
+            if asked >= MAX_KEY_QUERIES or len(rest) < k:
+                break
+            for combo in itertools.combinations(rest, k):
+                if asked >= MAX_KEY_QUERIES:
+                    break
+                if any(set(m) <= set(combo) for m in minimal):
+                    continue                       # a superset of a key is not a key
+                product = 1
+                for c in combo:
+                    product *= card[c]
+                    if product >= n:
+                        break
+                if product < n:
+                    continue                       # cannot be unique, whatever the data says
+                asked += 1
+                if _distinct_rows(conn, t, combo) == n:
+                    minimal.append(combo)
+
+        order = {c.name: i for i, c in enumerate(t.columns)}
+        for cols in minimal[:MAX_KEYS_REPORTED]:
+            # in table order, not the order the search happened to try them in: a composite
+            # key reads as the schema writes it, and the search sorts by cardinality
+            out.findings.append(Finding("unique", t.name,
+                                        sorted(cols, key=lambda c: order.get(c, 0)), n, n))
+
+
+# A key people write is short. Three columns covers every composite in the benchmark
+# schemas, and the search is exponential in this number.
+MAX_KEY_ARITY = 3
+# How many combinations may be *asked of the database* per table. The cardinality prune
+# removes most candidates for free; this bounds what is left on a hundred-column table.
+MAX_KEY_QUERIES = 120
+# Beyond a handful, extra unique combinations are noise in the report and add nothing to
+# the choice.
+MAX_KEYS_REPORTED = 8
+
+
+def _cardinalities(conn, table, columns) -> Dict[str, int]:
+    """COUNT(DISTINCT) for every column, in one pass rather than one pass per column."""
+    cols = [c.name for c in columns]
+    if not cols:
+        return {}
+    try:
+        row = conn.execute("SELECT %s FROM %s" % (
+            ", ".join("COUNT(DISTINCT %s)" % _q([str(c)]) for c in cols),
+            _t(table.name))).fetchone()
+    except sqlite3.Error:
+        return {}
+    return dict(zip(cols, row))
+
+
+def _distinct_rows(conn, table, cols) -> int:
+    """How many distinct combinations of `cols` the table holds. Named apart from `_distinct`,
+    which counts one column's values and is what the inclusion scoring asks for."""
+    try:
+        return conn.execute("SELECT COUNT(*) FROM (SELECT DISTINCT %s FROM %s)"
+                            % (_q(list(cols)), _t(table.name))).fetchone()[0]
+    except sqlite3.Error:
+        return -1
 
 
 _KEY_SUFFIXES = ("id", "_id", "no", "_no", "nr", "_nr", "code", "_code", "key", "_key")
 
 
 def _looks_like_a_reference(column: str) -> bool:
+    """Is this column *spelled* like an identifier? `id` on its own counts -- it is the
+    commonest primary key name there is, and requiring something before the suffix meant a
+    column called exactly `id` scored nothing at all (WWE, six tables)."""
     low = column.casefold()
-    return any(low.endswith(sfx) and len(low) > len(sfx) for sfx in _KEY_SUFFIXES)
+    return low in _BARE_KEY_NAMES or any(
+        low.endswith(sfx) and len(low) > len(sfx) for sfx in _KEY_SUFFIXES)
+
+
+_BARE_KEY_NAMES = {"id", "key", "pk"}
 
 
 # -- 3.9-g: subset constraints, i.e. candidate foreign keys -----------------------------
@@ -729,7 +795,7 @@ def _contained(conn, table, cols, target, key) -> Optional[int]:
 
 # -- reporting --------------------------------------------------------------------------
 
-def apply_keys(analysis: Analysis, catalog, tables=None) -> List[tuple]:
+def apply_keys(analysis: Analysis, catalog, tables=None, conn=None) -> List[tuple]:
     """Give a keyless table the identifier its data supports. Returns what was applied, as
     (table, columns, why) -- the caller reports it, because the report does not exist yet.
 
@@ -752,14 +818,21 @@ def apply_keys(analysis: Analysis, catalog, tables=None) -> List[tuple]:
     # reference, whatever the population says about its uniqueness
     from derive import singular, words                             # noqa: PLC0415
     elsewhere = {" ".join(w.casefold() for w in words(singular(n))) for n in by_table}
-    for f in analysis.of_kind("unique"):
-        t = by_table.get(f.table)
-        if t is None or t.primary_key or t.is_view:
+    unique_by_table: Dict[str, list] = {}
+    for g in analysis.of_kind("unique"):
+        unique_by_table.setdefault(g.table, []).append(g)
+    # over tables rather than over findings: a table whose every column repeats has no unique
+    # finding at all, and that is exactly the table the association fallback below is for.
+    # Iterating findings made the fallback unreachable for it (IPL's ball_by_ball, four
+    # columns none of which is unique alone).
+    for t in (tables or catalog.tables):
+        if t.primary_key or t.is_view:
             continue
-        candidates = [g for g in analysis.of_kind("unique") if g.table == f.table]
-        if f is not candidates[0]:
-            continue                                  # scored once per table
-        never_null = {g.columns[0] for g in analysis.of_kind("never-null") if g.table == f.table}
+        rows = analysis.row_counts.get(t.name, 0)
+        if not rows:
+            continue
+        candidates = unique_by_table.get(t.name, [])
+        never_null = {g.columns[0] for g in analysis.of_kind("never-null") if g.table == t.name}
         scored = []
         for g in candidates:
             cols = [c for c in t.columns if c.name in g.columns]
@@ -775,20 +848,107 @@ def apply_keys(analysis: Analysis, catalog, tables=None) -> List[tuple]:
             if score < NAMED_FOR_ITS_TABLE and not g.significant:
                 continue
             scored.append((score, g.columns, g.evidence))
-        if not scored:
-            continue
         scored.sort(key=lambda x: (-x[0], len(x[1]), x[1]))
-        if scored[0][0] < NAMED_FOR_ITS_TABLE:
-            # A single column is taken only when it carries its own table's name. The
-            # fixture's `played` has a unique `album_id` -- a reference that happens not to
-            # repeat -- and making that the identity would assert the table is one-to-one
-            # with album, which is an artefact of this population and a claim nobody made.
+        best = scored[0] if scored and scored[0][0] >= NAMED_FOR_ITS_TABLE else None
+        if best is not None and len(scored) > 1 and scored[1][0] == scored[0][0]:
+            best = None                               # two equally good: guess neither
+        if best is None:
+            # Every minimal combination was rejected, and the table may still be an
+            # association. `film_category(film_id, category_id)` is declared on both columns,
+            # but `film_id` alone happens to be unique here -- a film has one category -- so
+            # the minimal combination is a *reference*, and the key the schema means is a
+            # superset of it, which no minimal-UCC search will ever propose. The shape is the
+            # evidence: every column a reference, none of them null, the set unique.
+            best = _association_key(conn, t, rows, never_null) if conn else None
+        if best is None and len(candidates) == 1 and len(candidates[0].columns) == 1 \
+                and candidates[0].significant:
+            # Exactly one way to tell these rows apart, and the table is not an association.
+            # Two shapes reach here and both are real keys the scoring cannot name:
+            #
+            #   a subtype     `Faculty(StaffID, Title, Status)` -- StaffID is a reference to
+            #                 Staff *and* the identity of a Faculty, which is what a subtype
+            #                 is. Rejecting it for naming another table lost the key and then
+            #                 lost every reference that would have pointed at it.
+            #   a natural key `ztblDays(DateField)`, `stacking.problem(name, ...)` -- nothing
+            #                 in the name says identifier, and nothing needs to.
+            #
+            # The guard is that it be the *only* one: where a column is unique by coincidence
+            # there is usually another that is too, and two candidates means guess neither.
+            col = candidates[0].columns[0]
+            entry = t.column(col)
+            if entry is not None and (not entry.nullable or col in never_null) \
+                    and (_looks_like_a_reference(col) or t.columns[0].name == col):
+                best = (NAMED_FOR_ITS_TABLE, [col], candidates[0].evidence)
+        if best is None:
             continue
-        if len(scored) > 1 and scored[1][0] == scored[0][0]:
-            continue                                  # two equally good: say so, guess neither
-        t.primary_key = list(scored[0][1])
-        applied.append((t.name, list(scored[0][1]), scored[0][2]))
+        t.primary_key = list(best[1])
+        applied.append((t.name, list(best[1]), best[2]))
+
+    if conn is not None:
+        applied += _keys_that_are_referenced(conn, analysis, tables or catalog.tables,
+                                             unique_by_table)
     return applied
+
+
+def _keys_that_are_referenced(conn, analysis, tables, unique_by_table) -> List[tuple]:
+    """A second pass, for a table too small for its own data to be evidence but which other
+    tables clearly point at.
+
+    `school_scheduling.Faculty(StaffID, Title, Status)` has 24 rows, under Bird's significance
+    threshold, so uniqueness in *its* population says nothing -- and it keeps no key. Three
+    other tables then carry a `StaffID` that could only have meant Faculty, and with no
+    Faculty key to aim at they were all read as references to `Staff` instead: two wrong
+    joins, caused by a missing key rather than by anything about references.
+
+    Being referenced is the evidence a small table cannot supply itself, and it is the signal
+    Jiang & Naumann's HoPF exists to exploit: keys and references decide each other, so the
+    search has to go round twice. Once is enough here -- the tables this rescues are leaves.
+    """
+    applied = []
+    for t in tables:
+        if t.primary_key or t.is_view:
+            continue
+        candidates = unique_by_table.get(t.name, [])
+        if len(candidates) != 1 or len(candidates[0].columns) != 1:
+            continue
+        col = candidates[0].columns[0]
+        entry = t.column(col)
+        if entry is None or not _looks_like_a_reference(col):
+            continue
+        for other in tables:
+            if other is t or other.is_view or other.column(col) is None:
+                continue
+            if not analysis.row_counts.get(other.name):
+                continue
+            if _contained(conn, other, [col], t, [col]) is None:
+                continue
+            t.primary_key = [col]
+            applied.append((t.name, [col],
+                            "%s and %s.%s is contained in it"
+                            % (candidates[0].evidence, other.name, col)))
+            break
+    return applied
+
+
+def _association_key(conn, table, out_rows, never_null):
+    """The whole set of reference-looking columns, when that is unique and nothing is null."""
+    refs = [c for c in table.columns
+            if _looks_like_a_reference(c.name)
+            and (not c.nullable or c.name in never_null)]
+    if len(refs) < 2:
+        return None
+    cols = [c.name for c in refs]
+    if _distinct_rows(conn, table, cols) != out_rows:
+        return None
+    return (NAMED_FOR_ITS_TABLE, cols,
+            "%d rows, %d distinct combinations" % (out_rows, out_rows))
+
+
+def _initials(table_name: str) -> str:
+    """`Person` -> "p", `M_Cast` -> "mc". A schema that keys `Person` by `PID` and `Movie` by
+    `MID` is naming the table, just briefly, and Db-IMDB does exactly that."""
+    from derive import singular, words                             # noqa: PLC0415
+    return "".join(w[0].casefold() for w in words(singular(table_name)) if w)
 
 
 # `categories.categoryid`: the score a column gets for carrying its own table's name plus an
@@ -811,23 +971,41 @@ def _key_score(table, columns: Sequence[str], elsewhere=frozenset()) -> int:
     own = {w.casefold() for w in words(singular(table.name))}
     score = 0
     if len(columns) > 1:
-        # A composite of reference-looking columns is an association's identifier, and that
-        # is the only composite this proposes. It meets the single-column threshold because
-        # the shape itself is the evidence: every column a reference, and the whole set
-        # unique over a population large enough to mean something.
-        return NAMED_FOR_ITS_TABLE if all(_looks_like_a_reference(c) for c in columns) else 0
+        # Two shapes say "this is the key" about a composite, and the evidence is the shape
+        # itself rather than any one name.
+        #
+        #   every column a reference     an association: `gig(artist_id, venue_id)`
+        #   the *leading* columns        how a composite key is written, near universally:
+        #                                `Bowler_Scores(MatchID, GameNumber, BowlerID, ...)`
+        #
+        # The leading form must be a *proper* prefix with every column declared NOT NULL.
+        # Without that, a table whose columns are together unique -- an event log, the case
+        # with no identity at all -- would be handed one.
+        if all(_looks_like_a_reference(c) for c in columns):
+            return NAMED_FOR_ITS_TABLE
+        names = [c.name for c in table.columns]
+        if len(columns) < len(names) and list(columns) == names[:len(columns)] \
+                and all(not table.column(c).nullable for c in columns):
+            return NAMED_FOR_ITS_TABLE
+        return 0
     col = columns[0]
     parts = [w.casefold() for w in words(strip_key_suffix(col))]
-    stem = set(parts)
+    stem, joined = set(parts), " ".join(parts)
     if not _looks_like_a_reference(col):
         return 0                                      # not spelled like an identifier at all
     score += 2
-    if stem and stem <= own:
-        score += 3                                    # `categories.categoryid`: its own name
-    elif not stem:
+    others = {e for e in elsewhere if e != " ".join(w.casefold() for w in words(singular(table.name)))}
+    if not stem:
         score += 2                                    # bare `id`
-    elif " ".join(parts) in elsewhere or singular(" ".join(parts)) in elsewhere:
-        return 0                                      # it names another table: a reference
+    elif joined in others or singular(joined) in others:
+        # It names *another* table, so it is a reference -- and this has to be asked before
+        # "is it named after its own table", because an association is named after the things
+        # it associates: `film_category.film_id` looked like its own name and is not.
+        return 0
+    elif stem and stem <= own:
+        score += 3                                    # `categories.categoryid`: its own name
+    elif joined == _initials(table.name):
+        score += 3                                    # `Person.PID`, `Movie.MID`
     else:
         score += 2                                    # a natural key: `collisions.case_id`
     if table.columns and table.columns[0].name == col:
@@ -837,6 +1015,39 @@ def _key_score(table, columns: Sequence[str], elsewhere=frozenset()) -> int:
     if "int" in kind:
         score += 1
     return score
+
+
+def apply_references(analysis: Analysis, catalog, tables=None) -> List[tuple]:
+    """Put the best-scoring candidate references on the catalogue as foreign keys.
+
+    Rule 9 reads a foreign key off a column *name*: `transactions.CustomerID` matches the
+    primary key of `customers` and nothing else. That is one feature of the ten Rostin et al.
+    (2009) use and it is the only one the derivation had. Everything else was already being
+    measured here and thrown away -- containment, coverage, type agreement, and `_spread`,
+    which is Zhang et al.'s (VLDB 2010) randomness test and the strongest single signal of
+    any of them.
+
+    So this applies what the scoring already decided: the preferred candidate for a column,
+    above the threshold, where the column carries no declared reference and the target is a
+    key. Rule 9 still runs afterwards and skips anything already referenced, so the two
+    compose rather than compete -- names alone still find references the data cannot
+    distinguish, and the data finds the ones whose names do not match.
+    """
+    applied = []
+    by_table = {t.name: t for t in (tables or catalog.tables)}
+    for f in analysis.of_kind("inclusion"):
+        if not (f.preferred and f.significant and f.corroborated):
+            continue
+        t, target = by_table.get(f.table), by_table.get(f.target_table)
+        if t is None or target is None or t.fk_for(f.columns[0]) is not None:
+            continue
+        if [c.casefold() for c in t.primary_key] == [c.casefold() for c in f.columns]:
+            continue                # a key that references another key is the 1:1 subtype
+        t.foreign_keys.append(catalog_mod.ForeignKey(
+            columns=list(f.columns), ref_table=target.name,
+            ref_columns=list(f.target_columns or target.primary_key)))
+        applied.append((f.table, list(f.columns), f.target_table, f.score, f.signals))
+    return applied
 
 
 def apply_column_types(analysis: Analysis, model: dict, report) -> None:
