@@ -646,3 +646,44 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     own is scoring a different benchmark**. `try.py` now lifts theirs out of `evaluate.py`,
     which needs doing by hand because that module imports BigQuery and Snowflake clients at
     module level and the offline slice needs neither.
+
+56. **Two benchmark questions answered by arithmetic rather than by running anything.**
+
+    *Is the full BIRD run worth it?* The pilot's arms are **paired** -- same hundred
+    questions, so the statistic is McNemar's on the discordant pairs, not an independent
+    confidence interval. Computed from `results.json`:
+
+    | | | discordant | p |
+    |---|---|---|---|
+    | direct 70 v conquer 71 | | 5 v 6 | **1.00** |
+    | direct_opus 74 v conquer_opus 76 | | 1 v 3 | 0.62 |
+    | direct 70 v **modelled 74** | | 1 v 5 | 0.22 |
+
+    Only 11 of 100 questions discriminate direct from conquer at all. At that discordance
+    rate, resolving a one-point true difference needs of the order of **1,500 questions** --
+    three times the whole of mini-dev. So running the remaining 400 would not settle
+    ConQuer v SQL and nothing should be spent on it for that reason. It *would* settle the
+    one comparison with a real effect: `modelled` (+4, 1 v 5 discordant) reaches significance
+    at five times the sample. That is the arm worth the money, and it is a question about the
+    conceptual model rather than about the language.
+
+    *What will LiveSQLBench cost?* Probed the public dataset directly rather than the paper.
+    270 records over 18 databases, and the blockers are structural:
+
+    - **90 of the 270 are Management (CRUD)** tasks. ConQuer-92 is a query language with no
+      update sublanguage -- LISA-D had one, §6 of the report does not -- so a third of the
+      benchmark is not merely hard but inexpressible. The comparable number is 180.
+    - **`sol_sql`, `external_knowledge` and `test_cases` are empty in all 270.** The gold is
+      withheld and released by email. Nothing can be scored offline until that is granted,
+      and `external_knowledge` being withheld matters on its own: BIRD's evidence was worth
+      14 points, and these tasks are built to need theirs.
+    - Of the 180 Query tasks, **31% ask for a rank or a top-N per group** (which `THE FIRST n
+      PER x` covers) and **20% mention recursion or a hierarchy** (which §6.11's recursive
+      derivation rules cover, and which `DEFINE` now makes query-local). Those are the two
+      things this compiler acquired most recently, which is either encouraging or a warning
+      about reading a benchmark one hopes to do well on.
+    - Median and percentile appear in 6. ConQuer's group functions are count, sum, min, max,
+      avg and list; there is no median, and no ordering inside an aggregate to build one.
+
+    So the probe's answer is: buildable today (the template databases are public), scoreable
+    only after an email, and a third of it out of scope by construction.
