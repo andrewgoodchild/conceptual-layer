@@ -14,6 +14,13 @@ at random through whatever model it is given, with literals drawn from the data:
     grain         the grouped counts of a path sum to the count of that path
     domain        COUNT(T [has V: v]) summed over V's values = COUNT(T [has V])
     subtype       COUNT(Sub) <= COUNT(Super)
+    extremes      THE MINIMUM of a path = the first value of that path ordered ascending
+    listed        COUNT of a path = how many rows listing it returns; likewise SUM
+    listdistinct  DISTINCT COUNT of a path = how many rows LIST ... FROM DISTINCT returns
+    denotation    T <path>: 'v' = T <path> x WHERE x = 'v'
+    ordering      ordering a list permutes it and drops nothing
+    limit         THE FIRST n of an ascending list = the n smallest values
+    setop         (T [P] listed) UNITED WITH (T BUT NOT P listed) = the whole, listed
 
 Neither side of any of these is a reference answer: both are the compiler's own output, and
 a violation says the two disagree, so one of them is wrong. That is the shape of nearly
@@ -258,6 +265,9 @@ def law_distinct(s, run, rng):
     t, f = draw_filter(s, rng)
     if f is None:
         return None
+    head = next((c for c in s.entities if s.name(c) == t), None)
+    if head and len(s.concepts[head].get("identifier") or []) > 1:
+        return None          # identified by several columns: a distinct count of it has none
     plain = run.count("THE COUNT OF %s [%s]" % (t, f))
     distinct = run.count("THE DISTINCT COUNT OF %s [%s]" % (t, f))
     return ("a distinct count is no larger", distinct <= plain,
@@ -306,6 +316,155 @@ def law_domain(s, run, rng):
             "%s %s: %d values summing to %d, whole %d" % (t, path, len(vals), total, whole))
 
 
+def _listable(s, run, t, path, cap=4000):
+    """A walk small enough to list, or None. The laws below compare a whole result against an
+    aggregate over it, so they have to read every row; on a warehouse table that is not a
+    test, it is a scan."""
+    try:
+        n = run.count("THE COUNT OF %s %s" % (t, path))
+    except Refused:
+        return None
+    return n if 0 < n <= cap else None
+
+
+def _numeric(s, cid):
+    kind = (s.concepts[cid].get("dataType") or {}).get("name", "")
+    return any(k in kind.lower() for k in ("int", "real", "num", "dec", "float", "double"))
+
+
+def law_extremes(s, run, rng):
+    """The aggregate and the ordering are different code paths to the same value, and a query
+    author uses them interchangeably: `THE MINIMUM x` against `ORDERED WITH x THE FIRST 1`."""
+    head, chain = draw_value_chain(s, rng)
+    if head is None:
+        return None
+    t, path = s.name(head), s.chain_text(chain)
+    if _listable(s, run, t, path) is None:
+        return None
+    low = run.count("THE MINIMUM %s %s" % (t, path))
+    high = run.count("THE MAXIMUM %s %s" % (t, path))
+    first = run.rows("LIST v FROM %s %s v ORDERED WITH v ASCENDING THE FIRST 1" % (t, path))
+    last = run.rows("LIST v FROM %s %s v ORDERED WITH v DESCENDING THE FIRST 1" % (t, path))
+    ok = bool(first) and bool(last) and first[0][0] == low and last[0][0] == high
+    return ("the extremes are the ends of the ordering", ok,
+            "%s %s: minimum %r first %r, maximum %r last %r"
+            % (t, path, low, first[0][0] if first else None, high, last[0][0] if last else None))
+
+
+def law_listed(s, run, rng):
+    """An aggregate over a path counts, or adds up, exactly what listing that path returns."""
+    head, chain = draw_value_chain(s, rng)
+    if head is None:
+        return None
+    t, path = s.name(head), s.chain_text(chain)
+    n = _listable(s, run, t, path)
+    if n is None:
+        return None
+    listed = run.rows("LIST v FROM %s %s v" % (t, path))
+    if len(listed) != n:
+        return ("an aggregate counts what listing returns", False,
+                "%s %s: count %d, listed %d" % (t, path, n, len(listed)))
+    if not _numeric(s, chain[-1][1]):
+        return ("an aggregate counts what listing returns", True,
+                "%s %s: %d rows" % (t, path, n))
+    total = run.count("THE SUM OF %s %s" % (t, path))
+    added = sum(r[0] for r in listed if isinstance(r[0], (int, float)))
+    return ("an aggregate counts and adds what listing returns",
+            abs((total or 0) - added) <= max(1e-6, abs(added) * 1e-9),
+            "%s %s: sum %r, listed adds to %r" % (t, path, total, added))
+
+
+def law_listdistinct(s, run, rng):
+    head, chain = draw_value_chain(s, rng)
+    if head is None:
+        return None
+    t, path = s.name(head), s.chain_text(chain)
+    if _listable(s, run, t, path) is None:
+        return None
+    n = run.count("THE DISTINCT COUNT OF %s %s" % (t, path))
+    listed = run.rows("LIST v FROM DISTINCT %s %s v" % (t, path))
+    return ("a distinct count counts what a distinct list returns", n == len(listed),
+            "%s %s: distinct count %d, listed %d" % (t, path, n, len(listed)))
+
+
+def law_denotation(s, run, rng):
+    """`has V: 'x'` and `has V x WHERE x = 'x'` are the same restriction said two ways. The
+    first expands through the type's reference scheme, which is where a literal compared
+    against a numeric identifier used to match nothing at all."""
+    head, chain = draw_value_chain(s, rng)
+    if head is None:
+        return None
+    lit = s.literal(chain[-1][1], chain[-1][2], rng)
+    if lit is None:
+        return None
+    t, path = s.name(head), s.chain_text(chain)
+    try:
+        a = run.count("THE COUNT OF %s %s: %s" % (t, path, lit))
+        b = run.count("THE COUNT OF %s %s x WHERE x = %s" % (t, path, lit))
+    except Refused:
+        return None
+    return ("a denotation is a comparison", a == b,
+            "%s %s: denoted %d, compared %d" % (t, path, a, b))
+
+
+def law_ordering(s, run, rng):
+    head, chain = draw_value_chain(s, rng)
+    if head is None:
+        return None
+    t, path = s.name(head), s.chain_text(chain)
+    if _listable(s, run, t, path, cap=2000) is None:
+        return None
+    plain = run.rows("LIST v FROM %s %s v" % (t, path))
+    order = run.rows("LIST v FROM %s %s v ORDERED WITH v ASCENDING" % (t, path))
+    return ("ordering permutes a list and drops nothing",
+            sorted(map(repr, plain)) == sorted(map(repr, order)),
+            "%s %s: %d rows, %d ordered" % (t, path, len(plain), len(order)))
+
+
+def law_limit(s, run, rng):
+    """The first n of an ascending order are the n smallest values. True with ties, where
+    which *rows* come back is the database's choice but the multiset of values is not."""
+    head, chain = draw_value_chain(s, rng)
+    if head is None:
+        return None
+    t, path = s.name(head), s.chain_text(chain)
+    n = _listable(s, run, t, path, cap=2000)
+    if n is None or n < 3:
+        return None
+    k = rng.randint(1, min(n - 1, 5))
+    whole = run.rows("LIST v FROM %s %s v" % (t, path))
+    firsts = run.rows("LIST v FROM %s %s v ORDERED WITH v ASCENDING THE FIRST %d" % (t, path, k))
+    want = sorted((r[0] for r in whole), key=lambda x: (x is None, x))[:k]
+    return ("the first n of an ordering are the n smallest",
+            sorted(map(repr, (r[0] for r in firsts))) == sorted(map(repr, want)),
+            "%s %s: first %d of %d rows" % (t, path, k, n))
+
+
+def law_setop(s, run, rng):
+    """Section 6.2's union against section 6.4's Fr: a filter and its complement, listed and
+    united, are the whole population listed."""
+    head, chain = draw_value_chain(s, rng)
+    if head is None:
+        return None
+    t, path = s.name(head), s.chain_text(chain)
+    if _listable(s, run, t, path, cap=2000) is None:
+        return None
+    f = draw_filter_on(s, rng, head)
+    if f is None:
+        return None
+    # the negated operand goes last: `BUT NOT <descriptor>` takes a whole descriptor, so a
+    # chain written after it is swallowed into the operand and means something else
+    try:
+        united = run.rows("(LIST v FROM %s [%s] %s v) UNITED WITH "
+                          "(LIST v FROM %s %s v BUT NOT %s)" % (t, f, path, t, path, f))
+    except Refused:
+        return None
+    whole = run.rows("LIST v FROM DISTINCT %s %s v" % (t, path))
+    return ("a filter and its complement unite to the whole",
+            {repr(r[0]) for r in united} == {repr(r[0]) for r in whole},
+            "%s %s [%s]: united %d, whole %d" % (t, path, f, len(united), len(whole)))
+
+
 def law_subtype(s, run, rng):
     subs = [c for c in s.model["concepts"] if c.get("supertypes") and c.get("kind") != "fact"]
     if not subs:
@@ -321,7 +480,9 @@ def law_subtype(s, run, rng):
 
 
 LAWS = [law_monotone, law_complement, law_conjunction, law_commutative, law_inclusion,
-        law_distinct, law_grain, law_domain, law_subtype]
+        law_distinct, law_grain, law_domain, law_subtype,
+        law_extremes, law_listed, law_listdistinct, law_denotation, law_ordering,
+        law_limit, law_setop]
 
 
 # -- drawing -----------------------------------------------------------------------------
@@ -349,6 +510,19 @@ def draw_value_chain(s, rng, tries=12):
         if chain and s.is_value(chain[-1][1]):
             return head, chain
     return None, None
+
+
+def draw_filter_on(s, rng, head, tries=8):
+    """A filter body on this head, binding nothing. Drawing one for a different head and
+    using it here is how a generator produces nonsense the compiler is right to refuse."""
+    for _ in range(tries):
+        chain = s.walk(head, rng, rng.randint(1, 3))
+        if not chain or not s.is_value(chain[-1][1]):
+            continue
+        lit = s.literal(chain[-1][1], chain[-1][2], rng)
+        if lit:
+            return "%s: %s" % (s.chain_text(chain), lit)
+    return None
 
 
 def draw_filter(s, rng):
