@@ -186,6 +186,12 @@ are counted apart rather than as errors.
   where some column is unique. Rule 9b will not make a reference the identity of the table
   that holds it: a `played` table whose `album_id` happens not to repeat is a play log, not a
   one-to-one with album, and the population cannot tell the difference. Reported, not applied.
+- **A table with duplicate rows has no key at any arity**, and 32 tables across Spider 2.0's
+  thirty databases are in that position or close to it. Counted: 14 hold literally duplicated
+  rows (`modern_data.trees`, 690,626 rows and 683,788 distinct), 10 are too small for their
+  own data to be evidence, 2 are empty, and the rest have two or more equally good candidates
+  and are refused for that. Only the last group is arguably a miss, and guessing between
+  candidate identifiers is how a schema acquires a wrong identity.
 
 ## On the `.orm` output
 

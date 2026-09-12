@@ -602,3 +602,25 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     changed and 17 stopped compiling. So it rides with `--infer-keys`, which is asked for,
     rather than with `--infer-fks`, which the BIRD pipeline passes. A migration is not a free
     upgrade.
+
+
+54. **Asking what still blocks a table answered it, and found one more inconsistency of my
+    own.** After rule 9b, 39 of Spider 2.0's 451 tables still derived to nothing. Counting
+    them rather than guessing: **14 hold literally duplicate rows**, so no key exists at any
+    arity and no search would ever find one -- `modern_data.trees` has 690,626 rows and
+    683,788 distinct. Ten are under Bird's significance threshold (4 to 30 rows). Two are
+    empty. The rest had a candidate the scoring rejected, and reading *why* found the defect:
+
+    `_key_score`'s leading-columns test read the column's **declared** nullability while the
+    candidate filter four lines above read the **observed** one. A schema that declares no key
+    usually declares no NOT NULL either, so on exactly the schemas the rule exists for it
+    could never fire. `education_business.StaffHours`, `Baseball.postseason` and
+    `complex_oracle.currency` all have their key columns nullable on paper and never null in
+    fact. That was an inconsistency, not a policy. Also added: an identifier may be spelled as
+    a *prefix* -- `city_legislation.legislators.id_bioguide` -- which the suffix test could
+    not see.
+
+    39 blocked -> 32, 368 entity types -> 375, and the labelled measurement did not move:
+    still 91% key recall at 100% precision. That last part is the point of having it -- a
+    recall change that costs no precision is the only kind worth taking, and without the
+    harness there would have been no way to know which kind this was.

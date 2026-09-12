@@ -42,8 +42,8 @@ The first pass got models out of fourteen of the thirty. The blocker was not sub
 | | before | after |
 |---|---|---|
 | databases that derived **nothing at all** | 16 of 30 | **0** |
-| entity types across all thirty | — | 368 |
-| tables still blocked | 223 | **39** |
+| entity types across all thirty | — | 375 |
+| tables still blocked | 223 | **32** |
 | pairs of types no verb can tell apart | — | **0** |
 
 **223 of the 412 tables declare neither a primary key nor a foreign key**, and rule 1 reads
@@ -74,9 +74,19 @@ had been scored and *reported* since they were written, and nothing ever put the
 catalogue. That is rule 9c, and it rides with `--infer-keys` rather than `--infer-fks`
 because it changes the model rather than adding to it.
 
-`survey.py` prints that table. The 39 still blocked are the honest residue, and they cluster:
-twelve in `log` and nine in `modern_data`, both of which are unkeyed event tables with no
-identity to find. Rule 9b will not invent one.
+`survey.py` prints that table. The 32 still blocked were counted rather than guessed at, and
+**most of them have no key to find**:
+
+| | tables | |
+|---|---|---|
+| the rows are literally duplicated | 14 | no key exists at any arity — `modern_data.trees` has 690,626 rows and 683,788 distinct |
+| too small for the data to be evidence | 10 | under Bird's threshold; 4 to 30 rows |
+| two or more equally good candidates | 6 | `product_category_name_translation` has two unique columns and no way to choose |
+| empty | 2 | nothing to read |
+
+Only the third group is arguably a miss, and guessing between candidate identifiers is how a
+schema acquires a wrong identity. Ten of the thirty-two are in `log` and nine in
+`modern_data`, both collections of unkeyed event extracts.
 
 ## What the property suite found on unseen schemas
 

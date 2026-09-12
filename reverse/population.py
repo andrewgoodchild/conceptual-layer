@@ -496,8 +496,13 @@ def _looks_like_a_reference(column: str) -> bool:
     commonest primary key name there is, and requiring something before the suffix meant a
     column called exactly `id` scored nothing at all (WWE, six tables)."""
     low = column.casefold()
-    return low in _BARE_KEY_NAMES or any(
-        low.endswith(sfx) and len(low) > len(sfx) for sfx in _KEY_SUFFIXES)
+    return (low in _BARE_KEY_NAMES
+            or any(low.startswith(p) for p in _KEY_PREFIXES)
+            or any(low.endswith(sfx) and len(low) > len(sfx) for sfx in _KEY_SUFFIXES))
+
+
+# `id_bioguide`, `id_govtrack`: the same convention written the other way round.
+_KEY_PREFIXES = ("id_", "pk_")
 
 
 _BARE_KEY_NAMES = {"id", "key", "pk"}
@@ -840,7 +845,7 @@ def apply_keys(analysis: Analysis, catalog, tables=None, conn=None) -> List[tupl
                 continue
             if any(c.nullable and c.name not in never_null for c in cols):
                 continue                              # an identifier cannot be absent
-            score = _key_score(t, g.columns, elsewhere)
+            score = _key_score(t, g.columns, elsewhere, never_null)
             # Bird's significance rule guards a constraint inferred from the data *alone*.
             # A column named after its own table is not that: the name makes the claim and
             # the population is only asked not to refute it, which an eight-row lookup table
@@ -956,7 +961,8 @@ def _initials(table_name: str) -> str:
 NAMED_FOR_ITS_TABLE = 5
 
 
-def _key_score(table, columns: Sequence[str], elsewhere=frozenset()) -> int:
+def _key_score(table, columns: Sequence[str], elsewhere=frozenset(),
+               never_null=frozenset()) -> int:
     """How much a column set reads like the table's identifier. Naming is rule 10's signal
     and it is the only one available before the model exists.
 
@@ -984,8 +990,15 @@ def _key_score(table, columns: Sequence[str], elsewhere=frozenset()) -> int:
         if all(_looks_like_a_reference(c) for c in columns):
             return NAMED_FOR_ITS_TABLE
         names = [c.name for c in table.columns]
+        # "Not null" as the *data* has it, not only as the catalogue declares it. A schema
+        # that declares no key usually declares no NOT NULL either -- Spider 2.0's
+        # `StaffHours`, `postseason` and `currency` all have their key columns nullable on
+        # paper and never null in fact -- and reading the declaration here while the
+        # candidate filter above reads the population was an inconsistency, not a policy.
+        filled = [c for c in columns
+                  if not table.column(c).nullable or c in never_null]
         if len(columns) < len(names) and list(columns) == names[:len(columns)] \
-                and all(not table.column(c).nullable for c in columns):
+                and len(filled) == len(columns):
             return NAMED_FOR_ITS_TABLE
         return 0
     col = columns[0]
