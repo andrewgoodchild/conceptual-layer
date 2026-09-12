@@ -172,9 +172,26 @@ and monetary value in three named CTEs, each applying `NTILE(5)` over a grouped 
 then joins the three. Nothing in ConQuer-92 names an intermediate result *inside a query*.
 §6.11's derivation rules name one in the **model**, which is the right answer when the
 quantity is a business term and the wrong one when it is a step in this afternoon's analysis;
-§6.9's macros are substitution, not relations. So the gap is not a handful of missing
-functions on the §6.3 library, the way items 1 to 10 above were. It is that a path language
-expresses one traversal and these questions are several, composed.
+§6.9's macros are substitution, not relations.
+
+How much composition is *irreducible* is a smaller number than that 88%, because counting
+CTEs counts how the annotator chose to write the query. Counting instead the ones where a CTE
+actually reads an earlier CTE: of the 20 visible golds using them, **13 chain and 7 are
+parallel**, every CTE reading only base tables and the results combined at the end. Those
+seven are several aggregates at one grain, which §6.5's confluence already gathers. Of the
+13, about half need a single further stage, which §7's aggregate-over-a-grouping partly
+covers. Roughly a third of the whole are genuine multi-stage pipelines, the worst being seven
+CTEs with five of them chained.
+
+So the gap is real but narrower than it first looks, and it is not the §6.3 function library
+the way items 1 to 10 were. The first move is §6.5 restored rather than anything new: LISA-D's
+confluence returned **nested** relations, and the report changed it to an outer join for one
+stated reason, that "SQL-92 is not able to deal with nested relations". SQLite has had
+`json_group_array` since 2016. Restoring the nesting is Malloy's `nest:`, in the language's
+own vocabulary, and it is the same class of move as §6.2 and recursion: lifting a restriction
+the report itself attributes to a target that has moved. It does not bring top-N per group
+with it, since a confluence side path carries no Ω of its own, and it does not reach the deep
+pipelines, which is worth conceding rather than papering over.
 
 That is a fair thing to have learned and it bounds the claim this project can make. ConQuer
 ties SQL on BIRD's shape of question, which is one question answered by one traversal. On
