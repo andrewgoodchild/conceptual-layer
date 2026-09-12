@@ -28,7 +28,8 @@ ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
         "direct_noev", "conquer_noev", "conquer_sem",
         "modelled_sem",
         "conquer_run2", "conquer_run3", "conquer_opus", "direct_opus",
-        "conquer_noev_lookup", "conquer_verified", "conquer_select", "conquer_vote"]
+        "conquer_noev_lookup", "conquer_verified", "conquer_select", "conquer_vote",
+        "conquer_logged"]                     # finding 57: `conquer` again, attempts logged
 SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
 
 

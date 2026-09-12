@@ -41,6 +41,9 @@ ARMS = {
     "direct_opus":   ["ddl"],                        # and the baseline with the same writer
     "conquer_noev_lookup": {"materials": ["schema", "primer"], "evidence": False,
                             "lookup": True},         # a value-grounding tool, no evidence
+    # finding 57: the same arm as `conquer`, with every attempt logged rather than only the
+    # last, so the refusals can be counted and replayed under --permissive
+    "conquer_logged": {"materials": ["schema", "primer"], "log": True},
     "conquer_verified": {"materials": ["schema", "primer"], "draft": "conquer"},
                                                      # a verifier over the conquer arm's answers
     "conquer_select": {"materials": ["schema", "primer"],
@@ -63,6 +66,24 @@ exec sqlite3 -header -readonly "$DB" "$1"
 TRY_CQ = """#!/bin/sh
 # Run a candidate ConQuer query: the interpretation, then the rows. Says nothing about
 # correctness. Add --sql-only to see the SQL it compiles to.
+exec python3 "$CQ" "$MODEL" --db "$DB" --check --limit 20 "$@"
+"""
+
+# The same thing, keeping every query tried. Finding 57: the recorded answers are what
+# survived the compiler's refusals, so they say nothing about how often it refused or what
+# the refusal was worth. The log is the missing evidence -- one line of JSON per attempt,
+# written before the compiler is asked, so an attempt that is refused is recorded exactly
+# like one that is not. Nothing in it reveals whether an answer is right.
+TRY_CQ_LOGGED = """#!/bin/sh
+# Run a candidate ConQuer query: the interpretation, then the rows. Says nothing about
+# correctness. Add --sql-only to see the SQL it compiles to.
+python3 - "$LOG" "$@" <<'PYEOF'
+import json, sys, time
+with open(sys.argv[1], "a") as fh:
+    print(json.dumps({"at": time.time(),
+                      "query": " ".join(a for a in sys.argv[2:] if not a.startswith("-"))}),
+          file=fh)
+PYEOF
 exec python3 "$CQ" "$MODEL" --db "$DB" --check --limit 20 "$@"
 """
 
@@ -103,12 +124,16 @@ def main(argv=None):
                 shutil.copy(os.path.join(MAT, src), os.path.join(d, src))
             dbfile = os.path.join(DBS, db, db + ".sqlite")
             script = TRY_CQ if arm.startswith("conquer") else TRY_SQL
+            if spec.get("log"):
+                script = TRY_CQ_LOGGED
             env = 'DB="%s"\n' % dbfile
             if arm.startswith("conquer"):
                 model = "bench/models/%s.%sccm.json" % (
                     db, "semantic." if spec.get("model") == "semantic" else "")
                 env += 'CQ="%s"\nMODEL="%s"\n' % (os.path.join(ROOT, "conquer/conquer.py"),
                                                    os.path.join(ROOT, model))
+                if spec.get("log"):
+                    env += 'LOG="%s"\n' % os.path.join(d, "attempts.jsonl")
             body = script.split("\n", 1)
             open(os.path.join(d, "try"), "w").write(body[0] + "\n" + env + body[1])
             os.chmod(os.path.join(d, "try"), 0o755)
