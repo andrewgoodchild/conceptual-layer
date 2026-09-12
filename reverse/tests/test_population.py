@@ -155,6 +155,37 @@ def cases(a):
     yield ("that finding is proof, not evidence, so it does not need a big population",
            bool(vi), "a counter-example settles it however few rows there are")
 
+    # -- value domains: ORM's value constraint, proposed from the population -------------
+    d = find(a, "value-domain", "album", "label")
+    yield ("a column with a handful of values over a big population is a domain",
+           d is not None and d.values == ["label 0", "label 1", "label 2", "label 3", "label 4"],
+           "album.label holds 5 labels across 120 rows")
+    yield ("and it is significant enough to act on", bool(d and d.significant), "")
+    yield ("a station list is a domain too",
+           bool(find(a, "value-domain", "played", "station")),
+           "9 stations over 90 rows")
+    yield ("a nearly-unique column is not a domain",
+           find(a, "value-domain", "played", "plays") is None,
+           "90 distinct values over 90 rows is a sample, not an enumeration")
+    yield ("a declared foreign key is not a domain",
+           find(a, "value-domain", "review", "album_id") is None,
+           "its values are the target's keys; the constraint that matters is the inclusion")
+    yield ("a proposed foreign key is not a domain either",
+           find(a, "value-domain", "played", "album_id") is None,
+           "rule 9d has already claimed it")
+    yield ("a primary key is not a domain",
+           find(a, "value-domain", "artist", "artist_id") is None, "")
+    yield ("a column with one value and nulls is not a domain",
+           find(a, "value-domain", "artist", "country") is None,
+           "artist.country is 'AU' or absent: one value is not a choice")
+    small = [f for f in a.of_kind("value-domain") if f.table == "tiny"]
+    yield ("a domain from a tiny population is reported, not hidden",
+           all(not f.significant for f in small),
+           "%d on `tiny`, none significant" % len(small))
+    junky = find(a, "value-domain", "order_junk", "channel")
+    yield ("a junk dimension's flags are domains",
+           junky is not None and junky.values == ["phone", "store", "web"], "")
+
     yield ("nothing is ever reported as sound",
            all(getattr(f, "kind", "") != "sound" for f in a.findings), "by construction")
 

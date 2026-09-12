@@ -29,6 +29,10 @@ ARMS = {
     "conquer_noev":  {"materials": ["schema", "primer"], "evidence": False},
     "conquer_sem":   {"materials": ["schema_sem", "primer", "forml_sem"], "evidence": False,
                       "model": "semantic"},
+    # the comparison the semantic-layer round left out (12 Sep): dbt's own claim is for SQL
+    # generation, so give a SQL writer the same definitions as English, evidence withheld.
+    # If this scores what conquer_sem scores, the definitions did the work, not the language.
+    "modelled_sem":  {"materials": ["ddl", "forml_sem"], "evidence": False},
     # the ablations (12 Sep): each adds one thing to the `conquer` arm, or to the no-evidence
     # arm where the thing addresses what withholding the evidence took away
     "conquer_run2":  ["schema", "primer"],           # a second independent writer: candidates

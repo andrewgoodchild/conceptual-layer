@@ -53,6 +53,18 @@ def describe(model):
     for kind, label in (("entity", "Entity types"), ("value", "Value types")):
         names = sorted(c["name"] for c in model["concepts"] if c["kind"] == kind)
         lines += ["  %s (%d): %s" % (label, len(names), ", ".join(names)), ""]
+    domains = [c for c in model["concepts"]
+               if c["kind"] == "value" and (c.get("restriction") or {}).get("values")]
+    if domains:
+        lines += ["Value domains (every value the type is known to hold; a filter must spell "
+                  "one of these exactly):"]
+        for c in sorted(domains, key=lambda x: x["name"]):
+            vals = c["restriction"]["values"]
+            shown = ", ".join(repr(v) for v in vals[:10])
+            if len(vals) > 10:
+                shown += ", and %d more" % (len(vals) - 10)
+            lines.append("  %-28s %s" % (c["name"], shown))
+        lines.append("")
     subs = [c for c in model["concepts"]
             if c["kind"] != "fact" and c.get("supertypes") and not c.get("derivation")]
     if subs:

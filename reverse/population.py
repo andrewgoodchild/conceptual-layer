@@ -15,6 +15,12 @@ left open in a measured way:
     3.9-g  subset constraints      one column's values contained in another's -- which, when
                                    the target is a key, is a candidate foreign key
 
+A fourth is ours rather than Bird's, and is the same kind of claim: a column holding a handful
+of distinct values over a large population is a candidate *value constraint* -- ORM's fourth
+constraint kind, and the one a query author needs most, since a model that does not say a
+status is one of 'A', 'B', 'C' or 'D' leaves them guessing at the spelling. It obeys the same
+rule as the rest: proposed with its population attached, never sound.
+
 The third is the one that matters. Bird's own case study declares no foreign keys at all
 (Appendix G.3), and `derive.py` reading only the catalogue turns its 16 tables into 16
 unrelated entity types. An inclusion dependency is the evidence that recovers them.
@@ -48,11 +54,20 @@ MIN_ROWS = 50
 # only value is 1 is "contained in" every key that contains 1.
 MIN_DISTINCT = 3
 
+# A value domain: few enough values to enumerate, over a population large enough that seeing
+# no others means something, and values short enough to be codes rather than prose. The ratio
+# is what separates a domain from a column that is nearly unique -- 25 values over 30 rows is
+# not an enumeration, it is a sample.
+DOMAIN_MAX_VALUES = 25
+DOMAIN_MIN_RATIO = 4
+DOMAIN_MAX_LENGTH = 120
+
 
 @dataclass
 class Finding:
     """One constraint the data supports, with the evidence it rests on."""
-    kind: str            # never-null | unique | inclusion | inclusion-1to1 | violated
+    kind: str            # never-null | unique | inclusion | inclusion-1to1 | violated |
+                         # value-domain | junk
     table: str
     columns: List[str]
     rows: int                       # the population it was drawn from
@@ -62,6 +77,7 @@ class Finding:
     score: float = 0.0              # how much the signals of _rank agree, 0..6
     signals: List[str] = field(default_factory=list)
     preferred: bool = False         # the best-scoring target for this column
+    values: Optional[List[str]] = None   # value-domain: the values the population holds
 
     @property
     def corroborated(self) -> bool:
@@ -76,6 +92,8 @@ class Finding:
         if self.rows < MIN_ROWS:
             return False
         if self.kind.startswith("inclusion") and (self.distinct or 0) < MIN_DISTINCT:
+            return False
+        if self.kind == "value-domain" and self.rows < (self.distinct or 0) * DOMAIN_MIN_RATIO:
             return False
         return True
 
@@ -143,7 +161,50 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
     _inclusions(conn, live, out, include_declared,
                 *(( SHAPE_ONLY, SHAPE_ONLY_THRESHOLD) if ignore_names else (None, None)))
     _violations(conn, live, out)
+    _value_domains(conn, live, out)      # after inclusions: a candidate key is not a domain
     return out
+
+
+# -- value domains ----------------------------------------------------------------------
+
+def _value_domains(conn, tables, out: Analysis) -> None:
+    """A column whose population holds a handful of distinct values: ORM's value constraint,
+    proposed from the data.
+
+    Identifiers and references are excluded by construction. A key's values are not a domain,
+    they are the things being identified; a foreign key's are the target's keys, so the
+    constraint that matters there is the inclusion dependency, not an enumeration. Anything
+    the earlier algorithms have already claimed as either is skipped, declared or proposed.
+    """
+    referencing = {(t.name, c) for t in tables for fk in t.foreign_keys for c in fk.columns}
+    referencing |= {(f.table, f.columns[0]) for f in out.of_kind("inclusion")
+                    if f.preferred and len(f.columns) == 1}
+    for t in tables:
+        n = out.row_counts.get(t.name, 0)
+        if not n:
+            continue
+        for col in t.columns:
+            if t.is_key(col.name) or (t.name, col.name) in referencing:
+                continue
+            try:
+                distinct = conn.execute(
+                    "SELECT COUNT(DISTINCT %s) FROM %s" % (_q([col.name]), _t(t.name))
+                ).fetchone()[0]
+            except sqlite3.Error:
+                continue
+            if not 2 <= distinct <= DOMAIN_MAX_VALUES:
+                continue
+            try:
+                rows = conn.execute(
+                    "SELECT DISTINCT %s FROM %s WHERE %s IS NOT NULL ORDER BY 1"
+                    % (_q([col.name]), _t(t.name), _q([col.name]))).fetchall()
+            except sqlite3.Error:
+                continue
+            values = [str(r[0]) for r in rows if r[0] is not None]
+            if not values or any(len(v) > DOMAIN_MAX_LENGTH for v in values):
+                continue
+            out.findings.append(Finding("value-domain", t.name, [col.name], n,
+                                        distinct=distinct, values=values))
 
 
 # -- warehouse shapes -------------------------------------------------------------------
@@ -596,6 +657,63 @@ def _contained(conn, table, cols, target, key) -> Optional[int]:
 
 # -- reporting --------------------------------------------------------------------------
 
+def apply_domains(analysis: Analysis, model: dict, report) -> None:
+    """Put the significant value domains on the value types they belong to.
+
+    A value type may be reached from more than one column -- `derive.py` shares one by name --
+    and two columns sharing a name do not share a population. Where that happens the domain is
+    reported and not applied, because a union would assert values a column never holds and
+    picking one would assert a column's values of the other.
+    """
+    player = {r["id"]: r["player"] for c in model.get("concepts", []) for r in c.get("roles", [])}
+    concepts = {c["id"]: c for c in model.get("concepts", [])}
+    columns = {c["id"]: c for c in model["mapping"]["columns"]}
+    tables = {t["id"]: t for t in model["mapping"]["tables"]}
+    # value type -> the (table, column) pairs that reach it
+    reached: Dict[str, set] = {}
+    for rm in model["mapping"]["roleMap"]:
+        cid = player.get(rm["role"])
+        if not cid or concepts.get(cid, {}).get("kind") != "value":
+            continue
+        for col in rm.get("columns", []):
+            c = columns.get(col)
+            if c:
+                reached.setdefault(cid, set()).add((tables[c["table"]]["name"], c["name"]))
+
+    applied, shared = 0, []
+    for f in analysis.of_kind("value-domain"):
+        if not f.significant:
+            continue
+        here = (f.table, f.columns[0])
+        for cid, pairs in reached.items():
+            if here not in pairs:
+                continue
+            if len(pairs) > 1:
+                shared.append("%s.%s (%s)" % (f.table, f.columns[0], concepts[cid]["name"]))
+                continue
+            if concepts[cid].get("restriction"):
+                continue                      # a declared CHECK is sound; do not overwrite it
+            concepts[cid]["restriction"] = {"values": list(f.values)}
+            applied += 1
+    if applied:
+        report.refine("rule 6b", "population", "%d value constraints applied" % applied,
+                      "Each value type reached by exactly one column, and whose column holds "
+                      "few enough distinct values over a large enough population, now carries "
+                      "the values seen as an ORM value constraint. The schema listing shows "
+                      "them, which is the point: a domain nobody can see is a domain nobody "
+                      "can use.",
+                      "Check them against the domain. Every one is an observation of today's "
+                      "data, not a rule, and `--infer-domains` is opt-in for that reason.")
+    if shared:
+        report.refine("rule 6b", "population", "%d domains not applied" % len(shared),
+                      "These columns have a domain worth recording, but their value type is "
+                      "reached by more than one column: %s. Two columns that share a value "
+                      "type do not share a population, and ORM would need a role-level value "
+                      "constraint to tell them apart."
+                      % summarise(sorted(set(shared)), limit=8),
+                      "Split the value type, or declare the CHECK on the column that needs it.")
+
+
 def report_into(analysis: Analysis, report) -> None:
     """Turn findings into refinements on the derivation report.
 
@@ -644,6 +762,21 @@ def report_into(analysis: Analysis, report) -> None:
             "Weaker than the other subset findings: check this one against the domain before "
             "anything else. If it is real, rule 7 will read it once the foreign key is "
             "declared.")
+
+    for f in analysis.of_kind("value-domain"):
+        report.refine(
+            "rule 6b", "population", "%s.%s in {%s}"
+            % (f.table, f.columns[0], ", ".join(repr(v) for v in f.values[:6])
+               + (", ..." if len(f.values) > 6 else "")),
+            "%s.%s holds only %d distinct value%s across %s. ORM records that as a value "
+            "constraint on the value type, which is what tells whoever writes a query that "
+            "the code is spelled %r and not something else."
+            % (f.table, f.columns[0], f.distinct, "" if f.distinct == 1 else "s", f.evidence,
+               f.values[0]),
+            "Seen, not permitted: a domain drawn from a population says what is there, never "
+            "what is allowed. Declare a CHECK constraint if the set really is closed, and "
+            "rule 6 will read it as sound instead."
+            + ("" if f.significant else " This population is too small to rely on."))
 
     for f in analysis.of_kind("unique"):
         report.refine(
@@ -714,7 +847,8 @@ def main(argv=None):
                         ("inclusion", "candidate foreign keys (subset constraints)"),
                         ("inclusion-1to1", "candidate 1:1 / subtype links (weaker)"),
                         ("unique", "candidate identifiers"),
-                        ("never-null", "candidate mandatory roles")):
+                        ("never-null", "candidate mandatory roles"),
+                        ("value-domain", "candidate value constraints")):
         found = a.of_kind(kind)
         if kind == "inclusion":
             found = sorted(found, key=lambda x: (not x.preferred, -x.score))
@@ -725,6 +859,10 @@ def main(argv=None):
                 print("%s %-32s -> %-24s %s"
                       % (mark, "%s.%s" % (f.table, f.columns[0]),
                          "%s.%s" % (f.target_table, f.target_columns[0]), f.evidence))
+            elif kind == "value-domain":
+                print("%s %-32s %-22s %s"
+                      % (mark, "%s.%s" % (f.table, f.columns[0]),
+                         f.evidence, summarise([repr(v) for v in f.values], limit=5)))
             else:
                 print("%s %-32s %s" % (mark, "%s (%s)" % (f.table, summarise(f.columns)),
                                        f.evidence))

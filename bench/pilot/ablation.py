@@ -22,6 +22,8 @@ ABLATIONS = [
     ("conquer_opus",        "conquer",       "a stronger writer (Opus for Sonnet)"),
     ("direct_opus",         "direct",        "a stronger writer, SQL from the DDL"),
     ("conquer_noev_lookup", "conquer_noev",  "a value-lookup tool, evidence withheld"),
+    ("conquer_sem",         "conquer_noev",  "the definitions in the model, evidence withheld"),
+    ("modelled_sem",        "direct_noev",   "the same definitions as English for a SQL writer"),
 ]
 
 

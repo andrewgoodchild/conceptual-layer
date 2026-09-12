@@ -337,6 +337,21 @@ the answer) and 15 (correlated-aggregate timeouts) recurred; 15 is now fixed (36
     `has Assignment [has AssignmentHours h] has Project ...` -- and the verbaliser carries a
     variable's type through a path that continues from it. **Fixed**, one operator case.
 
+42. **The model never said which values a code takes, and nobody could see them.** Agents
+    across every round probed with `LIST v FROM DISTINCT Type has ValueType v` to find out
+    whether female was `F` or `Female`, whether the country was `CZE`, whether a date carried
+    a time part, and which of two similarly named columns held `State Special Schools`. The
+    CCM has carried ORM's value constraint all along and `derive.py` sets it from a declared
+    CHECK, but BIRD's schemas declare none, so all eleven models carried zero. Measured: 206
+    columns across the eleven have an enumerable domain, and 35 of the 100 questions have an
+    evidence hint naming a value one would have listed. **Built**: rule 6b proposes a value
+    domain from the population with the same evidence and significance discipline as the rest
+    of Bird's Step 9, `--infer-domains` applies it, and `--schema` prints it. 150 domains
+    across the eleven models, and the corpus regression confirms not one of the 1086 pilot
+    queries changed its SQL, because a concept's restriction is documentation the emitter
+    never reads. Finding 11's lesson for the third time: what the author cannot see does not
+    exist.
+
 41. **`[A OR OTHERWISE B]` meant A AND B.** The leftmost operand of an Fr chain was merged
     into the block before the rule that a disjunction may merge nothing was applied, so the
     first alternative became a hard filter and the second was AND-ed against it. The comment

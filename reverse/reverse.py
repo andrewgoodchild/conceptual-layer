@@ -131,6 +131,12 @@ def main(argv=None):
                    help="apply undeclared foreign keys guessed from column names (rule 9): a "
                         "column named exactly like one other table's single primary key, of "
                         "the same type. Each one is reported as the guess it is")
+    p.add_argument("--infer-domains", action="store_true",
+                   help="read the data and put the value domains it supports on the value "
+                        "types: a column holding a handful of distinct values over a large "
+                        "population becomes an ORM value constraint, which is what tells a "
+                        "query author how a code is spelled. Seen, not permitted, and "
+                        "reported as such. SQLite only.")
     p.add_argument("--analyse-data", "--analyze-data", action="store_true", dest="analyse_data",
                    help="read the data as well as the catalogue and report the constraints it "
                         "supports -- Bird (1997) Step 9. Candidate foreign keys, identifiers "
@@ -160,17 +166,22 @@ def main(argv=None):
 
     if args.analyse_data and not args.sqlite:
         p.error("--analyse-data needs a SQLite file; it reads the data, not just the catalog")
+    if args.infer_domains and not args.sqlite:
+        p.error("--infer-domains needs a SQLite file; it reads the data, not just the catalog")
 
     name = args.name or default_name
     model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks)
 
-    if args.analyse_data:
+    if args.analyse_data or args.infer_domains:
         import sqlite3
         import population as population_mod
         with sqlite3.connect(args.sqlite) as data_conn:
             data_conn.text_factory = lambda b: b.decode("utf-8", "replace")
-            population_mod.report_into(
-                population_mod.analyse(data_conn, cat, ignore_names=args.ignore_names), report)
+            analysis = population_mod.analyse(data_conn, cat, ignore_names=args.ignore_names)
+            if args.infer_domains:
+                population_mod.apply_domains(analysis, model, report)
+            if args.analyse_data:
+                population_mod.report_into(analysis, report)
     model["id"] = name
     model["name"] = "%s (draft, reverse engineered)" % name
 
