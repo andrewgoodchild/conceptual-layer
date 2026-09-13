@@ -17,7 +17,7 @@ in NORMA and re-imported keeps it.
 
 ```
 ConQuer-92 text
-   │  parser.py   schema-driven, grammar appendix B of refererence/conquer-92-grammar.md
+   │  parser.py   schema-driven, grammar appendix B of reference/conquer-92-grammar.md
    ▼
 path-expression AST            ConQuer's algebra. Surface operators intact, so §8
    │                           verbalisation could run here. hd/tl live here.
@@ -154,7 +154,7 @@ text compiled again — same rows, and normalising *that* gives the same text ba
 `--normalise` prints is not a paraphrase: it is a query the compiler reads identically, with
 nothing left implicit. `--explain` prints it too, under **Normalised**, beside the English:
 same information, two languages — one for a reader who does not know ConQuer, one for a
-reader who wrote the query and wants to compare. `refererence/conquer-verbalisation-lineage.md`
+reader who wrote the query and wants to compare. `reference/conquer-verbalisation-lineage.md`
 sets this beside the other query verbalisers.
 
 ## Aggregate locality
@@ -390,7 +390,7 @@ mean, and §6.1a removes the case where it bit in practice.
 | `normalise.py` | CCM block → normalised ConQuer: report §8's `PVerb`, behind `--normalise`. |
 | `conquer.py` | CLI and REPL. |
 | `tests/queries.cq` | 19 queries covering the table above. Run with `run-tests.sh`. |
-| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `refererence/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 195 cases. |
+| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `reference/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 195 cases. |
 | `tests/test_metamorphic.py` | **Sixteen laws that hold between queries, over paths generated from the model and literals drawn from the data.** A filter never adds rows; a filter and its complement partition the type, and united they are the whole; two filters commute; inclusion and exclusion; grouped counts sum to the whole; a value type's domain partitions the walk; an aggregate counts and adds exactly what listing the same path returns; the extremes are the ends of the ordering; a denotation is a comparison; ordering permutes and drops nothing; the first n are the n smallest. Neither side of any law is a reference answer, so a violation says the compiler disagrees with itself, which is the shape of nearly every silent wrong answer the pilot found. Around 390 assertions on the fixture, and it runs against any model with a database. |
 | `tests/test_verbalise.py` | The sentence and each section of the `--explain` report. What it *says* is the contract, so the assertions name the wording. 53 cases. |
 | `tests/test_normalise.py` | The §8 normal form: cases naming the text a rule produces, then the round trip over the whole operator suite — recompile the normalised text, same rows, fixed point. |

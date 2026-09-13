@@ -31,7 +31,7 @@ ORM = 'http://schemas.neumont.edu/ORM/2006-04/ORMCore'
 ET.register_namespace('orm', ORM)
 root = ET.parse('$work/company.orm').getroot()
 open('$work/model-only.xml','wb').write(ET.tostring(root.find('{%s}ORMModel' % ORM), encoding='utf-8'))"
-  xmllint --noout --schema "$root/refererence/orm-metamodel/ORM2Core.xsd" "$work/model-only.xml"
+  xmllint --noout --schema "$root/reference/orm-metamodel/ORM2Core.xsd" "$work/model-only.xml"
 else
   echo "xmllint not found: skipping .orm schema validation"
 fi

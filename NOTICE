@@ -1,0 +1,83 @@
+conquer-core
+Copyright 2026 conquer-core contributors
+
+This product includes software developed by the conquer-core contributors,
+licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It also includes, or depends on, material under other terms. Each is listed
+below with what it is, where it came from, and what may be done with it.
+
+
+## Transcriptions of the ConQuer-92 report — CC BY 4.0
+
+    refererence/conquer-92-semantics-*.md
+    refererence/conquer-92-grammar.{md,ebnf,json,yaml}
+
+These are transcriptions, with the mathematical notation restored, of
+
+    H. A. Proper, "ConQuer-92 — The revised report on the conceptual query
+    language LISA-D", Asymetrix Report 94-5, University of Queensland, 1994.
+    arXiv:2105.11926  https://arxiv.org/abs/2105.11926
+
+which its author distributes under the Creative Commons Attribution 4.0
+International licence (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).
+These files remain under that licence, not Apache-2.0.
+
+**Changes are marked.** Every transcription opens with a note saying which
+printed pages it covers and what was reconstructed rather than extracted: the
+source PDF embeds each mathematical symbol as a per-glyph bitmap, so formulas,
+subscripts and keywords were restored by reading the rendered page images
+against the text layer. Narrative prose is otherwise verbatim. The title page
+carries the word "Confidential"; that is the 1994 document's own marking, and
+the author has since published the report on arXiv under CC BY.
+
+`refererence/fetch.sh` downloads the original PDF, which is not redistributed
+here.
+
+
+## The ORM 2 metamodel schema — zlib/libpng licence
+
+    refererence/orm-metamodel/ORM2Core.xsd  (not redistributed; fetched)
+
+`ORM2Core.xsd` belongs to the NORMA project (Neumont ORM Architect for Visual
+Studio), distributed under the zlib/libpng licence. `run-tests.sh` validates this
+project's generated `.orm` output against it. It is **not** included in this
+repository — `refererence/fetch.sh` downloads it, and `refererence/orm-metamodel.md`
+records the URL and the licence. Nothing here is a derivative of it.
+
+
+## Benchmark data — not redistributed
+
+    bench/bird/       BIRD mini-dev      (fetched by bench/fetch.sh)
+    bench/spider2/    Spider 2.0         (cloned by hand; see bench/spider2-trial/README.md)
+
+Neither benchmark's questions, databases nor gold SQL are included here. The
+scripts fetch them from their own distributions, under their own terms:
+
+    BIRD        https://bird-bench.github.io/
+    Spider 2.0  https://github.com/xlang-ai/Spider2
+
+What *is* included is this project's own record of what it did with them: the
+queries each writer produced (`bench/pilot/work/*/*/answers*.json`), every query
+tried (`attempts.jsonl`), and the scored results (`bench/pilot/results*.json`).
+Those are observations about the benchmarks, not copies of them.
+
+
+## Method sources — cited, not included
+
+The reverse engineering follows published method rather than inventing one. None
+of these works is reproduced here; `reverse/README.md` cites them where each rule
+is implemented.
+
+    L. J. Bird, "Data Reverse Engineering: from a Relational Database System to
+      a 3-Dimensional Conceptual Schema", PhD thesis, University of Queensland,
+      1997 — the rule numbering and Step 9's population analysis.
+    T. Halpin, K. Evans, P. Hallock, B. MacLean, "Database Modeling with
+      Microsoft Visio for Enterprise Architects", 2003, ch. 8 — the reverse
+      engineering chapter the rules are read against.
+    L. Jiang, F. Naumann, "Holistic primary key and foreign key detection",
+      Journal of Intelligent Information Systems 54:439-461, 2020.
+    A. Rostin et al., "A Machine Learning Approach to Foreign Key Discovery",
+      WebDB 2009.
+    M. Zhang et al., "On Multi-Column Foreign Key Discovery", VLDB 2010 — the
+      randomness test implemented as `_spread`.

@@ -1,7 +1,7 @@
-# Reference material that is downloadable, not authored here. `refererence/fetch.sh`
-# restores it; the URLs and licences are recorded in refererence/orm-metamodel.md.
-refererence/2105.11926v1.pdf
-refererence/orm-metamodel/
+# Reference material that is downloadable, not authored here. `reference/fetch.sh`
+# restores it; the URLs and licences are recorded in reference/orm-metamodel.md.
+reference/2105.11926v1.pdf
+reference/orm-metamodel/
 
 # Sample and benchmark data, all fetched by script
 examples/db/
@@ -19,10 +19,27 @@ conquer/tests/.work/
 __pycache__/
 *.pyc
 .DS_Store
-refererence/THE12077.pdf
+reference/THE12077.pdf
 
 # Spider 2.0, cloned by hand for the probe (2 GB), plus the 435 MB of local databases it
 # does not carry and the models reverse engineered from them. bench/spider2-trial/README.md
 # says how to restore both.
 bench/spider2/
 bench/spider2-models/
+
+# The pilot's scratch directories. `build.py` makes them from `questions.json` and
+# `material/`, and they hold absolute paths, so they are rebuilt rather than shipped. What
+# is NOT generated -- what each writer wrote, every query it tried, and the modellers' own
+# work -- is tracked, because those are the evidence behind `findings.md`.
+bench/pilot/work/*/*/try
+bench/pilot/work/*/*/lookup
+bench/pilot/work/*/*/questions.json
+bench/pilot/work/*/*/candidates.json
+bench/pilot/work/*/*/draft.json
+bench/pilot/work/*/*/*.schema.txt
+bench/pilot/work/*/*/*.schema-sem.txt
+bench/pilot/work/*/*/*.ddl.sql
+bench/pilot/work/*/*/*.forml.md
+bench/pilot/work/*/*/*.forml-full.md
+bench/pilot/work/*/*/*.forml-sem.md
+bench/pilot/work/*/*/conquer-primer.md

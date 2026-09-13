@@ -57,7 +57,7 @@ per step would double them.
 Three cases the emitter must handle:
 
 - **Absorbed fact type.** A functional binary fact type mapped into the entity's own table —
-  reverse-engineering rule 2 in `refererence/relational-to-orm-reverse-engineering.md` produces
+  reverse-engineering rule 2 in `reference/relational-to-orm-reverse-engineering.md` produces
   these in bulk. Both the entry and the exit are column reads on an alias already in scope; the
   join count is zero.
 - **Its own table.** An n-ary or many-to-many fact type. The entry is one join; the exit is a

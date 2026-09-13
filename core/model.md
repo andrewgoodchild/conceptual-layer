@@ -7,7 +7,7 @@ carries together:
 
 1. **the conceptual schema** — an ORM schema, in the subset ConQuer-92 §2 actually uses;
 2. **the query/derivation language** — a normalised role-path form, resolving the five
-   ConQuer/ORMCore gaps identified in `refererence/conquer-paths-vs-orm-role-paths.md`;
+   ConQuer/ORMCore gaps identified in `reference/conquer-paths-vs-orm-role-paths.md`;
 3. **the relational mapping** — concept-to-table and role-to-column, which ORMCore does not
    carry at all.
 
@@ -382,7 +382,7 @@ concatenation block, and it keeps its own name in the AST so §8 can still verba
 *"EXCLUDING"*.
 
 (The §6.4 definition is printed with a `P₁`/`P₂` versus `P`/`Q` variable mismatch; see the
-transcription doubts in `refererence/conquer-92-semantics-s6b-path-expressions.md`.)
+transcription doubts in `reference/conquer-92-semantics-s6b-path-expressions.md`.)
 
 ### 4.7 Projection
 
@@ -526,7 +526,7 @@ the same requirement operationalised.
 in any population (`𝕃⟦P⟧(T) = ∅`) and to disambiguate verbalisations. The per-step and
 per-unification compatibility checks above are a local approximation of it. Whether `𝕃` is
 computed on the AST only, or recomputed over the CCM, is an open question — see
-`refererence/conquer-paths-vs-orm-role-paths.md`, "Open questions".
+`reference/conquer-paths-vs-orm-role-paths.md`, "Open questions".
 
 ---
 

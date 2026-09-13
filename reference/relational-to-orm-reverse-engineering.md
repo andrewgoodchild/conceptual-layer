@@ -11,7 +11,7 @@ worth being precise about which parts are sound and which are guesses.
 
 > **Updated 8 Sep 2026** after reading Bird's 1997 thesis (`THE12077.pdf`) in full rather than
 > from its title. §3 is now a working summary of her methodology; §6 records two rules it says
-> this project has wrong. The PDF is 59 MB and git-ignored — `refererence/fetch.sh` does not
+> this project has wrong. The PDF is 59 MB and git-ignored — `reference/fetch.sh` does not
 > restore it, since UQ eSpace has no stable direct link; download it from the eSpace record.
 
 ## 1. It is part of the method

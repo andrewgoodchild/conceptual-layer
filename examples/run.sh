@@ -26,7 +26,7 @@ ORM='http://schemas.neumont.edu/ORM/2006-04/ORMCore'
 ET.register_namespace('orm', ORM)
 r = ET.parse('$out/$name.orm').getroot()
 open('$out/$name-model.xml','wb').write(ET.tostring(r.find('{%s}ORMModel' % ORM), encoding='utf-8'))"
-    xmllint --noout --schema "$root/refererence/orm-metamodel/ORM2Core.xsd" "$out/$name-model.xml"
+    xmllint --noout --schema "$root/reference/orm-metamodel/ORM2Core.xsd" "$out/$name-model.xml"
   fi
   # The schema types ids as xs:ID and refs as xs:IDREF, but libxml2 does not resolve IDREFs
   # in schema mode -- and even when it does, IDREF cannot check that a reference points at

@@ -103,13 +103,15 @@ def main(argv=None):
     for arm, spec in arms.items():
         spec = spec if isinstance(spec, dict) else {"materials": spec}
         wants = spec["materials"]
-        if os.path.exists(os.path.join(work, arm)) and not args.fresh:
-            print("%s exists; not touching it (use --fresh to rebuild everything)" % arm)
-            continue
         for db in sorted({q["db_id"] for q in qs}):
             mine = [q for q in qs if q["db_id"] == db]
             d = os.path.join(work, arm, db)
-            os.makedirs(d)
+            os.makedirs(d, exist_ok=True)
+            # The scaffolding is rebuilt every time and the answers are never touched. It
+            # used to skip an arm whose directory existed, which meant the only way to get a
+            # fresh `try` was `--fresh`, and `--fresh` destroys every answer file. The two
+            # are separable: everything below is derived from `questions.json` and
+            # `material/`, and `answers.json` is the one thing that is not.
             # questions, stripped of the gold SQL and of the difficulty label
             json.dump([dict({"question_id": q["question_id"], "question": q["question"]},
                             **({"evidence": q["evidence"]} if spec.get("evidence", True) else {}))
@@ -153,7 +155,8 @@ def main(argv=None):
                             {"candidate": i, "answer": x.get("answer"), "note": x.get("note")})
                 json.dump([{"question_id": q["question_id"], "candidates": cands.get(q["question_id"], [])}
                            for q in mine], open(os.path.join(d, "candidates.json"), "w"), indent=1)
-            json.dump([], open(os.path.join(d, "answers.json"), "w"))
+            if not os.path.exists(os.path.join(d, "answers.json")):
+                json.dump([], open(os.path.join(d, "answers.json"), "w"))
             made.append((arm, db, len(mine)))
     for arm in arms:
         n = sum(c for a, _, c in made if a == arm)

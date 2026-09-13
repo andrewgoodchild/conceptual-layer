@@ -1,7 +1,7 @@
 # `core/` — the Common Core Model
 
 This folder holds the **settled model** for the ConQuer-92 → SQL compiler. Everything here is
-normative for the implementation. `refererence/` is the opposite: primary sources,
+normative for the implementation. `reference/` is the opposite: primary sources,
 transcriptions and working notes, kept as evidence and never as instructions to the compiler.
 
 | File | What it is |
@@ -17,7 +17,7 @@ transcriptions and working notes, kept as evidence and never as instructions to 
 
 ## Why a core model at all, rather than just using ORMCore
 
-`refererence/conquer-paths-vs-orm-role-paths.md` compared ConQuer-92 path expressions against
+`reference/conquer-paths-vs-orm-role-paths.md` compared ConQuer-92 path expressions against
 ORMCore role paths and found five things ORMCore cannot represent, plus several ConQuer
 constructs that are abbreviations needing expansion, plus one thing neither carries (the
 relational mapping). The Common Core Model is the resolution of all of those in one place, so
@@ -40,7 +40,7 @@ NORMA derivation rules ──────── import ────────�
 
 | Folder | |
 |---|---|
-| `refererence/` | Primary sources and transcriptions. Evidence, never instructions. |
+| `reference/` | Primary sources and transcriptions. Evidence, never instructions. |
 | `reverse/` | Relational catalog → draft CCM + `.orm` + a refinement worklist. |
 | `conquer/` | ConQuer-92 → SQL, and a runner. |
 | `render/` | CCM → an ORM 2 diagram in a browser. |

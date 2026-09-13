@@ -44,7 +44,7 @@ information_schema ─► derive ─┬─► draft .orm ─► NORMA / Boston �
 
 ## The rules
 
-From `refererence/relational-to-orm-reverse-engineering.md` §6, which inverts Halpin's Rmap.
+From `reference/relational-to-orm-reverse-engineering.md` §6, which inverts Halpin's Rmap.
 The confidence column is the whole point: only the first six are recoverable from the catalog
 alone.
 
