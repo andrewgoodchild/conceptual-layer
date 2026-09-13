@@ -8272,7 +8272,7 @@
    "Locally funded",
    "Locally funded"
   ],
-  "sql": "WITH \"FrpmHasEnrollmentDifference\"(\"Frpm\", \"Difference\") AS (SELECT DISTINCT frpm10.\"CDSCode\" AS \"f\", (frpm10.\"Enrollment (K-12)\" - frpm10.\"Enrollment (Ages 5-17)\") AS \"d\" FROM \"frpm\" AS frpm10 WHERE frpm10.\"Enrollment (K-12)\" IS NOT NULL AND frpm10.\"Enrollment (Ages 5-17)\" IS NOT NULL) SELECT frpm8.\"School Name\" AS \"n\", school11.\"DOCType\" AS \"t\" FROM \"frpm\" AS frpm8 JOIN \"FrpmHasEnrollmentDifference\" AS frpmha9 ON frpmha9.\"Frpm\" = frpm8.\"CDSCode\" JOIN \"schools\" AS school11 ON school11.\"CDSCode\" = frpm8.\"CDSCode\" WHERE frpm8.\"School Name\" IS NOT NULL AND frpmha9.\"Difference\" > (SELECT AVG(frpmha15.\"Difference\") FROM \"frpm\" AS frpm14 JOIN \"FrpmHasEnrollmentDifference\" AS frpmha15 ON frpmha15.\"Frpm\" = frpm14.\"CDSCode\" WHERE EXISTS (SELECT 1 WHERE frpm14.\"Charter Funding Type\" IS NOT NULL AND frpm14.\"Charter Funding Type\" = ?)) AND EXISTS (SELECT 1 WHERE frpm8.\"Charter Funding Type\" IS NOT NULL AND frpm8.\"Charter Funding Type\" = ?)",
+  "sql": "WITH \"FrpmHasEnrollmentDifference\"(\"Frpm\", \"Difference\") AS (SELECT frpm10.\"CDSCode\" AS \"f\", (frpm10.\"Enrollment (K-12)\" - frpm10.\"Enrollment (Ages 5-17)\") AS \"d\" FROM \"frpm\" AS frpm10 WHERE frpm10.\"Enrollment (K-12)\" IS NOT NULL AND frpm10.\"Enrollment (Ages 5-17)\" IS NOT NULL) SELECT frpm8.\"School Name\" AS \"n\", school11.\"DOCType\" AS \"t\" FROM \"frpm\" AS frpm8 JOIN \"FrpmHasEnrollmentDifference\" AS frpmha9 ON frpmha9.\"Frpm\" = frpm8.\"CDSCode\" JOIN \"schools\" AS school11 ON school11.\"CDSCode\" = frpm8.\"CDSCode\" WHERE frpm8.\"School Name\" IS NOT NULL AND frpmha9.\"Difference\" > (SELECT AVG(frpmha15.\"Difference\") FROM \"frpm\" AS frpm14 JOIN \"FrpmHasEnrollmentDifference\" AS frpmha15 ON frpmha15.\"Frpm\" = frpm14.\"CDSCode\" WHERE EXISTS (SELECT 1 WHERE frpm14.\"Charter Funding Type\" IS NOT NULL AND frpm14.\"Charter Funding Type\" = ?)) AND EXISTS (SELECT 1 WHERE frpm8.\"Charter Funding Type\" IS NOT NULL AND frpm8.\"Charter Funding Type\" = ?)",
   "text": "LIST n, t FROM Frpm f [has FrpmCharterFundingType: 'Locally funded'] has FrpmSchoolName n AND ALSO has EnrollmentDifference d AND ALSO has SchoolDOCType t WHERE d > THE AVERAGE Frpm [has FrpmCharterFundingType: 'Locally funded'] has EnrollmentDifference"
  },
  "conquer_sem/california_schools/37": {
@@ -8281,7 +8281,7 @@
    "1.0",
    "1"
   ],
-  "sql": "WITH \"SatscoreHasExcellenceRate\"(\"Satscore\", \"Rate\") AS (SELECT DISTINCT satsco3.\"cds\" AS \"s\", (CAST((satsco3.\"NumGE1500\" * ?) AS REAL) / satsco3.\"NumTstTakr\") AS \"r\" FROM \"satscores\" AS satsco3 WHERE satsco3.\"NumGE1500\" IS NOT NULL) SELECT school4.\"Street\" AS \"st\", school4.\"City\" AS \"ci\", school4.\"Zip\" AS \"z\", school4.\"State\" AS \"se\" FROM \"satscores\" AS satsco1 JOIN \"SatscoreHasExcellenceRate\" AS satsco2 ON satsco2.\"Satscore\" = satsco1.\"cds\" JOIN \"schools\" AS school4 ON school4.\"CDSCode\" = satsco1.\"cds\" WHERE school4.\"Street\" IS NOT NULL AND school4.\"City\" IS NOT NULL AND school4.\"Zip\" IS NOT NULL AND school4.\"State\" IS NOT NULL ORDER BY satsco2.\"Rate\" ASC LIMIT ?",
+  "sql": "WITH \"SatscoreHasExcellenceRate\"(\"Satscore\", \"Rate\") AS (SELECT satsco3.\"cds\" AS \"s\", (CAST((satsco3.\"NumGE1500\" * ?) AS REAL) / satsco3.\"NumTstTakr\") AS \"r\" FROM \"satscores\" AS satsco3 WHERE satsco3.\"NumGE1500\" IS NOT NULL) SELECT school4.\"Street\" AS \"st\", school4.\"City\" AS \"ci\", school4.\"Zip\" AS \"z\", school4.\"State\" AS \"se\" FROM \"satscores\" AS satsco1 JOIN \"SatscoreHasExcellenceRate\" AS satsco2 ON satsco2.\"Satscore\" = satsco1.\"cds\" JOIN \"schools\" AS school4 ON school4.\"CDSCode\" = satsco1.\"cds\" WHERE school4.\"Street\" IS NOT NULL AND school4.\"City\" IS NOT NULL AND school4.\"Zip\" IS NOT NULL AND school4.\"State\" IS NOT NULL ORDER BY satsco2.\"Rate\" ASC LIMIT ?",
   "text": "LIST st, ci, z, se FROM Satscore s has ExcellenceRate r AND ALSO has SchoolStreet st AND ALSO has SchoolCity ci AND ALSO has SchoolZip z AND ALSO has SchoolState se ORDERED WITH r ASCENDING THE FIRST 1"
  },
  "conquer_sem/california_schools/46": {
@@ -8301,7 +8301,7 @@
    "Santa Barbara",
    "1"
   ],
-  "sql": "WITH \"ExclusivelyVirtualSchool\"(\"id\") AS (SELECT DISTINCT school20.\"CDSCode\" AS \"School\" FROM \"schools\" AS school20 WHERE EXISTS (SELECT 1 WHERE school20.\"Virtual\" IS NOT NULL AND school20.\"Virtual\" = ?)) SELECT school18.\"County\" AS \"c\", COUNT(school18.\"CDSCode\") AS \"n\" FROM \"schools\" AS school18 JOIN \"ExclusivelyVirtualSchool\" AS exclus19 ON exclus19.\"id\" = school18.\"CDSCode\" WHERE (school18.\"County\" = ? OR school18.\"County\" = ?) GROUP BY school18.\"County\" ORDER BY COUNT(school18.\"CDSCode\") DESC LIMIT ?",
+  "sql": "WITH \"ExclusivelyVirtualSchool\"(\"id\") AS (SELECT school20.\"CDSCode\" AS \"School\" FROM \"schools\" AS school20 WHERE EXISTS (SELECT 1 WHERE school20.\"Virtual\" IS NOT NULL AND school20.\"Virtual\" = ?)) SELECT school18.\"County\" AS \"c\", COUNT(school18.\"CDSCode\") AS \"n\" FROM \"schools\" AS school18 JOIN \"ExclusivelyVirtualSchool\" AS exclus19 ON exclus19.\"id\" = school18.\"CDSCode\" WHERE (school18.\"County\" = ? OR school18.\"County\" = ?) GROUP BY school18.\"County\" ORDER BY COUNT(school18.\"CDSCode\") DESC LIMIT ?",
   "text": "LIST c, n FROM ExclusivelyVirtualSchool s has SchoolCounty c AND ALSO THE COUNT OF s GROUPED BY c AS n WHERE c = 'San Diego' OR c = 'Santa Barbara' ORDERED WITH n DESCENDING THE FIRST 1"
  },
  "conquer_sem/california_schools/82": {
@@ -8329,7 +8329,7 @@
    "Legal",
    "*"
   ],
-  "sql": "WITH \"LegalForCommanderLegality\"(\"id\") AS (SELECT DISTINCT legali5.\"id\" AS \"Legality\" FROM \"legalities\" AS legali5 WHERE (EXISTS (SELECT 1 WHERE legali5.\"format\" IS NOT NULL AND legali5.\"format\" = ?) AND EXISTS (SELECT 1 WHERE legali5.\"status\" IS NOT NULL AND legali5.\"status\" = ?))) SELECT cards2.\"id\" AS \"id\", cards2.\"artist\" AS \"artist\" FROM \"cards\" AS cards2 WHERE cards2.\"artist\" IS NOT NULL AND ((NOT EXISTS (SELECT 1 WHERE cards2.\"power\" IS NOT NULL) OR EXISTS (SELECT 1 WHERE EXISTS (SELECT 1 WHERE cards2.\"power\" IS NOT NULL AND cards2.\"power\" = ?))) AND EXISTS (SELECT 1 FROM \"legalities\" AS legali3 JOIN \"LegalForCommanderLegality\" AS legalf4 ON legalf4.\"id\" = legali3.\"id\" WHERE legali3.\"uuid\" = cards2.\"uuid\"))",
+  "sql": "WITH \"LegalForCommanderLegality\"(\"id\") AS (SELECT legali5.\"id\" AS \"Legality\" FROM \"legalities\" AS legali5 WHERE (EXISTS (SELECT 1 WHERE legali5.\"format\" IS NOT NULL AND legali5.\"format\" = ?) AND EXISTS (SELECT 1 WHERE legali5.\"status\" IS NOT NULL AND legali5.\"status\" = ?))) SELECT cards2.\"id\" AS \"id\", cards2.\"artist\" AS \"artist\" FROM \"cards\" AS cards2 WHERE cards2.\"artist\" IS NOT NULL AND ((NOT EXISTS (SELECT 1 WHERE cards2.\"power\" IS NOT NULL) OR EXISTS (SELECT 1 WHERE EXISTS (SELECT 1 WHERE cards2.\"power\" IS NOT NULL AND cards2.\"power\" = ?))) AND EXISTS (SELECT 1 FROM \"legalities\" AS legali3 JOIN \"LegalForCommanderLegality\" AS legalf4 ON legalf4.\"id\" = legali3.\"id\" WHERE legali3.\"uuid\" = cards2.\"uuid\"))",
   "text": "LIST id, artist FROM (Card BUT NOT [has CardPower] OR OTHERWISE Card [has CardPower: '*']) has CardId id AND ALSO has CardArtist artist AND ALSO is of LegalForCommanderLegality"
  },
  "conquer_sem/card_games/349": {
@@ -8355,7 +8355,7 @@
    "Angel",
    "Summon - Angel"
   ],
-  "sql": "WITH \"SubtypeOtherThanAngelCard\"(\"id\") AS (SELECT DISTINCT cards16.\"id\" AS \"Card\" FROM \"cards\" AS cards16 WHERE (EXISTS (SELECT 1 WHERE cards16.\"subtypes\" IS NOT NULL) AND NOT EXISTS (SELECT 1 WHERE cards16.\"subtypes\" IS NOT NULL AND cards16.\"subtypes\" = ?))) SELECT (SELECT COUNT(cards17.\"id\") FROM \"cards\" AS cards17 JOIN \"SubtypeOtherThanAngelCard\" AS subtyp18 ON subtyp18.\"id\" = cards17.\"id\" WHERE EXISTS (SELECT 1 WHERE cards17.\"originalType\" IS NOT NULL AND cards17.\"originalType\" = ?)) AS \"count\"",
+  "sql": "WITH \"SubtypeOtherThanAngelCard\"(\"id\") AS (SELECT cards16.\"id\" AS \"Card\" FROM \"cards\" AS cards16 WHERE (EXISTS (SELECT 1 WHERE cards16.\"subtypes\" IS NOT NULL) AND NOT EXISTS (SELECT 1 WHERE cards16.\"subtypes\" IS NOT NULL AND cards16.\"subtypes\" = ?))) SELECT (SELECT COUNT(cards17.\"id\") FROM \"cards\" AS cards17 JOIN \"SubtypeOtherThanAngelCard\" AS subtyp18 ON subtyp18.\"id\" = cards17.\"id\" WHERE EXISTS (SELECT 1 WHERE cards17.\"originalType\" IS NOT NULL AND cards17.\"originalType\" = ?)) AS \"count\"",
   "text": "THE COUNT OF SubtypeOtherThanAngelCard [has CardOriginalType: 'Summon - Angel']"
  },
  "conquer_sem/card_games/416": {
@@ -8478,7 +8478,7 @@
    "4",
    "United Kingdom"
   ],
-  "sql": "WITH \"HighlyFavoritedPost\"(\"id\") AS (SELECT DISTINCT posts28.\"Id\" AS \"Post\" FROM \"posts\" AS posts28 WHERE posts28.\"FavoriteCount\" IS NOT NULL AND posts28.\"FavoriteCount\" >= ?) SELECT (SELECT COUNT(DISTINCT users29.\"Id\") FROM \"users\" AS users29 WHERE (EXISTS (SELECT 1 WHERE users29.\"Location\" IS NOT NULL AND users29.\"Location\" = ?) AND EXISTS (SELECT 1 FROM \"posts\" AS posts30 JOIN \"HighlyFavoritedPost\" AS highly31 ON highly31.\"id\" = posts30.\"Id\" WHERE posts30.\"OwnerUserId\" = users29.\"Id\"))) AS \"count\"",
+  "sql": "WITH \"HighlyFavoritedPost\"(\"id\") AS (SELECT posts28.\"Id\" AS \"Post\" FROM \"posts\" AS posts28 WHERE posts28.\"FavoriteCount\" IS NOT NULL AND posts28.\"FavoriteCount\" >= ?) SELECT (SELECT COUNT(DISTINCT users29.\"Id\") FROM \"users\" AS users29 WHERE (EXISTS (SELECT 1 WHERE users29.\"Location\" IS NOT NULL AND users29.\"Location\" = ?) AND EXISTS (SELECT 1 FROM \"posts\" AS posts30 JOIN \"HighlyFavoritedPost\" AS highly31 ON highly31.\"id\" = posts30.\"Id\" WHERE posts30.\"OwnerUserId\" = users29.\"Id\"))) AS \"count\"",
   "text": "THE DISTINCT COUNT OF User [has UserLocation: 'United Kingdom'] [is owner of HighlyFavoritedPost]"
  },
  "conquer_sem/codebase_community/701": {
@@ -8525,7 +8525,7 @@
    "EUR",
    "1000"
   ],
-  "sql": "WITH \"EuroPayingCustomer\"(\"id\") AS (SELECT DISTINCT custom8.\"CustomerID\" AS \"Customer\" FROM \"customers\" AS custom8 WHERE EXISTS (SELECT 1 WHERE custom8.\"Currency\" IS NOT NULL AND custom8.\"Currency\" = ?)) SELECT (SELECT COUNT(DISTINCT custom10.\"CustomerID\") FROM \"customers\" AS custom10 JOIN \"EuroPayingCustomer\" AS europa11 ON europa11.\"id\" = custom10.\"CustomerID\" JOIN \"yearmonth\" AS yearmo12 ON yearmo12.\"CustomerID\" = custom10.\"CustomerID\" WHERE yearmo12.\"Consumption\" IS NOT NULL AND yearmo12.\"Consumption\" > ?) AS \"count\"",
+  "sql": "WITH \"EuroPayingCustomer\"(\"id\") AS (SELECT custom8.\"CustomerID\" AS \"Customer\" FROM \"customers\" AS custom8 WHERE EXISTS (SELECT 1 WHERE custom8.\"Currency\" IS NOT NULL AND custom8.\"Currency\" = ?)) SELECT (SELECT COUNT(DISTINCT custom10.\"CustomerID\") FROM \"customers\" AS custom10 JOIN \"EuroPayingCustomer\" AS europa11 ON europa11.\"id\" = custom10.\"CustomerID\" JOIN \"yearmonth\" AS yearmo12 ON yearmo12.\"CustomerID\" = custom10.\"CustomerID\" WHERE yearmo12.\"Consumption\" IS NOT NULL AND yearmo12.\"Consumption\" > ?) AS \"count\"",
   "text": "THE DISTINCT COUNT OF c IN EuroPayingCustomer c AND ALSO is of Yearmonth has YearmonthConsumption v WHERE v > 1000"
  },
  "conquer_sem/debit_card_specializing/1506": {
@@ -8533,7 +8533,7 @@
   "params": [
    "CZE"
   ],
-  "sql": "WITH \"CzechGasstation\"(\"id\") AS (SELECT DISTINCT gassta3.\"GasStationID\" AS \"Gasstation\" FROM \"gasstations\" AS gassta3 WHERE EXISTS (SELECT 1 WHERE gassta3.\"Country\" IS NOT NULL AND gassta3.\"Country\" = ?)) SELECT produc5.\"Description\" AS \"pd\" FROM \"gasstations\" AS gassta1 JOIN \"CzechGasstation\" AS czechg2 ON czechg2.\"id\" = gassta1.\"GasStationID\" JOIN \"transactions_1k\" AS transa4 ON transa4.\"GasStationID\" = gassta1.\"GasStationID\" JOIN \"products\" AS produc5 ON produc5.\"ProductID\" = transa4.\"ProductID\" WHERE transa4.\"TransactionID\" IS NOT NULL AND transa4.\"ProductID\" IS NOT NULL AND produc5.\"Description\" IS NOT NULL",
+  "sql": "WITH \"CzechGasstation\"(\"id\") AS (SELECT gassta3.\"GasStationID\" AS \"Gasstation\" FROM \"gasstations\" AS gassta3 WHERE EXISTS (SELECT 1 WHERE gassta3.\"Country\" IS NOT NULL AND gassta3.\"Country\" = ?)) SELECT produc5.\"Description\" AS \"pd\" FROM \"gasstations\" AS gassta1 JOIN \"CzechGasstation\" AS czechg2 ON czechg2.\"id\" = gassta1.\"GasStationID\" JOIN \"transactions_1k\" AS transa4 ON transa4.\"GasStationID\" = gassta1.\"GasStationID\" JOIN \"products\" AS produc5 ON produc5.\"ProductID\" = transa4.\"ProductID\" WHERE transa4.\"TransactionID\" IS NOT NULL AND transa4.\"ProductID\" IS NOT NULL AND produc5.\"Description\" IS NOT NULL",
   "text": "LIST pd FROM CzechGasstation is of Transactions1k has Product has ProductDescription pd"
  },
  "conquer_sem/debit_card_specializing/1525": {
@@ -8622,7 +8622,7 @@
   "params": [
    "high"
   ],
-  "sql": "WITH \"HighAttackingWorkRatePlayerAttribute\"(\"id\") AS (SELECT DISTINCT player43.\"id\" AS \"PlayerAttribute\" FROM \"Player_Attributes\" AS player43 WHERE EXISTS (SELECT 1 WHERE player43.\"attacking_work_rate\" IS NOT NULL AND player43.\"attacking_work_rate\" = ?)) SELECT DISTINCT player44.\"player_name\" AS \"n\" FROM \"Player_Attributes\" AS player41 JOIN \"HighAttackingWorkRatePlayerAttribute\" AS highat42 ON highat42.\"id\" = player41.\"id\" JOIN \"Player\" AS player44 ON player44.\"player_api_id\" = player41.\"player_api_id\" WHERE player41.\"player_api_id\" IS NOT NULL AND player44.\"player_name\" IS NOT NULL",
+  "sql": "WITH \"HighAttackingWorkRatePlayerAttribute\"(\"id\") AS (SELECT player43.\"id\" AS \"PlayerAttribute\" FROM \"Player_Attributes\" AS player43 WHERE EXISTS (SELECT 1 WHERE player43.\"attacking_work_rate\" IS NOT NULL AND player43.\"attacking_work_rate\" = ?)) SELECT DISTINCT player44.\"player_name\" AS \"n\" FROM \"Player_Attributes\" AS player41 JOIN \"HighAttackingWorkRatePlayerAttribute\" AS highat42 ON highat42.\"id\" = player41.\"id\" JOIN \"Player\" AS player44 ON player44.\"player_api_id\" = player41.\"player_api_id\" WHERE player41.\"player_api_id\" IS NOT NULL AND player44.\"player_name\" IS NOT NULL",
   "text": "LIST n FROM DISTINCT HighAttackingWorkRatePlayerAttribute has api Player has PlayerName n"
  },
  "conquer_sem/european_football_2/1130": {
@@ -8630,7 +8630,7 @@
   "params": [
    "Safe"
   ],
-  "sql": "WITH \"SafeChanceCreationPassingTeamAttribute\"(\"id\") AS (SELECT DISTINCT teamat91.\"id\" AS \"TeamAttribute\" FROM \"Team_Attributes\" AS teamat91 WHERE EXISTS (SELECT 1 WHERE teamat91.\"chanceCreationPassingClass\" IS NOT NULL AND teamat91.\"chanceCreationPassingClass\" = ?)) SELECT DISTINCT team92.\"team_short_name\" AS \"n\" FROM \"Team_Attributes\" AS teamat89 JOIN \"SafeChanceCreationPassingTeamAttribute\" AS safech90 ON safech90.\"id\" = teamat89.\"id\" JOIN \"Team\" AS team92 ON team92.\"team_api_id\" = teamat89.\"team_api_id\" WHERE teamat89.\"team_api_id\" IS NOT NULL AND team92.\"team_short_name\" IS NOT NULL",
+  "sql": "WITH \"SafeChanceCreationPassingTeamAttribute\"(\"id\") AS (SELECT teamat91.\"id\" AS \"TeamAttribute\" FROM \"Team_Attributes\" AS teamat91 WHERE EXISTS (SELECT 1 WHERE teamat91.\"chanceCreationPassingClass\" IS NOT NULL AND teamat91.\"chanceCreationPassingClass\" = ?)) SELECT DISTINCT team92.\"team_short_name\" AS \"n\" FROM \"Team_Attributes\" AS teamat89 JOIN \"SafeChanceCreationPassingTeamAttribute\" AS safech90 ON safech90.\"id\" = teamat89.\"id\" JOIN \"Team\" AS team92 ON team92.\"team_api_id\" = teamat89.\"team_api_id\" WHERE teamat89.\"team_api_id\" IS NOT NULL AND team92.\"team_short_name\" IS NOT NULL",
   "text": "LIST n FROM DISTINCT SafeChanceCreationPassingTeamAttribute has api Team has TeamShortName n"
  },
  "conquer_sem/european_football_2/1134": {
@@ -8650,7 +8650,7 @@
    "right",
    "4"
   ],
-  "sql": "WITH \"RightFootedPlayerAttribute\"(\"id\") AS (SELECT DISTINCT player39.\"id\" AS \"PlayerAttribute\" FROM \"Player_Attributes\" AS player39 WHERE EXISTS (SELECT 1 WHERE player39.\"preferred_foot\" IS NOT NULL AND player39.\"preferred_foot\" = ?)) SELECT DISTINCT player40.\"id\" AS \"id\" FROM \"Player_Attributes\" AS player37 JOIN \"RightFootedPlayerAttribute\" AS rightf38 ON rightf38.\"id\" = player37.\"id\" JOIN \"Player\" AS player40 ON player40.\"player_api_id\" = player37.\"player_api_id\" WHERE player37.\"potential\" IS NOT NULL AND player37.\"player_api_id\" IS NOT NULL AND player40.\"id\" IS NOT NULL ORDER BY player37.\"potential\" ASC LIMIT ?",
+  "sql": "WITH \"RightFootedPlayerAttribute\"(\"id\") AS (SELECT player39.\"id\" AS \"PlayerAttribute\" FROM \"Player_Attributes\" AS player39 WHERE EXISTS (SELECT 1 WHERE player39.\"preferred_foot\" IS NOT NULL AND player39.\"preferred_foot\" = ?)) SELECT DISTINCT player40.\"id\" AS \"id\" FROM \"Player_Attributes\" AS player37 JOIN \"RightFootedPlayerAttribute\" AS rightf38 ON rightf38.\"id\" = player37.\"id\" JOIN \"Player\" AS player40 ON player40.\"player_api_id\" = player37.\"player_api_id\" WHERE player37.\"potential\" IS NOT NULL AND player37.\"player_api_id\" IS NOT NULL AND player40.\"id\" IS NOT NULL ORDER BY player37.\"potential\" ASC LIMIT ?",
   "text": "LIST id FROM DISTINCT RightFootedPlayerAttribute has PlayerAttributePotential p AND ALSO has api Player has PlayerId id ORDERED WITH p ASCENDING THE FIRST 4"
  },
  "conquer_sem/financial/128": {
@@ -8660,7 +8660,7 @@
    "OWNER",
    "9"
   ],
-  "sql": "WITH \"FemaleClient\"(\"id\") AS (SELECT DISTINCT client25.\"client_id\" AS \"Client\" FROM \"client\" AS client25 WHERE EXISTS (SELECT 1 WHERE client25.\"gender\" = ?)) SELECT distri26.\"district_id\" AS \"d\", COUNT(client23.\"client_id\") AS \"n\" FROM \"client\" AS client23 JOIN \"FemaleClient\" AS female24 ON female24.\"id\" = client23.\"client_id\" JOIN \"district\" AS distri26 ON distri26.\"district_id\" = client23.\"district_id\" WHERE EXISTS (SELECT 1 FROM \"disp\" AS disp27 WHERE disp27.\"client_id\" = client23.\"client_id\" AND disp27.\"type\" = ?) GROUP BY distri26.\"district_id\" ORDER BY COUNT(client23.\"client_id\") DESC LIMIT ?",
+  "sql": "WITH \"FemaleClient\"(\"id\") AS (SELECT client25.\"client_id\" AS \"Client\" FROM \"client\" AS client25 WHERE EXISTS (SELECT 1 WHERE client25.\"gender\" = ?)) SELECT distri26.\"district_id\" AS \"d\", COUNT(client23.\"client_id\") AS \"n\" FROM \"client\" AS client23 JOIN \"FemaleClient\" AS female24 ON female24.\"id\" = client23.\"client_id\" JOIN \"district\" AS distri26 ON distri26.\"district_id\" = client23.\"district_id\" WHERE EXISTS (SELECT 1 FROM \"disp\" AS disp27 WHERE disp27.\"client_id\" = client23.\"client_id\" AND disp27.\"type\" = ?) GROUP BY distri26.\"district_id\" ORDER BY COUNT(client23.\"client_id\") DESC LIMIT ?",
   "text": "LIST d, n FROM FemaleClient c [is of Disp has DispType: 'OWNER'] has District has DistrictId d AND ALSO THE COUNT OF c GROUPED BY d AS n ORDERED WITH n DESCENDING THE FIRST 9"
  },
  "conquer_sem/financial/137": {
@@ -8679,7 +8679,7 @@
    "3",
    "3539"
   ],
-  "sql": "WITH \"TranHasPaymentPurpose\"(\"Tran\", \"PaymentPurpose\") AS (SELECT DISTINCT trans10.\"trans_id\" AS \"t\", trans10.\"k_symbol\" AS \"p\" FROM \"trans\" AS trans10 WHERE trans10.\"k_symbol\" IS NOT NULL) SELECT DISTINCT accoun7.\"frequency\" AS \"f\", tranha9.\"PaymentPurpose\" AS \"p\" FROM \"account\" AS accoun7 JOIN \"trans\" AS trans8 ON trans8.\"account_id\" = accoun7.\"account_id\" JOIN \"TranHasPaymentPurpose\" AS tranha9 ON tranha9.\"Tran\" = trans8.\"trans_id\" WHERE accoun7.\"account_id\" = ? AND EXISTS (SELECT 1 WHERE trans8.\"amount\" = ?)",
+  "sql": "WITH \"TranHasPaymentPurpose\"(\"Tran\", \"PaymentPurpose\") AS (SELECT trans10.\"trans_id\" AS \"t\", trans10.\"k_symbol\" AS \"p\" FROM \"trans\" AS trans10 WHERE trans10.\"k_symbol\" IS NOT NULL) SELECT DISTINCT accoun7.\"frequency\" AS \"f\", tranha9.\"PaymentPurpose\" AS \"p\" FROM \"account\" AS accoun7 JOIN \"trans\" AS trans8 ON trans8.\"account_id\" = accoun7.\"account_id\" JOIN \"TranHasPaymentPurpose\" AS tranha9 ON tranha9.\"Tran\" = trans8.\"trans_id\" WHERE accoun7.\"account_id\" = ? AND EXISTS (SELECT 1 WHERE trans8.\"amount\" = ?)",
   "text": "LIST f, p FROM DISTINCT Account: 3 has AccountFrequency f AND ALSO is of Tran [has TranAmount: 3539] has PaymentPurpose p"
  },
  "conquer_sem/financial/189": {
@@ -8688,7 +8688,7 @@
    "F",
    "1"
   ],
-  "sql": "WITH \"FemaleClient\"(\"id\") AS (SELECT DISTINCT client18.\"client_id\" AS \"Client\" FROM \"client\" AS client18 WHERE EXISTS (SELECT 1 WHERE client18.\"gender\" = ?)), \"DistrictHasAverageSalary\"(\"District\", \"AverageSalary\") AS (SELECT DISTINCT distri20.\"district_id\" AS \"d\", distri20.\"A11\" AS \"s\" FROM \"district\" AS distri20) SELECT accoun22.\"account_id\" AS \"acc\" FROM \"client\" AS client16 JOIN \"FemaleClient\" AS female17 ON female17.\"id\" = client16.\"client_id\" JOIN \"DistrictHasAverageSalary\" AS distri19 ON distri19.\"District\" = client16.\"district_id\" JOIN \"disp\" AS disp21 ON disp21.\"client_id\" = client16.\"client_id\" JOIN \"account\" AS accoun22 ON accoun22.\"account_id\" = disp21.\"account_id\" ORDER BY distri19.\"AverageSalary\" ASC, client16.\"birth_date\" ASC LIMIT ?",
+  "sql": "WITH \"FemaleClient\"(\"id\") AS (SELECT client18.\"client_id\" AS \"Client\" FROM \"client\" AS client18 WHERE EXISTS (SELECT 1 WHERE client18.\"gender\" = ?)), \"DistrictHasAverageSalary\"(\"District\", \"AverageSalary\") AS (SELECT distri20.\"district_id\" AS \"d\", distri20.\"A11\" AS \"s\" FROM \"district\" AS distri20) SELECT accoun22.\"account_id\" AS \"acc\" FROM \"client\" AS client16 JOIN \"FemaleClient\" AS female17 ON female17.\"id\" = client16.\"client_id\" JOIN \"DistrictHasAverageSalary\" AS distri19 ON distri19.\"District\" = client16.\"district_id\" JOIN \"disp\" AS disp21 ON disp21.\"client_id\" = client16.\"client_id\" JOIN \"account\" AS accoun22 ON accoun22.\"account_id\" = disp21.\"account_id\" ORDER BY distri19.\"AverageSalary\" ASC, client16.\"birth_date\" ASC LIMIT ?",
   "text": "LIST acc FROM FemaleClient c has District has AverageSalary s AND ALSO has ClientBirthDate b AND ALSO is of Disp has Account has AccountId acc ORDERED WITH s ASCENDING, b ASCENDING THE FIRST 1"
  },
  "conquer_sem/financial/89": {
@@ -8697,7 +8697,7 @@
    "POPLATEK PO OBRATU",
    "east Bohemia"
   ],
-  "sql": "WITH \"IssuanceAfterTransactionAccount\"(\"id\") AS (SELECT DISTINCT accoun30.\"account_id\" AS \"Account\" FROM \"account\" AS accoun30 WHERE EXISTS (SELECT 1 WHERE accoun30.\"frequency\" = ?)), \"DistrictHasRegion\"(\"District\", \"Region\") AS (SELECT DISTINCT distri32.\"district_id\" AS \"d\", distri32.\"A3\" AS \"r\" FROM \"district\" AS distri32) SELECT (SELECT COUNT(accoun33.\"account_id\") FROM \"account\" AS accoun33 JOIN \"IssuanceAfterTransactionAccount\" AS issuan34 ON issuan34.\"id\" = accoun33.\"account_id\" WHERE EXISTS (SELECT 1 FROM \"DistrictHasRegion\" AS distri35 WHERE distri35.\"District\" = accoun33.\"district_id\" AND distri35.\"Region\" = ?)) AS \"count\"",
+  "sql": "WITH \"IssuanceAfterTransactionAccount\"(\"id\") AS (SELECT accoun30.\"account_id\" AS \"Account\" FROM \"account\" AS accoun30 WHERE EXISTS (SELECT 1 WHERE accoun30.\"frequency\" = ?)), \"DistrictHasRegion\"(\"District\", \"Region\") AS (SELECT distri32.\"district_id\" AS \"d\", distri32.\"A3\" AS \"r\" FROM \"district\" AS distri32) SELECT (SELECT COUNT(accoun33.\"account_id\") FROM \"account\" AS accoun33 JOIN \"IssuanceAfterTransactionAccount\" AS issuan34 ON issuan34.\"id\" = accoun33.\"account_id\" WHERE EXISTS (SELECT 1 FROM \"DistrictHasRegion\" AS distri35 WHERE distri35.\"District\" = accoun33.\"district_id\" AND distri35.\"Region\" = ?)) AS \"count\"",
   "text": "THE COUNT OF IssuanceAfterTransactionAccount [has District has Region: 'east Bohemia']"
  },
  "conquer_sem/financial/92": {
@@ -8706,7 +8706,7 @@
    "6000",
    "10000"
   ],
-  "sql": "WITH \"DistrictHasAverageSalary\"(\"District\", \"AverageSalary\") AS (SELECT DISTINCT distri13.\"district_id\" AS \"d\", distri13.\"A11\" AS \"s\" FROM \"district\" AS distri13) SELECT (SELECT COUNT(distri14.\"district_id\") FROM \"district\" AS distri14 JOIN \"DistrictHasAverageSalary\" AS distri15 ON distri15.\"District\" = distri14.\"district_id\" WHERE distri15.\"AverageSalary\" > ? AND distri15.\"AverageSalary\" < ?) AS \"count\"",
+  "sql": "WITH \"DistrictHasAverageSalary\"(\"District\", \"AverageSalary\") AS (SELECT distri13.\"district_id\" AS \"d\", distri13.\"A11\" AS \"s\" FROM \"district\" AS distri13) SELECT (SELECT COUNT(distri14.\"district_id\") FROM \"district\" AS distri14 JOIN \"DistrictHasAverageSalary\" AS distri15 ON distri15.\"District\" = distri14.\"district_id\" WHERE distri15.\"AverageSalary\" > ? AND distri15.\"AverageSalary\" < ?) AS \"count\"",
   "text": "THE COUNT OF District [has AverageSalary s] WHERE s > 6000 AND s < 10000"
  },
  "conquer_sem/formula_1/1011": {
@@ -8722,7 +8722,7 @@
   "params": [
    "Australian Grand Prix"
   ],
-  "sql": "WITH \"AustralianGrandPrixCircuit\"(\"id\") AS (SELECT DISTINCT circui21.\"circuitId\" AS \"Circuit\" FROM \"circuits\" AS circui21 WHERE EXISTS (SELECT 1 FROM \"races\" AS races22 WHERE races22.\"circuitId\" = circui21.\"circuitId\" AND races22.\"raceId\" IS NOT NULL AND races22.\"name\" = ?)) SELECT DISTINCT circui19.\"lat\" AS \"la\", circui19.\"lng\" AS \"lo\" FROM \"circuits\" AS circui19 JOIN \"AustralianGrandPrixCircuit\" AS austra20 ON austra20.\"id\" = circui19.\"circuitId\" WHERE circui19.\"lat\" IS NOT NULL AND circui19.\"lng\" IS NOT NULL",
+  "sql": "WITH \"AustralianGrandPrixCircuit\"(\"id\") AS (SELECT circui21.\"circuitId\" AS \"Circuit\" FROM \"circuits\" AS circui21 WHERE EXISTS (SELECT 1 FROM \"races\" AS races22 WHERE races22.\"circuitId\" = circui21.\"circuitId\" AND races22.\"raceId\" IS NOT NULL AND races22.\"name\" = ?)) SELECT DISTINCT circui19.\"lat\" AS \"la\", circui19.\"lng\" AS \"lo\" FROM \"circuits\" AS circui19 JOIN \"AustralianGrandPrixCircuit\" AS austra20 ON austra20.\"id\" = circui19.\"circuitId\" WHERE circui19.\"lat\" IS NOT NULL AND circui19.\"lng\" IS NOT NULL",
   "text": "LIST la, lo FROM DISTINCT AustralianGrandPrixCircuit has CircuitLat la AND ALSO has CircuitLng lo"
  },
  "conquer_sem/formula_1/868": {
@@ -8730,7 +8730,7 @@
   "params": [
    "Malaysian Grand Prix"
   ],
-  "sql": "WITH \"MalaysianGrandPrixRace\"(\"id\") AS (SELECT DISTINCT races62.\"raceId\" AS \"Race\" FROM \"races\" AS races62 WHERE EXISTS (SELECT 1 WHERE races62.\"name\" = ?)) SELECT DISTINCT circui63.\"lat\" AS \"la\", circui63.\"lng\" AS \"lo\" FROM \"races\" AS races60 JOIN \"MalaysianGrandPrixRace\" AS malays61 ON malays61.\"id\" = races60.\"raceId\" JOIN \"circuits\" AS circui63 ON circui63.\"circuitId\" = races60.\"circuitId\" WHERE circui63.\"lat\" IS NOT NULL AND circui63.\"lng\" IS NOT NULL",
+  "sql": "WITH \"MalaysianGrandPrixRace\"(\"id\") AS (SELECT races62.\"raceId\" AS \"Race\" FROM \"races\" AS races62 WHERE EXISTS (SELECT 1 WHERE races62.\"name\" = ?)) SELECT DISTINCT circui63.\"lat\" AS \"la\", circui63.\"lng\" AS \"lo\" FROM \"races\" AS races60 JOIN \"MalaysianGrandPrixRace\" AS malays61 ON malays61.\"id\" = races60.\"raceId\" JOIN \"circuits\" AS circui63 ON circui63.\"circuitId\" = races60.\"circuitId\" WHERE circui63.\"lat\" IS NOT NULL AND circui63.\"lng\" IS NOT NULL",
   "text": "LIST la, lo FROM DISTINCT MalaysianGrandPrixRace has Circuit has CircuitLat la AND ALSO has Circuit has CircuitLng lo"
  },
  "conquer_sem/formula_1/877": {
@@ -8739,7 +8739,7 @@
    "872",
    "1"
   ],
-  "sql": "WITH \"FinishedResult\"(\"id\") AS (SELECT DISTINCT result30.\"resultId\" AS \"Result\" FROM \"results\" AS result30 WHERE EXISTS (SELECT 1 WHERE result30.\"time\" IS NOT NULL)) SELECT driver31.\"forename\" AS \"f\", driver31.\"surname\" AS \"s\" FROM \"results\" AS result28 JOIN \"FinishedResult\" AS finish29 ON finish29.\"id\" = result28.\"resultId\" JOIN \"drivers\" AS driver31 ON driver31.\"driverId\" = result28.\"driverId\" WHERE driver31.\"dob\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"races\" AS races32 WHERE races32.\"raceId\" = result28.\"raceId\" AND races32.\"raceId\" IS NOT NULL AND races32.\"raceId\" = ?) ORDER BY driver31.\"dob\" DESC LIMIT ?",
+  "sql": "WITH \"FinishedResult\"(\"id\") AS (SELECT result30.\"resultId\" AS \"Result\" FROM \"results\" AS result30 WHERE EXISTS (SELECT 1 WHERE result30.\"time\" IS NOT NULL)) SELECT driver31.\"forename\" AS \"f\", driver31.\"surname\" AS \"s\" FROM \"results\" AS result28 JOIN \"FinishedResult\" AS finish29 ON finish29.\"id\" = result28.\"resultId\" JOIN \"drivers\" AS driver31 ON driver31.\"driverId\" = result28.\"driverId\" WHERE driver31.\"dob\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"races\" AS races32 WHERE races32.\"raceId\" = result28.\"raceId\" AND races32.\"raceId\" IS NOT NULL AND races32.\"raceId\" = ?) ORDER BY driver31.\"dob\" DESC LIMIT ?",
   "text": "LIST f, s FROM FinishedResult [has Race: '872'] has Driver has DriverForename f AND ALSO has Driver has DriverSurname s AND ALSO has Driver has DriverDob b ORDERED WITH b DESCENDING THE FIRST 1"
  },
  "conquer_sem/formula_1/881": {
@@ -8749,7 +8749,7 @@
    "100.0",
    "1983-07-16"
   ],
-  "sql": "WITH \"FinishedResult\"(\"id\") AS (SELECT DISTINCT result42.\"resultId\" AS \"Result\" FROM \"results\" AS result42 WHERE EXISTS (SELECT 1 WHERE result42.\"time\" IS NOT NULL)) SELECT (CAST(((SELECT COUNT(result44.\"resultId\") FROM \"results\" AS result44 JOIN \"FinishedResult\" AS finish45 ON finish45.\"id\" = result44.\"resultId\" WHERE EXISTS (SELECT 1 FROM \"races\" AS races46 WHERE races46.\"raceId\" = result44.\"raceId\" AND races46.\"date\" = ?)) * ?) AS REAL) / (SELECT COUNT(result49.\"resultId\") FROM \"results\" AS result49 WHERE EXISTS (SELECT 1 FROM \"races\" AS races50 WHERE races50.\"raceId\" = result49.\"raceId\" AND races50.\"date\" = ?))) AS \"head\"",
+  "sql": "WITH \"FinishedResult\"(\"id\") AS (SELECT result42.\"resultId\" AS \"Result\" FROM \"results\" AS result42 WHERE EXISTS (SELECT 1 WHERE result42.\"time\" IS NOT NULL)) SELECT (CAST(((SELECT COUNT(result44.\"resultId\") FROM \"results\" AS result44 JOIN \"FinishedResult\" AS finish45 ON finish45.\"id\" = result44.\"resultId\" WHERE EXISTS (SELECT 1 FROM \"races\" AS races46 WHERE races46.\"raceId\" = result44.\"raceId\" AND races46.\"date\" = ?)) * ?) AS REAL) / (SELECT COUNT(result49.\"resultId\") FROM \"results\" AS result49 WHERE EXISTS (SELECT 1 FROM \"races\" AS races50 WHERE races50.\"raceId\" = result49.\"raceId\" AND races50.\"date\" = ?))) AS \"head\"",
   "text": "LIST THE COUNT OF FinishedResult [has Race has RaceDate: '1983-07-16'] * 100.0 / THE COUNT OF Result [has Race has RaceDate: '1983-07-16']"
  },
  "conquer_sem/formula_1/892": {
@@ -8766,7 +8766,7 @@
    "Japanese",
    "1"
   ],
-  "sql": "WITH \"JapaneseDriver\"(\"id\") AS (SELECT DISTINCT driver25.\"driverId\" AS \"Driver\" FROM \"drivers\" AS driver25 WHERE EXISTS (SELECT 1 WHERE driver25.\"nationality\" IS NOT NULL AND driver25.\"nationality\" = ?)), \"DriverHasAge\"(\"Driver\", \"Age\") AS (SELECT DISTINCT driver27.\"driverId\" AS \"d\", (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', driver27.\"dob\") AS INTEGER)) AS \"a\" FROM \"drivers\" AS driver27 WHERE driver27.\"dob\" IS NOT NULL) SELECT driver23.\"forename\" AS \"f\", driver23.\"surname\" AS \"s\", driver26.\"Age\" AS \"a\" FROM \"drivers\" AS driver23 JOIN \"JapaneseDriver\" AS japane24 ON japane24.\"id\" = driver23.\"driverId\" JOIN \"DriverHasAge\" AS driver26 ON driver26.\"Driver\" = driver23.\"driverId\" ORDER BY driver26.\"Age\" ASC LIMIT ?",
+  "sql": "WITH \"JapaneseDriver\"(\"id\") AS (SELECT driver25.\"driverId\" AS \"Driver\" FROM \"drivers\" AS driver25 WHERE EXISTS (SELECT 1 WHERE driver25.\"nationality\" IS NOT NULL AND driver25.\"nationality\" = ?)), \"DriverHasAge\"(\"Driver\", \"Age\") AS (SELECT driver27.\"driverId\" AS \"d\", (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', driver27.\"dob\") AS INTEGER)) AS \"a\" FROM \"drivers\" AS driver27 WHERE driver27.\"dob\" IS NOT NULL) SELECT driver23.\"forename\" AS \"f\", driver23.\"surname\" AS \"s\", driver26.\"Age\" AS \"a\" FROM \"drivers\" AS driver23 JOIN \"JapaneseDriver\" AS japane24 ON japane24.\"id\" = driver23.\"driverId\" JOIN \"DriverHasAge\" AS driver26 ON driver26.\"Driver\" = driver23.\"driverId\" ORDER BY driver26.\"Age\" ASC LIMIT ?",
   "text": "LIST f, s, a FROM JapaneseDriver has Age a AND ALSO has DriverForename f AND ALSO has DriverSurname s ORDERED WITH a ASCENDING THE FIRST 1"
  },
  "conquer_sem/formula_1/906": {
@@ -8786,7 +8786,7 @@
    "Germany",
    "100.0"
   ],
-  "sql": "WITH \"EuropeanGrandPrixRace\"(\"id\") AS (SELECT DISTINCT races8.\"raceId\" AS \"Race\" FROM \"races\" AS races8 WHERE EXISTS (SELECT 1 WHERE races8.\"name\" = ?)) SELECT (CAST(((SELECT COUNT(races10.\"raceId\") FROM \"races\" AS races10 JOIN \"EuropeanGrandPrixRace\" AS europe11 ON europe11.\"id\" = races10.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"circuits\" AS circui12 WHERE circui12.\"circuitId\" = races10.\"circuitId\" AND circui12.\"country\" IS NOT NULL AND circui12.\"country\" = ?)) * ?) AS REAL) / (SELECT COUNT(races15.\"raceId\") FROM \"races\" AS races15 JOIN \"EuropeanGrandPrixRace\" AS europe16 ON europe16.\"id\" = races15.\"raceId\")) AS \"head\"",
+  "sql": "WITH \"EuropeanGrandPrixRace\"(\"id\") AS (SELECT races8.\"raceId\" AS \"Race\" FROM \"races\" AS races8 WHERE EXISTS (SELECT 1 WHERE races8.\"name\" = ?)) SELECT (CAST(((SELECT COUNT(races10.\"raceId\") FROM \"races\" AS races10 JOIN \"EuropeanGrandPrixRace\" AS europe11 ON europe11.\"id\" = races10.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"circuits\" AS circui12 WHERE circui12.\"circuitId\" = races10.\"circuitId\" AND circui12.\"country\" IS NOT NULL AND circui12.\"country\" = ?)) * ?) AS REAL) / (SELECT COUNT(races15.\"raceId\") FROM \"races\" AS races15 JOIN \"EuropeanGrandPrixRace\" AS europe16 ON europe16.\"id\" = races15.\"raceId\")) AS \"head\"",
   "text": "LIST THE COUNT OF EuropeanGrandPrixRace [has Circuit has CircuitCountry: 'Germany'] * 100.0 / THE COUNT OF EuropeanGrandPrixRace"
  },
  "conquer_sem/formula_1/915": {
@@ -8814,7 +8814,7 @@
    "50",
    "100"
   ],
-  "sql": "WITH \"DisqualifiedResult\"(\"id\") AS (SELECT DISTINCT result53.\"resultId\" AS \"Result\" FROM \"results\" AS result53 WHERE EXISTS (SELECT 1 FROM \"status\" AS status54 WHERE status54.\"statusId\" = result53.\"statusId\" AND status54.\"statusId\" IS NOT NULL AND status54.\"statusId\" = ?)) SELECT (SELECT COUNT(result56.\"resultId\") FROM \"results\" AS result56 JOIN \"DisqualifiedResult\" AS disqua57 ON disqua57.\"id\" = result56.\"resultId\" JOIN \"races\" AS races58 ON races58.\"raceId\" = result56.\"raceId\" WHERE races58.\"raceId\" IS NOT NULL AND races58.\"raceId\" >= ? AND races58.\"raceId\" <= ?) AS \"count\"",
+  "sql": "WITH \"DisqualifiedResult\"(\"id\") AS (SELECT result53.\"resultId\" AS \"Result\" FROM \"results\" AS result53 WHERE EXISTS (SELECT 1 FROM \"status\" AS status54 WHERE status54.\"statusId\" = result53.\"statusId\" AND status54.\"statusId\" IS NOT NULL AND status54.\"statusId\" = ?)) SELECT (SELECT COUNT(result56.\"resultId\") FROM \"results\" AS result56 JOIN \"DisqualifiedResult\" AS disqua57 ON disqua57.\"id\" = result56.\"resultId\" JOIN \"races\" AS races58 ON races58.\"raceId\" = result56.\"raceId\" WHERE races58.\"raceId\" IS NOT NULL AND races58.\"raceId\" >= ? AND races58.\"raceId\" <= ?) AS \"count\"",
   "text": "THE COUNT OF DisqualifiedResult [has Race has RaceId r] WHERE r >= 50 AND r <= 100"
  },
  "conquer_sem/formula_1/988": {
@@ -8825,7 +8825,7 @@
    "German",
    "3"
   ],
-  "sql": "WITH \"BornBetween1980And1985Driver\"(\"id\") AS (SELECT DISTINCT driver38.\"driverId\" AS \"Driver\" FROM \"drivers\" AS driver38 WHERE driver38.\"dob\" IS NOT NULL AND ? <= CAST(strftime('%Y', driver38.\"dob\") AS INTEGER) AND CAST(strftime('%Y', driver38.\"dob\") AS INTEGER) <= ?) SELECT driver36.\"forename\" AS \"f\", driver36.\"surname\" AS \"s\", AVG(pitsto39.\"duration\") AS \"a\" FROM \"drivers\" AS driver36 JOIN \"BornBetween1980And1985Driver\" AS bornbe37 ON bornbe37.\"id\" = driver36.\"driverId\" JOIN \"pitStops\" AS pitsto39 ON pitsto39.\"driverId\" = driver36.\"driverId\" WHERE pitsto39.\"duration\" IS NOT NULL AND EXISTS (SELECT 1 WHERE driver36.\"nationality\" IS NOT NULL AND driver36.\"nationality\" = ?) GROUP BY driver36.\"driverId\" ORDER BY AVG(pitsto39.\"duration\") ASC LIMIT ?",
+  "sql": "WITH \"BornBetween1980And1985Driver\"(\"id\") AS (SELECT driver38.\"driverId\" AS \"Driver\" FROM \"drivers\" AS driver38 WHERE driver38.\"dob\" IS NOT NULL AND ? <= CAST(strftime('%Y', driver38.\"dob\") AS INTEGER) AND CAST(strftime('%Y', driver38.\"dob\") AS INTEGER) <= ?) SELECT driver36.\"forename\" AS \"f\", driver36.\"surname\" AS \"s\", AVG(pitsto39.\"duration\") AS \"a\" FROM \"drivers\" AS driver36 JOIN \"BornBetween1980And1985Driver\" AS bornbe37 ON bornbe37.\"id\" = driver36.\"driverId\" JOIN \"pitStops\" AS pitsto39 ON pitsto39.\"driverId\" = driver36.\"driverId\" WHERE pitsto39.\"duration\" IS NOT NULL AND EXISTS (SELECT 1 WHERE driver36.\"nationality\" IS NOT NULL AND driver36.\"nationality\" = ?) GROUP BY driver36.\"driverId\" ORDER BY AVG(pitsto39.\"duration\") ASC LIMIT ?",
   "text": "LIST f, s, a FROM BornBetween1980And1985Driver dr [has DriverNationality: 'German'] has DriverForename f AND ALSO has DriverSurname s AND ALSO THE AVERAGE pd IN dr is of PitStop has PitStopDuration pd GROUPED BY dr AS a ORDERED WITH a ASCENDING THE FIRST 3"
  },
  "conquer_sem/student_club/1312": {
@@ -8864,7 +8864,7 @@
   "params": [
    "Food"
   ],
-  "sql": "WITH \"FoodBudget\"(\"id\") AS (SELECT DISTINCT budget12.\"budget_id\" AS \"Budget\" FROM \"budget\" AS budget12 WHERE EXISTS (SELECT 1 WHERE budget12.\"category\" IS NOT NULL AND budget12.\"category\" = ?)) SELECT (SELECT SUM(budget13.\"spent\") FROM \"budget\" AS budget13 JOIN \"FoodBudget\" AS foodbu14 ON foodbu14.\"id\" = budget13.\"budget_id\" WHERE budget13.\"spent\" IS NOT NULL) AS \"sum\"",
+  "sql": "WITH \"FoodBudget\"(\"id\") AS (SELECT budget12.\"budget_id\" AS \"Budget\" FROM \"budget\" AS budget12 WHERE EXISTS (SELECT 1 WHERE budget12.\"category\" IS NOT NULL AND budget12.\"category\" = ?)) SELECT (SELECT SUM(budget13.\"spent\") FROM \"budget\" AS budget13 JOIN \"FoodBudget\" AS foodbu14 ON foodbu14.\"id\" = budget13.\"budget_id\" WHERE budget13.\"spent\" IS NOT NULL) AS \"sum\"",
   "text": "THE SUM OF FoodBudget has BudgetSpent"
  },
  "conquer_sem/student_club/1404": {
@@ -8891,7 +8891,7 @@
    "MU 215",
    "Guest Speaker"
   ],
-  "sql": "WITH \"UnspentBudget\"(\"id\") AS (SELECT DISTINCT budget8.\"budget_id\" AS \"Budget\" FROM \"budget\" AS budget8 WHERE EXISTS (SELECT 1 WHERE budget8.\"spent\" IS NOT NULL AND budget8.\"spent\" = ?)) SELECT DISTINCT budget6.\"category\" AS \"c\" FROM \"budget\" AS budget6 JOIN \"UnspentBudget\" AS unspen7 ON unspen7.\"id\" = budget6.\"budget_id\" JOIN \"event\" AS event9 ON event9.\"event_id\" = budget6.\"link_to_event\" WHERE budget6.\"category\" IS NOT NULL AND budget6.\"link_to_event\" IS NOT NULL AND event9.\"location\" IS NOT NULL AND budget6.\"link_to_event\" IS NOT NULL AND event9.\"type\" IS NOT NULL AND event9.\"location\" = ? AND event9.\"type\" = ?",
+  "sql": "WITH \"UnspentBudget\"(\"id\") AS (SELECT budget8.\"budget_id\" AS \"Budget\" FROM \"budget\" AS budget8 WHERE EXISTS (SELECT 1 WHERE budget8.\"spent\" IS NOT NULL AND budget8.\"spent\" = ?)) SELECT DISTINCT budget6.\"category\" AS \"c\" FROM \"budget\" AS budget6 JOIN \"UnspentBudget\" AS unspen7 ON unspen7.\"id\" = budget6.\"budget_id\" JOIN \"event\" AS event9 ON event9.\"event_id\" = budget6.\"link_to_event\" WHERE budget6.\"category\" IS NOT NULL AND budget6.\"link_to_event\" IS NOT NULL AND event9.\"location\" IS NOT NULL AND budget6.\"link_to_event\" IS NOT NULL AND event9.\"type\" IS NOT NULL AND event9.\"location\" = ? AND event9.\"type\" = ?",
   "text": "LIST c FROM DISTINCT UnspentBudget has BudgetCategory c AND ALSO has Event has EventLocation loc AND ALSO has Event has EventType typ WHERE loc = 'MU 215' AND typ = 'Guest Speaker'"
  },
  "conquer_sem/student_club/1435": {
@@ -8902,7 +8902,7 @@
    "2019-03-15",
    "2020-03-20T23:59:59"
   ],
-  "sql": "WITH \"ClosedGameEvent\"(\"id\") AS (SELECT DISTINCT event3.\"event_id\" AS \"Event\" FROM \"event\" AS event3 WHERE (EXISTS (SELECT 1 WHERE event3.\"type\" IS NOT NULL AND event3.\"type\" = ?) AND EXISTS (SELECT 1 WHERE event3.\"status\" IS NOT NULL AND event3.\"status\" = ?))) SELECT event1.\"event_name\" AS \"n\" FROM \"event\" AS event1 JOIN \"ClosedGameEvent\" AS closed2 ON closed2.\"id\" = event1.\"event_id\" WHERE event1.\"event_name\" IS NOT NULL AND event1.\"event_date\" IS NOT NULL AND event1.\"event_date\" >= ? AND event1.\"event_date\" <= ?",
+  "sql": "WITH \"ClosedGameEvent\"(\"id\") AS (SELECT event3.\"event_id\" AS \"Event\" FROM \"event\" AS event3 WHERE (EXISTS (SELECT 1 WHERE event3.\"type\" IS NOT NULL AND event3.\"type\" = ?) AND EXISTS (SELECT 1 WHERE event3.\"status\" IS NOT NULL AND event3.\"status\" = ?))) SELECT event1.\"event_name\" AS \"n\" FROM \"event\" AS event1 JOIN \"ClosedGameEvent\" AS closed2 ON closed2.\"id\" = event1.\"event_id\" WHERE event1.\"event_name\" IS NOT NULL AND event1.\"event_date\" IS NOT NULL AND event1.\"event_date\" >= ? AND event1.\"event_date\" <= ?",
   "text": "LIST n FROM ClosedGameEvent has EventName n AND ALSO has EventDate d WHERE d >= '2019-03-15' AND d <= '2020-03-20T23:59:59'"
  },
  "conquer_sem/student_club/1464": {
@@ -8936,7 +8936,7 @@
    "190",
    "No Colour"
   ],
-  "sql": "WITH \"HeightFrom170To190Superhero\"(\"id\") AS (SELECT DISTINCT superh57.\"id\" AS \"Superhero\" FROM \"superhero\" AS superh57 WHERE superh57.\"height_cm\" IS NOT NULL AND superh57.\"height_cm\" IS NOT NULL AND superh57.\"height_cm\" >= ? AND superh57.\"height_cm\" <= ?) SELECT superh55.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh55 JOIN \"HeightFrom170To190Superhero\" AS height56 ON height56.\"id\" = superh55.\"id\" WHERE superh55.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"colour\" AS colour58 WHERE colour58.\"id\" = superh55.\"eye_colour_id\" AND superh55.\"eye_colour_id\" IS NOT NULL AND colour58.\"colour\" IS NOT NULL AND colour58.\"colour\" = ?)",
+  "sql": "WITH \"HeightFrom170To190Superhero\"(\"id\") AS (SELECT superh57.\"id\" AS \"Superhero\" FROM \"superhero\" AS superh57 WHERE superh57.\"height_cm\" IS NOT NULL AND superh57.\"height_cm\" IS NOT NULL AND superh57.\"height_cm\" >= ? AND superh57.\"height_cm\" <= ?) SELECT superh55.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh55 JOIN \"HeightFrom170To190Superhero\" AS height56 ON height56.\"id\" = superh55.\"id\" WHERE superh55.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"colour\" AS colour58 WHERE colour58.\"id\" = superh55.\"eye_colour_id\" AND superh55.\"eye_colour_id\" IS NOT NULL AND colour58.\"colour\" IS NOT NULL AND colour58.\"colour\" = ?)",
   "text": "LIST n FROM HeightFrom170To190Superhero has SuperheroName n AND ALSO has eye Colour has ColourColour: 'No Colour'"
  },
  "conquer_sem/superhero/765": {
@@ -8955,7 +8955,7 @@
    "Female",
    "100"
   ],
-  "sql": "WITH \"BlueSkinSuperhero\"(\"id\") AS (SELECT DISTINCT superh43.\"id\" AS \"Superhero\" FROM \"superhero\" AS superh43 WHERE EXISTS (SELECT 1 FROM \"colour\" AS colour44 WHERE colour44.\"id\" = superh43.\"skin_colour_id\" AND superh43.\"skin_colour_id\" IS NOT NULL AND colour44.\"colour\" IS NOT NULL AND colour44.\"colour\" = ?)), \"FemaleSuperhero\"(\"id\") AS (SELECT DISTINCT superh51.\"id\" AS \"Superhero\" FROM \"superhero\" AS superh51 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender52 WHERE gender52.\"id\" = superh51.\"gender_id\" AND superh51.\"gender_id\" IS NOT NULL AND gender52.\"gender\" IS NOT NULL AND gender52.\"gender\" = ?)) SELECT (CAST(((SELECT COUNT(superh46.\"id\") FROM \"superhero\" AS superh46 JOIN \"BlueSkinSuperhero\" AS bluesk47 ON bluesk47.\"id\" = superh46.\"id\" WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender48 WHERE gender48.\"id\" = superh46.\"gender_id\" AND superh46.\"gender_id\" IS NOT NULL AND gender48.\"gender\" IS NOT NULL AND gender48.\"gender\" = ?)) * ?) AS REAL) / (SELECT COUNT(superh53.\"id\") FROM \"superhero\" AS superh53 JOIN \"FemaleSuperhero\" AS female54 ON female54.\"id\" = superh53.\"id\")) AS \"head\"",
+  "sql": "WITH \"BlueSkinSuperhero\"(\"id\") AS (SELECT superh43.\"id\" AS \"Superhero\" FROM \"superhero\" AS superh43 WHERE EXISTS (SELECT 1 FROM \"colour\" AS colour44 WHERE colour44.\"id\" = superh43.\"skin_colour_id\" AND superh43.\"skin_colour_id\" IS NOT NULL AND colour44.\"colour\" IS NOT NULL AND colour44.\"colour\" = ?)), \"FemaleSuperhero\"(\"id\") AS (SELECT superh51.\"id\" AS \"Superhero\" FROM \"superhero\" AS superh51 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender52 WHERE gender52.\"id\" = superh51.\"gender_id\" AND superh51.\"gender_id\" IS NOT NULL AND gender52.\"gender\" IS NOT NULL AND gender52.\"gender\" = ?)) SELECT (CAST(((SELECT COUNT(superh46.\"id\") FROM \"superhero\" AS superh46 JOIN \"BlueSkinSuperhero\" AS bluesk47 ON bluesk47.\"id\" = superh46.\"id\" WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender48 WHERE gender48.\"id\" = superh46.\"gender_id\" AND superh46.\"gender_id\" IS NOT NULL AND gender48.\"gender\" IS NOT NULL AND gender48.\"gender\" = ?)) * ?) AS REAL) / (SELECT COUNT(superh53.\"id\") FROM \"superhero\" AS superh53 JOIN \"FemaleSuperhero\" AS female54 ON female54.\"id\" = superh53.\"id\")) AS \"head\"",
   "text": "LIST PercentBlueFemale()"
  },
  "conquer_sem/superhero/785": {
@@ -8963,7 +8963,7 @@
   "params": [
    "Neutral"
   ],
-  "sql": "WITH \"NeutralAlignmentSuperhero\"(\"id\") AS (SELECT DISTINCT superh6.\"id\" AS \"Superhero\" FROM \"superhero\" AS superh6 WHERE EXISTS (SELECT 1 FROM \"alignment\" AS alignm7 WHERE alignm7.\"id\" = superh6.\"alignment_id\" AND superh6.\"alignment_id\" IS NOT NULL AND alignm7.\"alignment\" IS NOT NULL AND alignm7.\"alignment\" = ?)) SELECT superh4.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh4 JOIN \"NeutralAlignmentSuperhero\" AS neutra5 ON neutra5.\"id\" = superh4.\"id\" WHERE superh4.\"superhero_name\" IS NOT NULL",
+  "sql": "WITH \"NeutralAlignmentSuperhero\"(\"id\") AS (SELECT superh6.\"id\" AS \"Superhero\" FROM \"superhero\" AS superh6 WHERE EXISTS (SELECT 1 FROM \"alignment\" AS alignm7 WHERE alignm7.\"id\" = superh6.\"alignment_id\" AND superh6.\"alignment_id\" IS NOT NULL AND alignm7.\"alignment\" IS NOT NULL AND alignm7.\"alignment\" = ?)) SELECT superh4.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh4 JOIN \"NeutralAlignmentSuperhero\" AS neutra5 ON neutra5.\"id\" = superh4.\"id\" WHERE superh4.\"superhero_name\" IS NOT NULL",
   "text": "LIST n FROM NeutralAlignmentSuperhero has SuperheroName n"
  },
  "conquer_sem/superhero/788": {
@@ -8974,7 +8974,7 @@
    "100",
    "Marvel Comics"
   ],
-  "sql": "WITH \"FemaleSuperhero\"(\"id\") AS (SELECT DISTINCT superh20.\"id\" AS \"Superhero\" FROM \"superhero\" AS superh20 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender21 WHERE gender21.\"id\" = superh20.\"gender_id\" AND superh20.\"gender_id\" IS NOT NULL AND gender21.\"gender\" IS NOT NULL AND gender21.\"gender\" = ?)) SELECT (CAST(((SELECT COUNT(superh23.\"id\") FROM \"superhero\" AS superh23 JOIN \"FemaleSuperhero\" AS female24 ON female24.\"id\" = superh23.\"id\" WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis25 WHERE publis25.\"id\" = superh23.\"publisher_id\" AND superh23.\"publisher_id\" IS NOT NULL AND publis25.\"publisher_name\" IS NOT NULL AND publis25.\"publisher_name\" = ?)) * ?) AS REAL) / (SELECT COUNT(superh28.\"id\") FROM \"superhero\" AS superh28 WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis29 WHERE publis29.\"id\" = superh28.\"publisher_id\" AND superh28.\"publisher_id\" IS NOT NULL AND publis29.\"publisher_name\" IS NOT NULL AND publis29.\"publisher_name\" = ?))) AS \"head\"",
+  "sql": "WITH \"FemaleSuperhero\"(\"id\") AS (SELECT superh20.\"id\" AS \"Superhero\" FROM \"superhero\" AS superh20 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender21 WHERE gender21.\"id\" = superh20.\"gender_id\" AND superh20.\"gender_id\" IS NOT NULL AND gender21.\"gender\" IS NOT NULL AND gender21.\"gender\" = ?)) SELECT (CAST(((SELECT COUNT(superh23.\"id\") FROM \"superhero\" AS superh23 JOIN \"FemaleSuperhero\" AS female24 ON female24.\"id\" = superh23.\"id\" WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis25 WHERE publis25.\"id\" = superh23.\"publisher_id\" AND superh23.\"publisher_id\" IS NOT NULL AND publis25.\"publisher_name\" IS NOT NULL AND publis25.\"publisher_name\" = ?)) * ?) AS REAL) / (SELECT COUNT(superh28.\"id\") FROM \"superhero\" AS superh28 WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis29 WHERE publis29.\"id\" = superh28.\"publisher_id\" AND superh28.\"publisher_id\" IS NOT NULL AND publis29.\"publisher_name\" IS NOT NULL AND publis29.\"publisher_name\" = ?))) AS \"head\"",
   "text": "LIST PercentFemaleMarvel()"
  },
  "conquer_sem/superhero/794": {
@@ -9008,7 +9008,7 @@
   "params": [
    "2"
   ],
-  "sql": "WITH \"PatientHasDisease\"(\"Patient\", \"Disease\") AS (SELECT DISTINCT patien35.\"ID\" AS \"p\", patien35.\"Diagnosis\" AS \"d\" FROM \"Patient\" AS patien35 WHERE patien35.\"Diagnosis\" IS NOT NULL), \"SevereThrombosis\"(\"id\") AS (SELECT DISTINCT examin37.\"rowid\" AS \"Examination\" FROM \"Examination\" AS examin37 WHERE EXISTS (SELECT 1 WHERE examin37.\"Thrombosis\" IS NOT NULL AND examin37.\"Thrombosis\" = ?)) SELECT patien32.\"ID\" AS \"id\", patien32.\"SEX\" AS \"sex\", patien34.\"Disease\" AS \"d\" FROM \"Patient\" AS patien32 JOIN \"Examination\" AS examin33 ON examin33.\"ID\" = patien32.\"ID\" JOIN \"PatientHasDisease\" AS patien34 ON patien34.\"Patient\" = patien32.\"ID\" JOIN \"SevereThrombosis\" AS severe36 ON severe36.\"id\" = examin33.\"rowid\" WHERE patien32.\"SEX\" IS NOT NULL",
+  "sql": "WITH \"PatientHasDisease\"(\"Patient\", \"Disease\") AS (SELECT patien35.\"ID\" AS \"p\", patien35.\"Diagnosis\" AS \"d\" FROM \"Patient\" AS patien35 WHERE patien35.\"Diagnosis\" IS NOT NULL), \"SevereThrombosis\"(\"id\") AS (SELECT examin37.\"rowid\" AS \"Examination\" FROM \"Examination\" AS examin37 WHERE EXISTS (SELECT 1 WHERE examin37.\"Thrombosis\" IS NOT NULL AND examin37.\"Thrombosis\" = ?)) SELECT patien32.\"ID\" AS \"id\", patien32.\"SEX\" AS \"sex\", patien34.\"Disease\" AS \"d\" FROM \"Patient\" AS patien32 JOIN \"Examination\" AS examin33 ON examin33.\"ID\" = patien32.\"ID\" JOIN \"PatientHasDisease\" AS patien34 ON patien34.\"Patient\" = patien32.\"ID\" JOIN \"SevereThrombosis\" AS severe36 ON severe36.\"id\" = examin33.\"rowid\" WHERE patien32.\"SEX\" IS NOT NULL",
   "text": "LIST id, sex, d FROM Patient is of SevereThrombosis AND ALSO has PatientID id AND ALSO has PatientSEX sex AND ALSO has Disease d"
  },
  "conquer_sem/thrombosis_prediction/1162": {
@@ -9028,7 +9028,7 @@
    "1",
    "1997"
   ],
-  "sql": "WITH \"Women\"(\"id\") AS (SELECT DISTINCT patien42.\"ID\" AS \"Patient\" FROM \"Patient\" AS patien42 WHERE EXISTS (SELECT 1 WHERE patien42.\"SEX\" IS NOT NULL AND patien42.\"SEX\" = ?)), \"MostSeriousThrombosis\"(\"id\") AS (SELECT DISTINCT examin45.\"rowid\" AS \"Examination\" FROM \"Examination\" AS examin45 WHERE EXISTS (SELECT 1 WHERE examin45.\"Thrombosis\" IS NOT NULL AND examin45.\"Thrombosis\" = ?)) SELECT (SELECT COUNT(DISTINCT patien46.\"ID\") FROM \"Patient\" AS patien46 JOIN \"Women\" AS women47 ON women47.\"id\" = patien46.\"ID\" JOIN \"Examination\" AS examin48 ON examin48.\"ID\" = patien46.\"ID\" JOIN \"MostSeriousThrombosis\" AS mostse49 ON mostse49.\"id\" = examin48.\"rowid\" WHERE examin48.\"Examination Date\" IS NOT NULL AND CAST(strftime('%Y', examin48.\"Examination Date\") AS INTEGER) = ?) AS \"count\"",
+  "sql": "WITH \"Women\"(\"id\") AS (SELECT patien42.\"ID\" AS \"Patient\" FROM \"Patient\" AS patien42 WHERE EXISTS (SELECT 1 WHERE patien42.\"SEX\" IS NOT NULL AND patien42.\"SEX\" = ?)), \"MostSeriousThrombosis\"(\"id\") AS (SELECT examin45.\"rowid\" AS \"Examination\" FROM \"Examination\" AS examin45 WHERE EXISTS (SELECT 1 WHERE examin45.\"Thrombosis\" IS NOT NULL AND examin45.\"Thrombosis\" = ?)) SELECT (SELECT COUNT(DISTINCT patien46.\"ID\") FROM \"Patient\" AS patien46 JOIN \"Women\" AS women47 ON women47.\"id\" = patien46.\"ID\" JOIN \"Examination\" AS examin48 ON examin48.\"ID\" = patien46.\"ID\" JOIN \"MostSeriousThrombosis\" AS mostse49 ON mostse49.\"id\" = examin48.\"rowid\" WHERE examin48.\"Examination Date\" IS NOT NULL AND CAST(strftime('%Y', examin48.\"Examination Date\") AS INTEGER) = ?) AS \"count\"",
   "text": "THE DISTINCT COUNT OF id IN Women has PatientID id AND ALSO is of MostSeriousThrombosis has ExaminationDate d WHERE year(d) = 1997"
  },
  "conquer_sem/thrombosis_prediction/1179": {
@@ -9038,7 +9038,7 @@
    "1994-02-19",
    "1993-11-12"
   ],
-  "sql": "WITH \"ExaminationHasAntiCardiolipin\"(\"Examination\", \"AntiCardiolipin\") AS (SELECT DISTINCT examin53.\"rowid\" AS \"e\", examin53.\"aCL IgM\" AS \"v\" FROM \"Examination\" AS examin53 WHERE examin53.\"aCL IgM\" IS NOT NULL) SELECT examin52.\"AntiCardiolipin\" AS \"v\" FROM \"Patient\" AS patien50 JOIN \"Examination\" AS examin51 ON examin51.\"ID\" = patien50.\"ID\" JOIN \"ExaminationHasAntiCardiolipin\" AS examin52 ON examin52.\"Examination\" = examin51.\"rowid\" WHERE ((EXISTS (SELECT 1 WHERE patien50.\"Diagnosis\" IS NOT NULL AND patien50.\"Diagnosis\" = ?) AND EXISTS (SELECT 1 WHERE patien50.\"Description\" IS NOT NULL AND patien50.\"Description\" = ?)) AND EXISTS (SELECT 1 WHERE examin51.\"Examination Date\" IS NOT NULL AND examin51.\"Examination Date\" = ?))",
+  "sql": "WITH \"ExaminationHasAntiCardiolipin\"(\"Examination\", \"AntiCardiolipin\") AS (SELECT examin53.\"rowid\" AS \"e\", examin53.\"aCL IgM\" AS \"v\" FROM \"Examination\" AS examin53 WHERE examin53.\"aCL IgM\" IS NOT NULL) SELECT examin52.\"AntiCardiolipin\" AS \"v\" FROM \"Patient\" AS patien50 JOIN \"Examination\" AS examin51 ON examin51.\"ID\" = patien50.\"ID\" JOIN \"ExaminationHasAntiCardiolipin\" AS examin52 ON examin52.\"Examination\" = examin51.\"rowid\" WHERE ((EXISTS (SELECT 1 WHERE patien50.\"Diagnosis\" IS NOT NULL AND patien50.\"Diagnosis\" = ?) AND EXISTS (SELECT 1 WHERE patien50.\"Description\" IS NOT NULL AND patien50.\"Description\" = ?)) AND EXISTS (SELECT 1 WHERE examin51.\"Examination Date\" IS NOT NULL AND examin51.\"Examination Date\" = ?))",
   "text": "LIST v FROM Patient [has PatientDiagnosis: 'SLE'] [has PatientDescription: '1994-02-19'] is of Examination [has ExaminationDate: '1993-11-12'] has AntiCardiolipin v"
  },
  "conquer_sem/thrombosis_prediction/1187": {
@@ -9059,7 +9059,7 @@
    "2",
    "S"
   ],
-  "sql": "WITH \"ExaminationHasAntiCardiolipin\"(\"Examination\", \"AntiCardiolipin\") AS (SELECT DISTINCT examin13.\"rowid\" AS \"e\", examin13.\"aCL IgM\" AS \"v\" FROM \"Examination\" AS examin13 WHERE examin13.\"aCL IgM\" IS NOT NULL) SELECT (SELECT COUNT(DISTINCT examin16.\"ID\") FROM \"Examination\" AS examin16 JOIN \"ExaminationHasAntiCardiolipin\" AS examin17 ON examin17.\"Examination\" = examin16.\"rowid\" WHERE examin16.\"ID\" IS NOT NULL AND examin17.\"AntiCardiolipin\" > (? * (SELECT AVG(examin19.\"aCL IgM\") FROM \"Examination\" AS examin19 WHERE examin19.\"aCL IgM\" IS NOT NULL)) AND (EXISTS (SELECT 1 WHERE examin16.\"Thrombosis\" IS NOT NULL AND examin16.\"Thrombosis\" = ?) AND EXISTS (SELECT 1 WHERE examin16.\"ANA Pattern\" IS NOT NULL AND examin16.\"ANA Pattern\" = ?))) AS \"count\"",
+  "sql": "WITH \"ExaminationHasAntiCardiolipin\"(\"Examination\", \"AntiCardiolipin\") AS (SELECT examin13.\"rowid\" AS \"e\", examin13.\"aCL IgM\" AS \"v\" FROM \"Examination\" AS examin13 WHERE examin13.\"aCL IgM\" IS NOT NULL) SELECT (SELECT COUNT(DISTINCT examin16.\"ID\") FROM \"Examination\" AS examin16 JOIN \"ExaminationHasAntiCardiolipin\" AS examin17 ON examin17.\"Examination\" = examin16.\"rowid\" WHERE examin16.\"ID\" IS NOT NULL AND examin17.\"AntiCardiolipin\" > (? * (SELECT AVG(examin19.\"aCL IgM\") FROM \"Examination\" AS examin19 WHERE examin19.\"aCL IgM\" IS NOT NULL)) AND (EXISTS (SELECT 1 WHERE examin16.\"Thrombosis\" IS NOT NULL AND examin16.\"Thrombosis\" = ?) AND EXISTS (SELECT 1 WHERE examin16.\"ANA Pattern\" IS NOT NULL AND examin16.\"ANA Pattern\" = ?))) AS \"count\"",
   "text": "THE DISTINCT COUNT OF p IN Examination [has ExaminationThrombosis: 2] [has ExaminationANAPattern: 'S'] has Patient p AND ALSO has AntiCardiolipin v WHERE v > 1.2 * AverageAntiCardiolipinIgM()"
  },
  "conquer_sem/thrombosis_prediction/1192": {
@@ -9069,7 +9069,7 @@
    "1991",
    "10"
   ],
-  "sql": "WITH \"FollowedUpAtOutpatientClinic\"(\"id\") AS (SELECT DISTINCT patien56.\"ID\" AS \"Patient\" FROM \"Patient\" AS patien56 WHERE EXISTS (SELECT 1 WHERE patien56.\"Admission\" IS NOT NULL AND patien56.\"Admission\" = ?)) SELECT DISTINCT patien54.\"ID\" AS \"id\" FROM \"Patient\" AS patien54 JOIN \"FollowedUpAtOutpatientClinic\" AS follow55 ON follow55.\"id\" = patien54.\"ID\" JOIN \"Laboratory\" AS labora57 ON labora57.\"ID\" = patien54.\"ID\" WHERE CAST(strftime('%Y', labora57.\"Date\") AS INTEGER) = ? AND CAST(strftime('%m', labora57.\"Date\") AS INTEGER) = ?",
+  "sql": "WITH \"FollowedUpAtOutpatientClinic\"(\"id\") AS (SELECT patien56.\"ID\" AS \"Patient\" FROM \"Patient\" AS patien56 WHERE EXISTS (SELECT 1 WHERE patien56.\"Admission\" IS NOT NULL AND patien56.\"Admission\" = ?)) SELECT DISTINCT patien54.\"ID\" AS \"id\" FROM \"Patient\" AS patien54 JOIN \"FollowedUpAtOutpatientClinic\" AS follow55 ON follow55.\"id\" = patien54.\"ID\" JOIN \"Laboratory\" AS labora57 ON labora57.\"ID\" = patien54.\"ID\" WHERE CAST(strftime('%Y', labora57.\"Date\") AS INTEGER) = ? AND CAST(strftime('%m', labora57.\"Date\") AS INTEGER) = ?",
   "text": "LIST id FROM DISTINCT FollowedUpAtOutpatientClinic has PatientID id AND ALSO is of BilirubinWithinNormalRangeLaboratory has LaboratoryDate d WHERE year(d) = 1991 AND month(d) = 10"
  },
  "conquer_sem/thrombosis_prediction/1232": {
@@ -9078,7 +9078,7 @@
    "180",
    "250"
   ],
-  "sql": "WITH \"PatientHasAge\"(\"Patient\", \"Age\") AS (SELECT DISTINCT patien61.\"ID\" AS \"p\", (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', patien61.\"Birthday\") AS INTEGER)) AS \"a\" FROM \"Patient\" AS patien61 WHERE patien61.\"Birthday\" IS NOT NULL) SELECT DISTINCT patien59.\"ID\" AS \"id\", patien59.\"SEX\" AS \"sex\", patien60.\"Age\" AS \"a\" FROM \"Laboratory\" AS labora58 JOIN \"Patient\" AS patien59 ON patien59.\"ID\" = labora58.\"ID\" JOIN \"PatientHasAge\" AS patien60 ON patien60.\"Patient\" = labora58.\"ID\" WHERE labora58.\"GLU\" IS NOT NULL AND labora58.\"T-CHO\" IS NOT NULL AND patien59.\"SEX\" IS NOT NULL AND labora58.\"GLU\" >= ? AND labora58.\"T-CHO\" < ?",
+  "sql": "WITH \"PatientHasAge\"(\"Patient\", \"Age\") AS (SELECT patien61.\"ID\" AS \"p\", (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', patien61.\"Birthday\") AS INTEGER)) AS \"a\" FROM \"Patient\" AS patien61 WHERE patien61.\"Birthday\" IS NOT NULL) SELECT DISTINCT patien59.\"ID\" AS \"id\", patien59.\"SEX\" AS \"sex\", patien60.\"Age\" AS \"a\" FROM \"Laboratory\" AS labora58 JOIN \"Patient\" AS patien59 ON patien59.\"ID\" = labora58.\"ID\" JOIN \"PatientHasAge\" AS patien60 ON patien60.\"Patient\" = labora58.\"ID\" WHERE labora58.\"GLU\" IS NOT NULL AND labora58.\"T-CHO\" IS NOT NULL AND patien59.\"SEX\" IS NOT NULL AND labora58.\"GLU\" >= ? AND labora58.\"T-CHO\" < ?",
   "text": "LIST id, sex, a FROM DISTINCT Laboratory has LaboratoryGLU g AND ALSO has LaboratoryTCHO c AND ALSO has Patient has PatientID id AND ALSO has Patient has PatientSEX sex AND ALSO has Patient has Age a WHERE g >= 180 AND c < 250"
  },
  "conquer_sem/thrombosis_prediction/1256": {
@@ -9086,7 +9086,7 @@
   "params": [
    "+"
   ],
-  "sql": "WITH \"PatientWithoutDescription\"(\"id\") AS (SELECT DISTINCT patien3.\"ID\" AS \"Patient\" FROM \"Patient\" AS patien3 WHERE NOT EXISTS (SELECT 1 WHERE patien3.\"Description\" IS NOT NULL)), \"AbnormalCRPLaboratory\"(\"id\", \"id_2\") AS (SELECT DISTINCT labora6.\"ID\" AS \"Laboratory_ID\", labora6.\"Date\" AS \"Laboratory_Date\" FROM \"Laboratory\" AS labora6 WHERE EXISTS (SELECT 1 WHERE labora6.\"CRP\" IS NOT NULL AND labora6.\"CRP\" = ?)) SELECT (SELECT COUNT(DISTINCT patien7.\"ID\") FROM \"Patient\" AS patien7 JOIN \"PatientWithoutDescription\" AS patien8 ON patien8.\"id\" = patien7.\"ID\" WHERE EXISTS (SELECT 1 FROM \"Laboratory\" AS labora9 JOIN \"AbnormalCRPLaboratory\" AS abnorm10 ON abnorm10.\"id\" = labora9.\"ID\" AND abnorm10.\"id_2\" = labora9.\"Date\" WHERE labora9.\"ID\" = patien7.\"ID\")) AS \"count\"",
+  "sql": "WITH \"PatientWithoutDescription\"(\"id\") AS (SELECT patien3.\"ID\" AS \"Patient\" FROM \"Patient\" AS patien3 WHERE NOT EXISTS (SELECT 1 WHERE patien3.\"Description\" IS NOT NULL)), \"AbnormalCRPLaboratory\"(\"id\", \"id_2\") AS (SELECT labora6.\"ID\" AS \"Laboratory_ID\", labora6.\"Date\" AS \"Laboratory_Date\" FROM \"Laboratory\" AS labora6 WHERE EXISTS (SELECT 1 WHERE labora6.\"CRP\" IS NOT NULL AND labora6.\"CRP\" = ?)) SELECT (SELECT COUNT(DISTINCT patien7.\"ID\") FROM \"Patient\" AS patien7 JOIN \"PatientWithoutDescription\" AS patien8 ON patien8.\"id\" = patien7.\"ID\" WHERE EXISTS (SELECT 1 FROM \"Laboratory\" AS labora9 JOIN \"AbnormalCRPLaboratory\" AS abnorm10 ON abnorm10.\"id\" = labora9.\"ID\" AND abnorm10.\"id_2\" = labora9.\"Date\" WHERE labora9.\"ID\" = patien7.\"ID\")) AS \"count\"",
   "text": "THE DISTINCT COUNT OF id IN PatientWithoutDescription has PatientID id AND ALSO is of AbnormalCRPLaboratory"
  },
  "conquer_sem/thrombosis_prediction/1267": {
@@ -9096,7 +9096,7 @@
    "0",
    "0"
   ],
-  "sql": "WITH \"NormalAntiSMLaboratory\"(\"id\", \"id_2\") AS (SELECT DISTINCT labora23.\"ID\" AS \"Laboratory_ID\", labora23.\"Date\" AS \"Laboratory_Date\" FROM \"Laboratory\" AS labora23 WHERE (EXISTS (SELECT 1 WHERE labora23.\"SM\" IS NOT NULL AND labora23.\"SM\" = ?) OR EXISTS (SELECT 1 WHERE labora23.\"SM\" IS NOT NULL AND labora23.\"SM\" = ?))), \"NoThrombosis\"(\"id\") AS (SELECT DISTINCT examin26.\"rowid\" AS \"Examination\" FROM \"Examination\" AS examin26 WHERE EXISTS (SELECT 1 WHERE examin26.\"Thrombosis\" IS NOT NULL AND examin26.\"Thrombosis\" = ?)) SELECT (SELECT COUNT(DISTINCT patien27.\"ID\") FROM \"Patient\" AS patien27 WHERE (EXISTS (SELECT 1 FROM \"Laboratory\" AS labora28 JOIN \"NormalAntiSMLaboratory\" AS normal29 ON normal29.\"id\" = labora28.\"ID\" AND normal29.\"id_2\" = labora28.\"Date\" WHERE labora28.\"ID\" = patien27.\"ID\") AND EXISTS (SELECT 1 FROM \"Examination\" AS examin30 JOIN \"NoThrombosis\" AS nothro31 ON nothro31.\"id\" = examin30.\"rowid\" WHERE examin30.\"ID\" = patien27.\"ID\"))) AS \"count\"",
+  "sql": "WITH \"NormalAntiSMLaboratory\"(\"id\", \"id_2\") AS (SELECT labora23.\"ID\" AS \"Laboratory_ID\", labora23.\"Date\" AS \"Laboratory_Date\" FROM \"Laboratory\" AS labora23 WHERE (EXISTS (SELECT 1 WHERE labora23.\"SM\" IS NOT NULL AND labora23.\"SM\" = ?) OR EXISTS (SELECT 1 WHERE labora23.\"SM\" IS NOT NULL AND labora23.\"SM\" = ?))), \"NoThrombosis\"(\"id\") AS (SELECT examin26.\"rowid\" AS \"Examination\" FROM \"Examination\" AS examin26 WHERE EXISTS (SELECT 1 WHERE examin26.\"Thrombosis\" IS NOT NULL AND examin26.\"Thrombosis\" = ?)) SELECT (SELECT COUNT(DISTINCT patien27.\"ID\") FROM \"Patient\" AS patien27 WHERE (EXISTS (SELECT 1 FROM \"Laboratory\" AS labora28 JOIN \"NormalAntiSMLaboratory\" AS normal29 ON normal29.\"id\" = labora28.\"ID\" AND normal29.\"id_2\" = labora28.\"Date\" WHERE labora28.\"ID\" = patien27.\"ID\") AND EXISTS (SELECT 1 FROM \"Examination\" AS examin30 JOIN \"NoThrombosis\" AS nothro31 ON nothro31.\"id\" = examin30.\"rowid\" WHERE examin30.\"ID\" = patien27.\"ID\"))) AS \"count\"",
   "text": "THE DISTINCT COUNT OF id IN Patient has PatientID id AND ALSO is of NormalAntiSMLaboratory AND ALSO is of NoThrombosis"
  },
  "conquer_sem/toxicology/201": {
@@ -9106,7 +9106,7 @@
    "=",
    "100.0"
   ],
-  "sql": "WITH \"CarbonAtom\"(\"id\") AS (SELECT DISTINCT atom3.\"atom_id\" AS \"Atom\" FROM \"atom\" AS atom3 WHERE EXISTS (SELECT 1 WHERE atom3.\"element\" IS NOT NULL AND atom3.\"element\" = ?)), \"DoubleBond\"(\"id\") AS (SELECT DISTINCT bond6.\"bond_id\" AS \"Bond\" FROM \"bond\" AS bond6 WHERE EXISTS (SELECT 1 WHERE bond6.\"bond_type\" IS NOT NULL AND bond6.\"bond_type\" = ?)) SELECT (CAST(((SELECT COUNT(atom7.\"atom_id\") FROM \"atom\" AS atom7 JOIN \"CarbonAtom\" AS carbon8 ON carbon8.\"id\" = atom7.\"atom_id\" WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond9 JOIN \"DoubleBond\" AS double10 ON double10.\"id\" = bond9.\"bond_id\" WHERE bond9.\"molecule_id\" = atom7.\"molecule_id\" AND atom7.\"molecule_id\" IS NOT NULL)) * ?) AS REAL) / (SELECT COUNT(atom14.\"atom_id\") FROM \"atom\" AS atom14 WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond15 JOIN \"DoubleBond\" AS double16 ON double16.\"id\" = bond15.\"bond_id\" WHERE bond15.\"molecule_id\" = atom14.\"molecule_id\" AND atom14.\"molecule_id\" IS NOT NULL))) AS \"head\"",
+  "sql": "WITH \"CarbonAtom\"(\"id\") AS (SELECT atom3.\"atom_id\" AS \"Atom\" FROM \"atom\" AS atom3 WHERE EXISTS (SELECT 1 WHERE atom3.\"element\" IS NOT NULL AND atom3.\"element\" = ?)), \"DoubleBond\"(\"id\") AS (SELECT bond6.\"bond_id\" AS \"Bond\" FROM \"bond\" AS bond6 WHERE EXISTS (SELECT 1 WHERE bond6.\"bond_type\" IS NOT NULL AND bond6.\"bond_type\" = ?)) SELECT (CAST(((SELECT COUNT(atom7.\"atom_id\") FROM \"atom\" AS atom7 JOIN \"CarbonAtom\" AS carbon8 ON carbon8.\"id\" = atom7.\"atom_id\" WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond9 JOIN \"DoubleBond\" AS double10 ON double10.\"id\" = bond9.\"bond_id\" WHERE bond9.\"molecule_id\" = atom7.\"molecule_id\" AND atom7.\"molecule_id\" IS NOT NULL)) * ?) AS REAL) / (SELECT COUNT(atom14.\"atom_id\") FROM \"atom\" AS atom14 WHERE EXISTS (SELECT 1 FROM \"bond\" AS bond15 JOIN \"DoubleBond\" AS double16 ON double16.\"id\" = bond15.\"bond_id\" WHERE bond15.\"molecule_id\" = atom14.\"molecule_id\" AND atom14.\"molecule_id\" IS NOT NULL))) AS \"head\"",
   "text": "THE COUNT OF CarbonAtom [has Molecule is of DoubleBond] * 100.0 / THE COUNT OF Atom [has Molecule is of DoubleBond]"
  },
  "conquer_sem/toxicology/206": {
@@ -9123,7 +9123,7 @@
    "-",
    "1"
   ],
-  "sql": "WITH \"NonCarcinogenicMolecule\"(\"id\") AS (SELECT DISTINCT molecu47.\"molecule_id\" AS \"Molecule\" FROM \"molecule\" AS molecu47 WHERE EXISTS (SELECT 1 WHERE molecu47.\"label\" IS NOT NULL AND molecu47.\"label\" = ?)) SELECT atom44.\"element\" AS \"e\" FROM \"atom\" AS atom44, \"molecule\" AS molecu45 JOIN \"NonCarcinogenicMolecule\" AS noncar46 ON noncar46.\"id\" = molecu45.\"molecule_id\" WHERE atom44.\"molecule_id\" IS NOT NULL AND atom44.\"element\" IS NOT NULL AND atom44.\"molecule_id\" = molecu45.\"molecule_id\" GROUP BY atom44.\"element\" ORDER BY COUNT(atom44.\"atom_id\") ASC LIMIT ?",
+  "sql": "WITH \"NonCarcinogenicMolecule\"(\"id\") AS (SELECT molecu47.\"molecule_id\" AS \"Molecule\" FROM \"molecule\" AS molecu47 WHERE EXISTS (SELECT 1 WHERE molecu47.\"label\" IS NOT NULL AND molecu47.\"label\" = ?)) SELECT atom44.\"element\" AS \"e\" FROM \"atom\" AS atom44, \"molecule\" AS molecu45 JOIN \"NonCarcinogenicMolecule\" AS noncar46 ON noncar46.\"id\" = molecu45.\"molecule_id\" WHERE atom44.\"molecule_id\" IS NOT NULL AND atom44.\"element\" IS NOT NULL AND atom44.\"molecule_id\" = molecu45.\"molecule_id\" GROUP BY atom44.\"element\" ORDER BY COUNT(atom44.\"atom_id\") ASC LIMIT ?",
   "text": "LIST e FROM Atom a has NonCarcinogenicMolecule AND ALSO has AtomElement e AND ALSO THE COUNT OF a GROUPED BY e AS c ORDERED WITH c ASCENDING THE FIRST 1"
  },
  "conquer_sem/toxicology/215": {
@@ -9133,7 +9133,7 @@
    "i",
    "s"
   ],
-  "sql": "WITH \"SingleBond\"(\"id\") AS (SELECT DISTINCT bond34.\"bond_id\" AS \"Bond\" FROM \"bond\" AS bond34 WHERE EXISTS (SELECT 1 WHERE bond34.\"bond_type\" IS NOT NULL AND bond34.\"bond_type\" = ?)) SELECT (SELECT COUNT(atom35.\"atom_id\") FROM \"atom\" AS atom35 WHERE atom35.\"element\" IS NOT NULL AND (atom35.\"element\" = ? OR atom35.\"element\" = ?) AND EXISTS (SELECT 1 FROM \"bond\" AS bond36 JOIN \"SingleBond\" AS single37 ON single37.\"id\" = bond36.\"bond_id\" WHERE bond36.\"molecule_id\" = atom35.\"molecule_id\" AND atom35.\"molecule_id\" IS NOT NULL)) AS \"count\"",
+  "sql": "WITH \"SingleBond\"(\"id\") AS (SELECT bond34.\"bond_id\" AS \"Bond\" FROM \"bond\" AS bond34 WHERE EXISTS (SELECT 1 WHERE bond34.\"bond_type\" IS NOT NULL AND bond34.\"bond_type\" = ?)) SELECT (SELECT COUNT(atom35.\"atom_id\") FROM \"atom\" AS atom35 WHERE atom35.\"element\" IS NOT NULL AND (atom35.\"element\" = ? OR atom35.\"element\" = ?) AND EXISTS (SELECT 1 FROM \"bond\" AS bond36 JOIN \"SingleBond\" AS single37 ON single37.\"id\" = bond36.\"bond_id\" WHERE bond36.\"molecule_id\" = atom35.\"molecule_id\" AND atom35.\"molecule_id\" IS NOT NULL)) AS \"count\"",
   "text": "THE COUNT OF Atom [has AtomElement e WHERE e = 'i' OR e = 's'] [has Molecule is of SingleBond]"
  },
  "conquer_sem/toxicology/230": {
@@ -9157,7 +9157,7 @@
   "params": [
    "TR%_19"
   ],
-  "sql": "WITH \"Atom19\"(\"id\") AS (SELECT DISTINCT atom19.\"atom_id\" AS \"Atom\" FROM \"atom\" AS atom19 WHERE (atom19.\"atom_id\" LIKE ?)) SELECT (SELECT COUNT(connec23.\"atom_id2\") FROM \"atom\" AS atom21 JOIN \"Atom19\" AS atom1922 ON atom1922.\"id\" = atom21.\"atom_id\" JOIN \"connected\" AS connec23 ON connec23.\"atom_id\" = atom21.\"atom_id\") AS \"count\"",
+  "sql": "WITH \"Atom19\"(\"id\") AS (SELECT atom19.\"atom_id\" AS \"Atom\" FROM \"atom\" AS atom19 WHERE (atom19.\"atom_id\" LIKE ?)) SELECT (SELECT COUNT(connec23.\"atom_id2\") FROM \"atom\" AS atom21 JOIN \"Atom19\" AS atom1922 ON atom1922.\"id\" = atom21.\"atom_id\" JOIN \"connected\" AS connec23 ON connec23.\"atom_id\" = atom21.\"atom_id\") AS \"count\"",
   "text": "THE COUNT OF Atom19 is connected to Atom"
  },
  "conquer_sem/toxicology/243": {
