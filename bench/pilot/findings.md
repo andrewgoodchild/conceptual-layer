@@ -787,3 +787,36 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     measurement without its corpus is not a measurement.** Every quotation of these numbers in
     the repository now names the corpus and the command, and `test_inference.py` prints the
     per-database table so the spread is visible rather than averaged away.
+
+60. **Provable `DISTINCT` removal: correct, sound, and worth 2%.** The model knows something
+    a planner cannot: a block's rows are instances of the thing it ranges over, a join
+    multiplies only where a role is not functional, and an `exit` never does. So when every
+    `enter` is functional and the root's own identity is projected, no two rows can be equal
+    and `SELECT DISTINCT` is a sort for nothing. `lower_rules` marks every derivation-rule
+    body distinct because a fact population is a set, and **88 of the 94 derived concepts in
+    the eleven semantic models cannot produce a duplicate in the first place.**
+
+    Measured before building, which mattered twice. The first measurement said the rule fires
+    on **zero** of 685 corpus queries -- and the diagnosis was right: of 90 DISTINCT blocks,
+    53 are user-written `DISTINCT` over a value reached from a fanning-out root, where it is
+    doing exactly the work it was asked to do. The measurement had a hole, though: it walked
+    query blocks and never rule bodies, which is where every removable one lives.
+
+    | | |
+    |---|---|
+    | corpus queries whose SQL changed | 43 of 1186 |
+    | of those, rows identical | 42 |
+    | rows "moved" | 1 -- an `AVG` differing in the 14th decimal place |
+    | 88 CTE bodies, with DISTINCT | 0.946s |
+    | the same, without | 0.925s |
+
+    So it is **2.2% on the thing it directly affects**, and nothing measurable end to end on
+    BIRD-sized tables. Kept for the SQL being honest rather than for the speed, and this entry
+    exists so nobody cites it as an optimisation win.
+
+    Two things worth carrying away. The one "moved" answer was floating-point summation order:
+    removing DISTINCT changed the plan, which changed the order rows reached `AVG`. **`corpus.py
+    --rows` compares rows by exact equality, so any plan-affecting change shows phantom moves
+    on float aggregates.** And the first measurement's hole is the general lesson: a predicate
+    measured over the wrong population reports zero just as confidently as a predicate that is
+    wrong.

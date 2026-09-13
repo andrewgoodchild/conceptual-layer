@@ -74,6 +74,7 @@ class Emitter:
         self.functions = {f["id"]: f for f in model.get("functions", [])}
         ix = index or Index(model)
         self.roles, self.role_owner = ix.roles, ix.role_owner
+        self.is_functional = ix.is_functional
         self.alias_n = 0
         # Section 6.11: a derived concept has no table of its own; its population is a query.
         # It gets a virtual table in the mapping, rendered as a common table expression when
@@ -928,6 +929,38 @@ class Context:
 
     # -- rendering ---------------------------------------------------------
 
+    def duplicates_possible(self, block) -> bool:
+        """Can two rows of this block be equal? If not, DISTINCT is a sort for nothing.
+
+        The model answers this where a generic planner cannot. Rows of a block are instances
+        of the thing it ranges over, joined outwards; a join multiplies only where a role is
+        not functional, and an `exit` never does -- a fact has one player per role. So when
+        every `enter` is functional there is at most one row per instance of the root, and
+        when the root's own identity is projected, two rows differ wherever their instances do.
+
+        Conservative on purpose: one root, an entity type carrying identifying columns (a
+        value type at the root identifies nothing -- two employees may share a salary), and no
+        grouped calculation, which changes what a row is. Derivation rules are the case this
+        is for. `lower_rules` marks every rule body distinct because a fact population is a
+        set, and across the benchmark's eleven semantic models 88 of the 94 derived concepts
+        cannot produce a duplicate in the first place.
+        """
+        for st in block.get("steps", []):
+            if st["kind"] == "enter" and not self.em.is_functional(st["role"]):
+                return True
+        if any(isinstance(c.get("aggregation"), dict) for c in block.get("calculations", [])):
+            return True
+        reached = {st["to"] for st in block.get("steps", [])}
+        roots = [n for n in block.get("nodes", []) if n["id"] not in reached]
+        if len(roots) != 1:
+            return True
+        entry = self.em.concept_map.get(roots[0]["concept"])
+        if not entry or not entry.get("identifyingColumns"):
+            return True
+        return not any(p.get("source", {}).get("kind") == "node"
+                       and p["source"]["node"] == roots[0]["id"]
+                       for p in block.get("projections", []))
+
     def render(self, block) -> Tuple[str, list]:
         agg = block.get("_aggregate")
         select_items = []
@@ -970,7 +1003,8 @@ class Context:
 
         # Correlation with an enclosing block needs no clause of its own: the sub-block was
         # built with the outer anchors in scope, so it already references their aliases.
-        distinct = " DISTINCT" if block.get("distinct") and not agg else ""
+        distinct = (" DISTINCT" if block.get("distinct") and not agg
+                    and self.duplicates_possible(block) else "")
         sql = "SELECT%s %s" % (distinct, ", ".join(select_items))
         froms, joins = list(self.froms), list(self.joins)
         if not froms and joins:
