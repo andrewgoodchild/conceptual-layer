@@ -64,12 +64,10 @@ def truth(cat):
 def infer(conn, cat):
     """What the two rules propose, given no declarations at all."""
     blind = stripped(cat)
-    # the order the rules need rather than the order they were written in: keys, then the
-    # references that point at them, then the names that agree with neither
-    analysis = pop.analyse_keys(conn, blind)
-    keys = pop.apply_keys(analysis, blind, conn=conn)
-    analysis = pop.analyse(conn, blind)
-    pop.apply_references(analysis, blind)
+    # pop.recover is the pipeline reverse.py --infer-keys runs, called rather than restated
+    # so this measures what the tool does: keys (9b), then the references that point at them
+    # (9c). The names that agree with neither (rule 9) come last, in the deriver.
+    _, keys, _ = pop.recover(conn, blind)
     deriver = derive_mod.Deriver(blind, infer_undeclared_fks=True)
     deriver.infer_foreign_keys()
     pks = {t.casefold(): tuple(c.casefold() for c in cols) for t, cols, _ in keys}

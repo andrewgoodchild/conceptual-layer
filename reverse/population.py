@@ -409,14 +409,16 @@ def _unique(conn, tables, out: Analysis) -> None:
     and says nothing further. That matters for what follows, because the thing that makes a
     key a key is being the smallest such set.
     """
+    never_null_by_table: Dict[str, set] = {}
+    for f in out.of_kind("never-null"):
+        never_null_by_table.setdefault(f.table, set()).add(f.columns[0].casefold())
     for t in tables:
         if t.primary_key or t.is_view:
             continue
         n = out.row_counts.get(t.name, 0)
         if not n:
             continue
-        never_null = {f.columns[0].casefold() for f in out.of_kind("never-null")
-                      if f.table == t.name}
+        never_null = never_null_by_table.get(t.name, set())
         usable = [c for c in t.columns
                   if not c.nullable or c.name.casefold() in never_null]
         card = _cardinalities(conn, t, usable)
@@ -425,6 +427,15 @@ def _unique(conn, tables, out: Analysis) -> None:
 
         minimal: List[Tuple[str, ...]] = [(c,) for c in card if card[c] == n]
         rest = sorted((c for c in card if card[c] < n), key=lambda c: -card[c])
+        # The cardinality prune below skips a combination without asking the database, but it
+        # still has to *reach* it: a 128-column table of low-cardinality columns enumerated
+        # 288,000 tuples to issue no query at all. A column that cannot reach the row count
+        # even beside the largest cardinalities in the table is in no unique combination of
+        # this arity, so drop it before the enumeration rather than inside it.
+        ceiling = 1
+        for v in sorted(card[c] for c in rest)[-(MAX_KEY_ARITY - 1):]:
+            ceiling *= v
+        rest = [c for c in rest if card[c] * ceiling >= n]
         asked = 0
         for k in range(2, MAX_KEY_ARITY + 1):
             if asked >= MAX_KEY_QUERIES or len(rest) < k:
@@ -488,17 +499,15 @@ def _distinct_rows(conn, table, cols) -> int:
         return -1
 
 
-_KEY_SUFFIXES = ("id", "_id", "no", "_no", "nr", "_nr", "code", "_code", "key", "_key")
-
-
 def _looks_like_a_reference(column: str) -> bool:
     """Is this column *spelled* like an identifier? `id` on its own counts -- it is the
     commonest primary key name there is, and requiring something before the suffix meant a
     column called exactly `id` scored nothing at all (WWE, six tables)."""
+    from derive import KEY_SUFFIXES              # one vocabulary, defined where naming lives
     low = column.casefold()
     return (low in _BARE_KEY_NAMES
             or any(low.startswith(p) for p in _KEY_PREFIXES)
-            or any(low.endswith(sfx) and len(low) > len(sfx) for sfx in _KEY_SUFFIXES))
+            or any(low.endswith(sfx) and len(low) > len(sfx) for sfx in KEY_SUFFIXES))
 
 
 # `id_bioguide`, `id_govtrack`: the same convention written the other way round.
@@ -818,26 +827,30 @@ def apply_keys(analysis: Analysis, catalog, tables=None, conn=None) -> List[tupl
     here costs one table and a bad guess costs the schema.
     """
     applied = []
-    by_table = {t.name: t for t in (tables or catalog.tables)}
+    live = list(tables or catalog.tables)
     # what the schema calls its tables: a column whose name points at one of *them* is a
     # reference, whatever the population says about its uniqueness
     from derive import singular, words                             # noqa: PLC0415
-    elsewhere = {" ".join(w.casefold() for w in words(singular(n))) for n in by_table}
+    elsewhere = {" ".join(w.casefold() for w in words(singular(t.name))) for t in live}
     unique_by_table: Dict[str, list] = {}
-    for g in analysis.of_kind("unique"):
-        unique_by_table.setdefault(g.table, []).append(g)
+    never_null_by_table: Dict[str, set] = {}
+    for g in analysis.findings:          # indexed once: both were rescanned per table
+        if g.kind == "unique":
+            unique_by_table.setdefault(g.table, []).append(g)
+        elif g.kind == "never-null":
+            never_null_by_table.setdefault(g.table, set()).add(g.columns[0])
     # over tables rather than over findings: a table whose every column repeats has no unique
     # finding at all, and that is exactly the table the association fallback below is for.
     # Iterating findings made the fallback unreachable for it (IPL's ball_by_ball, four
     # columns none of which is unique alone).
-    for t in (tables or catalog.tables):
+    for t in live:
         if t.primary_key or t.is_view:
             continue
         rows = analysis.row_counts.get(t.name, 0)
         if not rows:
             continue
         candidates = unique_by_table.get(t.name, [])
-        never_null = {g.columns[0] for g in analysis.of_kind("never-null") if g.table == t.name}
+        never_null = never_null_by_table.get(t.name, set())
         scored = []
         for g in candidates:
             cols = [c for c in t.columns if c.name in g.columns]
@@ -849,8 +862,10 @@ def apply_keys(analysis: Analysis, catalog, tables=None, conn=None) -> List[tupl
             # Bird's significance rule guards a constraint inferred from the data *alone*.
             # A column named after its own table is not that: the name makes the claim and
             # the population is only asked not to refute it, which an eight-row lookup table
-            # does as well as a large one. Everything weaker still needs the population.
-            if score < NAMED_FOR_ITS_TABLE and not g.significant:
+            # does as well as a large one. Anything weaker is not taken at all -- the choice
+            # below never gets past NAMED_FOR_ITS_TABLE -- so significance is not consulted
+            # a second time here.
+            if score < NAMED_FOR_ITS_TABLE:
                 continue
             scored.append((score, g.columns, g.evidence))
         scored.sort(key=lambda x: (-x[0], len(x[1]), x[1]))
@@ -890,8 +905,7 @@ def apply_keys(analysis: Analysis, catalog, tables=None, conn=None) -> List[tupl
         applied.append((t.name, list(best[1]), best[2]))
 
     if conn is not None:
-        applied += _keys_that_are_referenced(conn, analysis, tables or catalog.tables,
-                                             unique_by_table)
+        applied += _keys_that_are_referenced(conn, analysis, live, unique_by_table)
     return applied
 
 
@@ -974,7 +988,8 @@ def _key_score(table, columns: Sequence[str], elsewhere=frozenset(),
     same signal in the other direction to find foreign keys.
     """
     from derive import singular, strip_key_suffix, words          # noqa: PLC0415
-    own = {w.casefold() for w in words(singular(table.name))}
+    own_name = " ".join(w.casefold() for w in words(singular(table.name)))
+    own = set(own_name.split())
     score = 0
     if len(columns) > 1:
         # Two shapes say "this is the key" about a composite, and the evidence is the shape
@@ -1007,7 +1022,7 @@ def _key_score(table, columns: Sequence[str], elsewhere=frozenset(),
     if not _looks_like_a_reference(col):
         return 0                                      # not spelled like an identifier at all
     score += 2
-    others = {e for e in elsewhere if e != " ".join(w.casefold() for w in words(singular(table.name)))}
+    others = elsewhere - {own_name}
     if not stem:
         score += 2                                    # bare `id`
     elif joined in others or singular(joined) in others:
@@ -1023,8 +1038,7 @@ def _key_score(table, columns: Sequence[str], elsewhere=frozenset(),
         score += 2                                    # a natural key: `collisions.case_id`
     if table.columns and table.columns[0].name == col:
         score += 1
-    kind = (getattr(table.columns[[c.name for c in table.columns].index(col)],
-                    "data_type", "") or "").casefold()
+    kind = (table.column(col).data_type or "").casefold()
     if "int" in kind:
         score += 1
     return score
@@ -1061,6 +1075,24 @@ def apply_references(analysis: Analysis, catalog, tables=None) -> List[tuple]:
             ref_columns=list(f.target_columns or target.primary_key)))
         applied.append((f.table, list(f.columns), f.target_table, f.score, f.signals))
     return applied
+
+
+def recover(conn: sqlite3.Connection, catalog, tables=None,
+            ignore_names: bool = False) -> Tuple[Analysis, List[tuple], List[tuple]]:
+    """Rules 9b and 9c: recover the keys a catalogue does not declare, then the references
+    that point at them. Returns `(analysis, keys, references)`.
+
+    The order is the whole of the subtlety -- a foreign key points *at a key*, so the
+    inclusion search has nothing to aim at until rule 9b has run -- and it was written out
+    twice, once here and once in the harness that measures it. Two copies of an order is two
+    chances to measure something the tool does not do, so both callers use this.
+    """
+    keys = apply_keys(analyse_keys(conn, catalog, tables), catalog, tables=tables, conn=conn)
+    # analyse() runs the key pass again on purpose: the catalogue now declares what rule 9b
+    # found, so the inclusion search can aim at it, and the keyed tables skip the unique
+    # search the second time round.
+    analysis = analyse(conn, catalog, tables, ignore_names=ignore_names)
+    return analysis, keys, apply_references(analysis, catalog, tables)
 
 
 def apply_column_types(analysis: Analysis, model: dict, report) -> None:

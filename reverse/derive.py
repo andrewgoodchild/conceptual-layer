@@ -95,7 +95,17 @@ def strip_prefix(column: str, table: str) -> str:
     return column
 
 
+# The spellings a column uses when it holds an identifier, for anything asking "is this name
+# an identifier's name" -- `population.py` scores candidate keys and references with it. The
+# underscore forms (`_id`, `_code`) need no entry of their own: a suffix test on the bare word
+# already matches them.
+KEY_SUFFIXES = ("id", "no", "nr", "code", "key")
+
+
 def strip_key_suffix(column: str) -> str:
+    # Deliberately narrower than KEY_SUFFIXES: this one *renames*, and a bare `code` or `key`
+    # is usually the value itself (`barcode`, `sortkey`), not a suffix on something else.
+    # `_name` is here for the same reason in reverse -- it is a suffix worth losing in a name.
     for suffix in ("_id", "_no", "_nr", "_code", "_key", "_name", "id", "no", "nr"):
         low = column.casefold()
         if low.endswith(suffix) and len(low) > len(suffix):
