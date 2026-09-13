@@ -65,7 +65,7 @@ join Regions r on r.RegionID = t.RegionID where r.RegionDescription = 'Eastern'
 === Employees who report to employee 2
 --- conquer
 LIST eid, lname FROM Employee has EmployeeId eid AND ALSO has EmployeeLastName lname
-    AND ALSO has Employee has EmployeeId: 2
+    AND ALSO reports to Employee has EmployeeId: 2
 --- sql
 select e.EmployeeID, e.LastName from Employees e where e.ReportsTo = 2
 

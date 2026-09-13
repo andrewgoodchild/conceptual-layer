@@ -24,7 +24,7 @@ conquer/       ConQuer-92 -> SQL, a runner, --explain and --normalise
 render/        CCM -> an ORM 2 diagram in the browser
 examples/      Chinook and Northwind, end to end, checked against reference SQL
 bench/         the measurements: BIRD head-to-head, Spider 2.0 trial, and the tooling
-reference/   primary sources and transcriptions -- evidence, never instructions
+reference/     primary sources and transcriptions -- evidence, never instructions
 ```
 
 Pure standard library for everything on the main path. `jsonschema` is needed only by the
@@ -34,9 +34,9 @@ catalogue from a live server rather than a SQLite file.
 ## Running it
 
 ```sh
-./run-tests.sh          # the whole suite: 1383 assertions, no network, about a minute
+./run-tests.sh          # the whole suite: 1386 assertions, no network, about a minute
 ./examples/run.sh       # Chinook + Northwind: derive, validate, render, query
-./reference/fetch.sh  # the report PDF and the ORM 2 schema (not redistributed here)
+./reference/fetch.sh    # the report PDF and the ORM 2 schema (not redistributed here)
 ./bench/fetch.sh        # BIRD mini-dev: 500 questions, 11 databases, 800 MB
 ./bench/run.sh          # derive the benchmark models and score the two arms
 ```

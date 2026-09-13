@@ -46,6 +46,7 @@ import random
 import sqlite3
 import sys
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -615,7 +616,9 @@ def main(argv=None):
         label = law.__name__[4:]
         if args.only and args.only.lower() not in label.lower():
             continue
-        rng = random.Random(args.seed + hash(label) % 10000)
+        # crc32, not hash(): PYTHONHASHSEED is random per process, so hash(label) made
+        # every run draw a different set of queries -- a printed seed reproduced nothing.
+        rng = random.Random(args.seed + zlib.crc32(label.encode()) % 10000)
         for _ in range(args.cases):
             try:
                 got = law(s, run, rng)

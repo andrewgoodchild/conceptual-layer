@@ -5,6 +5,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 out=${1:-$here/out}
+xsd="$root/reference/orm-metamodel/ORM2Core.xsd"
 
 [ -d "$here/db" ] || "$here/fetch.sh"
 mkdir -p "$out"
@@ -19,14 +20,15 @@ for pair in chinook:Chinook northwind:Northwind; do
   python3 "$root/reverse/reverse.py" "$db" -o "$out" -n "$name"
   python3 "$root/core/validate.py" "$out/$name.ccm.json"
 
-  if command -v xmllint >/dev/null 2>&1; then
+  # The XSD is NORMA's and is fetched rather than redistributed, so a clone may not have it.
+  if [ -f "$xsd" ] && command -v xmllint >/dev/null 2>&1; then
     python3 -c "
 import sys, xml.etree.ElementTree as ET
 ORM='http://schemas.neumont.edu/ORM/2006-04/ORMCore'
 ET.register_namespace('orm', ORM)
 r = ET.parse('$out/$name.orm').getroot()
 open('$out/$name-model.xml','wb').write(ET.tostring(r.find('{%s}ORMModel' % ORM), encoding='utf-8'))"
-    xmllint --noout --schema "$root/reference/orm-metamodel/ORM2Core.xsd" "$out/$name-model.xml"
+    xmllint --noout --schema "$xsd" "$out/$name-model.xml"
   fi
   # The schema types ids as xs:ID and refs as xs:IDREF, but libxml2 does not resolve IDREFs
   # in schema mode -- and even when it does, IDREF cannot check that a reference points at

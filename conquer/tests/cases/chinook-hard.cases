@@ -58,8 +58,8 @@ where not exists (
 
 === two-level chain: employees whose manager has no manager
 --- conquer
-LIST lname FROM Employee has EmployeeLastName lname AND ALSO has Employee m
-    WHERE NOT SOME Employee: !m has Employee
+LIST lname FROM Employee has EmployeeLastName lname AND ALSO reports to Employee m
+    WHERE NOT SOME Employee: !m reports to Employee
 --- sql
 select e.LastName from Employee e
 join Employee mgr on mgr.EmployeeId = e.ReportsTo
