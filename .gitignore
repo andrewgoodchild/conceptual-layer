@@ -13,7 +13,6 @@ bench/models/
 reverse/tests/*.sqlite
 reverse/tests/scenarios/*.sqlite
 reverse/tests/.work/
-conquer/tests/.work/
 .work/
 
 .claude/

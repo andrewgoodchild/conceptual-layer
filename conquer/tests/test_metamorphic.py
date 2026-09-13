@@ -49,6 +49,8 @@ import time
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# run-tests.sh builds the fixture in the repository root, not beside the tests
+WORK = os.path.join(HERE, "..", "..", ".work")
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "core"))
 
@@ -595,8 +597,8 @@ def draw_two_filters(s, rng, tries=10):
 
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("--model", required=True)
-    p.add_argument("--db", required=True)
+    p.add_argument("--model", default=os.path.join(WORK, "company.ccm.json"))
+    p.add_argument("--db", default=os.path.join(WORK, "company.sqlite"))
     p.add_argument("--cases", type=int, default=40, help="draws per law")
     p.add_argument("--timeout", type=float, default=TIMEOUT,
                    help="seconds one generated query may run before it is abandoned")

@@ -15,6 +15,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# run-tests.sh builds the fixture in the repository root, not beside the tests
+WORK = os.path.join(HERE, "..", "..", ".work")
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
@@ -50,7 +52,7 @@ QUERIES = [
 
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default=os.path.join(HERE, ".work", "company.ccm.json"))
+    p.add_argument("--model", default=os.path.join(WORK, "company.ccm.json"))
     args = p.parse_args(argv)
     if not os.path.exists(args.model):
         print("fixture missing: run ./run-tests.sh first")

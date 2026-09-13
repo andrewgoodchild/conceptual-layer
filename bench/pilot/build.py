@@ -92,14 +92,19 @@ def main(argv=None):
     import argparse
     p = argparse.ArgumentParser()
     p.add_argument("--arm", action="append", help="build only this arm (repeatable); leaves the rest alone")
-    p.add_argument("--fresh", action="store_true", help="wipe work/ first. Destroys every answer file.")
+    p.add_argument("--fresh", action="store_true",
+                   help="wipe the arms being built first -- every arm, unless --arm names "
+                        "some. Destroys their answer files, which are evidence.")
     args = p.parse_args(argv)
     qs = json.load(open(os.path.join(HERE, "questions.json")))
     work = os.path.join(HERE, "work")
-    if args.fresh:
-        shutil.rmtree(work, ignore_errors=True)
     arms = {a: ARMS[a] for a in (args.arm or ARMS)}
-    made = []
+    if args.fresh:
+        # Only the arms asked for: --fresh used to wipe work/ whole, so `--fresh --arm direct`
+        # destroyed 198 answer files while --arm's help promised it left the rest alone.
+        for arm in arms:
+            shutil.rmtree(os.path.join(work, arm), ignore_errors=True)
+    made, left = [], []
     for arm, spec in arms.items():
         spec = spec if isinstance(spec, dict) else {"materials": spec}
         wants = spec["materials"]
@@ -107,23 +112,29 @@ def main(argv=None):
             mine = [q for q in qs if q["db_id"] == db]
             d = os.path.join(work, arm, db)
             os.makedirs(d, exist_ok=True)
-            # The scaffolding is rebuilt every time and the answers are never touched. It
-            # used to skip an arm whose directory existed, which meant the only way to get a
-            # fresh `try` was `--fresh`, and `--fresh` destroys every answer file. The two
-            # are separable: everything below is derived from `questions.json` and
-            # `material/`, and `answers.json` is the one thing that is not.
-            # questions, stripped of the gold SQL and of the difficulty label
-            json.dump([dict({"question_id": q["question_id"], "question": q["question"]},
-                            **({"evidence": q["evidence"]} if spec.get("evidence", True) else {}))
-                       for q in mine],
-                      open(os.path.join(d, "questions.json"), "w"), indent=1)
-            for w in wants:
-                src = {"ddl": "%s.ddl.sql" % db, "schema": "%s.schema.txt" % db,
-                       "forml": "%s.forml.md" % db, "forml_full": "%s.forml-full.md" % db,
-                       "schema_sem": "%s.schema-sem.txt" % db,
-                       "forml_sem": "%s.forml-sem.md" % db,
-                       "primer": "conquer-primer.md"}[w]
-                shutil.copy(os.path.join(MAT, src), os.path.join(d, src))
+            # `try` is rebuilt every time: it is a script, and the only way to get a fresh one
+            # used to be --fresh, which destroys answers. Everything else here is an *input*,
+            # and an arm that has already answered must keep the inputs it answered against --
+            # rewriting `questions.json`, the materials, or a `draft.json` built from another
+            # arm's answers would leave the recorded answers attributed to a prompt nobody saw.
+            answers = os.path.join(d, "answers.json")
+            answered = os.path.exists(answers) and bool(json.load(open(answers)))
+            if answered:
+                left.append((arm, db))
+            else:
+                # questions, stripped of the gold SQL and of the difficulty label
+                json.dump([dict({"question_id": q["question_id"], "question": q["question"]},
+                                **({"evidence": q["evidence"]} if spec.get("evidence", True)
+                                   else {}))
+                           for q in mine],
+                          open(os.path.join(d, "questions.json"), "w"), indent=1)
+                for w in wants:
+                    src = {"ddl": "%s.ddl.sql" % db, "schema": "%s.schema.txt" % db,
+                           "forml": "%s.forml.md" % db, "forml_full": "%s.forml-full.md" % db,
+                           "schema_sem": "%s.schema-sem.txt" % db,
+                           "forml_sem": "%s.forml-sem.md" % db,
+                           "primer": "conquer-primer.md"}[w]
+                    shutil.copy(os.path.join(MAT, src), os.path.join(d, src))
             dbfile = os.path.join(DBS, db, db + ".sqlite")
             script = TRY_CQ if arm.startswith("conquer") else TRY_SQL
             if spec.get("log"):
@@ -144,10 +155,10 @@ def main(argv=None):
                 lb = LOOKUP.split("\n", 1)
                 open(os.path.join(d, "lookup"), "w").write(lb[0] + "\n" + lenv + lb[1])
                 os.chmod(os.path.join(d, "lookup"), 0o755)
-            if spec.get("draft"):
+            if spec.get("draft") and not answered:
                 shutil.copy(os.path.join(work, spec["draft"], db, "answers.json"),
                             os.path.join(d, "draft.json"))
-            if spec.get("candidates"):
+            if spec.get("candidates") and not answered:
                 cands = {}
                 for i, a in enumerate(spec["candidates"], 1):
                     for x in json.load(open(os.path.join(work, a, db, "answers.json"))):
@@ -160,7 +171,10 @@ def main(argv=None):
             made.append((arm, db, len(mine)))
     for arm in arms:
         n = sum(c for a, _, c in made if a == arm)
-        print("%-10s %2d batches, %3d questions" % (arm, sum(1 for a, _, _ in made if a == arm), n))
+        kept = sum(1 for a, _ in left if a == arm)
+        print("%-10s %2d batches, %3d questions%s"
+              % (arm, sum(1 for a, _, _ in made if a == arm), n,
+                 ", %d already answered (inputs left as they were)" % kept if kept else ""))
 
 
 if __name__ == "__main__":

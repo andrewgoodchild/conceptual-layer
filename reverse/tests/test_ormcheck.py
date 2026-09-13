@@ -160,13 +160,15 @@ def build_model(workdir):
         with open(os.path.join(HERE, "company.sql")) as fh:
             conn.executescript(fh.read())
     # Not check=True: reverse.py exits non-zero when the report has blockers, and this
-    # fixture has one. What matters here is that the .orm was written.
-    subprocess.run([sys.executable, os.path.join(ROOT, "reverse", "reverse.py"),
-                    db, "-o", workdir, "-n", "company"],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    # fixture has one. What matters here is that the .orm was written -- but keep the output,
+    # because if it crashed instead, that output is the only thing that says why.
+    run = subprocess.run([sys.executable, os.path.join(ROOT, "reverse", "reverse.py"),
+                          db, "-o", workdir, "-n", "company"],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     path = os.path.join(workdir, "company.orm")
     if not os.path.exists(path):
-        raise SystemExit("could not build the fixture model at %s" % path)
+        raise SystemExit("could not build the fixture model at %s\n%s"
+                         % (path, run.stdout.decode("utf-8", "replace")))
     return path
 
 

@@ -21,6 +21,10 @@ for db in "$dbs"/*/; do
           --infer-fks --infer-domains || true
 done
 
+# The semantic-layer arms read a merged model, not the base one. Rebuilt from the tracked
+# fragments here so a clone can reproduce those arms too.
+"$root/bench/pilot/semantic/build.sh" || echo "semantic models not rebuilt (see the output above)"
+
 for cases in california toxicology; do
   echo
   echo "=== $cases ==="

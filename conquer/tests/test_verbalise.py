@@ -20,6 +20,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# run-tests.sh builds the fixture in the repository root, not beside the tests
+WORK = os.path.join(HERE, "..", "..", ".work")
 sys.path.insert(0, os.path.join(HERE, ".."))
 
 import parser as parser_mod      # noqa: E402
@@ -251,7 +253,7 @@ def check(interp, expect):
 
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default=os.path.join(HERE, ".work", "company.ccm.json"))
+    p.add_argument("--model", default=os.path.join(WORK, "company.ccm.json"))
     p.add_argument("--only")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)

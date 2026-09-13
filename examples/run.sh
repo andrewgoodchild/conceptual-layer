@@ -21,7 +21,12 @@ for pair in chinook:Chinook northwind:Northwind; do
   python3 "$root/core/validate.py" "$out/$name.ccm.json"
 
   # The XSD is NORMA's and is fetched rather than redistributed, so a clone may not have it.
-  if [ -f "$xsd" ] && command -v xmllint >/dev/null 2>&1; then
+  # Say so when skipping: a validation that silently does not run reads as one that passed.
+  if ! [ -f "$xsd" ]; then
+    echo "ORM2Core.xsd not here: skipping .orm schema validation (./reference/fetch.sh gets it)"
+  elif ! command -v xmllint >/dev/null 2>&1; then
+    echo "xmllint not found: skipping .orm schema validation"
+  else
     python3 -c "
 import sys, xml.etree.ElementTree as ET
 ORM='http://schemas.neumont.edu/ORM/2006-04/ORMCore'
