@@ -46,7 +46,14 @@ CREATE TABLE review (review_id INTEGER PRIMARY KEY, album_id INTEGER,
 -- range whose two ends are ordered and two numbers that are ordered only by accident
 CREATE TABLE contract (contract_id INTEGER PRIMARY KEY, kind TEXT NOT NULL,
                        artist_id INTEGER, venue_id INTEGER,
-                       runs_from DATE, runs_to DATE, seats INTEGER, fee INTEGER);
+                       runs_from DATE, runs_to DATE, seats INTEGER, margin INTEGER,
+                       fee INTEGER);
+-- three text columns that are not a concatenation of each other, which SQLite's coercion
+-- rules used to say they were
+CREATE TABLE person_name (person_id INTEGER PRIMARY KEY, given TEXT, family TEXT, nick TEXT);
+-- a reporting line: never points at itself, never goes round
+CREATE TABLE staff (staff_id INTEGER PRIMARY KEY, staff_name TEXT,
+                    reports_to INTEGER REFERENCES staff(staff_id));
 """
 
 
@@ -79,11 +86,15 @@ def build(path):
                      [(i, i if i <= 30 else 500 + i) for i in range(1, 41)])
     # a recording contract names an artist, a residency names a venue, and never both; the
     # dates are a real range; seats is always below fee, which is a coincidence of units
-    conn.executemany("INSERT INTO contract VALUES (?,?,?,?,?,?,?,?)",
+    conn.executemany("INSERT INTO contract VALUES (?,?,?,?,?,?,?,?,?)",
                      [(i, "recording" if i % 2 else "residency",
                        i if i % 2 else None, None if i % 2 else i,
                        "2024-01-%02d" % (i % 28 + 1), "2024-06-%02d" % (i % 28 + 1),
-                       100 + i, 10000 + i) for i in range(1, 81)])
+                       100 + i, 7 * i, 100 + i + 7 * i) for i in range(1, 81)])
+    conn.executemany("INSERT INTO person_name VALUES (?,?,?,?)",
+                     [(i, "G%d" % i, "F%d" % i, "N%d" % i) for i in range(1, 81)])
+    conn.executemany("INSERT INTO staff VALUES (?,?,?)",
+                     [(i, "s%d" % i, None if i <= 3 else i // 3) for i in range(1, 81)])
     conn.commit()
     return conn
 
@@ -114,6 +125,22 @@ def constraint_cases(a):
     yield ("two numbers ordered by coincidence are not proposed",
            ("seats", "fee") not in cmps and ("fee", "seats") not in cmps,
            "seats/fee: %s" % ("not proposed" if ("seats", "fee") not in cmps else "PROPOSED"))
+
+    comp = {(f.table, f.columns[0], f.values[0]) for f in a.of_kind("computed")}
+    yield ("a stored computation is found, and is a derivation rule waiting to happen",
+           ("contract", "fee", "seats + margin") in comp,
+           "contract.fee = seats + margin; %d formula(s) found" % len(comp))
+
+    # SQLite coerces text to 0 in arithmetic, so `ABS('a' - ('b' || 'c'))` is 0 and every
+    # concatenation of anything looks like an identity. That found 67 formulas on one schema.
+    yield ("text is compared as text, not coerced to zero",
+           not [c for c in comp if c[0] == "person_name"],
+           "person_name proposes %d" % len([c for c in comp if c[0] == "person_name"]))
+
+    rings = {(f.table, f.columns[0]): f.values for f in a.of_kind("ring")}
+    yield ("a self-reference that never loops or cycles is a ring constraint",
+           rings.get(("staff", "reports_to")) == ["irreflexive", "acyclic"],
+           "staff.reports_to: %s" % (rings.get(("staff", "reports_to")) or "nothing"))
 
     yield ("a table below the threshold proposes neither",
            not [f for f in a.of_kind("exclusion") + a.of_kind("comparison") if f.table == "tiny"],

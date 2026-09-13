@@ -143,6 +143,12 @@ def main(argv=None):
                         "(reverse/tests/test_inference.py, which names its corpus because the "
                         "rates move with naming convention); each one is reported as the "
                         "guess it is. SQLite only.")
+    p.add_argument("--infer-mandatory", action="store_true",
+                   help="read the data and make a role mandatory where its column is declared "
+                        "nullable and is never null (rule 9a, Bird's 3.9-a). Mined since the "
+                        "beginning and never applied: the report said the role *may* be "
+                        "mandatory and stopped there. Only where the population is "
+                        "significant; each one is reported. SQLite only")
     p.add_argument("--infer-domains", action="store_true",
                    help="read the data and put the value domains it supports on the value "
                         "types: a column holding a handful of distinct values over a large "
@@ -188,8 +194,9 @@ def main(argv=None):
         p.error("--infer-keys needs a SQLite file; it reads the data, not just the catalog")
 
     name = args.name or default_name
-    analysis, keys, refs = None, [], []
-    reads_data = args.analyse_data or args.infer_domains or args.infer_keys
+    analysis, keys, refs, mandatory = None, [], [], []
+    reads_data = (args.analyse_data or args.infer_domains or args.infer_keys
+                  or args.infer_mandatory)
     if reads_data:
         import sqlite3
         import population as population_mod
@@ -207,6 +214,8 @@ def main(argv=None):
                 data_conn, cat, ignore_names=args.ignore_names)
         else:
             analysis = population_mod.analyse(data_conn, cat, ignore_names=args.ignore_names)
+        if args.infer_mandatory:
+            mandatory = population_mod.apply_mandatory(analysis, cat)
 
     model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks)
     for table, cols, target, score, signals in refs:
@@ -220,6 +229,14 @@ def main(argv=None):
                                           for x in signals)),
                       "Confirm it. Containment is not reference, and a wrong join answers a "
                       "different question without saying so.")
+    for table, col, evidence in mandatory:
+        report.refine("rule 9a", "population", "%s.%s" % (table, col),
+                      "Declared nullable and never null in %s, so the role is mandatory in "
+                      "this draft. Applied because --infer-mandatory asked for it; Bird's "
+                      "Step 9 (3.9-a) mines it and nothing used to apply it." % evidence,
+                      "Confirm it. A single later insert with this column empty refutes it, "
+                      "and a mandatory role that is wrong rejects data the business accepts.")
+
     for table, cols, evidence in keys:
         report.refine("rule 9b", "population", "%s (%s)" % (table, ", ".join(cols)),
                       "No primary key is declared, and %s has no duplicate values (%s) and "

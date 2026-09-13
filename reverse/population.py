@@ -70,7 +70,8 @@ DOMAIN_MAX_LENGTH = 120
 class Finding:
     """One constraint the data supports, with the evidence it rests on."""
     kind: str            # never-null | unique | inclusion | inclusion-1to1 | violated |
-                         # value-domain | junk | column-type | exclusion | comparison
+                         # value-domain | junk | column-type | exclusion | comparison |
+                         # computed | ring
     table: str
     columns: List[str]
     rows: int                       # the population it was drawn from
@@ -159,6 +160,8 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
     _undeclared_types(conn, live, out)
     _exclusions(conn, live, out)
     _comparisons(conn, live, out)
+    _computed(conn, live, out)
+    _rings(conn, live, out)
     return out
 
 
@@ -395,6 +398,136 @@ def _comparable(column) -> Optional[str]:
     if any(k in kind for k in ("int", "real", "double", "float", "numeric", "decimal")):
         return "numeric"
     return None
+
+
+# How many candidate formulas may be asked of one table. The search is quadratic in the
+# comparable columns and most tables have none that fit, so this bounds the worst case rather
+# than the common one.
+MAX_FORMULA_QUERIES = 120
+
+
+def _computed(conn, tables, out: Analysis) -> None:
+    """A column whose value is a formula over other columns of the same row.
+
+    `total = quantity * price`, `full_name = given || ' ' || family`. ORM's answer to a stored
+    computation is a *derivation rule*: the fact is derived, not asserted, and a model that
+    says so tells a query author where the number comes from and stops two columns drifting
+    apart. Nothing in the catalogue records it.
+
+    This is the rule that attacks what the benchmark measured. Definitions written down are
+    worth eight points to a query writer (bench/README.md, the semantic-layer round); a
+    derived column is a definition the database already contains and the schema forgets to
+    mention.
+    """
+    for t in tables:
+        n = out.row_counts.get(t.name, 0)
+        if n < MIN_ROWS:
+            continue
+        nums = [c for c in t.columns
+                if not t.is_key(c.name) and t.fk_for(c.name) is None
+                and _comparable(c) == "numeric"]
+        texts = [c for c in t.columns
+                 if not t.is_key(c.name) and t.fk_for(c.name) is None
+                 and any(k in (c.data_type or "").casefold()
+                         for k in ("char", "text", "clob", "string"))]
+        asked = 0
+        for target in nums:
+            others = [c for c in nums if c.name != target.name]
+            for i, a in enumerate(others):
+                for b in others[i + 1:]:
+                    for op in ("*", "+", "-"):
+                        if asked >= MAX_FORMULA_QUERIES:
+                            break
+                        asked += 1
+                        if _holds(conn, t, target.name,
+                                  "%s %s %s" % (_q([a.name]), op, _q([b.name])), True):
+                            out.findings.append(Finding(
+                                "computed", t.name, [target.name, a.name, b.name], n,
+                                values=["%s %s %s" % (a.name, op, b.name)]))
+        for target in texts:
+            others = [c for c in texts if c.name != target.name]
+            for i, a in enumerate(others):
+                for b in others:
+                    if a.name == b.name or asked >= MAX_FORMULA_QUERIES:
+                        continue
+                    for sep in ("' '", "''"):
+                        asked += 1
+                        expr = "%s || %s || %s" % (_q([a.name]), sep, _q([b.name]))
+                        if _holds(conn, t, target.name, expr, False):
+                            out.findings.append(Finding(
+                                "computed", t.name, [target.name, a.name, b.name], n,
+                                values=["%s || %s || %s" % (a.name, sep, b.name)]))
+                            break
+
+
+# Checked on this many rows first. A formula that is going to fail fails almost at once, and
+# the full scan is only worth paying for a candidate that survives: card_games' `foreign_data`
+# is 229,186 rows and the unsampled search took 108 seconds on one database.
+FORMULA_SAMPLE = 500
+
+
+def _holds(conn, table, target: str, expr: str, numeric: bool) -> bool:
+    """Is `target` equal to `expr` in every row where both are present?
+
+    `numeric` picks the comparison, and it has to be told rather than discovered: SQLite
+    coerces text to 0 in arithmetic, so `ABS('G1' - ('F1' || ' ' || 'G1 F1'))` is 0 and every
+    concatenation of anything looked like an identity. Sixty-seven of them on one schema.
+    """
+    test = ("ABS(%s - (%s)) > 1e-9" if numeric else "%s <> (%s)") % (_q([target]), expr)
+    where = "%s IS NOT NULL AND (%s) IS NOT NULL" % (_q([target]), expr)
+    def ask(src):
+        try:
+            return conn.execute("SELECT COUNT(*), SUM(CASE WHEN %s THEN 1 ELSE 0 END) FROM %s "
+                                "WHERE %s" % (test, src, where)).fetchone()
+        except sqlite3.Error:
+            return None
+    got = ask("(SELECT * FROM %s LIMIT %d)" % (_t(table.name), FORMULA_SAMPLE))
+    if not got or not got[0] or got[1]:
+        return False
+    rows, bad = ask(_t(table.name)) or (0, 1)
+    return bool(rows) and rows >= MIN_ROWS and not bad
+
+
+def _rings(conn, tables, out: Analysis) -> None:
+    """What a self-reference cannot do: point at itself, or go round.
+
+    ORM calls these ring constraints, and a `manager_nr` that references its own table has one
+    or it does not -- a reporting line is irreflexive and acyclic, a marriage is symmetric.
+    The catalogue says only that the column is a foreign key.
+    """
+    for t in tables:
+        for fk in t.foreign_keys:
+            if fk.ref_table.casefold() != t.name.casefold() or len(fk.columns) != 1:
+                continue
+            col, key = fk.columns[0], (fk.ref_columns or t.primary_key or [None])[0]
+            if not key:
+                continue
+            n = out.row_counts.get(t.name, 0)
+            if n < MIN_ROWS:
+                continue
+            try:
+                loops = conn.execute("SELECT COUNT(*) FROM %s WHERE %s = %s"
+                                     % (_t(t.name), _q([col]), _q([key]))).fetchone()[0]
+            except sqlite3.Error:
+                continue
+            if loops:
+                continue
+            kinds = ["irreflexive"]
+            try:
+                # the transitive closure of the reference, asked whether anything reaches
+                # itself. UNION rather than UNION ALL, so a cycle terminates the recursion
+                # instead of running forever.
+                cyclic = conn.execute(
+                    "WITH RECURSIVE r(a, b) AS ("
+                    " SELECT %(k)s, %(c)s FROM %(t)s WHERE %(c)s IS NOT NULL"
+                    " UNION SELECT r.a, t.%(c)s FROM r JOIN %(t)s AS t ON t.%(k)s = r.b"
+                    " WHERE t.%(c)s IS NOT NULL) SELECT COUNT(*) FROM r WHERE a = b"
+                    % {"k": _q([key]), "c": _q([col]), "t": _t(t.name)}).fetchone()[0]
+            except sqlite3.Error:
+                cyclic = 1
+            if not cyclic:
+                kinds.append("acyclic")
+            out.findings.append(Finding("ring", t.name, [col], n, values=kinds))
 
 
 # -- warehouse shapes -------------------------------------------------------------------
@@ -1204,6 +1337,32 @@ def apply_references(analysis: Analysis, catalog, tables=None) -> List[tuple]:
     return applied
 
 
+def apply_mandatory(analysis: Analysis, catalog, tables=None) -> List[tuple]:
+    """Make a role mandatory where the data says the column is never absent (Bird's 3.9-a).
+
+    The finding has been mined since `_never_null` was written and `apply_keys` has been using
+    it internally to choose identifiers, but nothing ever put it on the model: the report said
+    "the role may be mandatory" and left it there. Rule 2 reads mandatory straight off
+    `NOT NULL`, so applying it is one flag on the catalogue, before the derivation.
+
+    Only where the population is significant. A column that is never null across eight rows is
+    not evidence of anything, and a mandatory role that is wrong rejects data the business
+    accepts.
+    """
+    applied = []
+    by_table = {t.name: t for t in (tables or catalog.tables)}
+    for f in analysis.of_kind("never-null"):
+        if not f.significant:
+            continue
+        t = by_table.get(f.table)
+        col = t.column(f.columns[0]) if t else None
+        if col is None or not col.nullable or t.is_key(col.name):
+            continue
+        col.nullable = False
+        applied.append((f.table, col.name, f.evidence))
+    return applied
+
+
 def recover(conn: sqlite3.Connection, catalog, tables=None,
             ignore_names: bool = False) -> Tuple[Analysis, List[tuple], List[tuple]]:
     """Rules 9b and 9c: recover the keys a catalogue does not declare, then the references
@@ -1473,6 +1632,26 @@ def report_into(analysis: Analysis, report) -> None:
             "Confirm it, then split the subtypes out and give each a derivation rule over the "
             "discriminator. Write the refutation down as a `violation` query on the "
             "constraint, and `conquer.py --constraints` will keep asking as the data grows.")
+
+    for f in analysis.of_kind("ring"):
+        report.refine(
+            "rule 9g", "population", "%s.%s" % (f.table, f.columns[0]),
+            "A self-reference that is %s in %s: an ORM **ring** constraint. The catalogue says "
+            "only that the column is a foreign key."
+            % (" and ".join(f.values), f.evidence),
+            "Confirm it. Acyclic is the one worth having: it is what says a reporting line "
+            "terminates, and it is what a recursive derivation rule needs in order to.")
+
+    for f in analysis.of_kind("computed"):
+        report.refine(
+            "rule 9f", "population", "%s.%s = %s" % (f.table, f.columns[0], f.values[0]),
+            "Every row's %s is exactly %s, over %s. ORM's answer to a stored computation is a "
+            "**derivation rule**: the fact is derived rather than asserted, which tells a "
+            "query author where the number comes from and stops the two drifting apart."
+            % (f.columns[0], f.values[0], f.evidence),
+            "If it is a definition rather than a coincidence, replace the fact type with a "
+            "derived one whose rule is `LIST x, %s FROM ...` -- and keep the column, since the "
+            "mapping still reads it." % f.values[0])
 
     for f in analysis.of_kind("comparison"):
         report.refine(
