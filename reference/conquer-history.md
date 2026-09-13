@@ -329,7 +329,43 @@ Curland wrote NORMA; Kurt Stirewalt was VP and software architect at
 **LogicBlox** from 2009 to 2016, and has been VP of Application Development
 at **RelationalAI** since 2019. The three 2009–2010 ORM papers are not an
 academic postscript — they are the bridge from NORMA's role paths into the
-commercial datalog line, carried by the same people.
+commercial datalog line, carried by the same people. Stirewalt is also
+first author of the design method for what that company sells: *The RAI Way:
+A Technical Analysis and Design Method for Building Enterprise Semantic
+Layers* (Stirewalt & Búr, LNBIP, 2023, pp. 74–79).
+
+**The line's living end is a shipping language, and it says so in print.**
+RelationalAI's **Rel** — *Rel: A Programming Language for Relational Data*,
+Aref et al., [arXiv:2504.10323](https://arxiv.org/abs/2504.10323), April
+2025 — is built on ORM, explicitly:
+
+> "Rel is also heavily influenced by the fact-based modeling paradigm,
+> particularly by Object-Role Modeling (ORM) (Halpin and Morgan, 2008).
+> Unlike traditional relational query languages, Rel is geared towards
+> working with facts about abstract ORM-style attribute-free entities rather
+> than records representing ER-style entities with attributes. Unnamed
+> columns, partial application, last-column aggregation, and the null-free
+> set semantics are largely consequences of this. Also the rich language of
+> integrity constraints—in place of a more classical database schema—reflects
+> the ORM philosophy."
+
+Its *"indivisibility of facts"* is ORM's elementary fact, formalised as
+**6NF** and named Graph Normal Form; its documentation draws relational
+knowledge graphs as ORM diagrams; and it answers head-on the objection this
+project's emitter runs straight into — *"The ORM-inspired approach to data
+modeling entails splitting data into many relations and performing many
+joins. This can be done without sacrificing performance by embracing
+factorized representations and worst-case optimal joins."*
+
+**What died, then, is narrower than "ORM querying".** RIDL, ConQuer,
+ActiveQuery and Heath's CQL are all *controlled natural languages*: a surface
+syntax meant to be readable by a business user. Every one of them is dead or
+dormant. Rel is a programming language, and nobody would mistake it for
+English — and it is the one that shipped. Four data points in one direction
+is not a proof, but it is the same answer this project's own measurement
+gives from the other end: the fact-based *model* keeps paying, and the
+business-readable *language* over it keeps not surviving contact with a
+product (`bench/README.md`, `docs/07-what-we-measured.md`).
 
 Third-party successors: Clifford Heath's **Constellation Query Language**
 (OTM 2009) and *A Simple Metamodel for Fact-Based Queries* (OTM 2013).
