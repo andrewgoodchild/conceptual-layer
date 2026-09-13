@@ -8,7 +8,7 @@ worth stating.
 ## Run the suite, and the corpus
 
 ```sh
-./run-tests.sh                    # ~1,380 assertions, no network, about a minute
+./run-tests.sh                    # ~1,400 assertions, no network, about a minute
 python3 bench/pilot/corpus.py     # needs bench/fetch.sh + bench/run.sh first
 ```
 
@@ -26,8 +26,10 @@ sensitive net. If it reports changes:
 - if the change is intended and no answer moved, `--update` records the new baseline **in the
   same commit**, with the commit message saying why.
 
-Never `build.py --fresh` over an existing `work/` — it destroys the recorded answers, which
-are evidence.
+`build.py` rebuilds each arm's `try` script every run and leaves an already-answered arm's
+*inputs* alone, so a recorded answer always matches the prompt that produced it. `--fresh`
+deletes the arms it is asked to build, answers included; those answers are evidence, and there
+is no second copy.
 
 ## Claims need measurements, and measurements need controls
 
@@ -41,7 +43,7 @@ out of it holds for any change here:
 - **Never read a difference under 3 points as signal** on a hundred questions. The arms are
   paired, so the statistic is McNemar's on the discordant pairs, not a raw difference.
 - **When an answer disagrees with a recorded result, run the recorded query too** before
-  believing either. Half of Spider 2.0's gradable local tasks fail their own gold.
+  believing either. Nine of Spider 2.0's twenty-three gradable local tasks fail their own gold.
 
 ## A refusal is a feature, and so is its cost
 

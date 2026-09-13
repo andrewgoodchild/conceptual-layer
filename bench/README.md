@@ -149,7 +149,7 @@ not merely equal but **identical question by question**: the same 17 right, the 
 across two databases of opposite shape, with zero disagreements. That finding stands, and it
 is what motivated everything since: the query language was not the bottleneck.
 
-## Why the 13 shared failures failed## Why the 13 shared failures failed
+## Why the 13 shared failures failed
 
 Not one is attributable to the query language. Every one is upstream — reading the question,
 reading the schema, or a convention of the benchmark.

@@ -1,0 +1,125 @@
+# 5 — The toolchain
+
+Every command in the repository, in the order you would meet them. Nothing here needs anything
+outside the Python standard library.
+
+## Getting a working copy going
+
+```sh
+./run-tests.sh          # the whole suite; also builds the fixture into .work/
+./examples/run.sh       # Chinook + Northwind: derive, validate, render, query
+./reference/fetch.sh    # the 1994 report PDF and NORMA's ORM 2 schema (not redistributed)
+./bench/fetch.sh        # BIRD mini-dev: 500 questions, 11 databases, 800 MB
+./bench/run.sh          # derive the benchmark models
+```
+
+`run-tests.sh` builds `.work/company.sqlite` from `reverse/tests/company.sql`, reverse
+engineers it, validates the result, and then runs every test against it. That fixture is what
+the examples in these pages use.
+
+## Model → diagram, model → NORMA, model → English
+
+```sh
+python3 core/validate.py MODEL.ccm.json          # JSON Schema + the structural invariants
+python3 render/orm_render.py MODEL.ccm.json -o model.html    # an ORM 2 diagram in a browser
+python3 reverse/ormcheck.py MODEL.orm            # typed references inside an exported .orm
+```
+
+`ormcheck` exists because XML Schema validation is not enough: `ORM2Core.xsd` types every id as
+`xs:ID` and every ref as `xs:IDREF`, and an IDREF only proves the target *exists*, never that
+it is the right kind of element. A `RolePlayer` pointing at a `Reading` validates cleanly and
+would not survive NORMA. It found a real defect on its first run.
+
+`core/forml.py` is a library rather than a command: it turns constraints into the controlled
+English NORMA verbalises into, and the reverse engineer's report is its main caller.
+
+## Database → model
+
+```sh
+python3 reverse/reverse.py DB.sqlite -o out/ -n name
+```
+
+| flag | what it does |
+|---|---|
+| `--json`, `--dsn` | read a catalogue fixture, or a live server, instead of a SQLite file |
+| `--analyse-data` | read the data and *report* the constraints it supports; applies nothing |
+| `--infer-fks` | apply foreign keys guessed from column names (rule 9) |
+| `--infer-keys` | apply keys and references recovered from the data (rules 9b, 9c) |
+| `--infer-domains` | apply value constraints the data supports, and types for undeclared columns |
+| `--ignore-names` | score references on the shape of the data alone |
+
+The division is deliberate: everything that *reads the data* is opt-in, because a population
+can refute a constraint outright but can only ever make one plausible. See
+[4 — Reverse engineering](04-reverse-engineering.md).
+
+## Model + query → SQL → rows
+
+```sh
+python3 conquer/conquer.py MODEL.ccm.json --db DB.sqlite "Employee has EmployeeName"
+```
+
+| flag | what it does |
+|---|---|
+| `--schema` | what the model lets you say: types, readings, verb parts, value domains |
+| `--sql-only` | print the SQL and stop |
+| `--show-sql` | print the SQL *and* the rows |
+| `--explain` | read the query back in English, with its assumptions and risks, without running |
+| `--check` | `--explain`, then run — the check-then-run loop |
+| `--strict` | with `--check`, refuse to run when the interpretation carries a risk |
+| `--normalise` | the query in the report's §8 normal form: every step explicit |
+| `--show-ccm` | the lowered Common Core Model block |
+| `--permissive` | do not refuse what is merely meaningless (see below) |
+| `-f FILE`, `--repl`, `--json`, `--limit` | batch, interactive, machine-readable, row cap |
+
+## Refusals and `--permissive`
+
+The compiler refuses some queries that parse perfectly well, because it can tell from the
+model that they do not mean what they appear to:
+
+| refusal | what it caught |
+|---|---|
+| **aggregate locality** | an aggregate over rows the query multiplies — the fan trap |
+| **unrooted node** | a type named but joined to nothing, which ranges over everything |
+| **unifiable nodes** | a value equated with an instance, or two unrelated instances |
+
+Each is a `Judgement` — a claim about meaning, not a parse failure — and every one of them
+must be suppressible:
+
+```sh
+python3 conquer/conquer.py MODEL.ccm.json --permissive "…"
+#   suppressed (--permissive): THE SUM OF here is computed over rows this query multiplies: …
+```
+
+That flag is an *instrument*, not a convenience. A refusal that cannot be suppressed is one
+whose cost can never be measured: you cannot find out whether the query it blocked would have
+given the right answer. `conquer/tests/test_errors.py` holds the compiler to that — it replays
+every `Judgement` case under `--permissive` and asserts SQL comes out.
+
+The measurement that flag made possible is the most uncomfortable finding in the project:
+[the refusals never fire](07-what-we-measured.md#the-refusals-never-fire).
+
+## Measuring and not regressing
+
+```sh
+python3 bench/pilot/corpus.py              # recompile 1,186 real queries, diff the SQL
+python3 bench/pilot/corpus.py --rows       # …and say whether an answer actually moved
+python3 reverse/tests/test_inference.py    # strip a schema of its keys and score the guesses
+python3 bench/spider2-trial/calibrate.py   # ask a benchmark whether its own gold reproduces
+python3 conquer/tests/test_metamorphic.py  # property tests over generated queries
+```
+
+Two of these are worth borrowing whatever you are building.
+
+**The corpus** recompiles every query the benchmark pilot ever wrote and diffs the emitted SQL
+character for character against a recorded baseline. Any compiler change that alters a query's
+meaning has to alter its SQL, so this is the sensitive net — and `--rows` executes old and new
+to say whether an answer moved.
+
+**The metamorphic tests** generate queries at random through whatever model they are given and
+check *laws* rather than answers: a filter cannot return more rows than no filter; `MAXIMUM` is
+unchanged by repetition. They found a bug — `[A OR OTHERWISE B]` compiling to `A AND B` — that
+no hand-written case would have. The seed is fixed, so a failure reproduces.
+
+---
+
+Next: [6 — Inside the compiler](06-inside-the-compiler.md).

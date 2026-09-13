@@ -1,0 +1,178 @@
+# 7 — What we measured
+
+The project had a thesis: that routing a question through a conceptual model, in a query
+language that can only say things the model supports, would help a language model write
+correct queries — and that the queries it *refused* would be the difference.
+
+It was tested. The thesis did not survive. This page is what was actually found, including the
+parts that argue against the thing being built.
+
+## The experiment
+
+A hundred questions from [BIRD](https://bird-bench.github.io/) mini-dev, stratified across
+eleven databases, each answered by a fresh agent that had never seen this repository. Every arm
+got the same attempt budget and the same test-your-answer loop; the gold SQL was withheld.
+Arms differ in exactly one thing each, which is what makes them comparable.
+
+Everything below is reproducible: `bench/fetch.sh`, `bench/run.sh`, then `bench/pilot/`.
+
+## The head-to-head is a tie
+
+| arm | of 100 |
+|---|---|
+| direct SQL from the DDL | 70 |
+| ConQuer from the conceptual model | **71** |
+| the same two, written by a stronger model (Opus, not Sonnet) | 74 / **76** |
+| SQL from the DDL **plus the model verbalised as English** | 73–74 |
+| ConQuer plus the model verbalised as English | 66 |
+| ConQuer plus a verifier pass | 73 |
+| three writers, voted / selected | 71 / 70 |
+| oracle over all sixteen arms | 81 |
+
+71 against 70. The arms are paired, so the statistic is McNemar's test on the questions where
+they disagree — 5 against 6, **p = 1.00**. At that rate of disagreement, detecting a true
+one-point difference would need on the order of 1,500 questions.
+
+**Run-to-run noise is three points.** Three writers with an identical prompt scored 71, 68 and
+68. That single fact retires most two-point readings in the literature, including several of
+this project's own earlier ones.
+
+Only 11 of 100 questions discriminate the two languages at all. A model taught ConQuer from a
+one-page primer wrote it about as accurately as it wrote SQL, in 1.95 attempts against 1.25.
+
+## The semantic-layer gain is real, and it is not the language's
+
+Every BIRD question ships a line of "evidence" — what a code means, which column a term is,
+sometimes a formula. Withholding it costs **14 points** for a SQL writer and 16 for a ConQuer
+writer. That is the size of the prize a semantic layer claims.
+
+Encoding those definitions *into the conceptual model* — as derived fact types, subtypes and
+macros, by separate modeller agents who saw the evidence but never the questions — recovers
+**+8**.
+
+Handing the same definitions to a **SQL** writer as plain English sentences also recovers
+**+8**.
+
+| arm | of 100 |
+|---|---|
+| SQL, evidence withheld | 56 |
+| ConQuer, evidence withheld | 54 |
+| ConQuer + the definitions in the model | 62 |
+| **SQL + the same definitions as English** | **64** |
+
+So the gain belongs to *writing the definitions down*, not to the conceptual model and not to
+the compiler. The first write-up of this round attributed it to ConQuer — the control arm had
+not been run yet, and the control overturned the claim. That is finding 43, and it is the
+methodological lesson of the whole project: **run the control before writing the claim down**,
+especially when the result flatters the thing you are building.
+
+Two details worth keeping:
+
+- Half the definition arm's answers use a definition and half do not, and accuracy is the same
+  in each half. Definitions are used where they fit and do no harm where they do not.
+- A *wrong* definition is wrong everywhere it is used. Three answers were lost that way. A
+  definition that compiles and runs is not yet a definition that is right.
+
+## The refusals never fire
+
+This was the architectural argument for the whole exercise: a conceptual query language can
+refuse queries that are well-formed and meaningless — the fan trap, a value equated with an
+instance, a node joined to nothing — and a SQL writer gets no such warning.
+
+`--permissive` was built to measure it: every refusal is suppressible, so the query it blocked
+can be run and scored. Then a logging arm recorded *every attempt* a writer made, not just the
+one it kept.
+
+| | |
+|---|---|
+| attempts logged | **143** |
+| compiled | 136 |
+| refused | **7** |
+| of those, a judgement about meaning | **0** |
+
+All seven refusals were parse-level: unconsumed input, an ambiguous verb, a name not in the
+schema. Not one was a claim about meaning. The instrument works — a planted fan trap is
+classified, replayed and judged wrong end to end — and this is the third independent
+measurement agreeing: the locality check fires on 0 of the 1,186 corpus queries, 0 of the
+generated metamorphic queries, and 0 of 143 real authoring attempts.
+
+**And the one real fan trap in the run compiled cleanly.** A writer produced a genuine fan
+trap that returned 3,738 rows where the right shape returns 623 — and the compiler said
+nothing, because the locality check guards *aggregates* and this multiplied a *projection*.
+The author caught it by reading the row count.
+
+The honest conclusion is the opposite of the thesis: **what helps the author is the loop — run
+it, look at the rows — not the refusals.**
+
+## The reverse engineering is measured like the literature measures it
+
+Strip the declared keys out of a schema that has them, ask the inference to recover them, and
+score it. Jiang & Naumann's HoPF (JIIS 54:439–461, 2020) is the bar, at 88% of primary keys
+and 91% of foreign keys.
+
+```sh
+python3 reverse/tests/test_inference.py --db bench/bird/minidev/MINIDEV/dev_databases/*/*.sqlite
+```
+
+| corpus | primary keys | foreign keys |
+|---|---|---|
+| BIRD mini-dev, 11 schemas, 75 tables | 94% recall, 97% precision | 53% recall, 100% precision |
+| Spider 2.0, 11 key-declaring schemas, 156 tables | 83% recall, 98% precision | 53% recall, 96% precision |
+
+**Name the corpus whenever you quote these.** The same code scores 94% and 83% on primary keys
+depending on which schemas it is asked about, because the inference leans on naming convention
+and conventions differ. An earlier selection of Spider schemas gave 91% and 75%; it was not a
+better algorithm, it was an easier eleven.
+
+Precision is the number that matters. A missing key costs one table; a wrong key is a wrong
+identity in every query that walks it, and a wrong foreign key is a join that answers a
+different question without saying so.
+
+Recall on foreign keys is the weak spot, and scoring against *declared* references understates
+it: dozens more proposals land on columns the schema declares nothing for, and some of those
+are omissions in the schema rather than mistakes in the inference. They are counted apart.
+
+## The benchmarks are shakier than the systems
+
+Running Spider 2.0's own gold SQL against its own databases and grading it with its own
+evaluator: **it reproduces its own recorded answer for 14 of 23 gradable local tasks.** For one
+task the shipped CSV holds championship winners and the shipped SQL sums points. Another ships
+two accepted answers that contradict each other.
+
+That is the same measurement Jin et al. (CIDR'26) report as a 66% annotation-error rate for
+Spider2.0-Snow — asked here of the slice that runs offline. BIRD mini-dev's own reported rate
+is 52.8%.
+
+`bench/spider2-trial/calibrate.py` asks that question of any benchmark, and it is worth asking
+before believing any score, including the ones on this page.
+
+## What this means if you are building with LLMs in 2026
+
+- **The definitions are the asset.** +8 points, to any writer, in any language. Where they live
+  matters much less than whether they exist and are right. A conceptual model is a good place —
+  checkable, verbalisable, versioned — but it is not a magic one.
+- **A conceptual query language is not a lever on accuracy.** A stronger writer is worth 4–5
+  points; a verifier pass is worth 2 for almost nothing; candidate generation and selection
+  over three same-prompt writers is worth 0. The language choice is worth nothing measurable.
+- **Refusals sound better than they measure.** Static judgements about meaning almost never
+  fire on real authoring, and the one time the trap actually occurred, the check did not cover
+  the shape it took. Cheap execution feedback caught what static analysis did not.
+- **Score on cleaned data or your number is noise.** Half the gold in the benchmarks the field
+  reports on is contestable. Ask whether the gold reproduces itself before you compare systems.
+- **Run the control first.** The most instructive mistake here was writing up a real +8 as a
+  win for the architecture before running the arm that showed the same +8 without it.
+
+## Where the ceiling is
+
+The oracle over all sixteen arms is **81**. Nineteen questions no arm ever got right, and most
+of them are the gold's reading of an ambiguous question rather than an authoring failure. The
+public leaderboard number for this subset is 82.
+
+So the residual is mostly not about how the query was written. That, more than any single arm,
+is why the thesis is not rescued by a better compiler.
+
+---
+
+The full write-up, arm by arm with the per-question agreement chart, is
+[`bench/README.md`](../bench/README.md). All 59 findings the work produced, with what each cost
+and how it was found, are in [`bench/pilot/findings.md`](../bench/pilot/findings.md).

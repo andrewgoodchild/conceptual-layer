@@ -10,8 +10,9 @@ conquer.py MODEL.ccm.json --schema           # what this schema lets you say
 conquer.py MODEL.ccm.json --db X -f queries.cq --show-sql
 ```
 
-The model must carry a relational mapping. `reverse/reverse.py` produces one; a model refined
-in NORMA and re-imported keeps it.
+The model must carry a relational mapping: `.orm` cannot hold one (`core/model.md` §6), so the
+`.ccm.json` is the file the compiler needs. `reverse/reverse.py` produces one. There is no
+importer back from `.orm`, so refinement means editing the CCM JSON.
 
 ## The pipeline
 
@@ -390,13 +391,13 @@ mean, and §6.1a removes the case where it bit in practice.
 | `normalise.py` | CCM block → normalised ConQuer: report §8's `PVerb`, behind `--normalise`. |
 | `conquer.py` | CLI and REPL. |
 | `tests/queries.cq` | 19 queries covering the table above. Run with `run-tests.sh`. |
-| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `reference/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 195 cases. |
-| `tests/test_metamorphic.py` | **Sixteen laws that hold between queries, over paths generated from the model and literals drawn from the data.** A filter never adds rows; a filter and its complement partition the type, and united they are the whole; two filters commute; inclusion and exclusion; grouped counts sum to the whole; a value type's domain partitions the walk; an aggregate counts and adds exactly what listing the same path returns; the extremes are the ends of the ordering; a denotation is a comparison; ordering permutes and drops nothing; the first n are the n smallest. Neither side of any law is a reference answer, so a violation says the compiler disagrees with itself, which is the shape of nearly every silent wrong answer the pilot found. Around 390 assertions on the fixture, and it runs against any model with a database. |
+| `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in `reference/conquer-92-grammar.ebnf` line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 208 cases. |
+| `tests/test_metamorphic.py` | **Sixteen laws that hold between queries, over paths generated from the model and literals drawn from the data.** A filter never adds rows; a filter and its complement partition the type, and united they are the whole; two filters commute; inclusion and exclusion; grouped counts sum to the whole; a value type's domain partitions the walk; an aggregate counts and adds exactly what listing the same path returns; the extremes are the ends of the ordering; a denotation is a comparison; ordering permutes and drops nothing; the first n are the n smallest. Neither side of any law is a reference answer, so a violation says the compiler disagrees with itself, which is the shape of nearly every silent wrong answer the pilot found. 621 assertions on the fixture, the same 621 every run (the seed is fixed), and it runs against any model with a database. |
 | `tests/test_verbalise.py` | The sentence and each section of the `--explain` report. What it *says* is the contract, so the assertions name the wording. 53 cases. |
 | `tests/test_normalise.py` | The §8 normal form: cases naming the text a rule produces, then the round trip over the whole operator suite — recompile the normalised text, same rows, fixed point. |
 | `tests/test_derived.py` | **§6.9 macros and §6.11 derivation rules** on the fixture: a derived value, a recursive derived relationship checked against a hand-written recursive CTE, a derived subtype; the FORML `IFF` sentences; scalar, condition and path macros, nested and refused when recursive; the `--explain` notes; the validator on source-only rules. 31 cases. |
 | `tests/test_mapping.py` | **Does the SQL join the columns the schema says?** Builds a database whose identifiers collide on purpose, derives it, and checks rows both ways round. Exists because the BIRD pilot found a foreign key to a unique column joined to the primary key, returning plausible wrong rows. 20 cases. |
-| `tests/test_errors.py` | **What the compiler says when the query, or the model, is wrong.** Asserts the exception class *and* a phrase from the message — a mistyped name, an unbound variable, half-finished input, a mapping that does not hold together. 27 cases. |
+| `tests/test_errors.py` | **What the compiler says when the query, or the model, is wrong.** Asserts the exception class *and* a phrase from the message — a mistyped name, an unbound variable, half-finished input, a mapping that does not hold together, and every `Judgement` replayed under `--permissive`. 41 cases. |
 | `tests/cases/*.cases` | Query cases paired with reference SQL, checked row for row. |
 | `tests/compare.py` | Runs both sides and compares the result sets as multisets. |
 
@@ -422,7 +423,7 @@ reached so far, not to the head of the whole path.
 
 ## Verified against real databases
 
-`examples/run.sh` runs 37 cases against Chinook and Northwind, reverse engineered with no hand
+`examples/run.sh` runs 38 cases against Chinook and Northwind, reverse engineered with no hand
 editing, each ConQuer query checked against reference SQL rather than merely executed. All
 pass; the largest matches on 609,283 rows. The Chinook reference SQL comes from a published
 exercise set, so those results are checked against work done with no knowledge of this

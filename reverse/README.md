@@ -15,7 +15,7 @@ Three files come out:
 | File | What it is |
 |---|---|
 | `<name>.ccm.json` | The draft Common Core Model — **including the relational mapping** |
-| `<name>.orm` | The same schema as a NORMA file, for refinement |
+| `<name>.orm` | The same schema as a NORMA file, for viewing and validating (there is no importer back) |
 | `<name>.report.md` | The worklist: what was guessed, what was skipped, what is blocked |
 
 Exit status is 1 when there are blockers, so it drops into a build script.
@@ -62,8 +62,8 @@ alone.
 | 7 | Key is a single FK to another PK | subtype | heuristic | yes, **reported** |
 | 8 | Discriminator column + nullable groups | subtypes flattened into one table | heuristic | **reported only** |
 | 9 | Column name matches exactly one other table's single PK, same type, no FK declared | fact type | guess | **on request**: `--infer-fks` applies it and reports each one; a name matching several tables, or a type mismatch, is reported and left alone |
-| 9b | A table with **no declared key at all**, whose population supports one | primary key on the catalogue, before the derivation | population | **on request**: `--infer-keys`. Rule 1 reads no shape without a key, and **223 of the 412 tables in Spider 2.0's local databases declare neither key nor foreign key** — sixteen of those thirty databases derived to nothing. The candidates are the table's *minimal unique column combinations*, found by the level-wise search below; the choice among them is by name and shape. Measured by `tests/test_inference.py`: **91% recall at 100% precision** over eleven stripped schemas |
-| 9c | A column whose values are all present in another table's key, where the *shape* of the match says reference | foreign key on the catalogue | population | **on request**, with `--infer-fks` on a SQLite file. Rule 9 reads a column's *name*; this reads its values — containment, coverage, type agreement and `_spread`, which is Zhang et al.'s randomness test. The scoring had been mined and reported since it was written and nothing ever applied it. **75% recall at 97% precision**, against 54% recall for names alone |
+| 9b | A table with **no declared key at all**, whose population supports one | primary key on the catalogue, before the derivation | population | **on request**: `--infer-keys`. Rule 1 reads no shape without a key, and **223 of the 412 tables in Spider 2.0's local databases declare neither key nor foreign key** — sixteen of those thirty databases derived to nothing. The candidates are the table's *minimal unique column combinations*, found by the level-wise search below; the choice among them is by name and shape. Measured by `tests/test_inference.py`: **94% recall at 97% precision** over BIRD mini-dev's eleven stripped schemas, 83% / 98% over eleven of Spider 2.0's |
+| 9c | A column whose values are all present in another table's key, where the *shape* of the match says reference | foreign key on the catalogue | population | **on request**, with `--infer-keys` on a SQLite file. Rule 9 reads a column's *name*; this reads its values — containment, coverage, type agreement and `_spread`, which is Zhang et al.'s randomness test. The scoring had been mined and reported since it was written and nothing ever applied it. **53% recall at 100% precision** on BIRD, 53% / 96% on Spider 2.0, against 54% recall for names alone on the schemas that name conventionally |
 | 10 | Names: singularisation, prefix stripping, abbreviations, readings | every name in the model | guess | yes, **all reported**. Two fact types between the same pair of types that read the same are separated by an adjective read off the foreign key column, and where the columns say the same thing, off what the table name says beyond its two players (`races` and `races_ext` differ by "ext"). An n-ary fact type's first verb part is in that grouping too: without it, f1's `Race has Season` named two fact types and could reach neither |
 
 Rule 4 is the one hard prerequisite. It fails **silently** on a database with no declared
@@ -115,11 +115,11 @@ checked the right way round.
 | `ormxml.py` | CCM → `.orm`, per `core/binding-ormcore.md` §1. |
 | `reverse.py` | CLI. |
 | `tests/company.sql` | A fixture chosen to exercise every rule, including the ones that must fail: a table with no primary key (blocker), a view, a 1:1 subtype candidate, an objectified association, and a discriminator-shaped table. |
-| `tests/scenarios/*.sql` | Seven fixtures of real-world messiness: no declared foreign keys at all, reserved words, soft deletes, polymorphic references, EAV, surrogate-keyed associations, repeating groups, composite and self-referencing foreign keys, ternary associations, recursive many-to-many, and a 1:1 pair that is vertical partitioning rather than subtyping. Three of them render **the same conceptual model several ways** — subtypes three ways, keys two ways, a multi-valued fact three ways — so the derivation can be compared against itself. |
-| `tests/test_rules.py` | **One case per derivation rule**, each on a minimal DDL that exercises that rule and nothing else, so a failure names the rule rather than the scenario. Covers rules 1-10, the four added shapes, both blockers, the naming functions and the relational mapping. 35 cases. |
+| `tests/scenarios/*.sql` | Nine fixtures of real-world messiness: no declared foreign keys at all, reserved words, soft deletes, polymorphic references, EAV, surrogate-keyed associations, repeating groups, composite and self-referencing foreign keys, ternary associations, recursive many-to-many, and a 1:1 pair that is vertical partitioning rather than subtyping. Three of them render **the same conceptual model several ways** — subtypes three ways, keys two ways, a multi-valued fact three ways — so the derivation can be compared against itself. |
+| `tests/test_rules.py` | **One case per derivation rule**, each on a minimal DDL that exercises that rule and nothing else, so a failure names the rule rather than the scenario. Covers rules 1-10, the four added shapes, both blockers, the naming functions and the relational mapping. 53 cases. |
 | `tests/test_scenarios.py` | Asserts what comes out *and* what gets reported, including things that must **not** be reported. For the heuristic rules the report is the deliverable: a rule that silently guesses wrong is worse than one that says it guessed. |
 | `population.py` | **Bird's Step 9**: reads the data as well as the catalogue and reports the constraints it supports — candidate foreign keys (subset constraints), candidate identifiers, candidate mandatory roles, and candidate value domains (rule 6b, ours rather than Bird's). `--analyse-data`, SQLite only. Every finding carries the population behind it, at confidence `population`, and is never applied. Measured against four databases that declare their foreign keys: **87% recall, 17% precision** alone; where the column *name* also points at the target, **100% precision at 77% recall** — two independently weak signals that are strong together. |
-| `tests/test_population.py` | Step 9 on a fixture whose answers are known, including a column that is unique only by coincidence and must be reported rather than trusted. 14 cases. |
+| `tests/test_population.py` | Step 9 on a fixture whose answers are known, including a column that is unique only by coincidence and must be reported rather than trusted. 37 cases. |
 | *(rule 4 note)* | An association's roles are **not** marked mandatory. `assignment.emp_nr NOT NULL` says every assignment names an employee — true of any fact by definition — not that every employee has an assignment, which is what an ORM mandatory role asserts and what the data usually refutes. The derivation asserted it until confluence's outer join ran into the validator's objection; FORML had been verbalizing the false claim as "Each Employee has some Project". |
 | `tests/scenarios/09-warehouse-wide-and-junk.sql` | Star-schema shapes, none of which had been tried: a keyless fact table with four foreign keys and measures (rule 1b, objectified by the measures — the right ORM reading of a star), a Kimball junk dimension, a 40-column repeating group, and a degenerate dimension. |
 | `tests/test_ormcheck.py` | **One deliberately broken `.orm` per check in `ormcheck.py`.** `examples/run.sh` proves the generator is clean today; these prove the checker would notice if it stopped being. `xmllint --schema` passes every one of them, which is the whole reason ormcheck exists. 15 cases. |
@@ -155,12 +155,19 @@ Jiang & Naumann's HoPF (JIIS 54:439-461, 2020) retrieves 88% of primary keys and
 foreign keys -- and it is the only way to know whether a rule is finding keys or inventing
 them.
 
-Over eleven Spider 2.0 schemas that declare everything, 124 tables, stripped:
+**Name the corpus with the number.** The inference leans on naming convention, so the same
+code scores very differently on schemas that follow one and schemas that do not. Two corpora,
+both reproducible, measured with the command above:
 
-| | before | after |
+| corpus | primary keys | foreign keys |
 |---|---|---|
-| primary keys | 75% recall, 96% precision | **91% recall, 100% precision** |
-| foreign keys | 55% recall, 92% precision | **75% recall, 97% precision** |
+| BIRD mini-dev, 11 databases, 75 tables (`bench/fetch.sh` gets it) | **94% recall, 97% precision** | **53% recall, 100% precision** |
+| Spider 2.0, the 11 local schemas that declare keys, 156 tables | 83% recall, 98% precision | 53% recall, 96% precision |
+
+Before rules 9b and 9c the same harness reported 75% / 96% for keys and 55% / 92% for
+references, so the gain is real; an earlier write-up quoted 91% and 75% from a different,
+easier selection of eleven Spider schemas, which is exactly the trap this table exists to
+avoid.
 
 Precision is the number that matters. A missing key costs one table; a wrong key is a wrong
 identity in every query that walks it, and a wrong foreign key is a join that answers a

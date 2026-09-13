@@ -70,6 +70,13 @@ and 91% of foreign keys.
 | primary keys | 75% recall, 96% precision | **91% recall, 100% precision** |
 | foreign keys | 55% recall, 92% precision | **75% recall, 97% precision** |
 
+Which eleven schemas these were was not recorded, and it matters: re-measured later on a
+defined eleven (`oracle_sql`, `Pagila`, `sqlite-sakila`, `school_scheduling`, `chinook`,
+`music`, `BowlingLeague`, `EU_soccer`, `EntertainmentAgency`, `complex_oracle`, `IPL` — 156
+tables) the same code scores 83% / 98% for keys and 53% / 96% for references, and on BIRD
+mini-dev 94% / 97% and 53% / 100%. The algorithm did not change; the corpus did. Quote the
+corpus with the number.
+
 Precision is the one that matters: a missing key costs a table, a wrong key is a wrong
 identity in every query that walks it. The jump in references came from applying what was
 already being measured — containment, coverage and Zhang et al.'s (VLDB 2010) randomness test

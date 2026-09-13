@@ -95,4 +95,7 @@ echo
 python3 "$root/reverse/tests/test_ormcheck.py"
 
 echo
+python3 "$root/docs/check-examples.py"
+
+echo
 python3 "$root/reverse/ormcheck.py" "$work/company.orm"

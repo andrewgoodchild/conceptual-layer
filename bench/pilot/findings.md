@@ -766,3 +766,24 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     defect this run found. And if it did, the experiment would have to be re-run to find out
     whether that changes the answer -- one fan trap in 143 attempts is not a rate that would
     move a score.
+
+59. **The key-inference numbers were corpus-specific, and nobody wrote down the corpus.**
+    Finding 44 recorded 91% / 100% for keys and 75% / 97% for references over "eleven Spider
+    2.0 schemas, 124 tables". Re-running the same harness while preparing this repository for
+    publication, on the code as it stands and on the code as it stood at that commit, gives
+    the same answer as each other and a different answer from the record:
+
+    | corpus | primary keys | foreign keys |
+    |---|---|---|
+    | BIRD mini-dev, 11 databases, 75 tables | 94% R, 97% P | 53% R, 100% P |
+    | Spider 2.0, 11 key-declaring schemas, 156 tables | 83% R, 98% P | 53% R, 96% P |
+
+    Both commits agree to the point, so nothing regressed: the earlier run was over a
+    different, easier eleven, and which eleven was never recorded. The inference leans on
+    naming convention, so a corpus of conventionally-named schemas scores twenty points higher
+    than one with `oracle_sql` in it.
+
+    The lesson is the same one finding 43 taught about controls, in a different costume: **a
+    measurement without its corpus is not a measurement.** Every quotation of these numbers in
+    the repository now names the corpus and the command, and `test_inference.py` prints the
+    per-database table so the spread is visible rather than averaged away.

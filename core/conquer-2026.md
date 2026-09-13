@@ -256,12 +256,17 @@ Rules 9b and 9c guess a key and a reference from the data. The only evidence the
 that more tables derived, and more tables is not better tables. The labelled set was in the
 benchmark all along: a database that *declares* its keys can have them stripped out of the
 catalogue, and what the inference proposes can be compared with what was there.
-`reverse/tests/test_inference.py`, eleven Spider 2.0 schemas, 124 tables:
+`reverse/tests/test_inference.py`, eleven Spider 2.0 schemas, 124 tables, as measured at the
+time:
 
 | | before | after | HoPF (Jiang & Naumann 2020) |
 |---|---|---|---|
 | primary keys | 75% recall, 96% precision | **91%, 100%** | 88% |
 | foreign keys | 55% recall, 92% precision | **75%, 97%** | 91% |
+
+*(Which eleven schemas was never recorded, and the rates move with naming convention: the same
+code scores 94% / 53% on BIRD mini-dev's eleven and 83% / 53% on a defined eleven of Spider
+2.0's. `reverse/README.md` carries the current numbers with their corpora.)*
 
 Six defects, every one found by reading the harness rather than by thinking: a composite key
 was found only by luck (now the level-wise minimal-UCC search the literature uses, with the
