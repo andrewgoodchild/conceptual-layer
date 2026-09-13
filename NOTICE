@@ -10,8 +10,8 @@ below with what it is, where it came from, and what may be done with it.
 
 ## Transcriptions of the ConQuer-92 report — CC BY 4.0
 
-    refererence/conquer-92-semantics-*.md
-    refererence/conquer-92-grammar.{md,ebnf,json,yaml}
+    reference/conquer-92-semantics-*.md
+    reference/conquer-92-grammar.{md,ebnf,json,yaml}
 
 These are transcriptions, with the mathematical notation restored, of
 
@@ -31,18 +31,18 @@ against the text layer. Narrative prose is otherwise verbatim. The title page
 carries the word "Confidential"; that is the 1994 document's own marking, and
 the author has since published the report on arXiv under CC BY.
 
-`refererence/fetch.sh` downloads the original PDF, which is not redistributed
+`reference/fetch.sh` downloads the original PDF, which is not redistributed
 here.
 
 
 ## The ORM 2 metamodel schema — zlib/libpng licence
 
-    refererence/orm-metamodel/ORM2Core.xsd  (not redistributed; fetched)
+    reference/orm-metamodel/ORM2Core.xsd  (not redistributed; fetched)
 
 `ORM2Core.xsd` belongs to the NORMA project (Neumont ORM Architect for Visual
 Studio), distributed under the zlib/libpng licence. `run-tests.sh` validates this
 project's generated `.orm` output against it. It is **not** included in this
-repository — `refererence/fetch.sh` downloads it, and `refererence/orm-metamodel.md`
+repository — `reference/fetch.sh` downloads it, and `reference/orm-metamodel.md`
 records the URL and the licence. Nothing here is a derivative of it.
 
 

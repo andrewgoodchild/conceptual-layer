@@ -108,7 +108,7 @@ Formalism-independent, and the part most likely to be useful elsewhere:
 
 ## Status, honestly
 
-The compiler is finished rather than abandoned: faithful to the report's grammar, 1,383
+The compiler is finished rather than abandoned: faithful to the report's grammar, 1,386
 assertions, a round-trip proof that `--normalise` is a fixed point, and 58 recorded findings.
 It is **not** a production query engine — the emitted SQL is naive, a bracketed filter always
 becomes an `EXISTS`, and no NORMA has ever opened a generated `.orm`.

@@ -6,6 +6,7 @@ message: >-
 type: software
 authors:
   - name: conquer-core contributors
+# REPLACE-ME: set this to the repository's URL once it has one.
 repository-code: https://github.com/REPLACE-ME/conquer-core
 abstract: >-
   A compiler from ConQuer-92, the conceptual query language of H. A. Proper's
