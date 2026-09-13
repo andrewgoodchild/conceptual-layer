@@ -15,8 +15,10 @@ Seven pages, in order. The first three assume you know SQL and nothing else.
 Reference material lives with the code it specifies: [`core/model.md`](../core/model.md) is the
 model format, [`core/conquer-2026.md`](../core/conquer-2026.md) is everything added beyond the
 1994 report, [`conquer/README.md`](../conquer/README.md) is the full syntax table,
-[`reverse/README.md`](../reverse/README.md) is the full rule table, and
-[`bench/README.md`](../bench/README.md) is the experiment in full.
+[`reverse/README.md`](../reverse/README.md) is the full rule table,
+[`bench/README.md`](../bench/README.md) is the experiment in full, and
+[`reference/conquer-history.md`](../reference/conquer-history.md) is where the language came
+from — Falkenberg to Nijssen to Meersman to Proper — and what became of it.
 
 ## Glossary
 
@@ -52,7 +54,8 @@ its schema accepts.
 constraints, the derivation rules, *and* the mapping down to real tables and columns.
 
 **ConQuer / LISA-D** — the conceptual query language specified in H. A. Proper's 1994 Asymetrix
-report, built on Nijssen and Hofstede's LISA-D. You write queries as paths through the model's
+report, built on ter Hofstede, Proper and van der Weide's LISA-D, which descends in turn from
+Nijssen's NIAM and Meersman's RIDL. You write queries as paths through the model's
 own sentences. The report specifies an SQL mapping it never delivered; this repository is that
 mapping.
 

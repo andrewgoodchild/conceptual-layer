@@ -4,6 +4,89 @@ Added 4 September 2026. Sources fetched directly: all three ConQuer
 papers, Halpin's ORM white paper, DBLP for both authors, the Wayback
 Machine for infomodelers.com.
 
+## 0. Before LISA-D: the method, the language, and who borrowed from whom
+
+Added 13 September 2026, prompted by the question "so Nijssen borrowed from Meersman?" He did
+not, and the direction is worth writing down, because this file used to begin at LISA-D — one
+generation late and in the wrong country.
+
+**The method came first, and Nijssen's own debt is to Falkenberg.**
+
+| year | who | what |
+|---|---|---|
+| 1973 | E. Falkenberg | generalises binary relationships to n-ary |
+| 1974 | J.R. Abrial | a binary semantic model |
+| 1975 | M.E. Senko | binary relationships (DIAM) |
+| 1976 | E. Falkenberg | proposes the framework he calls the **object-role model** — where the name ORM comes from |
+| 1976 | G.M. (Sjir) Nijssen | adapts it with the circle-box notation, a linguistic orientation and a design procedure, as **ENALIM** (Evolving NAtural Language Information Model) → **NIAM** |
+
+Nijssen joined Control Data in 1970 at its European headquarters in Brussels, and developed
+fact-based modelling there through the mid-1970s. NIAM first stood for *Nijssen's* Information
+Analysis Methodology and was generalised later to *Natural language*, since he was one of many
+contributors. Sources: Halpin's *Object-Role Modeling (ORM/NIAM)* (orm.net/pdf/springer.pdf),
+Wikipedia's ORM and G. M. Nijssen articles, and the PNA Group's own history page.
+
+**The language came second, from a colleague in the same building.**
+
+> R. Meersman. *The RIDL Conceptual Language*. International Centre for Information
+> Analysis Services, Control Data Belgium Inc., Brussels, 1982.
+
+**RIDL** — *Reference and IDea Language* — is the first query language of this family, written
+over NIAM schemas. So Meersman built a language *for* Nijssen's method; the influence does not
+run the other way.
+
+It covered **querying, updating and integrity rules** in one conceptual vocabulary. The lineage
+then narrowed as it formalised: LISA-D and ConQuer-92 are query-only, and this project inherits
+that — `README.md` says there is no update sublanguage because the report has none.
+
+**RIDL\*, the workbench — and the direction `reverse/` runs backwards.**
+
+> O. De Troyer, R. Meersman, P. Verlinden. *RIDL\* on the CRIS Case: A Workbench for NIAM*.
+> Proc. IFIP WG 8.1 Working Conference on Computerized Assistance during the Information
+> Systems Life Cycle (CRIS), 1988.
+>
+> O. De Troyer et al. *RIDL\*: a tool for the computer-assisted engineering of large databases
+> in the presence of integrity constraints*. **ACM SIGMOD Record 18(2):418–429**, June 1989.
+> doi:10.1145/66926.66965 — Crossref's record lists only the first author.
+
+It captured NIAM schemas graphically, analysed them, and transformed them into relational
+designs under the control of a rule base, **carrying the integrity constraints through** — Rmap
+with a CASE tool around it, and the forward direction of what `reverse/` does in reverse. The
+CRIS case was the standard conference-registration problem CASE tools were compared on.
+
+**Then both halves moved to Queensland.** In the 1980s Falkenberg and Nijssen both went to the
+University of Queensland, where the method was developed further. That is why Halpin's PhD is
+UQ, why Bloesch's is UQ, and why the Asymetrix Research Laboratory that published report 94-5
+sits inside UQ's Department of Computer Science. Two institutions carry the entire chain:
+Control Data Brussels, then UQ.
+
+**RIDL outlived the tooling.** Meersman went to VUB and founded STARLab, where fact-based
+modelling became ontology engineering (**DOGMA**; a fact type becomes a *lexon*), and RIDL came
+back as an ontology commitment language:
+
+> D. Trog, Y. Tang, R. Meersman. *Towards Ontological Commitments with Ω-RIDL Markup Language*.
+> Springer LNCS, 2007, pp. 92–106. doi:10.1007/978-3-540-75975-1_8
+>
+> N. Bach, R. Meersman, P. Spyns, D. Trog. *Mapping OWL-DL into ORM/RIDL*. Springer LNCS, 2007,
+> pp. 742–751. doi:10.1007/978-3-540-76888-3_96
+
+Meersman also co-founded the **OTM** conference series — which is where Clifford Heath's
+Constellation Query Language (2009) and *A Simple Metamodel for Fact-Based Queries* (2013)
+appeared. The nearest living successor to ConQuer publishes at the conference founded by the
+author of its oldest ancestor.
+
+**What the report itself says about any of this: nothing.** ConQuer-92's twelve references
+([Bar84] to [Sto77], transcribed in `conquer-92-semantics-s9-s10-example-phases-conclusions.md`)
+cite ter Hofstede, Proper & van der Weide for LISA-D and Halpin for ORM, and **name RIDL,
+Meersman, Nijssen and Falkenberg not once**. Everything in this section is reconstructed from
+the literature around the report rather than from it.
+
+⚠️ **Not verified.** RIDL's concrete syntax: no copy of the 1982 report was found, so nothing
+here says what a RIDL query looked like — and nothing should, until one is. The two 2007 DOIs
+resolve with authors and pages but carry no date parts in Crossref; the year is from the LNCS
+volumes. DBLP, which §1 used for the publication counts, was behind a bot check on the day this
+section was written.
+
 ## 1. There was never a ConQuer-III
 
 **Three publications, ever. The last is 1998.**
@@ -67,6 +150,9 @@ suggesting the name 'ConQuer'."* The real chain is:
 
 **LISA-D → ConQuer-92 (Proper, Asymetrix, 1994) → ConQuer-I (ER'96) →
 ConQuer-II (ER'97)**
+
+and §0 puts the three generations before LISA-D in front of it:
+**Falkenberg's object-role model → Nijssen's NIAM → Meersman's RIDL**.
 
 Companion Asymetrix reports, all free on arXiv: Query By Navigation
 (2105.09562), Spider Queries (2105.10349), Point to Point Queries
@@ -156,7 +242,9 @@ The chain:
   finished and it has been dormant since ~2018. Halpin endorses it on
   orm.net. It claims no ConQuer lineage. Its query verbaliser is set
   beside the report's §8 in `conquer-verbalisation-lineage.md`.
-- **Bloesch's path**: UQ PhD 1993 (automated theorem proving) → SVRC
+- **Bloesch's path**: UQ PhD 1993 — *Signed Tableaux: a Basis for Automated
+  Theorem Proving in Nonclassical Logics*, extending analytic tableaux to
+  relevant and paraconsistent logics — → SVRC
   Cogito → Asymetrix → **VP Engineering, InfoModelers** → Visio 1998 →
   **Microsoft** via the 2000 acquisition, where his patents show work on
   **"Oslo" / the M language / SQL Server Modeling**, later **Microsoft
