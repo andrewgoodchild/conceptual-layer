@@ -16,8 +16,10 @@ negative tests rather than borrowing confidence from the XSD.
 """
 
 import argparse
+import contextlib
 import copy
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -150,7 +152,13 @@ CASES = [
 
 def build_model(workdir):
     """Reverse-engineer the fixture database once; every case mutates a copy of the result."""
-    db = os.path.join(HERE, "company.sqlite")
+    # Build the database here rather than reaching for reverse/tests/company.sqlite: that file
+    # is generated (and gitignored), so a fresh clone does not have one, and reverse.py handed
+    # a missing path quietly produces an empty model.
+    db = os.path.join(workdir, "company.sqlite")
+    with contextlib.closing(sqlite3.connect(db)) as conn:
+        with open(os.path.join(HERE, "company.sql")) as fh:
+            conn.executescript(fh.read())
     # Not check=True: reverse.py exits non-zero when the report has blockers, and this
     # fixture has one. What matters here is that the .orm was written.
     subprocess.run([sys.executable, os.path.join(ROOT, "reverse", "reverse.py"),

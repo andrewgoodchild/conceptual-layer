@@ -21,17 +21,24 @@ c.commit()"
 python3 "$root/reverse/reverse.py" "$work/company.sqlite" -o "$work" -n company || true
 python3 "$root/core/validate.py" "$work/company.ccm.json"
 
-# Validate the generated .orm against the vendored XSD. ORM2Core declares ORMModel as a
+# Validate the generated .orm against NORMA's own XSD. ORM2Core declares ORMModel as a
 # global element; the ORM2 document root lives in the ORMRoot namespace, so validate the
 # model element on its own.
-if command -v xmllint >/dev/null 2>&1; then
+#
+# The schema is fetched rather than redistributed (it is NORMA's, under zlib), so a fresh
+# clone does not have it. Skip with a note saying how to get it: a suite that fails on a
+# clean checkout because of a missing download teaches the wrong lesson on the first run.
+xsd="$root/reference/orm-metamodel/ORM2Core.xsd"
+if ! [ -f "$xsd" ]; then
+  echo "ORM2Core.xsd not here: skipping .orm schema validation (./reference/fetch.sh gets it)"
+elif command -v xmllint >/dev/null 2>&1; then
   python3 -c "
 import sys, xml.etree.ElementTree as ET
 ORM = 'http://schemas.neumont.edu/ORM/2006-04/ORMCore'
 ET.register_namespace('orm', ORM)
 root = ET.parse('$work/company.orm').getroot()
 open('$work/model-only.xml','wb').write(ET.tostring(root.find('{%s}ORMModel' % ORM), encoding='utf-8'))"
-  xmllint --noout --schema "$root/reference/orm-metamodel/ORM2Core.xsd" "$work/model-only.xml"
+  xmllint --noout --schema "$xsd" "$work/model-only.xml"
 else
   echo "xmllint not found: skipping .orm schema validation"
 fi
