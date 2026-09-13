@@ -1,7 +1,6 @@
 # `bench/` — head to head on BIRD
 
-Full write-up with the per-question agreement chart: **`notes.html`** (also published at
-<https://claude.ai/code/artifact/06561149-4c3b-4b9a-8573-cef64f7e21d3>).
+Full write-up with the per-question agreement chart: **`notes.html`** — open it in a browser.
 
 Does routing a question through a reverse-engineered **conceptual model** help an LLM answer
 it, compared with writing SQL straight from the DDL?

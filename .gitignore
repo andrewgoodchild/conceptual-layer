@@ -16,6 +16,7 @@ reverse/tests/.work/
 conquer/tests/.work/
 .work/
 
+.claude/
 __pycache__/
 *.pyc
 .DS_Store
