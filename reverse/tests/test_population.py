@@ -42,6 +42,11 @@ CREATE TABLE album_venue (album_id INTEGER NOT NULL, venue_id INTEGER NOT NULL);
 -- a declared foreign key the data does not satisfy
 CREATE TABLE review (review_id INTEGER PRIMARY KEY, album_id INTEGER,
                      FOREIGN KEY (album_id) REFERENCES album(album_id));
+-- two subtypes flattened into one table, with nothing in the column names to say so, plus a
+-- range whose two ends are ordered and two numbers that are ordered only by accident
+CREATE TABLE contract (contract_id INTEGER PRIMARY KEY, kind TEXT NOT NULL,
+                       artist_id INTEGER, venue_id INTEGER,
+                       runs_from DATE, runs_to DATE, seats INTEGER, fee INTEGER);
 """
 
 
@@ -72,6 +77,13 @@ def build(path):
     # 40 reviews, ten of them pointing at albums that do not exist
     conn.executemany("INSERT INTO review VALUES (?,?)",
                      [(i, i if i <= 30 else 500 + i) for i in range(1, 41)])
+    # a recording contract names an artist, a residency names a venue, and never both; the
+    # dates are a real range; seats is always below fee, which is a coincidence of units
+    conn.executemany("INSERT INTO contract VALUES (?,?,?,?,?,?,?,?)",
+                     [(i, "recording" if i % 2 else "residency",
+                       i if i % 2 else None, None if i % 2 else i,
+                       "2024-01-%02d" % (i % 28 + 1), "2024-06-%02d" % (i % 28 + 1),
+                       100 + i, 10000 + i) for i in range(1, 81)])
     conn.commit()
     return conn
 
@@ -83,6 +95,29 @@ def find(analysis, kind, table, column, target=None):
                 and (target is None or f.target_table.casefold() == target.casefold()):
             return f
     return None
+
+
+def constraint_cases(a):
+    """The two constraint kinds mined from the population rather than the catalogue."""
+    ex = [f for f in a.of_kind("exclusion") if f.table == "contract"]
+    pair = {frozenset(f.columns) for f in ex}
+    yield ("two columns never filled together are an exclusion constraint",
+           frozenset(("artist_id", "venue_id")) in pair,
+           "contract (artist_id, venue_id): %d pair(s) found" % len(ex))
+
+    cmps = {(f.columns[0], f.columns[1]) for f in a.of_kind("comparison")}
+    yield ("a range's two ends are a value-comparison constraint",
+           ("runs_from", "runs_to") in cmps, "contract runs_from <= runs_to")
+
+    # Every number is below some other number somewhere. On one BIRD schema the unfiltered
+    # search proposed 49 of these, led by `Charter School (Y/N) <= District Code`.
+    yield ("two numbers ordered by coincidence are not proposed",
+           ("seats", "fee") not in cmps and ("fee", "seats") not in cmps,
+           "seats/fee: %s" % ("not proposed" if ("seats", "fee") not in cmps else "PROPOSED"))
+
+    yield ("a table below the threshold proposes neither",
+           not [f for f in a.of_kind("exclusion") + a.of_kind("comparison") if f.table == "tiny"],
+           "tiny is three rows")
 
 
 def cases(a):
@@ -237,7 +272,8 @@ def main(argv=None):
         cat = catalog_mod.from_sqlite(path)
         a = pop.analyse(conn, cat)
         passed = failed = 0
-        for name, ok, note in list(cases(a)) + list(key_cases(a, cat)):
+        for name, ok, note in (list(cases(a)) + list(key_cases(a, cat))
+                               + list(constraint_cases(a))):
             if args.only and args.only.lower() not in name.lower():
                 continue
             if ok:

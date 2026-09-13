@@ -70,7 +70,7 @@ DOMAIN_MAX_LENGTH = 120
 class Finding:
     """One constraint the data supports, with the evidence it rests on."""
     kind: str            # never-null | unique | inclusion | inclusion-1to1 | violated |
-                         # value-domain | junk | column-type
+                         # value-domain | junk | column-type | exclusion | comparison
     table: str
     columns: List[str]
     rows: int                       # the population it was drawn from
@@ -157,6 +157,8 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
     _violations(conn, live, out)
     _value_domains(conn, live, out)      # after inclusions: a candidate key is not a domain
     _undeclared_types(conn, live, out)
+    _exclusions(conn, live, out)
+    _comparisons(conn, live, out)
     return out
 
 
@@ -268,6 +270,131 @@ def _value_domains(conn, tables, out: Analysis) -> None:
                 continue
             out.findings.append(Finding("value-domain", t.name, [col.name], n,
                                         distinct=distinct, values=values))
+
+
+# -- two more of ORM's constraint kinds, read off the population -----------------------
+#
+# The CCM carries seven constraint kinds and the derivation produced one of them. Uniqueness
+# and mandatory come off the catalogue; the rest are invisible to it and visible in the data.
+# Both of these are *reported*, never applied: Bird's rule holds, that a population can refute
+# a constraint outright but can only ever make one plausible.
+
+# Fewer than this and "never both filled" is arithmetic rather than evidence.
+MIN_EXCLUSION_ROWS = 20
+
+
+def _exclusions(conn, tables, out: Analysis) -> None:
+    """Two nullable columns that are never both filled: ORM's exclusion constraint.
+
+    This is the evidence rule 8 does not have. `flag_discriminators` reads the shape of
+    subtypes flattened into one table off a column *named* `type` or `kind` beside some
+    nullable columns, which is a guess about spelling; two columns that are never populated
+    together is a fact about the data, and it is what makes the subtypes real. A party table
+    whose `given_name` and `trading_as` never co-occur is two subtypes whatever the columns
+    are called.
+    """
+    for t in tables:
+        n = out.row_counts.get(t.name, 0)
+        if n < MIN_EXCLUSION_ROWS:
+            continue
+        cols = [c for c in t.columns
+                if c.nullable and not t.is_key(c.name) and t.fk_for(c.name) is None]
+        if not 2 <= len(cols) <= 12:            # a wide sparse table is not a subtype pattern
+            continue
+        filled = {}
+        for c in cols:
+            try:
+                filled[c.name] = conn.execute(
+                    "SELECT COUNT(*) FROM %s WHERE %s IS NOT NULL"
+                    % (_t(t.name), _q([c.name]))).fetchone()[0]
+            except sqlite3.Error:
+                filled[c.name] = 0
+        live = [c for c in cols if 0 < filled[c.name] < n]      # never filled says nothing
+        for i, a in enumerate(live):
+            for b in live[i + 1:]:
+                try:
+                    both = conn.execute(
+                        "SELECT COUNT(*) FROM %s WHERE %s IS NOT NULL AND %s IS NOT NULL"
+                        % (_t(t.name), _q([a.name]), _q([b.name]))).fetchone()[0]
+                except sqlite3.Error:
+                    continue
+                if both:
+                    continue
+                out.findings.append(Finding("exclusion", t.name, [a.name, b.name], n,
+                                            distinct=filled[a.name] + filled[b.name]))
+
+
+def _comparisons(conn, tables, out: Analysis) -> None:
+    """One column never greater than another: ORM's value-comparison constraint.
+
+    `start_date <= end_date` is the canonical one, and a schema states it nowhere. Only pairs
+    the catalogue gives the same type are compared, and only where both are populated often
+    enough for the absence of a counter-example to mean something.
+    """
+    for t in tables:
+        n = out.row_counts.get(t.name, 0)
+        if n < MIN_ROWS:
+            continue
+        cols = [c for c in t.columns if not t.is_key(c.name) and t.fk_for(c.name) is None
+                and _comparable(c)]
+        by_type = {}
+        for c in cols:
+            by_type.setdefault(_comparable(c), []).append(c)
+        for family, group in by_type.items():
+            for i, a in enumerate(group):
+                for b in group[i + 1:]:
+                    # Every numeric column is "never greater than" some other numeric column
+                    # somewhere, and almost none of those is a constraint: on one BIRD schema
+                    # the unfiltered search proposed 49, led by `Charter School (Y/N) <=
+                    # District Code`. Two dates are worth asking about on their own -- a
+                    # schema with two dates in a row usually means an interval. Two numbers
+                    # are worth asking about only when their names say they are a pair.
+                    if family != "temporal" and not _a_pair(a.name, b.name):
+                        continue
+                    pair = "%s IS NOT NULL AND %s IS NOT NULL" % (_q([a.name]), _q([b.name]))
+                    try:
+                        both, over = conn.execute(
+                            "SELECT COUNT(*), SUM(CASE WHEN %s > %s THEN 1 ELSE 0 END) "
+                            "FROM %s WHERE %s"
+                            % (_q([a.name]), _q([b.name]), _t(t.name), pair)).fetchone()
+                    except sqlite3.Error:
+                        continue
+                    if not both or both < MIN_ROWS:
+                        continue
+                    if not over:
+                        out.findings.append(Finding("comparison", t.name, [a.name, b.name],
+                                                    both, distinct=both))
+                    elif over == both:
+                        out.findings.append(Finding("comparison", t.name, [b.name, a.name],
+                                                    both, distinct=both))
+
+
+# The words a schema uses to mark the two ends of a range. A pair of numbers is only worth
+# comparing when its names claim to be a pair.
+_ENDS = [("min", "max"), ("low", "high"), ("start", "end"), ("first", "last"),
+         ("from", "to"), ("lower", "upper"), ("begin", "finish"), ("open", "close")]
+
+
+def _a_pair(a: str, b: str) -> bool:
+    """Do these two column names name the ends of one range? `min_score`/`max_score`, and the
+    same stem either side."""
+    la, lb = a.casefold(), b.casefold()
+    for lo, hi in _ENDS:
+        for x, y in ((la, lb), (lb, la)):
+            if lo in x and hi in y and x.replace(lo, "", 1) == y.replace(hi, "", 1):
+                return True
+    return False
+
+
+def _comparable(column) -> Optional[str]:
+    """The family a column can be ordered within, or None. Comparing a price with a date is
+    arithmetic that happens to run, not a constraint worth proposing."""
+    kind = (column.data_type or "").casefold()
+    if any(k in kind for k in ("date", "time")):
+        return "temporal"
+    if any(k in kind for k in ("int", "real", "double", "float", "numeric", "decimal")):
+        return "numeric"
+    return None
 
 
 # -- warehouse shapes -------------------------------------------------------------------
@@ -1312,6 +1439,49 @@ def report_into(analysis: Analysis, report) -> None:
                "s" if f.distinct == 1 else "", f.target_table, f.target_columns[0]),
             "Either the data is wrong or the constraint is. Worth knowing before the model "
             "is trusted: the derivation believed the declaration.")
+
+    # Pairwise is how it is mined and groups are what a modeller acts on: four pair entries
+    # for `given_name, family_name` against `trading_as, abn` say one thing, that this table
+    # holds two subtypes. Columns joined by "filled together at least once" are one group;
+    # columns in different groups never co-occur.
+    by_table: Dict[str, List[Finding]] = {}
+    for f in analysis.of_kind("exclusion"):
+        by_table.setdefault(f.table, []).append(f)
+    for table, fs in by_table.items():
+        cols = sorted({c for f in fs for c in f.columns})
+        never = {frozenset(f.columns) for f in fs}
+        parent = {c: c for c in cols}
+        def find(x, parent=parent):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        for a in cols:                      # union everything NOT excluded from each other
+            for b in cols:
+                if a < b and frozenset((a, b)) not in never:
+                    parent[find(a)] = find(b)
+        groups: Dict[str, List[str]] = {}
+        for c in cols:
+            groups.setdefault(find(c), []).append(c)
+        shape = " / ".join("(%s)" % ", ".join(g) for g in groups.values())
+        report.refine(
+            "rule 9x", "population", "%s %s" % (table, shape),
+            "These column groups are never filled together (%s): an ORM **exclusion** "
+            "constraint, and the evidence rule 8 does not have -- it reads the same shape off "
+            "a column *named* like a type. Groups that never co-occur are subtypes, whatever "
+            "the columns are called." % fs[0].evidence,
+            "Confirm it, then split the subtypes out and give each a derivation rule over the "
+            "discriminator. Write the refutation down as a `violation` query on the "
+            "constraint, and `conquer.py --constraints` will keep asking as the data grows.")
+
+    for f in analysis.of_kind("comparison"):
+        report.refine(
+            "rule 9y", "population", "%s (%s <= %s)" % (f.table, f.columns[0], f.columns[1]),
+            "%s is never greater than %s, over %s: an ORM **value-comparison** constraint, "
+            "which no catalogue states and every schema has."
+            % (f.columns[0], f.columns[1], f.evidence),
+            "Confirm it. A single later row refutes it, which is what makes it worth writing "
+            "down as a `violation` query rather than trusting.")
 
     for f in analysis.of_kind("never-null"):
         report.refine(
