@@ -298,6 +298,71 @@ compiler. Running the benchmark's own gold SQL against the benchmark's own datab
 reproduces **none** of the three result sets it ships for that task; the ConQuer answer
 matches the gold SQL on all 75 rows. Finding 51.
 
+## What ConQuer-92 restricted away from LISA-D
+
+Added 13 September 2026, from the three LISA-D papers the report cites and never quotes at
+length. §1 of the report is explicit about the relation: ConQuer-92 is *"a restriction, and a
+slight extension at the same time, of the existing language LISA-D ([HPW93], [HPW97],
+[HPW94])"*. The extensions are what the rest of this file is about. The restrictions are these,
+and they are not gaps in the report — they are choices it made, worth knowing before anyone
+proposes one of them here as new.
+
+**Updates, with a semantics worth copying.** [HPW93] §4.7 defines `ADD P` and `DELETE P` where
+P is *any* information descriptor. The meaning is not a row operation: `ADD P` is the **minimal
+extension** of the population that makes P non-empty, `DELETE P` the **maximal reduction** that
+makes it empty. So `ADD Address: 'New York', 'Fifth Avenue', 17` invents whatever abstract
+instances and label values it must, `ADD President having-as Hobby` *"assigns an arbitrary
+hobby to an arbitrary president"* and may create both, and `DELETE President having-as Hobby`
+empties a fact type. A `START-TRANSACTION` / `END-TRANSACTION` pair brackets a sequence, with
+the constraints as *"invariant relations (i.e. pre- and post-conditions)"* — a population
+between two updates is allowed to violate them. [HPW94] §1 gives the reason the update half
+belongs to the language at all: the ISO **100% Principle**, that a conceptual schema prescribes
+all permitted states *and transitions*.
+
+Nothing here implements any of that, and `README.md`'s "no update sublanguage" is accurate for
+ConQuer-92 and not for its parent.
+
+**Complex object types, and the two operators that walk them.** LISA-D is defined over PSM,
+ter Hofstede's Predicator Set Model, whose information structure ([HPW93] §2.1) carries **power
+types** (sets), **sequence types** and **schema types** as first-class object types, alongside
+two *separate* partial orders — `Spec` for specialisation and `Gen` for generalisation, with a
+function yielding an object type's *Pater Familias*. [HPW94] names the traversals: `CONTAINING`
+goes from a power type to its elements, and `COMPRISING` *"embodies the transition from a schema
+type instance to instances from its decomposition"*. Query-side, [HPW93] has `GROUP` into sets
+by a criterion and `UNITE` to coerce back out.
+
+The CCM has one subtype relation and no set-, sequence- or schema-typed concepts. §6.5's
+nesting (`THE LIST OF`, finding 45) is the query-result half of this and not the schema half.
+Generalisation as distinct from specialisation is the shape `reverse/` keeps meeting in the
+party/discriminator pattern (rule 8) and cannot currently name.
+
+**Constraints written in the language.** [HPW94] §5:
+
+```
+CONSTRAINT
+ p6: FOR EACH x IN Aircraft:
+  NUMBER-OF(Political-entity having-as Air-force CONTAINING
+                Squadron COMPRISING Air-Craft x) ≤ 1
+```
+
+The report's own §1 claims both uses — the backbone of InfoAssistant's queries, *and*
+"InfoModeler for the specification of derivation rules and constraints". This project
+implements the first: `derivationRule` carries `source`, the ConQuer text it was written in,
+and `constraint` carries no such field (`core/model.md` §2.4).
+
+**Universal quantification as a construct.** `FOR EACH x IN P HOLDS C` ([HPW93] §4.6). ConQuer
+reaches the same answers through division and the set comparators (`WHICH ARE ALL IN`), which
+is why the report could drop it; it is a different thing to write.
+
+**For comparison, LISA-D's surface form**, from [HPW94] §4:
+
+```
+Political-entity having-as Air-force CONTAINING Squadron known-as Squadron-name '316'
+```
+
+Same shape as a ConQuer path, a different lexicon. The lineage before it is in
+`reference/conquer-history.md` §0.
+
 ## Not on the list, and why
 
 - **`BETWEEN`** (29): two comparisons in a `WHERE` say the same thing. Sugar, later.

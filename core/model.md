@@ -134,6 +134,30 @@ Constraint
 types. The compiler *consumes* `uniqueness` and `mandatory` (they decide identification, outer-join
 validity and duplicate elimination); it carries the rest for round-tripping and validation only.
 
+**Two things a constraint cannot say here, both deliberate to note rather than deliberate to
+have.**
+
+*No join path.* An external uniqueness constraint over roles in different fact types is
+identified by a role sequence alone. Where those fact types can be joined more than one way,
+the sequence does not say which join does the identifying — the ambiguity Halpin (1989) raised
+against the ORM *diagram*, and the one thing Meersman's RIDL is said to state that the diagram
+cannot (`reference/conquer-history.md` §0). `binding-ormcore.md` maps ORMCore's
+`ConstraintRoleSequenceJoinPath` to "a `Block` attached to the constraint", and no such field
+exists: an import carrying one loses it silently. It does not bite today because a
+reverse-engineered external uniqueness comes from a composite primary key, where the path is
+forced, but a model refined in NORMA could carry one.
+
+The choice of *which* constraint kinds to consume has prior art with a corpus behind it:
+**ORM⁻** (Smaragdakis, Csallner & Subramanian, from the models built at LogicBlox) is a
+restricted subset of ORM that covers the constraints actually used in practice and stays
+tractable to analyse — see `reference/conquer-history.md` §2.
+
+*No source.* A `DerivationRule` carries `source`, the ConQuer-92 it was written in (§5); a
+constraint carries no equivalent, so a constraint cannot be authored in the language. Report §1
+claims both uses — the backbone of a query facility *and* "the specification of derivation
+rules and constraints" — and this project implements the first. `core/conquer-2026.md` has the
+LISA-D form a constraint took.
+
 ### 2.5 Reading
 
 ```

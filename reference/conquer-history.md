@@ -75,17 +75,60 @@ Constellation Query Language (2009) and *A Simple Metamodel for Fact-Based Queri
 appeared. The nearest living successor to ConQuer publishes at the conference founded by the
 author of its oldest ancestor.
 
+**LISA-D had a tool, and the history of this family has never mentioned it.** [HPW94] §3 is
+*"Doolittle: A Provisional LISA-D Tool"* — a CASE tool with verify-schema, redraw and zoom, an
+interactive prompt where `ADD` and `DELETE` statements are typed and answered, and a feature
+`render/` does not have: **the same schema drawn in either ER or PSM/NIAM conventions**, the
+user's choice. The name is presumably deliberate; the window title in the screenshots reads
+*Lisa-Doolittle*.
+
+Its surface language, for comparison with a ConQuer path:
+
+    Political-entity having-as Air-force CONTAINING Squadron known-as Squadron-name '316'
+
+`core/conquer-2026.md` lists what ConQuer-92 restricted away from it: updates with a
+minimal-population semantics, the complex object types and the `CONTAINING` / `COMPRISING`
+operators that walk them, constraints written in the language itself, and explicit universal
+quantification.
+
 **What the report itself says about any of this: nothing.** ConQuer-92's twelve references
 ([Bar84] to [Sto77], transcribed in `conquer-92-semantics-s9-s10-example-phases-conclusions.md`)
 cite ter Hofstede, Proper & van der Weide for LISA-D and Halpin for ORM, and **name RIDL,
 Meersman, Nijssen and Falkenberg not once**. Everything in this section is reconstructed from
 the literature around the report rather than from it.
 
-⚠️ **Not verified.** RIDL's concrete syntax: no copy of the 1982 report was found, so nothing
-here says what a RIDL query looked like — and nothing should, until one is. The two 2007 DOIs
-resolve with authors and pages but carry no date parts in Crossref; the year is from the LNCS
-volumes. DBLP, which §1 used for the publication counts, was behind a bot check on the day this
-section was written.
+**The grammar was written down, and some of the syntax survives.** There is a second Control
+Data report, and Christophe Debruyne's 2013 VUB thesis cites it:
+
+> O. De Troyer, R. Meersman, F. Ponsaert. *RIDL user guide*. Research report, International
+> Centre for Information Analysis Services, Control Data, 1983.
+
+No copy of either report was found, but the thesis quotes RIDL constraints directly —
+
+    EACH A IS IDENTIFIED BY (B S A) AND (D W C U A).
+
+— and its **R-RIDL**, a dialect *"based on the original RIDL language (see [DTMP83])"* for
+querying RDF, ships a full ANTLR grammar (Appendix C) whose top rule is
+`LIST setExpression | FOR setExpression LIST … AS …`, with worked examples:
+
+    LIST Artist
+    LIST Name of Artist
+    LIST Name of Artist with Gender with Code = 'F'
+
+Debruyne also records what RIDL was for — *"formal syntactic support for information and
+process analysis, semantic specification, and constraint definition as well as a query/update
+language at a conceptual level"*, over binary fact types only — and one claim that lands on
+this project: citing Halpin (1989) and Halpin & Morgan (2008), that **RIDL is more expressive
+than an ORM diagram for external uniqueness constraints**, because the diagram cannot say which
+join path does the identifying. `core/model.md` §2.4 now records that the CCM cannot say it
+either.
+
+⚠️ **Still not verified.** The 1982 and 1983 reports themselves: everything above is quoted at
+one remove, through a 2013 thesis and a dialect descended from RIDL rather than from the
+grammar. The 2007 Ω-RIDL entry is D. Trog, Y. Tang & R. Meersman, RuleML, **LNCS 4824**, pp.
+92–106 — Crossref carries the authors and pages but no date parts, and the volume is from
+Debruyne's bibliography. DBLP, which §1 used for the publication counts, was behind a bot check
+on the day this section was written.
 
 ## 1. There was never a ConQuer-III
 
@@ -250,12 +293,43 @@ The chain:
   **"Oslo" / the M language / SQL Server Modeling**, later **Microsoft
   Graph**. On ORM programme committees until 2013.
 
-**Where the query story actually went: datalog.** "Mapping ORM to
-Datalog" (Halpin et al., OTM 2010), then the 14-part *Logical Data
+**Where the query story actually went: datalog — and it is still going.**
+The last ORM-native attempt at a textual language is **Curland, Halpin &
+Stirewalt, *A Role Calculus for ORM*, OTM 2009 Workshops, LNCS 5872,
+pp. 692–701**: a role calculus to underpin textual languages for ORM, so
+that *"business rules and queries"* can be written in a language business
+users can read, claiming an advantage in **semantic stability** from being
+role-based rather than attribute-based. That is the published prior art for
+the role-path level this project lowers through — see
+`conquer-paths-vs-orm-role-paths.md`. (Springer paywalls it; this is the
+indexed abstract, not the paper.)
+
+Then "Mapping ORM to Datalog: An Overview" (Halpin, Curland, Stirewalt,
+Viswanath, McGill & Beck, OTM 2010), then the 14-part *Logical Data
 Modeling* series using **LogiQL**, *"a leading edge deductive database
 language based on extended datalog"*, explicitly *"using a single
 language to both create and query data models."* The irony is exact:
 datalog supplies the recursion ConQuer–II was documented as lacking.
+
+**A third strand at the same company: making ORM analysable.** McGill, Dillon & Stirewalt,
+*Scalable analysis of conceptual data models* (ISSTA 2011, pp. 56–66) attacks consistency
+checking and test-data generation from conceptual models, which the expressiveness of the
+popular notations makes intractable. It builds on an empirical study of the models actually
+built at **LogicBlox** — Smaragdakis, Csallner & Subramanian — which defined **ORM⁻**, a
+restricted subset of ORM that *"includes the vast majority of constraints used in practice
+and, moreover, allows scalable analysis"*.
+
+That is the same move this project makes for a different reason: `core/model.md` §2.4 consumes
+`uniqueness` and `mandatory` and carries the rest for round-tripping only. ORM⁻ is the
+principled version of that decision, with a corpus behind it rather than a compiler's
+convenience.
+
+**And the personnel line reaches a company that exists today.** Matthew
+Curland wrote NORMA; Kurt Stirewalt was VP and software architect at
+**LogicBlox** from 2009 to 2016, and has been VP of Application Development
+at **RelationalAI** since 2019. The three 2009–2010 ORM papers are not an
+academic postscript — they are the bridge from NORMA's role paths into the
+commercial datalog line, carried by the same people.
 
 Third-party successors: Clifford Heath's **Constellation Query Language**
 (OTM 2009) and *A Simple Metamodel for Fact-Based Queries* (OTM 2013).

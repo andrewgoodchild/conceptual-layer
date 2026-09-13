@@ -261,6 +261,16 @@ Neither vendored `.orm` file exercises any of this. `ORMCoreMetaModel.orm` and
 with `conquer-history.md`: NORMA carries the role-path algebra to serve derivation rules, with
 no editor, no execution engine, and 0 of 114 sample files using it.
 
+**There is, however, a published calculus behind the schema.** Curland, Halpin & Stirewalt,
+*A Role Calculus for ORM* (OTM 2009 Workshops, LNCS 5872, pp. 692–701) sets out a role calculus
+meant to underpin textual languages for ORM — business rules and queries written so a business
+reader can check them — and argues that being role-based rather than attribute-based buys
+*semantic stability*: a rule survives the renaming that an attribute-based reference would not.
+That is the same argument this note reaches in §7 from a different direction, and it is prior
+art for the two-level representation recommended below, by NORMA's own author. Springer
+paywalls the paper; this is from the indexed abstract, so the comparison in §4 is against the
+XSD, not against their formalisation.
+
 Practical consequence: **`ORM2Core.xsd` is the specification, and there is no corpus.** Any
 role-path XML this project emits will be the first real instance data of its kind, so it must
 be validated against the schema mechanically, and — before the format is trusted — round-tripped
