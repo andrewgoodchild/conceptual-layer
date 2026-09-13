@@ -19,7 +19,7 @@ import contextlib
 from typing import Dict, List, Optional, Tuple
 
 import parser as cq
-from parser import Ambiguous, ParseError
+from parser import Ambiguous, Judgement, ParseError
 
 
 def named_vars(ast, out=None):
@@ -214,7 +214,7 @@ class Lowering:
         if self.permissive:
             self.suppressed.append(message)
             return
-        raise ParseError(message)
+        raise Judgement(message)
 
     def check_unifiable(self, a, b):
         """Two nodes said to be one instance must be able to be one: `Card ... AND ALSO Set
@@ -1353,7 +1353,10 @@ def define(model: dict, name: str, source: str, lexicon) -> dict:
     rid = "rule." + name
     if len(players) == 1:
         target = players[0][1]
-        kind = model_kind(model, target)
+        # a computed column's type was minted a few lines up, so it is in neither the model
+        # nor the index yet; everything else is in the index the caller already holds
+        kind = ("value" if any(v["id"] == target for v in new_value_types)
+                else lexicon.concepts.get(target, {}).get("kind", "entity"))
         if kind == "fact":
             raise ParseError("DEFINE %s lists one thing and it is a relationship, which has "
                              "no instances to be a subtype of; list what it relates" % name)
@@ -1379,34 +1382,46 @@ def define(model: dict, name: str, source: str, lexicon) -> dict:
     if rule_kind == "factType" and model.get("constraints"):
         # What the definition is keyed by, so the rest of the compiler knows the traversal
         # into it cannot multiply. A fact population is a set, so the whole tuple is always
-        # unique; and where the definition groups -- `LIST h, orders ... GROUPED BY h` --
-        # the grouping keys are a key, which is what makes `Hub has FebFinished` functional
-        # rather than something the fan-out check has to be suspicious of.
+        # unique; and where the definition narrows to one row per something -- a grouping, or
+        # `THE FIRST 1 PER d` -- that something is a key too, which is what makes
+        # `Hub has FebFinished` functional rather than something the fan-out check has to be
+        # suspicious of.
         roles = [r["id"] for r in concept["roles"]]
         keys = [roles]
-        grouped = [c for c in blocks[0].get("calculations", [])
-                   if isinstance(c.get("aggregation"), dict)
-                   and c["aggregation"].get("context") not in (None, "universal")]
-        contexts = {tuple(sorted(c["aggregation"]["context"])) for c in grouped
-                    if all(isinstance(x, str) for x in c["aggregation"]["context"])}
-        if grouped and len(contexts) == 1 and len(contexts) == len(
-                {tuple(sorted(map(str, c["aggregation"]["context"]))) for c in grouped}):
-            by = set(contexts.pop())
+        for by in block_key(blocks[0]) if len(blocks) == 1 else []:
             reached = [r for r, p in zip(roles, listed)
                        if p["source"].get("kind") == "node" and p["source"]["node"] in by]
-            if len(reached) == len(by) and reached != roles:
+            if len(reached) == len(by) and reached != roles and reached not in keys:
                 keys.insert(0, reached)
         for i, seq in enumerate(keys):
-            model.setdefault("constraints", []).append(
+            model["constraints"].append(
                 {"id": "uc.%s.%d" % (name, i), "kind": "uniqueness", "roleSequences": [seq]})
     return model
 
 
-def model_kind(model, cid):
-    for c in model.get("concepts", []):
-        if c["id"] == cid:
-            return c["kind"]
-    return "entity"
+def block_key(block) -> list:
+    """The node sets that determine one row of `block`, narrowest first.
+
+    Two constructs narrow a result to one row per something, and both were being read only
+    where they happened to be needed. A grouped aggregate is one row per group; `THE FIRST 1
+    PER d` is one row per d -- and only at 1, since `THE FIRST 3 PER d` is three. Returns
+    node-id sets, so a caller can map them onto whatever it names those nodes.
+    """
+    keys = []
+    limit = block.get("_limit") or {}
+    per = limit.get("per")
+    if isinstance(per, dict) and per.get("kind") == "node" and limit.get("count") == 1:
+        keys.append({per["node"]})
+
+    grouped = [c["aggregation"]["context"] for c in block.get("calculations", [])
+               if isinstance(c.get("aggregation"), dict)
+               and c["aggregation"].get("context") not in (None, "universal")]
+    # Every grouped aggregate has to group by the same thing for that thing to be the key,
+    # and a context entry that is not a node id is not something a projection can name.
+    contexts = {tuple(sorted(map(str, ctx))) for ctx in grouped}
+    if len(contexts) == 1 and all(isinstance(x, str) for ctx in grouped for x in ctx):
+        keys.append(set(contexts.pop()))
+    return keys
 
 
 def lower_rules(model: dict, lexicon=None) -> list:
@@ -1547,11 +1562,7 @@ def _lower_query(self, query, block):
 Lowering.lower_query = _lower_query
 
 
-def _raise(message):
-    raise ParseError(message)
-
-
-def check_rooted(block, ancestry=(), refuse=None):
+def check_rooted(block, refuse, ancestry=()):
     """Every node a block declares must be reached by something in it (model.md §7.2).
 
     A node nothing reaches is a second, independent range over its concept, and the emitter
@@ -1592,7 +1603,7 @@ def check_rooted(block, ancestry=(), refuse=None):
             # one lone node is one range -- `LIST e FROM Employee e` is every Employee,
             # multiplied by nothing; it is a second unjoined node that multiplies
             concept = n["concept"].split(".")[-1]
-            (refuse or _raise)(
+            refuse(
                 "%s is named here but joined to nothing, so it ranges over every %s "
                 "independently and multiplies the answer. Bind a variable to the one you "
                 "mean and use that -- `%s x ... THE COUNT OF x` rather than "
@@ -1600,10 +1611,10 @@ def check_rooted(block, ancestry=(), refuse=None):
 
     inner = list(ancestry) + [block]
     for sub in block.get("subBlocks", []):
-        check_rooted(sub, inner, refuse)
+        check_rooted(sub, refuse, inner)
     for cond in block.get("conditions", []):
         for nested in nested_blocks(cond):
-            check_rooted(nested, inner, refuse)
+            check_rooted(nested, refuse, inner)
 
 
 # min and max are unchanged by repetition -- the largest of a bag is the largest of that bag
@@ -1612,7 +1623,7 @@ def check_rooted(block, ancestry=(), refuse=None):
 FANOUT_SAFE = {"min", "max"}
 
 
-def check_aggregate_locality(block, lex, ancestry=(), refuse=None):
+def check_aggregate_locality(block, lex, refuse, ancestry=()):
     """Refuse an aggregate over a value the block repeats. Malloy calls this aggregate
     locality; ORM calls the information it needs a uniqueness constraint.
 
@@ -1724,7 +1735,7 @@ def check_aggregate_locality(block, lex, ancestry=(), refuse=None):
         if calc.get("_block") is not None:
             # an ungrouped aggregate ranges over a bag of its own; that block is checked as
             # a block, with this one as its scope
-            check_aggregate_locality(calc["_block"], lex, tuple(scope), refuse)
+            check_aggregate_locality(calc["_block"], lex, refuse, tuple(scope))
             continue
         func = calc["function"].rsplit(".", 1)[-1]
         if func in FANOUT_SAFE or agg.get("distinct"):
@@ -1742,13 +1753,13 @@ def check_aggregate_locality(block, lex, ancestry=(), refuse=None):
         offender = next((st for st in fanout if st["id"] not in accepted
                          and find(st["to"]) not in keyed), None)
         if offender is not None:
-            (refuse or _raise)(_fanout_message(lex, func, offender["role"]))
+            refuse(_fanout_message(lex, func, offender["role"]))
 
     for sub in block.get("subBlocks", []):
-        check_aggregate_locality(sub, lex, tuple(scope), refuse)
+        check_aggregate_locality(sub, lex, refuse, tuple(scope))
     for cond in block.get("conditions", []):
         for nested in nested_blocks(cond):
-            check_aggregate_locality(nested, lex, tuple(scope), refuse)
+            check_aggregate_locality(nested, lex, refuse, tuple(scope))
 
 
 def _fanout_message(lex, func, role) -> str:

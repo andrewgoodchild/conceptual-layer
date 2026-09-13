@@ -8360,7 +8360,7 @@
  },
  "conquer_sem/card_games/416": {
   "db": "card_games",
-  "error": "ParseError: ForeignData and Card cannot be the same thing: no ForeignData is a Card. AND ALSO continues from the head, so `... AND ALSO Card ...` says the head is a Card; to reach a Card walk to it from the head, or correlate through a value it shares: `WHERE SOME Card [has <ValueType>: !x]`",
+  "error": "Judgement: ForeignData and Card cannot be the same thing: no ForeignData is a Card. AND ALSO continues from the head, so `... AND ALSO Card ...` says the head is a Card; to reach a Card walk to it from the head, or correlate through a value it shares: `WHERE SOME Card [has <ValueType>: !x]`",
   "text": "LIST PercentUnknownPowerFrenchForeignData()"
  },
  "conquer_sem/card_games/422": {

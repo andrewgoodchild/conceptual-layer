@@ -49,6 +49,16 @@ class Ambiguous(ParseError):
     pass
 
 
+class Judgement(ParseError):
+    """A refusal that is a claim about *meaning* rather than a failure to parse: a fan trap,
+    a value equated with an instance, a node joined to nothing.
+
+    Its own class because `--permissive` exists to suppress exactly these, and the test that
+    holds the compiler to that was matching five hand-copied message fragments -- so the next
+    judgement added would have been unmeasured and nothing would have said so. Raised only by
+    `Lowering.refuse`."""
+
+
 # --------------------------------------------------------------------------- AST
 
 @dataclass
@@ -584,7 +594,8 @@ class Parser:
             if verb is None:
                 return None
             tail = verb.split()[1:]
-            if tail and any(w in self.lex.by_name or w in self.lex.role_names for w in tail) \
+            if tail and any(w in self.lex.object_names or w in self.lex.role_names
+                            for w in tail) \
                     and not self._starts_descriptor():
                 self.i = save
                 shorter = [p for p in phrases if p != verb]

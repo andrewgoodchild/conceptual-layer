@@ -43,23 +43,25 @@ class Index:
         self.roles: Dict[str, dict] = {}
         self.role_owner: Dict[str, str] = {}      # role id -> owning fact type id = Rel(r)
         self.by_name: Dict[str, str] = {}
+        self.object_names: Dict[str, str] = {}    # names that can stand where a type goes
         self.roles_by_player: Dict[str, List[str]] = {}
 
         for c in model.get("concepts", []):
             self.concepts[c["id"]] = c
-            # A derived fact type is a relationship, not an object type: nothing can be an
-            # instance of it, so naming it where a type goes is meaningless, and registering
-            # the name costs something real. `match_verb` backs off a hyphen-bound adjective
-            # that is also a type name (rule 10's `has manager` vs the Manager subtype), so a
-            # derived fact type called TopEarner made `has TopEarner-` unreachable: the verb
-            # lost to its own name. Objectified is the exception -- there the name IS an
-            # object type, which is what objectification means.
-            nameable = not (c["kind"] == "fact" and c.get("derivation")
-                            and not c.get("isObjectified"))
-            if nameable:
-                self.by_name.setdefault(c["name"].casefold(), c["id"])
-                for alias in c.get("aliases", []):
-                    self.by_name.setdefault(alias.casefold(), c["id"])
+            names = [c["name"]] + list(c.get("aliases", []))
+            for n in names:
+                self.by_name.setdefault(n.casefold(), c["id"])
+            # A fact type is a relationship, not an object type: nothing is an instance of
+            # one, so its name cannot stand where a type goes. Objectified is the exception --
+            # there the name IS an object type, which is what objectification means. Kept
+            # apart from `by_name`, which answers the broader question "what is this word",
+            # because both questions have callers: `match_verb` backs off a hyphen-bound
+            # adjective that names an object type (rule 10's `has manager` against the Manager
+            # subtype), and asking `by_name` there made `DEFINE TopEarner` unreachable -- the
+            # verb `has TopEarner-` lost to its own name.
+            if not (c["kind"] == "fact" and not c.get("isObjectified")):
+                for n in names:
+                    self.object_names.setdefault(n.casefold(), c["id"])
             for r in c.get("roles", []):
                 self.roles[r["id"]] = r
                 self.role_owner[r["id"]] = c["id"]

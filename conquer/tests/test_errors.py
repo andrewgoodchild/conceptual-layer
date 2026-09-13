@@ -23,6 +23,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# run-tests.sh builds the fixture in the repository root, not beside the tests
+WORK = os.path.join(HERE, "..", "..", ".work")
 sys.path.insert(0, os.path.join(HERE, ".."))
 
 import conquer as driver          # noqa: E402
@@ -30,6 +32,7 @@ import parser as parser_mod       # noqa: E402
 import sql as sql_mod             # noqa: E402
 
 ParseError, Ambiguous, SqlError = parser_mod.ParseError, parser_mod.Ambiguous, sql_mod.SqlError
+Judgement = parser_mod.Judgement
 
 
 # -- a bad query against a good model ---------------------------------------------------
@@ -103,11 +106,11 @@ QUERY_CASES = [
  # the employees puts the budget on the row once per employee and SUM adds it that often.
  ("summing a value the query multiplies",
   "LIST d, t FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b "
-  "AND ALSO is of Employee e AND ALSO THE SUM OF b GROUPED BY d AS t", ParseError,
+  "AND ALSO is of Employee e AND ALSO THE SUM OF b GROUPED BY d AS t", Judgement,
   "one Department has many Employee"),
  ("and the message names the bracket that fixes it",
   "LIST d, t FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b "
-  "AND ALSO is of Employee e AND ALSO THE AVERAGE b GROUPED BY d AS t", ParseError,
+  "AND ALSO is of Employee e AND ALSO THE AVERAGE b GROUPED BY d AS t", Judgement,
   "matches without joining"),
  # §11's query-local derivation rules
  ("DEFINE with a name the model already uses",
@@ -123,16 +126,18 @@ QUERY_CASES = [
 
  ("counting rows a second fan-out multiplies",
   "LIST d, c FROM Department has DepartmentCode d AND ALSO is of Employee e "
-  "AND ALSO is of Employee e2 AND ALSO THE COUNT OF e GROUPED BY d AS c", ParseError,
+  "AND ALSO is of Employee e2 AND ALSO THE COUNT OF e GROUPED BY d AS c", Judgement,
   "computed over rows this query multiplies"),
+
+ # The other two judgements, here rather than only in test_operators so that --permissive is
+ # held to them: every Judgement in QUERY_CASES is replayed permissively below.
+ ("a node the query joins to nothing",
+  "LIST d, c FROM Employee has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF Project GROUPED BY d AS c", Judgement, "joined to nothing"),
+ ("a value unified with an instance",
+  "LIST n FROM Employee has EmployeeName n AND ALSO Department has DepartmentName n",
+  Judgement, "cannot be the same thing"),
 ]
-
-
-# Which refusals `--permissive` has to be able to suppress: the ones that are a judgement
-# about meaning rather than a failure to parse. A parse error has no SQL behind it to run.
-SUPPRESSIBLE = {"one Department has many Employee", "matches without joining",
-                "computed over rows this query multiplies", "cannot be the same thing",
-                "joined to nothing"}
 
 
 # -- a good query against a bad model ---------------------------------------------------
@@ -201,11 +206,14 @@ def check(got_type, got_message, want_type, phrase):
 
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default=os.path.join(HERE, ".work", "company.ccm.json"))
+    p.add_argument("--model", default=os.path.join(WORK, "company.ccm.json"))
     p.add_argument("--only")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
+    if not os.path.exists(args.model):
+        print("fixture missing: run ./run-tests.sh first (it builds %s)" % args.model)
+        return 2
     model = json.load(open(args.model))
     passed = failed = 0
 
@@ -236,7 +244,7 @@ def main(argv=None):
     for name, query, want, phrase in QUERY_CASES:
         if args.only and args.only.lower() not in name.lower():
             continue
-        if phrase not in SUPPRESSIBLE:
+        if want is not Judgement:
             continue
         try:
             block, statement, _ = driver.transpile(model, query, permissive=True)
