@@ -315,6 +315,57 @@ def repl(model, conn, args, lexicon=None, emitter=None):
         run_one(model, conn, line, show_sql, False, show_ccm, args.limit, lexicon, emitter, args.explain)
 
 
+def check_constraints(model, conn, lexicon=None, emitter=None, limit=5, verbose=False):
+    """Run every constraint that carries a `violation` query. Returns the number that fail.
+
+    A constraint's `violation` is ConQuer whose result must be empty: the rows it returns are
+    the counter-examples. One text serves both questions, which is the shape Rel's integrity
+    constraints use -- `ic X() requires ...` asks whether it holds, `ic X(x) requires ...`
+    hands back the x that break it (Aref et al., arXiv:2504.10323 §3.5). Here emptiness is the
+    first question and the rows are the second, so nothing has to be written twice.
+
+    This is the half of report §1 that was missing. The report claims the language serves "the
+    specification of derivation rules and constraints"; derivation rules carry their ConQuer in
+    `source` and have since the beginning, and a constraint had nowhere to put any.
+    """
+    lexicon = lexicon or parser_mod.Lexicon(model)
+    emitter = emitter or (sql_mod.Emitter(model) if model.get("mapping") else None)
+    checks = [c for c in model.get("constraints", []) if c.get("violation")]
+    if not checks:
+        print("no constraint in this model carries a `violation` query")
+        return 0
+    failed = 0
+    for c in checks:
+        name = c.get("name") or c["id"]
+        try:
+            _, statement, params = transpile(model, c["violation"], lexicon, emitter)
+        except Exception as e:                                        # noqa: BLE001
+            failed += 1
+            print("BROKEN  %-28s %s: %s" % (name, type(e).__name__, str(e)[:90]))
+            continue
+        if conn is None:
+            print("        %-28s compiles; give --db to run it" % name)
+            continue
+        try:
+            rows = conn.execute(statement, params).fetchmany(limit + 1)
+        except sqlite3.Error as e:
+            failed += 1
+            print("BROKEN  %-28s sqlite: %s" % (name, str(e)[:90]))
+            continue
+        if not rows:
+            print("holds   %-28s %s" % (name, c["violation"][:70] if verbose else ""))
+            continue
+        failed += 1
+        more = " (and more)" if len(rows) > limit else ""
+        print("FAILS   %-28s %d counter-example%s%s" % (name, min(len(rows), limit),
+                                                        "" if len(rows) == 1 else "s", more))
+        for r in rows[:limit]:
+            print("            %s" % (", ".join("%s" % v for v in r))[:100])
+    print("\n%d of %d constraint%s violated by this population"
+          % (failed, len(checks), "" if len(checks) == 1 else "s"))
+    return failed
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -347,6 +398,10 @@ def main(argv=None):
     p.add_argument("--json", action="store_true",
                    help="with --explain or --check, emit the interpretation as JSON")
     p.add_argument("--schema", action="store_true", help="describe what the schema allows")
+    p.add_argument("--constraints", action="store_true",
+                   help="run every constraint carrying a `violation` query -- ConQuer whose "
+                        "result must be empty -- and report the counter-examples. Needs --db "
+                        "to run them; without one it only checks that they compile")
     p.add_argument("--repl", action="store_true")
     p.add_argument("--limit", type=int, default=50)
     # parse_intermixed_args so options may follow the query text, which is the natural
@@ -364,6 +419,9 @@ def main(argv=None):
     lexicon = parser_mod.Lexicon(model)
     emitter = sql_mod.Emitter(model) if model.get("mapping") else None
     try:
+        if args.constraints:
+            return 1 if check_constraints(model, conn, lexicon, emitter, args.limit,
+                                          args.show_sql) else 0
         if args.repl:
             return repl(model, conn, args, lexicon, emitter)
         if args.file:

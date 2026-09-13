@@ -152,11 +152,14 @@ The choice of *which* constraint kinds to consume has prior art with a corpus be
 restricted subset of ORM that covers the constraints actually used in practice and stays
 tractable to analyse — see `reference/conquer-history.md` §2.
 
-*No source.* A `DerivationRule` carries `source`, the ConQuer-92 it was written in (§5); a
-constraint carries no equivalent, so a constraint cannot be authored in the language. Report §1
-claims both uses — the backbone of a query facility *and* "the specification of derivation
-rules and constraints" — and this project implements the first. `core/conquer-2026.md` has the
-LISA-D form a constraint took.
+*What a constraint says in the language.* A `DerivationRule` carries `source`, the ConQuer-92
+it was written in (§5). A constraint carries **`violation`**: ConQuer whose result must be
+empty, so the rows it returns are the counter-examples. One text answers both questions --
+whether the constraint holds, and which rows break it -- which is how Rel's integrity
+constraints are shaped (`ic X()` asks, `ic X(x)` hands back the offending x). Structural
+constraints do not need one: uniqueness and mandatory are already enforced by the columns they
+map to. It is for the rules that are not structural, and for the ones a reverse-engineered
+draft only *proposes*. `conquer.py --constraints` runs them.
 
 ### 2.5 Reading
 

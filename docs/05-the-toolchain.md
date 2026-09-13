@@ -69,6 +69,7 @@ python3 conquer/conquer.py MODEL.ccm.json --db DB.sqlite "Employee has EmployeeN
 | `--normalise` | the query in the report's §8 normal form: every step explicit |
 | `--show-ccm` | the lowered Common Core Model block |
 | `--permissive` | do not refuse what is merely meaningless (see below) |
+| `--constraints` | run every constraint carrying a `violation` query and name the rows that break it |
 | `-f FILE`, `--repl`, `--json`, `--limit` | batch, interactive, machine-readable, row cap |
 
 ## Refusals and `--permissive`

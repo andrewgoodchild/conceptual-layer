@@ -346,9 +346,16 @@ CONSTRAINT
 ```
 
 The report's own §1 claims both uses — the backbone of InfoAssistant's queries, *and*
-"InfoModeler for the specification of derivation rules and constraints". This project
-implements the first: `derivationRule` carries `source`, the ConQuer text it was written in,
-and `constraint` carries no such field (`core/model.md` §2.4).
+"InfoModeler for the specification of derivation rules and constraints". **Both are now
+implemented**, though the constraint takes the shape a query language can carry rather than
+LISA-D's: a constraint carries `violation`, ConQuer whose result must be empty, so the rows it
+returns are the counter-examples and one text answers both "does this hold" and "where does it
+fail". `conquer.py --constraints` runs them. That is Rel's shape rather than LISA-D's (`ic X()`
+against `ic X(x)`, arXiv:2504.10323 §3.5), and it needs no new syntax at all.
+
+What is still missing from LISA-D's form is the universal quantifier that makes the constraint
+read as a claim — `FOR EACH x IN Aircraft: NUMBER-OF(…) ≤ 1` says what must be true, where a
+violation query says what must not.
 
 **Universal quantification as a construct.** `FOR EACH x IN P HOLDS C` ([HPW93] §4.6). ConQuer
 reaches the same answers through division and the set comparators (`WHICH ARE ALL IN`), which
