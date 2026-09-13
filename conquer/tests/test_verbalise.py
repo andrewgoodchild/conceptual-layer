@@ -61,9 +61,12 @@ CASES = [
  ("a variable is named in the sentence",
   "LIST n FROM Employee has EmployeeName n", says("(called n)")),
 
- ("a sub-expression reads as a bracketed aside",
+ # A sub-expression matches without joining, which is a relative clause in English. It used
+ # to print the ConQuer brackets, leaving syntax in the middle of a sentence meant for a
+ # reader who does not know the syntax.
+ ("a sub-expression reads as a relative clause, not as brackets",
   "LIST n FROM Employee [has Department: 'ENG'] has EmployeeName n",
-  says("[has Department")),
+  says("that has Department is 'ENG',")),
 
  ("each verb reports the fact type it resolved to",
   "Employee has Department",

@@ -260,9 +260,13 @@ class Verbaliser:
             here = self.path(ast.parts[0], head_concept)
             for part in ast.parts[1:]:
                 if isinstance(part, cq.Filter):
-                    self.out.sentence.append("[")
+                    # A sub-expression tests that a path exists without joining it, which in
+                    # English is a relative clause. Printing the brackets instead left ConQuer
+                    # syntax sitting in the middle of the sentence, which is what this whole
+                    # output exists not to make a reader parse.
+                    self.out.sentence.append("that")
                     self.path(part.expr, here)
-                    self.out.sentence.append("]")
+                    self.out.sentence.append(",")
                     continue
                 if part.optional:
                     self.out.sentence.append("optionally")
@@ -521,7 +525,7 @@ class Verbaliser:
                 % (name, d[1], d[1], name))
             return
         items = list(d) if isinstance(d, tuple) else [d]
-        self.out.sentence.append("=")
+        self.out.sentence.append("is")
         for it in items:
             self.path(it, None)
         if kind == "entity":
