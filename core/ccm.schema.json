@@ -171,6 +171,13 @@
             "entity",
             "fact"
           ]
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Other words this concept is known by: the source table or column it was named from, the words of that name, an abbreviation and its expansion. Vocabulary for matching a question against the model, not names a query may use -- those are `aliases`, which resolve and can collide."
         }
       }
     },

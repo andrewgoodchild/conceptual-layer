@@ -253,6 +253,19 @@ CASES = [
   lambda m: m.concept("Department", "entity")["referenceMode"] == "code"
             and m.concept("DepartmentName", "value") is not None),
 
+ # Rule 10 computes three things -- the source name, its words, and whether one is an
+ # abbreviation of another -- and used to keep only the name it built from them. `terms` keeps
+ # the rest, because matching a question against the model needs every word the thing is known
+ # by, and a DBA types `dept_code`.
+ ("rule 10", "a concept records the source name it was derived from",
+  "CREATE TABLE department (dept_code VARCHAR(8) PRIMARY KEY, dept_name VARCHAR(40));",
+  lambda m: "dept_name" in m.concept("DepartmentName", "value")["terms"]
+            and "dept" in m.concept("DepartmentName", "value")["terms"]),
+
+ ("rule 10", "and does not record words from anywhere else",
+  "CREATE TABLE department (dept_code VARCHAR(8) PRIMARY KEY, dept_name VARCHAR(40));",
+  lambda m: "code" not in m.concept("DepartmentName", "value")["terms"]),
+
  ("rule 10", "a plural table name is singularised",
   "CREATE TABLE categories (id INTEGER PRIMARY KEY);",
   lambda m: m.concept("Category", "entity") is not None),

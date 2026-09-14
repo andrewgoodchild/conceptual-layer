@@ -50,6 +50,15 @@ CASES = [
  ("a literal in the question links the value type whose domain holds it",
   "How many employees have gender 'X'?", ["EmployeeGender"], ["ProjectPriority"]),
 
+ # The reverse engineer knew `emp_name` was `EmployeeName` and that `emp` meant `employee`.
+ # Rule 10 used both and wrote neither down until `terms` existed; without them a question
+ # that says what the DBA says matches nothing.
+ ("a question using the column's own spelling finds the concept",
+  "What is in emp_name?", ["EmployeeName"], ["ProjectName"]),
+
+ ("and an abbreviation the reverse engineer expanded still matches",
+  "How many emp records are there?", ["Employee"], ["Party"]),
+
  ("an entity is kept with whatever identifies it, or a query cannot name an instance",
   "Which project has the highest priority?", ["Project", "ProjectCode", "ProjectHasCode"],
   ["PartyGivenName"]),

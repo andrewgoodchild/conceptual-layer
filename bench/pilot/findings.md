@@ -951,3 +951,37 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     said the knee was at twenty seeds. Over all 500 it is at forty: 67% against 94% for the
     same setting. This is finding 59's lesson again -- a measurement without its corpus is not
     a measurement -- now with the corpus being a *prefix* rather than a different benchmark.
+
+65. **Naming moved into one place; it was the right change and bought no recall.** The reverse
+    engineer has understood camelCase, snake_case, plurals and abbreviations since rule 10 --
+    `words`, `singular`, `is_abbrev` -- and the schema linker written a day later grew its own
+    splitter and its own stemmer, the second of which was wrong in a way the first is not. Both
+    now import `core/names.py`, and a concept records what rule 10 decided in a new `terms`
+    field: the column it was named from, that name's words, and the expansion of any
+    abbreviation in it. `EmployeeName` carries `emp`, `emp_name`, `employee`, `name`.
+
+    Two defects fell out of the move, both in the day-old code rather than the year-old code.
+    The private stemmer took `employees` to `employe` while `Employee` stayed `Employee`.
+    And `singular` is written for *table names*, where `has` never appears: on question text it
+    takes `has` to `ha`, which escaped a stop list that was being applied before
+    singularisation rather than on both sides, and then matched every fact type whose reading
+    says "has".
+
+    | over 500 BIRD questions, at 27% of the model kept | every gold table kept |
+    |---|---|
+    | the private splitter and stemmer | 94% |
+    | `core/names.py`, models without terms | **95%** |
+    | `core/names.py`, models with terms | 94% |
+
+    So the shared singulariser is worth a point and **`terms` is worth nothing here**. At 40
+    seeds it reads as +1 (95% to 96%) and that is bought with five points of compression: the
+    same curve, further along it. The mechanism does work -- `test_linking.py` shows `emp`
+    finding `Employee` and `emp_name` finding `EmployeeName`, neither of which matched before
+    -- but BIRD's columns are mostly already spelled the way its questions are, so there is
+    little for an expansion to recover. A schema of `emp_nr` and `dept_cd` is where it would
+    pay, and this corpus is not one.
+
+    Kept anyway, for the reason the duplication was worth removing: there is now one place
+    where a schema's spelling conventions are understood, and the reverse engineer no longer
+    computes an abbreviation expansion and throws it away. The 1,186-query corpus is unchanged
+    by the rebuilt models.

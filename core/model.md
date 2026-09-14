@@ -93,6 +93,13 @@ This is the G1 resolution, and it is faithful to the report: ConQuer's type univ
 includes the relationship types ℛℒ — §6.11 says "if `t ∈ 𝒯𝒫 − ℛℒ`", which only makes sense
 if ℛℒ ⊆ 𝒯𝒫.
 
+**`terms`** is vocabulary rather than names: the table or column a concept was derived from,
+the words of that name, and the expansion of any abbreviation in it — `EmployeeName` carries
+`emp`, `emp_name`, `employee`, `name`. It exists because rule 10 computed all three and kept
+only the result, and because matching a *question* against a model needs every word the thing
+is known by. Nothing resolves against it: `aliases` are names a query may use and can collide,
+`terms` only ever widen what a matcher accepts (`conquer/link.py`).
+
 ### 2.2 Role
 
 ```

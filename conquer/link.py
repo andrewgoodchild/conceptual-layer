@@ -34,6 +34,7 @@ from typing import Dict, List, Optional, Set
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.ccm import Index                                            # noqa: E402
+from core.names import singular, words                                # noqa: E402
 
 # Words that match everything and mean nothing. Deliberately short: a stop list is a place
 # where a method quietly becomes fitted to one benchmark's phrasing.
@@ -47,45 +48,30 @@ STOP = {
     "number", "total", "count", "average", "sum", "max", "min", "top", "first", "last",
 }
 
-_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|[_\-\s]+")
 _WORD = re.compile(r"[A-Za-z][A-Za-z0-9]*")
 _QUOTED = re.compile(r"'([^']*)'|\"([^\"]*)\"")
 
 
-def words(text: str) -> List[str]:
-    """A name or a phrase as lowercase words, splitting camelCase and underscores."""
-    return [w.lower() for w in _CAMEL.split(text or "") if w]
-
-
-def stem(word: str) -> str:
-    """Enough of a stemmer to match `schools` with `school`. Deliberately not more: an
-    aggressive stemmer collides `states` with `stat`.
-
-    The `es` rule needs its guard. Without it `employees` stems to `employe` while `Employee`
-    stems to itself, and the one word the question and the model share stops matching -- which
-    is how the first run of this linked a question about employees to Department alone.
-    """
-    if len(word) > 3 and word.endswith("ies"):
-        return word[:-3] + "y"
-    if len(word) > 4 and word.endswith("es") and word[-3] in "sxzh":
-        return word[:-2]                       # boxes, matches, classes
-    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
-        return word[:-1]
-    return word
-
-
 def tokens(text: str) -> Set[str]:
-    """The words of a name or a question, camelCase split and lightly stemmed.
+    """The words of a name or a question, split and singularised by `core/names.py`.
 
-    Splitting is not optional and was left out of the first version: `IncomeAmount` became the
-    single token `incomeamount`, which matches no question ever asked, and the linker returned
-    no seeds at all for two thirds of student_club.
+    Both halves are done there rather than here, and the reason is a defect this had in its
+    first hour: a private splitter that did not take camelCase apart, so `IncomeAmount` matched
+    no question ever asked, and a private stemmer that took `employees` to `employe` while
+    `Employee` stayed `Employee`. The reverse engineer has understood both since rule 10.
     """
     out = set()
     for raw in _WORD.findall(text or ""):
         for w in words(raw):
-            if w not in STOP and len(w) > 1:
-                out.add(stem(w))
+            low = w.casefold()
+            # before *and* after singularising. `singular` is written for table names, where
+            # `has` never appears; on question text it takes `has` to `ha`, which then escaped
+            # the stop list and matched every fact type whose reading says "has".
+            if low in STOP or len(low) < 2:
+                continue
+            low = singular(low).casefold()
+            if low not in STOP and len(low) > 1:
+                out.add(low)
     return out
 
 
@@ -105,6 +91,11 @@ class Linker:
         self.domain: Dict[str, Set[str]] = {}
         for c in model.get("concepts", []):
             bag = tokens(c["name"])
+            # What the reverse engineer knew and used to throw away: the column this was named
+            # from, the words of it, and the expansion of any abbreviation in it. `emp_name`
+            # is what a DBA types and `emp` is what rule 10 quietly expanded.
+            for t in c.get("terms", []) + list(c.get("aliases", [])):
+                bag |= tokens(t)
             for r in c.get("readings", []):
                 bag |= tokens(re.sub(r"\{\d+\}", " ", r.get("text", "")))
             self.bag[c["id"]] = bag

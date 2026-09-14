@@ -19,52 +19,21 @@ from typing import Dict, List, Optional, Tuple
 
 from catalog import Catalog, ForeignKey, Table
 
+import os as _os
+import sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+from core import names as _names                                      # noqa: E402
+
 # --------------------------------------------------------------------------- naming (rule 10)
 
 _WORD = re.compile(r"[^0-9a-zA-Z]+")
 _CAMEL = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+")
 
 
-def words(name: str) -> List[str]:
-    """Split on separators and on CamelCase humps. `InvoiceLineId` -> [Invoice, Line, Id],
-    `dept_code` -> [dept, code], `CustomerTypeID` -> [Customer, Type, ID]."""
-    out = []
-    for chunk in _WORD.split(name):
-        out.extend(_CAMEL.findall(chunk))
-    return out
-
-
-def pascal(name: str) -> str:
-    out = []
-    for w in words(name):
-        out.append(w if (w.isupper() and len(w) <= 3) else w[:1].upper() + w[1:].lower())
-    return "".join(out) or "X"
-
-
-def singular(name: str) -> str:
-    low = name.casefold()
-    for suffix, repl in (("ies", "y"), ("ches", "ch"), ("shes", "sh"),
-                         ("sses", "ss"), ("xes", "x"), ("zes", "z")):
-        if low.endswith(suffix):
-            return name[: -len(suffix)] + repl
-    if low.endswith("s") and not low.endswith("ss") and not low.endswith("us"):
-        return name[:-1]
-    return name
-
-
-def is_abbrev(short: str, long: str) -> bool:
-    """`emp` for `employee` (a prefix), `dept` for `department` (a contraction: d-e-p-t are
-    in order but not contiguous, since `department` starts `depa`).
-
-    Subsequence with a matching first letter, three characters minimum -- below that every
-    column prefix in the schema matches something. Still a rule 10 guess: `dot` is a
-    subsequence of `department` too. Every name this produces is reported.
-    """
-    s, l = short.casefold(), long.casefold()
-    if len(s) < 3 or len(s) >= len(l) or s[0] != l[0]:
-        return False
-    it = iter(l)
-    return all(ch in it for ch in s)
+# How a schema spells things lives in core/names.py, because the query side needs the same
+# answers: a name is split the same way whether it is becoming a concept or being matched
+# against a question. Re-exported here, where rule 10 has always called them.
+words, pascal, singular, is_abbrev = _names.words, _names.pascal, _names.singular, _names.is_abbrev
 
 
 def strip_prefix(column: str, table: str) -> str:
@@ -100,6 +69,32 @@ def strip_prefix(column: str, table: str) -> str:
 # underscore forms (`_id`, `_code`) need no entry of their own: a suffix test on the bare word
 # already matches them.
 KEY_SUFFIXES = ("id", "no", "nr", "code", "key")
+
+
+def terms_for(name: str, source: Optional[str] = None) -> List[str]:
+    """The words this concept is known by, beyond the name rule 10 gave it.
+
+    Rule 10 computes three things and used to keep one: the source name, its word split, and
+    whether a word in it is an abbreviation of a word in the name. All three are what a
+    question has to be matched against -- `emp_name` is what a DBA types, `emp` is what rule 10
+    silently expanded to `Employee` -- so they are written down rather than discarded.
+
+    Vocabulary, not names. `aliases` resolve in a query and can collide; these only ever widen
+    what a matcher will accept.
+    """
+    out = {name.casefold()}
+    for w in words(name):
+        out.add(w.casefold())
+    if source:
+        out.add(source.casefold())
+        source_words = [w.casefold() for w in words(source)]
+        out |= set(source_words)
+        # `emp` -> `employee`: the expansion rule 10 already made, kept beside the short form
+        for short in source_words:
+            for long in (w.casefold() for w in words(name)):
+                if is_abbrev(short, long):
+                    out.add(long)
+    return sorted(t for t in out if len(t) > 1)
 
 
 def strip_key_suffix(column: str) -> str:
@@ -436,7 +431,8 @@ class Deriver:
         self.by_id[concept["id"]] = concept
         return concept["id"]
 
-    def value_type(self, name: str, sql_type: str, restriction: Optional[dict] = None) -> str:
+    def value_type(self, name: str, sql_type: str, restriction: Optional[dict] = None,
+                   source: Optional[str] = None) -> str:
         dt = conceptual_type(sql_type)
         key = (name, dt["name"] + str(dt.get("length", "")) + str(dt.get("scale", "")))
         if key in self.value_types:
@@ -445,7 +441,8 @@ class Deriver:
                 existing["restriction"] = restriction
             return self.value_types[key]
         cid = self._unique_id("vt", name, self.by_id)
-        concept = {"id": cid, "name": name, "kind": "value", "dataType": dt}
+        concept = {"id": cid, "name": name, "kind": "value", "dataType": dt,
+                   "terms": terms_for(name, source)}
         if restriction:
             concept["restriction"] = restriction
         self.value_types[key] = self._add(concept)
@@ -849,7 +846,8 @@ class Deriver:
     def make_entity(self, table: Table):
         name = pascal(singular(table.name))
         eid = self._unique_id("et", name, self.by_id)
-        entity = {"id": eid, "name": name, "kind": "entity", "identifier": []}
+        entity = {"id": eid, "name": name, "kind": "entity", "identifier": [],
+                  "terms": terms_for(name, table.name)}
         self._add(entity)
         self.entity_of[table.name.casefold()] = eid
         if not table.primary_key:
@@ -875,7 +873,7 @@ class Deriver:
             col = key_cols[0]
             mode = strip_prefix(col.name, table.name) or "id"
             entity["referenceMode"] = mode.casefold()
-            vt = self.value_type(name + pascal(mode), col.data_type)
+            vt = self.value_type(name + pascal(mode), col.data_type, source=col.name)
             ft = self.fact_type(
                 "%sHas%s" % (name, pascal(mode)),
                 [{"_slot": name.lower(), "player": eid, "isMandatory": True},
@@ -959,7 +957,8 @@ class Deriver:
             # Rule 2: a non-key, non-FK column is a binary fact type to a value type.
             label = pascal(strip_prefix(col.name, table.name))
             restriction = self.restriction_of(restrictions.get(col.name.casefold()))
-            vt = self.value_type(ename + label, col.data_type, restriction)
+            vt = self.value_type(ename + label, col.data_type, restriction,
+                                 source=col.name)
             ft = self.fact_type(
                 "%sHas%s" % (ename, label),
                 [{"_slot": ename.lower(), "player": eid,
