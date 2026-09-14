@@ -228,18 +228,36 @@ before believing any score, including the ones on this page.
 - **Run the control first.** The most instructive mistake here was writing up a real +8 as a
   win for the architecture before running the arm that showed the same +8 without it.
 
-## What is measured, and what is only built
+## Shortening the English removes what was helping
 
-One thing on this page is a size, not a score. The English description of the model is the
-input that helped a SQL writer, and it is also the one that does not scale: flat verbalisation
-is one sentence per elementary fact, 55 KB across the eleven BIRD models and 18 KB for a single
-Spider 2.0 schema. `core/abstract.py` implements Bird's 1997 abstraction — twelve weighting
-rules, major object types, and clustering — and says the same model at a higher level in about
-a third the space, keeping which values may be absent.
+The English description of the model is the input that helps a SQL writer, and it is the one
+that does not scale: flat verbalisation is one sentence per elementary fact, 55 KB across the
+eleven BIRD models and 18 KB for a single Spider 2.0 schema. `core/abstract.py` implements
+Bird's 1997 abstraction — twelve weighting rules, major object types, clustering — and says the
+same model at a higher level in a third of the space, keeping which values may be absent.
 
-Whether that shorter description is a *better* prompt is unmeasured. The arms exist
-(`modelled_abstract`, `conquer_abstract`) and have not been run. Said plainly because this
-project's own worst mistake was writing up a plausible mechanism before running the arm.
+It does not work.
+
+| | DDL only | + flat English | + level-2 English |
+|---|---|---|---|
+| one prompt | 70 | **73** | — |
+| another prompt | 68 | **70** | **68** |
+
+Two things fall out of that table, and the second one needed *two* control arms to see.
+
+**The English is worth +2 to +3, and it reproduces.** Two independent prompts, same direction,
+same size, same asymmetric paired split. That is the strongest form this project's central
+positive result has been shown in.
+
+**The abstraction gives a SQL writer nothing over the DDL alone** — 68 against 68, four
+questions lost and four won. Three times shorter, and the help is gone with the length.
+
+The first cut of this experiment ran only the abstract arm and read it against the recorded
+flat arms: 68 against 73 and 74, six lost and none won. "Shaping costs five points" is what
+that says, and it is wrong. The recorded arms' prompt could not be reproduced verbatim, so the
+flat arm was run again under the new prompt (70), and then the baseline under it too (68). The
+prompt was worth two points wherever it was applied; the shaping was worth the rest of nothing.
+**Two of the four arms in this experiment exist only to make the other two mean something.**
 
 ## Where the ceiling is
 

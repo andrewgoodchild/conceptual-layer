@@ -24,6 +24,8 @@ budgets and feedback loops. The gold SQL was absent from every working directory
 | `conquer_logged` | `conquer` again, with `try` recording **every** query tried and not only the one kept (finding 57-58). `refusals.py` replays each refused attempt under `--permissive` and runs the SQL it would have produced, which is how "do the refusals help?" gets an answer instead of an argument | ConQuer |
 | `conquer_dc`, `conquer_plan`, `conquer_shots` | three writers differing in **strategy** rather than in sampling: divide-and-conquer, plan-before-writing, self-made exemplars. Finding 68: 77, 76, 75 against the base arm's 71, and the diversity the claim rests on does not appear — they agree *more* than three same-prompt writers did | ConQuer |
 | `conquer_chase_vote` | the execution-consistency vote over those three: 76, a point below simply taking the best of them | ConQuer |
+| `modelled_abstract`, `conquer_abstract` | the model's English said at Bird's second level of abstraction (`core/abstract.py`) rather than flat — a third the length. Finding 69: 68 and 65 | SQL, ConQuer |
+| `modelled_full_v2`, `direct_v2` | the controls that make those two mean anything: the flat arm and the baseline re-run under the *same* prompt, since the recorded arms' prompt could not be reproduced. 70 and 68 — so the prompt was worth two points and the shaping nothing | SQL |
 | `conquer_noev_lookup` | `conquer_noev` plus `./lookup "<text>"`, which finds where a literal lives in the data (`lookup.py`) | ConQuer |
 
 | | |

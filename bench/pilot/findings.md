@@ -1125,10 +1125,44 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
       fact types *between* its major types to promote. `california_schools` goes 87 → 1. That
       is finding 8 in a new place, and it makes the ladder a diagnosis as well as a summary.
 
-    Two arms are built and **not run**: `modelled_abstract` (DDL + the level-2 English) against
-    `modelled` and `modelled_full`, and `conquer_abstract` against `conquer_forml`. Until they
-    are, the claim here is exactly "three times shorter and it keeps what may be absent",
-    which is not the same claim as "better".
+    **Measured, 15 Sep.** Four arms, two of them controls, because the first reading was wrong.
+
+    | | DDL only | + flat English | + level-2 English |
+    |---|---|---|---|
+    | the original prompt | 70 | **73** | — |
+    | the 15 Sep prompt | 68 | **70** | **68** |
+
+    The first three arms said `modelled_abstract` 68 against `modelled` 74 and `modelled_full`
+    73 -- six lost and none won, the most lopsided paired split in the project -- and the
+    write-up would have been "shaping the English costs five points". It does not. The original
+    arms' prompt could not be recovered verbatim, so the flat arm was **run again under the new
+    prompt**: 70. Most of that gap was the prompt, not the material. Then the baseline again for
+    the same reason: 68. The prompt is worth about two points wherever it is applied
+    (70→68 on DDL, 73→70 on flat English), which is finding 68's lesson arriving on the SQL side.
+
+    Against its proper control the abstraction is **-2 (4 lost, 2 won)**, inside the noise band.
+    Against the DDL alone it is **exactly level: 68 and 68, four lost and four won**. That is
+    the result worth keeping:
+
+    - **The flat English is worth +2 to +3, and it reproduced.** 70→73 under one prompt,
+      68→70 under another, both with the same asymmetric paired split (2/5 and 3/5). Finding 43
+      survives a second prompt, which is more than most of this project's positive results have
+      been asked to do.
+    - **The abstraction gives a SQL writer nothing over the DDL.** It compresses three-fold and
+      compresses away precisely what was helping.
+    - For ConQuer it changes nothing either way: `conquer_abstract` 65 against `conquer_forml`
+      66 (9 lost, 8 won), reproducing the existing finding that the English does nothing there.
+
+    A mechanism worth testing, stated as the hypothesis it is: the flat verbalisation says
+    "each X has at most one Y" for every fact type, so a SQL writer reads the cardinality of
+    every join off it. The summary keeps optionality (`?`) and drops functionality. If that is
+    the active ingredient, a summary carrying it should recover the two points -- and a flat
+    verbalisation stripped of uniqueness sentences should lose them. Neither is run.
+
+    The six questions lost in the first, uncontrolled comparison showed no mechanism at all:
+    an INNER JOIN fanning out duplicate atoms, `AVG` against `SUM/COUNT` over a nullable
+    column, an extra projected column. Ordinary SQL judgement, which is what a two-point
+    difference looks like from close up, and what made the control necessary.
 
 70. **Three crashes and a wrong refusal, all found by writers rather than by tests.**
     The 15 Sep round put 22 fresh writers against the compiler and they turned up four defects

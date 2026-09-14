@@ -61,9 +61,12 @@ part of the line that describes Driver:
 
 `?` marks a value that may be absent, because a summary that loses optionality produces queries
 that silently drop rows. Across the eleven BIRD models this turns 55 KB of flat English into
-18 KB; `Baseball`'s 341 fact types become a 4 KB description. Whether the shorter description
-also makes a *better* prompt is a separate question with its own arm and no result yet — see
-[7 — What we measured](07-what-we-measured.md#the-largest-lever-is-how-you-ask).
+18 KB; `Baseball`'s 341 fact types become a 4 KB description.
+
+It is a better thing to *read*. It is not a better prompt: given to a SQL writer it scores what
+the bare DDL scores, where the flat verbalisation is worth two to three points. Use it to
+understand a schema, not to feed one to a model —
+[7 — What we measured](07-what-we-measured.md#shortening-the-english-removes-what-was-helping).
 
 ## Database → model
 
