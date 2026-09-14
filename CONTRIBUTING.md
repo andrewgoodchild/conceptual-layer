@@ -8,7 +8,7 @@ worth stating.
 ## Run the suite, and the corpus
 
 ```sh
-./run-tests.sh                    # ~1,400 assertions, no network, about a minute
+./run-tests.sh                    # ~1,450 assertions, no network, about a minute
 python3 bench/pilot/corpus.py     # needs bench/fetch.sh + bench/run.sh first
 ```
 

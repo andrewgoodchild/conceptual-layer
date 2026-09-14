@@ -99,7 +99,7 @@ permissive replay is driven off that class, so a new judgement is measured autom
 
 ## Where the bodies are buried
 
-`bench/pilot/findings.md` records all 59 findings the work produced, each with what it cost and
+`bench/pilot/findings.md` records all 67 findings the work produced, each with what it cost and
 how it was found. It is the most useful file in the repository for anyone extending this, and
 several entries are about the compiler being confidently wrong rather than failing.
 

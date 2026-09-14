@@ -204,5 +204,5 @@ is why the thesis is not rescued by a better compiler.
 ---
 
 The full write-up, arm by arm with the per-question agreement chart, is
-[`bench/README.md`](../bench/README.md). All 59 findings the work produced, with what each cost
+[`bench/README.md`](../bench/README.md). All 67 findings the work produced, with what each cost
 and how it was found, are in [`bench/pilot/findings.md`](../bench/pilot/findings.md).

@@ -39,6 +39,28 @@ table is in [`reverse/README.md`](../reverse/README.md); the shape of it is:
 Sound rules are applied silently. Heuristics are applied and reported. Guesses are only
 applied if you ask, and every one of them lands in the report with the evidence behind it.
 
+## What the data says that the catalogue does not
+
+`--analyse-data` reads the population and proposes the constraints no DDL records. None of
+these is applied; each is a claim for a human to confirm, because a population can refute a
+constraint outright and can only ever make one plausible.
+
+| | |
+|---|---|
+| **9f** | a column that is a formula over others — `total = qty * price` — which is a *derivation rule* the schema forgot |
+| **9k** | a column that is an aggregate over a child table — `order.total = SUM(line.amount)` |
+| **9h** | a column determined by a non-key column — `state → short_state`, an entity type nobody declared |
+| **9x** | two column groups never filled together — an exclusion, and the evidence rule 8's name heuristic lacks |
+| **9z** | two columns always filled together — an equality |
+| **9y** | one column never greater than another — `CreationDate ≤ ClosedDate` |
+| **9g** | a self-reference that never loops or cycles — a ring constraint |
+| **5b**, **6d** | an alternate key; one value domain held by two columns |
+
+Two of those matter more than the rest. **9f and 9k produce definitions**, which is the one
+artefact [7 — What we measured](07-what-we-measured.md) found worth eight points. And each
+proposal can be written back as a `violation` query on the constraint, so "confirm this" becomes
+something `conquer.py --constraints` keeps asking as the data grows.
+
 Names come last, and are the weakest part: every reading starts life as `{0} has {1}`, because
 nothing in a database records what a relationship *says*. Fixing that is the first refinement,
 and [2 — Modelling in ORM](02-modelling-in-orm.md#readings-are-the-user-interface) shows how.

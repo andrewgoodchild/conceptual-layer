@@ -90,9 +90,9 @@ transcribed; everything added beyond the report is recorded, with its reason, in
 
 ## Status
 
-The compiler is finished rather than abandoned: faithful to the report's grammar, ~1,400
+The compiler is finished rather than abandoned: faithful to the report's grammar, ~1,450
 assertions, property tests over generated queries, a round-trip proof that `--normalise` is a
-fixed point, and 59 recorded defects with what each cost. It is **not** a production query
+fixed point, and 67 recorded findings with what each cost. It is **not** a production query
 engine — the emitted SQL is naive, and no NORMA has ever opened a generated `.orm`.
 
 Contributions welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says what a claim has to satisfy
