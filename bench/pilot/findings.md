@@ -852,6 +852,10 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     100% precision on its own, so loosening it to substrings is exactly the trade this project
     refuses to make blind.
 
+    On Spider 2.0's eleven key-declaring schemas the same change takes references from 53% to
+    **69% at 97% precision** -- `EU_soccer` alone goes 6% to 90% -- and leaves keys at 83% /
+    98%. Two corpora, the same direction, no precision paid.
+
     The lesson is the one finding 44 taught about measurement, applied to a number rather than
     a claim: a rate with no decomposition is not actionable. Twenty minutes of classifying
     moved more than a week of scoring would have.

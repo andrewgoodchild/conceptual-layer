@@ -117,7 +117,7 @@ python3 reverse/tests/test_inference.py --db bench/bird/minidev/MINIDEV/dev_data
 | corpus | primary keys | foreign keys |
 |---|---|---|
 | BIRD mini-dev, 11 schemas, 75 tables | 94% recall, 97% precision | 81% recall, 100% precision |
-| Spider 2.0, 11 key-declaring schemas, 156 tables | 83% recall, 98% precision | 53% recall, 96% precision |
+| Spider 2.0, 11 key-declaring schemas, 156 tables | 83% recall, 98% precision | 69% recall, 97% precision |
 
 **Name the corpus whenever you quote these.** The same code scores 94% and 83% on primary keys
 depending on which schemas it is asked about, because the inference leans on naming convention

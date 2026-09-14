@@ -167,12 +167,16 @@ both reproducible, measured with the command above:
 | corpus | primary keys | foreign keys |
 |---|---|---|
 | BIRD mini-dev, 11 databases, 75 tables (`bench/fetch.sh` gets it) | **94% recall, 97% precision** | **81% recall, 100% precision** |
-| Spider 2.0, the 11 local schemas that declare keys, 156 tables | 83% recall, 98% precision | 53% recall, 96% precision |
+| Spider 2.0, the 11 local schemas that declare keys, 156 tables | 83% recall, 98% precision | 69% recall, 97% precision |
 
 Before rules 9b and 9c the same harness reported 75% / 96% for keys and 55% / 92% for
 references, so the gain is real; an earlier write-up quoted 91% and 75% from a different,
 easier selection of eleven Spider schemas, which is exactly the trap this table exists to
 avoid.
+
+`--why` is the other half of the harness: it classifies every declared reference the
+inference does not recover, which is how recall moved from 53% to 81% (finding 61). A rate
+with no decomposition says nothing about what to do next.
 
 Precision is the number that matters. A missing key costs one table; a wrong key is a wrong
 identity in every query that walks it, and a wrong foreign key is a join that answers a
