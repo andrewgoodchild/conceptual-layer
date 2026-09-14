@@ -27,7 +27,8 @@ Everything below is reproducible: `bench/fetch.sh`, `bench/run.sh`, then `bench/
 | ConQuer plus the model verbalised as English | 66 |
 | ConQuer plus a verifier pass | 73 |
 | three writers, voted / selected | 71 / 70 |
-| oracle over all sixteen arms | 81 |
+| **three writers given three different *strategies*** | **77 / 76 / 75** |
+| oracle over every arm | 82 |
 
 71 against 70. The arms are paired, so the statistic is McNemar's test on the questions where
 they disagree — 5 against 6, **p = 1.00**. At that rate of disagreement, detecting a true
@@ -72,6 +73,38 @@ Two details worth keeping:
   in each half. Definitions are used where they fit and do no harm where they do not.
 - A *wrong* definition is wrong everywhere it is used. Three answers were lost that way. A
   definition that compiles and runs is not yet a definition that is right.
+
+## The largest lever is how you ask
+
+Every arm above changes the *inputs* — the language, the definitions, the writer. One arm
+changes the **method**, and it is the only thing in this project that moved accuracy by more
+than noise without changing the model.
+
+The literature's version of this is CHASE-SQL: generate candidates with *different reasoning
+strategies*, then have a selector pick between them. An earlier arm here scored that at zero —
+but it sampled **one prompt three times**, which is the configuration the paper itself says
+fails. So three more writers, same hundred questions, differing only in strategy:
+
+| strategy | of 100 | attempts |
+|---|---|---|
+| divide and conquer — split the question, verify each part with `try`, compose last | **77** | 2.73 |
+| plan first — say what is measured, which filters bracket, what one row *is*; then write | **76** | 1.72 |
+| self-made exemplars — build worked queries in *this* schema, then adapt the closest | **75** | 1.69 |
+| the same prompt, three times | 71, 68, 68 | 1.71, 1.71, 1.60 |
+
+Every strategy arm beats every same-prompt arm, and the weakest beats the base by four. Two of
+them spend no more attempts than the base did, so it is method and not iteration. The best of
+them matches a *stronger model* on the same questions.
+
+**But the mechanism the claim rests on is not there.** Diverse strategies are supposed to make
+complementary mistakes for a selector to exploit. These agree *more* than the same-prompt trio
+did — all three right on 72 questions against 62 — and the headroom from best arm to oracle is
+**+3, exactly what it was before** (77→80, against 71→74). Voting over the trio scores 76,
+a point *below* simply taking the best of them.
+
+So the ingredient transfers and the mechanism does not: better strategies raised the floor
+rather than spreading the candidates. If you are choosing where to spend effort, spend it on
+one good method rather than on three samples and a referee.
 
 ## The refusals never fire
 
@@ -181,9 +214,12 @@ before believing any score, including the ones on this page.
 - **The definitions are the asset.** +8 points, to any writer, in any language. Where they live
   matters much less than whether they exist and are right. A conceptual model is a good place —
   checkable, verbalisable, versioned — but it is not a magic one.
+- **How you ask beats how many times you ask.** A reasoning strategy — decompose, plan first,
+  build your own examples — is worth 4–6 points at the same attempt cost. Sampling one prompt
+  three times and voting is worth 0. Selection stays worth about 3 whatever you feed it.
 - **A conceptual query language is not a lever on accuracy.** A stronger writer is worth 4–5
-  points; a verifier pass is worth 2 for almost nothing; candidate generation and selection
-  over three same-prompt writers is worth 0. The language choice is worth nothing measurable.
+  points; a verifier pass is worth 2 for almost nothing. The language choice is worth nothing
+  measurable.
 - **Refusals sound better than they measure.** Static judgements about meaning almost never
   fire on real authoring, and the one time the trap actually occurred, the check did not cover
   the shape it took. Cheap execution feedback caught what static analysis did not.
@@ -194,8 +230,9 @@ before believing any score, including the ones on this page.
 
 ## Where the ceiling is
 
-The oracle over all sixteen arms is **81**. Nineteen questions no arm ever got right, and most
-of them are the gold's reading of an ambiguous question rather than an authoring failure. The
+The oracle over every arm is **82**. Eighteen questions no arm ever got right, and most of
+them are the gold's reading of an ambiguous question rather than an authoring failure. Twenty
+arms and three strategies moved that ceiling by one question. The
 public leaderboard number for this subset is 82.
 
 So the residual is mostly not about how the query was written. That, more than any single arm,
