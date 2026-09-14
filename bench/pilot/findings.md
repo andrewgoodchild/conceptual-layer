@@ -1015,3 +1015,35 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     per database against BIRD's 54, f1 alone carrying 216 fact types -- where the whole schema
     does not fit in the prompt and pruning is not optional. That is where to measure next, and
     it can be measured the same two ways without an agent.
+
+67. **Schema linking on Spider 2.0: the compression is real, the recall is worse, and the
+    sample is 24.** Finding 66 said BIRD is the wrong regime to test the leaderboards'
+    schema-linking claim -- seven tables a database, and the whole schema fits in the prompt
+    anyway. Spider 2.0's local slice is the right one: 14 tables and 100 columns a database,
+    and `f1` derives to 216 fact types. `linking.py --corpus spider2` scores the 24 local tasks
+    that ship their gold SQL.
+
+    | corpus | setting | every gold table kept | concepts kept | tables kept |
+    |---|---|---|---|---|
+    | BIRD, 500 questions | 40 seeds, no attributes | 96% | 32% | 71% |
+    | BIRD | 40 seeds, anchors' attributes | 96% | 79% | 71% |
+    | Spider 2.0, 24 tasks | 40 seeds, no attributes | 62% | 25% | 47% |
+    | Spider 2.0 | **80 seeds, no attributes** | **79%** | **38%** | 58% |
+    | Spider 2.0 | 120 seeds, anchors' attributes | 79% | 73% | 60% |
+
+    Two things are true at once. The **compression is real where the claim says it should be**:
+    a Spider model prunes to 38% of its concepts where a BIRD model has to keep 79% to stay
+    usable, because a BIRD model is mostly value types hanging off seven entities and a Spider
+    model is many entities. And the **recall is worse** -- 79% against 96% -- which is what
+    "harder" means here: more tables to choose between, and questions that name none of them.
+
+    Sufficiency, the measure that mattered on BIRD, says nothing yet: all six recorded ConQuer
+    attempts still compile against the aggressively pruned model, including at `none`. Six is
+    not a number. It is worth recording only because it is the opposite of BIRD's 75%, and the
+    reason is visible -- BIRD's queries filter on value types the question never names, and
+    these six do not.
+
+    **Twenty-four tasks is the honest limit of this.** One task is four points; the difference
+    between 62% and 79% is four tasks. What the measurement supports is a direction, not a
+    number: the bigger the schema, the more there is to prune and the harder it is to prune it.
+    Nothing here justifies an agent arm on either corpus yet.

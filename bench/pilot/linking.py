@@ -34,6 +34,42 @@ import link as link_mod               # noqa: E402
 
 MODELS = os.path.join(ROOT, "bench/models")
 MINIDEV = os.path.join(ROOT, "bench/bird/mini_dev_sqlite.json")
+SPIDER = os.path.join(ROOT, "bench/spider2/spider2-lite")
+SPIDER_MODELS = os.path.join(ROOT, "bench/spider2-models")
+
+
+def bird():
+    """(db, model path, question, gold SQL) for every mini-dev question."""
+    if not os.path.exists(MINIDEV):
+        return
+    for q in json.load(open(MINIDEV)):
+        yield (q["db_id"], os.path.join(MODELS, "%s.ccm.json" % q["db_id"]),
+               q["question"] + " " + (q.get("evidence") or ""), q["SQL"])
+
+
+def spider2():
+    """The same, for Spider 2.0's local tasks.
+
+    The regime the leaderboards' schema-linking claim is about: these databases average 100
+    columns and 14 tables against BIRD's 54 and 7, and `f1` alone derives to 216 fact types.
+    Only 24 of the 135 ship their gold SQL, which is the labelled set for table recall; the
+    rest ship an answer and no query.
+    """
+    tasks = os.path.join(SPIDER, "spider2-lite.jsonl")
+    if not os.path.exists(tasks):
+        return
+    for line in open(tasks):
+        row = json.loads(line)
+        if not row["instance_id"].startswith("local"):
+            continue
+        gold = os.path.join(SPIDER, "evaluation_suite/gold/sql", row["instance_id"] + ".sql")
+        model = os.path.join(SPIDER_MODELS, "%s.ccm.json" % row["db"])
+        if not (os.path.exists(gold) and os.path.exists(model)):
+            continue
+        knowledge = row.get("external_knowledge") or ""
+        yield (row["db"], model,
+               row["question"] + ("" if knowledge in ("None", "") else " " + knowledge),
+               open(gold).read())
 
 
 def gold_tables(sql: str, tables):
@@ -118,6 +154,9 @@ def sufficiency(args):
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--questions", type=int, default=0, help="stop after this many")
+    p.add_argument("--corpus", default="bird", choices=("bird", "spider2"),
+                   help="bird is 11 databases of 7 tables; spider2 is 30 of 14, which is the "
+                        "regime the schema-linking claim is actually about")
     p.add_argument("--seeds", type=int, default=40)
     p.add_argument("--hops", type=int, default=0)
     p.add_argument("--connect", type=int, default=2,
@@ -133,17 +172,16 @@ def main(argv=None):
     if args.queries:
         return sufficiency(args)
 
-    if not os.path.exists(MINIDEV):
-        print("no BIRD mini-dev here: run bench/fetch.sh")
+    corpus_rows = list(spider2() if args.corpus == "spider2" else bird())
+    if not corpus_rows:
+        print("no %s corpus here (bench/fetch.sh, or bench/spider2-trial/README.md)"
+              % args.corpus)
         return 2
-    questions = json.load(open(MINIDEV))
     linkers, models = {}, {}
     n = kept_all = recalled = 0
     kept_concepts = total_concepts = kept_tables = total_tables = 0
     misses = []
-    for q in questions:
-        db = q["db_id"]
-        path = os.path.join(MODELS, "%s.ccm.json" % db)
+    for db, path, question, sql in corpus_rows:
         if not os.path.exists(path):
             continue
         if db not in linkers:
@@ -151,12 +189,11 @@ def main(argv=None):
             linkers[db] = link_mod.Linker(models[db])
         model, linker = models[db], linkers[db]
         tabs = set(tables_of(model).values())
-        want = gold_tables(q["SQL"], tabs)
+        want = gold_tables(sql, tabs)
         if not want:
             continue
         n += 1
-        keep = linker.relevant(q["question"] + " " + (q.get("evidence") or ""),
-                               args.seeds, args.hops, args.connect, args.attributes)
+        keep = linker.relevant(question, args.seeds, args.hops, args.connect, args.attributes)
         ct = concept_tables(model)
         got = set().union(*[ct.get(c, set()) for c in keep]) if keep else set()
         total_concepts += len(model["concepts"])
@@ -166,7 +203,7 @@ def main(argv=None):
         if want <= got:
             recalled += 1
         else:
-            misses.append((db, q["question_id"], sorted(want - got)))
+            misses.append((db, question[:28], sorted(want - got)))
         if args.questions and n >= args.questions:
             break
 
