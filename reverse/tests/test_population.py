@@ -54,6 +54,25 @@ CREATE TABLE person_name (person_id INTEGER PRIMARY KEY, given TEXT, family TEXT
 -- a reporting line: never points at itself, never goes round
 CREATE TABLE staff (staff_id INTEGER PRIMARY KEY, staff_name TEXT,
                     reports_to INTEGER REFERENCES staff(staff_id));
+-- the same shape with a cycle in it: irreflexive, and NOT acyclic
+CREATE TABLE clique (clique_id INTEGER PRIMARY KEY,
+                     follows INTEGER REFERENCES clique(clique_id));
+-- a stored aggregate (total) and a column that is not one (fee)
+CREATE TABLE invoice (invoice_id INTEGER PRIMARY KEY, total INTEGER, fee INTEGER);
+CREATE TABLE line (line_id INTEGER PRIMARY KEY,
+                   invoice_id INTEGER REFERENCES invoice(invoice_id), amount INTEGER);
+-- zip determines city; street is determined by nothing, and note is near-unique, which used
+-- to make it "determine" everything it was compared with
+CREATE TABLE address (address_id INTEGER PRIMARY KEY, zip TEXT, city TEXT, street TEXT,
+                      note TEXT);
+-- two columns always filled together, two that are never filled together, and one that is
+-- filled independently of both
+CREATE TABLE record (record_id INTEGER PRIMARY KEY, by_whom TEXT, at_when TEXT,
+                     person_ref TEXT, company_ref TEXT, comment TEXT);
+-- no declared key and two columns that could be one, so rule 9b picks and 5b reports the
+-- other; `grade` shares its domain with `ticket.grade` and `size` does not share anything
+CREATE TABLE entry (entry_no INTEGER NOT NULL, email TEXT NOT NULL, grade TEXT, size TEXT);
+CREATE TABLE ticket (ticket_id INTEGER PRIMARY KEY, grade TEXT);
 """
 
 
@@ -95,6 +114,25 @@ def build(path):
                      [(i, "G%d" % i, "F%d" % i, "N%d" % i) for i in range(1, 81)])
     conn.executemany("INSERT INTO staff VALUES (?,?,?)",
                      [(i, "s%d" % i, None if i <= 3 else i // 3) for i in range(1, 81)])
+    # 1 -> 2 -> 3 -> 1 is a cycle; nothing points at itself
+    conn.executemany("INSERT INTO clique VALUES (?,?)",
+                     [(i, (i % 3) + 1 if i <= 3 else i - 1) for i in range(1, 81)])
+    conn.executemany("INSERT INTO invoice VALUES (?,?,?)",
+                     [(i, 3 * (10 + i), 7 + i % 5) for i in range(1, 81)])
+    conn.executemany("INSERT INTO line VALUES (?,?,?)",
+                     [(i * 10 + j, i, 10 + i) for i in range(1, 81) for j in range(3)])
+    conn.executemany("INSERT INTO address VALUES (?,?,?,?,?)",
+                     [(i, "Z%d" % (i % 8), "C%d" % (i % 8), "S%d" % i, "note %d" % i)
+                      for i in range(1, 81)])
+    conn.executemany("INSERT INTO entry VALUES (?,?,?,?)",
+                     [(i, "e%d@x" % i, "ABC"[i % 3], "XY"[i % 2]) for i in range(1, 81)])
+    conn.executemany("INSERT INTO ticket VALUES (?,?)",
+                     [(i, "ABC"[i % 3]) for i in range(1, 81)])
+    conn.executemany("INSERT INTO record VALUES (?,?,?,?,?,?)",
+                     [(i, "u%d" % i if i % 3 == 0 else None,
+                       "t%d" % i if i % 3 == 0 else None,
+                       "p%d" % i if i % 2 else None, None if i % 2 else "c%d" % i,
+                       "note" if i % 5 else None) for i in range(1, 81)])
     conn.commit()
     return conn
 
@@ -141,6 +179,57 @@ def constraint_cases(a):
     yield ("a self-reference that never loops or cycles is a ring constraint",
            rings.get(("staff", "reports_to")) == ["irreflexive", "acyclic"],
            "staff.reports_to: %s" % (rings.get(("staff", "reports_to")) or "nothing"))
+
+    yield ("a self-reference with a cycle in it is not called acyclic",
+           rings.get(("clique", "follows")) == ["irreflexive"],
+           "clique.follows: %s" % (rings.get(("clique", "follows")) or "nothing"))
+
+    # -- rule 9k, an aggregate across a foreign key ------------------------------------
+    agg = {(f.table, f.columns[0], f.values[0]) for f in a.of_kind("aggregate")}
+    yield ("a stored aggregate of a child table is found",
+           ("invoice", "total", "SUM(amount) over line") in agg,
+           "invoice.total = SUM(line.amount)")
+
+    yield ("a column that is not an aggregate of anything is not proposed",
+           not [x for x in agg if x[1] == "fee"], "invoice.fee: %d proposal(s)"
+           % len([x for x in agg if x[1] == "fee"]))
+
+    # -- rule 9h, a column determined by a non-key column ------------------------------
+    fds = {(f.table, f.columns[0], f.columns[1]) for f in a.of_kind("dependency")}
+    yield ("a column determined by a non-key column is a hidden fact type",
+           ("address", "zip", "city") in fds, "address: zip -> city")
+
+    yield ("a column determined by nothing is not proposed",
+           not [x for x in fds if x[0] == "address" and x[2] == "street"],
+           "address.street: %d determinant(s)"
+           % len([x for x in fds if x[0] == "address" and x[2] == "street"]))
+
+    # A near-unique determinant determines everything and says nothing. `budget.remaining ->
+    # category` held on 52 real rows for no reason but that remaining is a decimal.
+    yield ("a near-unique column does not get to determine everything",
+           not [x for x in fds if x[0] == "address" and x[1] == "note"],
+           "address.note determines %d thing(s)"
+           % len([x for x in fds if x[0] == "address" and x[1] == "note"]))
+
+    # -- rule 9z, always present together ----------------------------------------------
+    eqs = {(f.table, frozenset(f.columns)) for f in a.of_kind("equality")}
+    yield ("two columns always filled together are an equality constraint",
+           ("record", frozenset(("by_whom", "at_when"))) in eqs, "record (by_whom, at_when)")
+
+    yield ("a column filled independently of them is not in an equality",
+           not [x for x in eqs if "comment" in x[1]],
+           "record.comment: %d equality(s)" % len([x for x in eqs if "comment" in x[1]]))
+
+    # -- and the two constraint kinds do not confuse each other -------------------------
+    exc = {(f.table, frozenset(f.columns)) for f in a.of_kind("exclusion")}
+    yield ("columns that exclude each other are not also called equal",
+           ("record", frozenset(("person_ref", "company_ref"))) in exc
+           and ("record", frozenset(("person_ref", "company_ref"))) not in eqs,
+           "record (person_ref, company_ref): exclusion only")
+
+    yield ("columns that are equal are not also called exclusive",
+           ("record", frozenset(("by_whom", "at_when"))) not in exc,
+           "record (by_whom, at_when): equality only")
 
     yield ("a table below the threshold proposes neither",
            not [f for f in a.of_kind("exclusion") + a.of_kind("comparison") if f.table == "tiny"],
@@ -285,6 +374,39 @@ def key_cases(analysis, cat):
            next(t for t in cat.tables if t.name == "venue").primary_key == ["venue_id"], "")
 
 
+def reporting_cases(a, path):
+    """Two rules that are about what the *report* says rather than what the data holds."""
+    shared = pop.shared_domains(a)
+    where = {tuple(sorted(w)) for w in shared.values()}
+    yield ("one domain held by two columns is reported once, not as two value types",
+           (("entry", "grade"), ("ticket", "grade")) in where,
+           "entry.grade and ticket.grade: %d shared domain(s)" % len(shared))
+
+    yield ("a domain only one column holds is not reported as shared",
+           not [w for w in shared.values() if ("entry", "size") in w],
+           "entry.size is not shared")
+
+    # rule 5b needs the whole recovery, because an alternate key is only "alternate" once
+    # rule 9b has chosen the other one. A fresh catalogue: recover() applies what it finds.
+    cat = catalog_mod.from_sqlite(path)
+    conn = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+    conn.text_factory = lambda b: b.decode("utf-8", "replace")
+    try:
+        analysis, keys, _ = pop.recover(conn, cat)
+    finally:
+        conn.close()
+    chosen = {t: cols for t, cols, _ in keys}
+    alt = {(f.table, tuple(f.columns)) for f in analysis.of_kind("alternate-key")}
+    yield ("the unique column rule 9b did not choose is reported as an alternate key",
+           ("entry", ("email",)) in alt or ("entry", ("entry_no",)) in alt,
+           "entry: chose %s, reported %s" % (chosen.get("entry"),
+                                             [c for t, c in alt if t == "entry"]))
+
+    yield ("and the one it did choose is not reported as an alternate key",
+           not [c for t, c in alt if t == "entry" and list(c) == chosen.get("entry")],
+           "entry key %s is not also an alternate" % (chosen.get("entry"),))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--only")
@@ -300,7 +422,7 @@ def main(argv=None):
         a = pop.analyse(conn, cat)
         passed = failed = 0
         for name, ok, note in (list(cases(a)) + list(key_cases(a, cat))
-                               + list(constraint_cases(a))):
+                               + list(constraint_cases(a)) + list(reporting_cases(a, path))):
             if args.only and args.only.lower() not in name.lower():
                 continue
             if ok:

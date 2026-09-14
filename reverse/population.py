@@ -71,7 +71,7 @@ class Finding:
     """One constraint the data supports, with the evidence it rests on."""
     kind: str            # never-null | unique | inclusion | inclusion-1to1 | violated |
                          # value-domain | junk | column-type | exclusion | comparison |
-                         # computed | ring
+                         # computed | ring | equality | dependency | aggregate
     table: str
     columns: List[str]
     rows: int                       # the population it was drawn from
@@ -164,6 +164,9 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
     _comparisons(conn, live, out)
     _computed(conn, live, out)
     _rings(conn, live, out)
+    _equalities(conn, live, out)
+    _dependencies(conn, live, out)
+    _aggregates(conn, live, out)
     return out
 
 
@@ -530,6 +533,181 @@ def _rings(conn, tables, out: Analysis) -> None:
             if not cyclic:
                 kinds.append("acyclic")
             out.findings.append(Finding("ring", t.name, [col], n, values=kinds))
+
+
+def _equalities(conn, tables, out: Analysis) -> None:
+    """Two nullable columns always absent together and present together: ORM's **equality**
+    constraint, and the mirror of `_exclusions`.
+
+    `reviewed_by` without `reviewed_at` is a half-recorded fact. Stating it makes the two one
+    fact type with a composite role rather than two independent optional ones, which is the
+    difference between "may be unreviewed" and "may be half reviewed".
+    """
+    for t in tables:
+        n = out.row_counts.get(t.name, 0)
+        if n < MIN_EXCLUSION_ROWS:
+            continue
+        cols = [c for c in t.columns
+                if c.nullable and not t.is_key(c.name) and t.fk_for(c.name) is None]
+        if not 2 <= len(cols) <= 12:
+            continue
+        filled = {}
+        for c in cols:
+            try:
+                filled[c.name] = conn.execute(
+                    "SELECT COUNT(*) FROM %s WHERE %s IS NOT NULL"
+                    % (_t(t.name), _q([c.name]))).fetchone()[0]
+            except sqlite3.Error:
+                filled[c.name] = 0
+        live = [c for c in cols if 0 < filled[c.name] < n]   # always or never filled says nothing
+        for i, a in enumerate(live):
+            for b in live[i + 1:]:
+                if filled[a.name] != filled[b.name]:
+                    continue                                  # cheap: a count settles most
+                try:
+                    apart = conn.execute(
+                        "SELECT COUNT(*) FROM %s WHERE (%s IS NULL) <> (%s IS NULL)"
+                        % (_t(t.name), _q([a.name]), _q([b.name]))).fetchone()[0]
+                except sqlite3.Error:
+                    continue
+                if not apart:
+                    out.findings.append(Finding("equality", t.name, [a.name, b.name], n,
+                                                distinct=filled[a.name]))
+
+
+# A functional dependency search is quadratic in the columns and most pairs are refuted by the
+# first group that has two values, so the budget is about the width of the table rather than
+# the size of it.
+MAX_FD_QUERIES = 200
+# A dependency has to rest on repetition: this many distinct values of the determinant, each
+# seen this many times on average. Below either, "a determines b" is arithmetic about how few
+# rows there are rather than a claim about the business.
+MIN_FD_GROUPS = 5
+MIN_FD_REPEATS = 3
+
+
+def _dependencies(conn, tables, out: Analysis) -> None:
+    """A column determined by a **non-key** column: a fact about that column's concept rather
+    than about this table's.
+
+    `zip -> city` in an address table says City is a fact about Zip, and rule 2 will otherwise
+    hang both off Address as independent properties -- which is how a denormalised table turns
+    into a conceptual schema that says the wrong thing. Bird's Step 9 mines uniqueness this
+    way; this is the same search one step weaker, and it is the one that finds entity types
+    nobody declared.
+
+    Only single-column determinants, only where the determinant repeats (a unique column
+    determines everything and says nothing), and only where the dependent is not part of the
+    key.
+    """
+    for t in tables:
+        n = out.row_counts.get(t.name, 0)
+        if n < MIN_ROWS:
+            continue
+        cols = [c for c in t.columns if not t.is_key(c.name) and t.fk_for(c.name) is None]
+        if not 2 <= len(cols) <= 20:
+            continue
+        card = _cardinalities(conn, t, cols)
+        asked = 0
+        for a in cols:
+            ca = card.get(a.name, 0)
+            if ca >= n or ca < 2:
+                continue                    # unique determines everything; constant nothing
+            for b in cols:
+                if a.name == b.name or asked >= MAX_FD_QUERIES:
+                    continue
+                cb = card.get(b.name, 0)
+                if cb < 2 or cb > ca:
+                    continue                # |b| > |a| refutes a -> b without a query
+                asked += 1
+                try:
+                    # groups, groups with two values, and the rows behind them -- all on the
+                    # subset where both columns are present, which is the only population the
+                    # claim is about.
+                    groups, broken, rows = conn.execute(
+                        "SELECT COUNT(*), SUM(CASE WHEN d > 1 THEN 1 ELSE 0 END), SUM(k) "
+                        "FROM (SELECT COUNT(DISTINCT %s) AS d, COUNT(*) AS k FROM %s "
+                        "WHERE %s IS NOT NULL AND %s IS NOT NULL GROUP BY %s)"
+                        % (_q([b.name]), _t(t.name), _q([a.name]), _q([b.name]),
+                           _q([a.name]))).fetchone()
+                except sqlite3.Error:
+                    continue
+                # A determinant that barely repeats determines everything and says nothing:
+                # `note -> reviewed_by` holds whenever notes are near-unique. The cardinality
+                # guard above counts distinct values over the whole column, which is the wrong
+                # population when either column is mostly null.
+                if broken or not rows or rows < MIN_ROWS:
+                    continue
+                # Two more guards, both about how much repetition the claim rests on. A
+                # determinant with a handful of groups is nearly vacuous, and one whose groups
+                # average a row or two apiece is a near-unique column determining everything:
+                # `budget.remaining -> category` held on 52 rows for no reason but that
+                # remaining is a decimal.
+                if groups < MIN_FD_GROUPS or rows < groups * MIN_FD_REPEATS:
+                    continue
+                out.findings.append(Finding("dependency", t.name, [a.name, b.name], rows,
+                                            distinct=groups))
+
+
+# One query per (parent column, child column) pair on each foreign key, so a wide pair of
+# tables is the expensive case rather than a deep one.
+MAX_AGGREGATE_QUERIES = 80
+
+
+def _aggregates(conn, tables, out: Analysis) -> None:
+    """A parent column that is an aggregate of a child table: `order.total = SUM(line.amount)`,
+    `customer.orders = COUNT(*)`.
+
+    A stored aggregate is a derivation rule with the derivation thrown away, and it is the
+    column most likely in any schema to be quietly stale. Rule 9f finds a formula inside one
+    row; this finds one across a foreign key, which is the commoner shape and the one that
+    carries a definition -- the artefact the benchmark measured as worth eight points.
+    """
+    by_name = {t.name.casefold(): t for t in tables}
+    for child in tables:
+        for fk in child.foreign_keys:
+            parent = by_name.get(fk.ref_table.casefold())
+            if parent is None or len(fk.columns) != 1 or parent.name == child.name:
+                continue
+            key = (fk.ref_columns or parent.primary_key or [None])[0]
+            if not key or out.row_counts.get(parent.name, 0) < MIN_ROWS:
+                continue
+            nums = [c for c in parent.columns
+                    if not parent.is_key(c.name) and parent.fk_for(c.name) is None
+                    and _comparable(c) == "numeric"]
+            kids = [c for c in child.columns
+                    if not child.is_key(c.name) and child.fk_for(c.name) is None
+                    and _comparable(c) == "numeric"]
+            asked = 0
+            for p in nums:
+                for expr, label in ([("COUNT(*)", "COUNT(*)")]
+                                    + [("SUM(c.%s)" % _q([k.name]), "SUM(%s)" % k.name)
+                                       for k in kids]):
+                    if asked >= MAX_AGGREGATE_QUERIES:
+                        break
+                    asked += 1
+                    if _matches_aggregate(conn, parent, child, key, fk.columns[0], p.name, expr):
+                        out.findings.append(Finding(
+                            "aggregate", parent.name, [p.name], out.row_counts[parent.name],
+                            target_table=child.name, target_columns=[fk.columns[0]],
+                            values=["%s over %s" % (label, child.name)]))
+
+
+def _matches_aggregate(conn, parent, child, key, ref, col, expr) -> bool:
+    """Does `parent.col` equal `expr` over the child rows that point at it, for every parent
+    row that has any? Parents with no children are left out: a stored 0 and a NULL both read
+    as "none" and neither refutes the definition."""
+    sql = ("SELECT COUNT(*), SUM(CASE WHEN ABS(p.%(col)s - a.v) > 1e-9 THEN 1 ELSE 0 END) "
+           "FROM %(parent)s AS p JOIN (SELECT c.%(ref)s AS k, %(expr)s AS v FROM %(child)s "
+           "AS c WHERE c.%(ref)s IS NOT NULL GROUP BY c.%(ref)s) AS a ON a.k = p.%(key)s "
+           "WHERE p.%(col)s IS NOT NULL"
+           % {"col": _q([col]), "parent": _t(parent.name), "child": _t(child.name),
+              "ref": _q([ref]), "key": _q([key]), "expr": expr})
+    try:
+        rows, bad = conn.execute(sql).fetchone()
+    except sqlite3.Error:
+        return False
+    return bool(rows) and rows >= MIN_ROWS and not bad
 
 
 # -- warehouse shapes -------------------------------------------------------------------
@@ -1397,6 +1575,15 @@ def recover(conn: sqlite3.Connection, catalog, tables=None,
     # again, and a reference points at whichever key it likes.
     analysis = analyse(conn, catalog, tables, ignore_names=ignore_names,
                        also_unique=before.of_kind("unique"))
+    # The minimal unique combinations rule 9b did not choose. They are alternate keys, they
+    # are already paid for, and until now they were used as reference targets and then thrown
+    # away rather than reported as the uniqueness constraints they are.
+    chosen = {(t, tuple(c.casefold() for c in cols)) for t, cols, _ in keys}
+    for f in before.of_kind("unique"):
+        if (f.table, tuple(c.casefold() for c in f.columns)) in chosen:
+            continue
+        analysis.findings.append(Finding("alternate-key", f.table, list(f.columns),
+                                         f.rows, distinct=f.distinct))
     return analysis, keys, apply_references(analysis, catalog, tables)
 
 
@@ -1517,6 +1704,17 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
                       "constraint to tell them apart."
                       % summarise(sorted(set(shared)), limit=8),
                       "Split the value type, or declare the CHECK on the column that needs it.")
+
+
+def shared_domains(analysis: Analysis) -> Dict[tuple, List[tuple]]:
+    """Value domains that more than one column holds, exactly. The same handful of values in
+    two places is one value type read twice, and a model that says otherwise makes a query
+    author work out which spelling belongs to which column."""
+    domains: Dict[tuple, List[tuple]] = {}
+    for f in analysis.of_kind("value-domain"):
+        if f.significant and f.values:
+            domains.setdefault(tuple(sorted(f.values)), []).append((f.table, f.columns[0]))
+    return {v: w for v, w in domains.items() if len(w) > 1}
 
 
 def report_into(analysis: Analysis, report) -> None:
@@ -1651,6 +1849,57 @@ def report_into(analysis: Analysis, report) -> None:
             "Confirm it, then split the subtypes out and give each a derivation rule over the "
             "discriminator. Write the refutation down as a `violation` query on the "
             "constraint, and `conquer.py --constraints` will keep asking as the data grows.")
+
+    for f in analysis.of_kind("alternate-key"):
+        report.refine(
+            "rule 5b", "population", "%s (%s)" % (f.table, ", ".join(f.columns)),
+            "No duplicate values in %s, and this is not the identifier the draft chose: an "
+            "**alternate key**, which ORM states as a uniqueness constraint on the role."
+            % f.evidence,
+            "Confirm it and add the uniqueness constraint. It is not the identity, but it is "
+            "what lets a query name an instance by this instead.")
+
+    for values, where in shared_domains(analysis).items():
+        report.refine(
+            "rule 6d", "population", ", ".join("%s.%s" % w for w in where[:4]),
+            "These columns hold exactly the same %d values (%s): one value type read twice. "
+            "The derivation gives each column a value type of its own, which says they are "
+            "different kinds of thing."
+            % (len(values), ", ".join(repr(v) for v in values[:6])),
+            "If it is one domain, merge the value types and let both roles play it -- then a "
+            "query author cannot ask for a spelling that belongs to the other column.")
+
+    for f in analysis.of_kind("aggregate"):
+        report.refine(
+            "rule 9k", "population", "%s.%s = %s" % (f.table, f.columns[0], f.values[0]),
+            "Every %s row with children equals %s, over %s. A stored aggregate is a derivation "
+            "rule with the derivation thrown away, and the column in any schema most likely to "
+            "be quietly stale." % (f.table, f.values[0], f.evidence),
+            "If it is a definition, make it a derived fact type whose rule aggregates %s -- "
+            "then it cannot drift. Keep the column; the mapping still reads it."
+            % f.target_table)
+
+    for f in analysis.of_kind("dependency"):
+        report.refine(
+            "rule 9h", "population", "%s (%s -> %s)" % (f.table, f.columns[0], f.columns[1]),
+            "%s determines %s over %s, and %s is not this table's key: that makes %s a fact "
+            "about %s rather than about %s, which is the shape of an entity type the schema "
+            "never declared."
+            % (f.columns[0], f.columns[1], f.evidence, f.columns[0], f.columns[1],
+               f.columns[0], f.table),
+            "Confirm it, then lift %s into its own entity type identified by %s, with %s "
+            "hanging off it. Rule 2 otherwise hangs both off %s as independent properties, "
+            "which says something false about the business."
+            % (f.columns[0], f.columns[0], f.columns[1], f.table))
+
+    for f in analysis.of_kind("equality"):
+        report.refine(
+            "rule 9z", "population", "%s (%s, %s)" % (f.table, f.columns[0], f.columns[1]),
+            "Always present together and absent together in %s: an ORM **equality** "
+            "constraint, the mirror of an exclusion. Two halves of one fact rather than two "
+            "independent optional ones." % f.evidence,
+            "Confirm it. The difference it states is between 'may be absent' and 'may be half "
+            "recorded', and only the second is a bug waiting to happen.")
 
     for f in analysis.of_kind("ring"):
         report.refine(

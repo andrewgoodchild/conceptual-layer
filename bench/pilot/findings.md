@@ -859,3 +859,35 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     The lesson is the one finding 44 taught about measurement, applied to a number rather than
     a claim: a rate with no decomposition is not actionable. Twenty minutes of classifying
     moved more than a week of scoring would have.
+
+62. **Five more rules mined from the population, each with a decoy in the fixture.** The CCM
+    carries seven constraint kinds and the derivation produced one; Step 9 mined seven finding
+    kinds and proposed none of them as a constraint. After findings 61 and this one the
+    reverse engineer reads twelve, and every rule added here has a *negative* case in
+    `test_population.py` beside its positive one -- a shape that must not fire.
+
+    | rule | what it reads | the decoy that must not fire |
+    |---|---|---|
+    | 9h | a column determined by a non-key column: an entity type nobody declared | a near-unique column, which determines everything and says nothing |
+    | 9k | a parent column that equals an aggregate over a child table | a parent column that is not an aggregate of anything |
+    | 9z | two columns always present together: an equality constraint | a column filled independently of them |
+    | 5b | a unique combination rule 9b did not choose: an alternate key | the one it did choose |
+    | 6d | one value domain held by two columns: one value type read twice | a domain only one column holds |
+
+    The decoys are not decoration. Three of them are shapes that **did** fire before being
+    guarded: `budget.remaining -> category` held on 52 real rows for no reason but that
+    remaining is a decimal, `person.given = family || ' ' || full_name` held because SQLite
+    coerces text to 0 in arithmetic, and `Charter School (Y/N) <= District Code` was one of 49
+    value comparisons proposed on california_schools before the pairing rule. A miner that has
+    never been shown a near miss has not been tested.
+
+    On real schemas the yield is small and the hit rate is high, which is the trade this
+    project wants: `zip_code (state -> short_state)` in student_club is the textbook hidden
+    fact type -- "California" determines "CA", and rule 2 would otherwise hang both off the zip
+    code as independent properties. `satscores (AvgScrRead, AvgScrMath)` is a real equality: a
+    school either has SAT data or it does not.
+
+    9k proposed nothing on three BIRD schemas. That is the honest result for a rule aimed at
+    the one artefact the benchmark measured as worth eight points -- stored aggregates are
+    common in warehouses and rare in these eleven databases -- and it is reported here rather
+    than left unmentioned.
