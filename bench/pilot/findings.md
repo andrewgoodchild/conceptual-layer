@@ -1047,3 +1047,44 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     between 62% and 79% is four tasks. What the measurement supports is a direction, not a
     number: the bigger the schema, the more there is to prune and the harder it is to prune it.
     Nothing here justifies an agent arm on either corpus yet.
+
+68. **Diverse candidates: the prompts are worth five points, the diversity is worth nothing.**
+    Finding 40 measured candidates-and-selection at zero and did it with *one prompt sampled
+    three times*, which is the configuration CHASE-SQL says fails. So three more writers, on
+    the same hundred questions, differing in **strategy**: divide and conquer (split the
+    question, verify each part with `try`, compose last), plan-first (say what is measured,
+    which types, which filters bracket and which join, what one row is — then write it), and
+    self-made exemplars (build worked queries in *this* schema first, then adapt the closest).
+
+    | trio | scores | all three right | none right | oracle | vote |
+    |---|---|---|---|---|---|
+    | one prompt, three times | 71, 68, 68 | 62 | 26 | 74 | 71 |
+    | three strategies | **77, 76, 75** | 72 | 20 | **80** | 76 |
+
+    **Every diverse arm beats every same-prompt arm**, and the weakest of them beats the base
+    by four. `conquer_dc` at 77 edges `conquer_opus` at 76 -- a *prompt* matching a stronger
+    model. Three independent runs all landing 4 to 6 above the base is better evidence than
+    one arm at 77 would be, given three-point noise.
+
+    It is not bought with attempts. `conquer_plan` averages **1.72** against the base arm's
+    1.71 and scores 76; `conquer_shots` 1.69 and scores 75. Only `conquer_dc` spends more
+    (2.73) and it buys one point over plan, which is inside noise. **Method, not iteration.**
+
+    **And the mechanism the claim rests on is absent.** Diverse strategies were supposed to
+    make complementary mistakes. They agree on **86 of 100** where the same-prompt trio agreed
+    on 79 -- *more* redundant, not less. The selector's headroom is best-arm 77 against oracle
+    80, which is **+3: exactly what it was before** (71 against 74). The execution-consistency
+    vote scores 76, a point below simply taking the best arm.
+
+    So the leaderboard result half transfers. Its ingredient -- write the plan first, decompose,
+    build examples -- is the largest lever this project has measured short of changing the
+    model. Its stated mechanism -- diversity creating complementarity for a selector to exploit
+    -- does not appear at all: better strategies raised the floor rather than spreading the
+    candidates, and there is no more for a selector to find than there was. `conquer_chase`,
+    the selector arm, was scaffolded and is not worth running.
+
+    Caveats. One run per arm. The three strategy prompts were written for this run and the
+    recorded arms' prompt could not be recovered verbatim, so some of the gap may be prompt
+    quality beyond strategy -- which would not change the conclusion that *how you ask* beats
+    *how many times you ask*. And one database, card_games, stalled all three arms on slow
+    queries and needed the same intervention each time.

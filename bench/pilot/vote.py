@@ -7,7 +7,7 @@ model in the loop: this is the deterministic half of "generate candidates and se
 half every leaderboard system starts with. Writes work/conquer_vote/<db>/answers.json in the
 scorer's format, plus `chosen` (which arm) and `agreement` (how many agreed).
 
-    vote.py [--arms conquer conquer_run2 conquer_run3]
+    vote.py [--arms conquer conquer_run2 conquer_run3] [--out-arm NAME]
 """
 import json, os, sqlite3, sys, time
 
@@ -35,9 +35,15 @@ def rows(conn, statement, params=()):
 def main():
     arms = ["conquer", "conquer_run2", "conquer_run3"]
     if "--arms" in sys.argv:
-        arms = sys.argv[sys.argv.index("--arms") + 1:]
+        arms = []
+        for a in sys.argv[sys.argv.index("--arms") + 1:]:
+            if a.startswith("--"):           # --out-arm may follow --arms
+                break
+            arms.append(a)
     qs = json.load(open(os.path.join(HERE, "questions.json")))
     out_arm = "conquer_vote"
+    if "--out-arm" in sys.argv:          # a second trio needs a second arm to write into
+        out_arm = sys.argv[sys.argv.index("--out-arm") + 1]
     for db in sorted({q["db_id"] for q in qs}):
         cands = {}
         for i, arm in enumerate(arms):

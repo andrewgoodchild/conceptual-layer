@@ -22,6 +22,8 @@ budgets and feedback loops. The gold SQL was absent from every working directory
 | `conquer_verified` | a verifier agent given the `conquer` arm's answers as drafts, accepting or revising each | ConQuer |
 | `conquer_opus`, `direct_opus` | `conquer` and `direct` with Opus as the writer | ConQuer, SQL |
 | `conquer_logged` | `conquer` again, with `try` recording **every** query tried and not only the one kept (finding 57-58). `refusals.py` replays each refused attempt under `--permissive` and runs the SQL it would have produced, which is how "do the refusals help?" gets an answer instead of an argument | ConQuer |
+| `conquer_dc`, `conquer_plan`, `conquer_shots` | three writers differing in **strategy** rather than in sampling: divide-and-conquer, plan-before-writing, self-made exemplars. Finding 68: 77, 76, 75 against the base arm's 71, and the diversity the claim rests on does not appear — they agree *more* than three same-prompt writers did | ConQuer |
+| `conquer_chase_vote` | the execution-consistency vote over those three: 76, a point below simply taking the best of them | ConQuer |
 | `conquer_noev_lookup` | `conquer_noev` plus `./lookup "<text>"`, which finds where a literal lives in the data (`lookup.py`) | ConQuer |
 
 | | |

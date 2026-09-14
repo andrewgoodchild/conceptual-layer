@@ -46,6 +46,16 @@ ARMS = {
     "conquer_logged": {"materials": ["schema", "primer"], "log": True},
     "conquer_verified": {"materials": ["schema", "primer"], "draft": "conquer"},
                                                      # a verifier over the conquer arm's answers
+    # 14 Sep: the candidate-and-selection ablation again, done the way CHASE-SQL means it.
+    # The earlier round sampled ONE prompt three times, which is the configuration that paper
+    # says fails; these three differ in *strategy*, which is what the claim rests on. If three
+    # diverse writers do not disagree more than three identical ones did (79 of 100 agreed,
+    # 17 of those unanimously wrong), no selector can help and the claim dies cheaply.
+    "conquer_dc":    {"materials": ["schema", "primer"], "strategy": "strategy-dc.md"},
+    "conquer_plan":  {"materials": ["schema", "primer"], "strategy": "strategy-plan.md"},
+    "conquer_shots": {"materials": ["schema", "primer"], "strategy": "strategy-shots.md"},
+    "conquer_chase": {"materials": ["schema", "primer"],
+                      "candidates": ["conquer_dc", "conquer_plan", "conquer_shots"]},
     "conquer_select": {"materials": ["schema", "primer"],
                        "candidates": ["conquer", "conquer_run2", "conquer_run3"]},
                                                      # a selector over three writers' candidates
@@ -128,6 +138,9 @@ def main(argv=None):
                                    else {}))
                            for q in mine],
                           open(os.path.join(d, "questions.json"), "w"), indent=1)
+                if spec.get("strategy"):
+                    shutil.copy(os.path.join(MAT, spec["strategy"]),
+                                os.path.join(d, "how-to-work.md"))
                 for w in wants:
                     src = {"ddl": "%s.ddl.sql" % db, "schema": "%s.schema.txt" % db,
                            "forml": "%s.forml.md" % db, "forml_full": "%s.forml-full.md" % db,

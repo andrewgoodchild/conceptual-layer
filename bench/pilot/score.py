@@ -29,7 +29,10 @@ ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
         "modelled_sem",
         "conquer_run2", "conquer_run3", "conquer_opus", "direct_opus",
         "conquer_noev_lookup", "conquer_verified", "conquer_select", "conquer_vote",
-        "conquer_logged"]                     # finding 57: `conquer` again, attempts logged
+        "conquer_logged",                     # finding 57: `conquer` again, attempts logged
+        # 14 Sep: candidates that differ in *strategy* rather than in sampling, which is what
+        # CHASE-SQL's claim actually rests on. The earlier trio was one prompt three times.
+        "conquer_dc", "conquer_plan", "conquer_shots", "conquer_chase", "conquer_chase_vote"]
 SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
 
 
