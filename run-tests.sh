@@ -92,6 +92,9 @@ echo
 python3 "$root/core/tests/test_forml.py"
 
 echo
+python3 "$root/core/tests/test_abstract.py"
+
+echo
 python3 "$root/conquer/tests/test_primer.py" \
         --model "$work/company.ccm.json" --db "$work/company.sqlite"
 

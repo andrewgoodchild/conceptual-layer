@@ -32,7 +32,10 @@ ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
         "conquer_logged",                     # finding 57: `conquer` again, attempts logged
         # 14 Sep: candidates that differ in *strategy* rather than in sampling, which is what
         # CHASE-SQL's claim actually rests on. The earlier trio was one prompt three times.
-        "conquer_dc", "conquer_plan", "conquer_shots", "conquer_chase", "conquer_chase_vote"]
+        "conquer_dc", "conquer_plan", "conquer_shots", "conquer_chase", "conquer_chase_vote",
+        # 15 Sep: the model's English said at Bird's second level of abstraction rather than
+        # flat, for each language
+        "modelled_abstract", "conquer_abstract"]
 SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
 
 

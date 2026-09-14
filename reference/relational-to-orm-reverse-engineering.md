@@ -80,8 +80,16 @@ Conceptual Modeling* (ORM-1, Magnetic Island, 1994).
 
 "3-dimensional" is not about nesting or objectification. It is a **layered abstraction**: major
 object types form a layer that summarises the one below, so a large schema can be read at
-several levels. That is a diagramming idea, and it belongs to `render/` rather than to the
-derivation.
+several levels.
+
+That was first noted here as a diagramming idea belonging to `render/`. It is not: chapter 5 is
+an algorithm over the constraints, and what it produces is useful wherever a large model has to
+be *said*, not only drawn. It is implemented in `core/abstract.py` -- WeightSchema (Algorithm
+5-1) and its twelve weighting rules, the kernel (Definition 5-28), AddRingFTs, ConnectSchema
+and the clustering axioms -- and `summarise()` renders a level as English. On the eleven BIRD
+models the flat verbalisation is 55 KB and the level-2 summary is 18 KB; on Spider 2.0's
+`Baseball`, 341 fact types become a 4 KB description. Rules 7 to 11 weigh set constraints and
+never fire on a reverse-engineered model, which carries only uniqueness and mandatory.
 
 ### 3.1 The architecture: extraction, then conceptualization
 

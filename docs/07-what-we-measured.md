@@ -228,6 +228,19 @@ before believing any score, including the ones on this page.
 - **Run the control first.** The most instructive mistake here was writing up a real +8 as a
   win for the architecture before running the arm that showed the same +8 without it.
 
+## What is measured, and what is only built
+
+One thing on this page is a size, not a score. The English description of the model is the
+input that helped a SQL writer, and it is also the one that does not scale: flat verbalisation
+is one sentence per elementary fact, 55 KB across the eleven BIRD models and 18 KB for a single
+Spider 2.0 schema. `core/abstract.py` implements Bird's 1997 abstraction — twelve weighting
+rules, major object types, and clustering — and says the same model at a higher level in about
+a third the space, keeping which values may be absent.
+
+Whether that shorter description is a *better* prompt is unmeasured. The arms exist
+(`modelled_abstract`, `conquer_abstract`) and have not been run. Said plainly because this
+project's own worst mistake was writing up a plausible mechanism before running the arm.
+
 ## Where the ceiling is
 
 The oracle over every arm is **82**. Eighteen questions no arm ever got right, and most of

@@ -58,6 +58,16 @@ ARMS = {
                       "candidates": ["conquer_dc", "conquer_plan", "conquer_shots"]},
     "conquer_select": {"materials": ["schema", "primer"],
                        "candidates": ["conquer", "conquer_run2", "conquer_run3"]},
+    # 15 Sep: the English description of the model is the one input that helped a SQL writer
+    # (`modelled` 73-74 against `direct` 70), and it is also the input that does not scale --
+    # the flat verbalisation of a Spider 2.0 schema is 18 KB of elementary facts in which
+    # "Driver has DriverUrl" reads as loudly as "Result is of Race". `forml_abstract` is the
+    # same model said at Bird's second level of abstraction (core/abstract.py): the things the
+    # database is about, what each carries, and how they relate -- about a third the size.
+    # Against `modelled` it asks whether a shorter, shaped description beats a complete flat
+    # one; against `modelled_full` it holds the writer fixed and changes only the shaping.
+    "modelled_abstract": ["ddl", "forml_abstract"],
+    "conquer_abstract": ["schema", "primer", "forml_abstract"],
                                                      # a selector over three writers' candidates
 }
 
@@ -142,6 +152,16 @@ def main(argv=None):
                     shutil.copy(os.path.join(MAT, spec["strategy"]),
                                 os.path.join(d, "how-to-work.md"))
                 for w in wants:
+                    if w == "forml_abstract":
+                        # derived, not stored: the summary is a function of the model, and a
+                        # stored copy would be one more thing to forget to regenerate
+                        sys.path.insert(0, os.path.join(ROOT, "core"))
+                        import abstract as abstract_mod
+                        name = "%s.forml-abstract.md" % db
+                        mpath = os.path.join(ROOT, "bench/models/%s.ccm.json" % db)
+                        with open(os.path.join(d, name), "w") as fh:
+                            fh.write(abstract_mod.summarise(json.load(open(mpath)), 2) + "\n")
+                        continue
                     if w == "primer":
                         # the primer ships with the compiler now (`conquer.py --primer`), so
                         # an arm reads what a user reads. Each arm keeps its own copy in

@@ -1088,3 +1088,44 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     quality beyond strategy -- which would not change the conclusion that *how you ask* beats
     *how many times you ask*. And one database, card_games, stalled all three arms on slow
     queries and needed the same intervention each time.
+
+69. **The English description of a model, said at a higher level: three times shorter, and the
+    accuracy is not yet measured.**
+    Finding 43's result is that the *definitions* are the asset -- the English description of
+    the model is worth +3 to +4 to a SQL writer (`modelled` 73-74 against `direct` 70) and +8
+    when it carries the evidence definitions. It is also the input that does not scale. The
+    flat verbalisation is one sentence per elementary fact, all the same size: 55 KB across the
+    eleven BIRD models, 18 KB for Spider 2.0's `Baseball` alone, and in it "Driver has
+    DriverUrl" reads exactly as loudly as "Result is of Race".
+
+    Bird's thesis chapter 5 is the algorithm for this, and it is *automatic* -- which is the
+    thing she says the ER clustering literature could not do. Twelve rules weigh each fact type
+    ROLE from the constraints around it (mandatory 10, unary 10, non-leaf 9, smallest maximum
+    frequency 8 down to 2, non-value 7, anchor point 6, set constraints 5 to 1, first keyed
+    role 1); the heaviest role anchors its fact type to a player; the object types carrying the
+    most anchored weight are major; the next level is the fact types between major types, with
+    everything dropped **clustered** under the type it was anchored to. Implemented in
+    `core/abstract.py`, tested in `core/tests/test_abstract.py`.
+
+    | | flat | level 2 |
+    |---|---|---|
+    | 11 BIRD models | 55 KB | **18 KB** |
+    | `Baseball` (341 fact types) | 18 KB | **4.3 KB** |
+    | `f1` (216) | 16 KB | 5.4 KB |
+    | `EU_soccer` (199) | 11 KB | 4.3 KB |
+
+    Two findings fell out of implementing it, neither of them about size:
+
+    - **Rule 1 has to exclude implied mandatory roles or the whole thing inverts.** A value
+      type's mandatory role is true by construction ("each CircuitId is of some Circuit"), so
+      both roles of every value fact tie at 10, both anchor, and every column is as major as
+      the entity it describes. `core/forml.py` already suppressed the same sentences for the
+      same reason; the abstraction needed the same judgement to work at all.
+    - **A schema with no declared foreign keys abstracts to nothing**, because there are no
+      fact types *between* its major types to promote. `california_schools` goes 87 → 1. That
+      is finding 8 in a new place, and it makes the ladder a diagnosis as well as a summary.
+
+    Two arms are built and **not run**: `modelled_abstract` (DDL + the level-2 English) against
+    `modelled` and `modelled_full`, and `conquer_abstract` against `conquer_forml`. Until they
+    are, the claim here is exactly "three times shorter and it keeps what may be absent",
+    which is not the same claim as "better".

@@ -33,6 +33,38 @@ would not survive NORMA. It found a real defect on its first run.
 `core/forml.py` is a library rather than a command: it turns constraints into the controlled
 English NORMA verbalises into, and the reverse engineer's report is its main caller.
 
+That English is flat — one sentence per elementary fact, every sentence the same size — which is
+right for a domain expert agreeing to claims one at a time and wrong for anyone trying to see
+the shape of a database. `formula_1` is 94 fact types; Spider 2.0's `Baseball` is 341, and its
+flat verbalisation is 18 KB in which "Driver has DriverUrl" reads as loudly as "Result is of
+Race". This is the *database comprehension problem*, and Bird's thesis gives an automatic
+answer:
+
+```sh
+python3 core/abstract.py MODEL.ccm.json --ladder     # the rungs and what each drops
+python3 core/abstract.py MODEL.ccm.json --level 2    # that rung, in English
+```
+
+Twelve weighting rules score each fact type *role* from the constraints around it; the heaviest
+role anchors its fact type to a player; the object types carrying the most anchored weight are
+*major*, and the next level is the fact types between major types. Everything dropped is
+**clustered** under the type it was anchored to rather than discarded, so `DriverUrl` becomes
+part of the line that describes Driver:
+
+```
+- **Driver** — identified by DriverId. Carries code?, dob?, forename, nationality?, ref, surname.
+- **Race** — identified by RaceId. Carries date, name, round, time?, url?.
+...
+## How they relate
+- Each Result is of some Race.
+```
+
+`?` marks a value that may be absent, because a summary that loses optionality produces queries
+that silently drop rows. Across the eleven BIRD models this turns 55 KB of flat English into
+18 KB; `Baseball`'s 341 fact types become a 4 KB description. Whether the shorter description
+also makes a *better* prompt is a separate question with its own arm and no result yet — see
+[7 — What we measured](07-what-we-measured.md#the-largest-lever-is-how-you-ask).
+
 ## Database → model
 
 ```sh
