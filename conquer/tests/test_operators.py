@@ -957,6 +957,53 @@ CASES = [
           "(SELECT COUNT(*) FROM employee WHERE salary > 0)")),
  ("2026  a list with a name to bind still needs a path to bind it",
   "LIST n, THE COUNT OF Department", refuses("neither a type")),
+
+ # -- what the 15 Sep benchmark round exposed -------------------------------------------
+ # Three crashes and a wrong refusal, all found by writers rather than by tests. Each is
+ # here so the next one is a failing case and not another agent's lost afternoon.
+
+ # A value type has no table of its own, so `THE AVERAGE EmployeeSalary` had no anchor and
+ # the emitter raised `node n3 has no anchor` -- a crash with an internal node id in it.
+ # A value type's population is the values appearing in its fact type, so it has an answer.
+ ("a bare value type can be aggregated: its population is the fact type that carries it",
+  "THE AVERAGE EmployeeSalary", same_as("SELECT AVG(salary) FROM employee")),
+ ("and counting one counts the values that are there, not the rows",
+  "THE COUNT OF EmployeeSalary", same_as("SELECT COUNT(salary) FROM employee")),
+ ("a bare value type aggregates the same as the path to it",
+  "THE AVERAGE EmployeeSalary", same_as("SELECT AVG(salary) FROM employee")),
+ ("and two of them sit side by side like any other whole-query scalars",
+  "LIST THE AVERAGE EmployeeSalary, THE AVERAGE DepartmentBudget",
+  same_as("SELECT (SELECT AVG(salary) FROM employee), "
+          "(SELECT AVG(budget) FROM department)")),
+
+ # `OR OTHERWISE` folds its operands into sub-blocks; a name bound in one of them is not
+ # bound in the other, and projecting it raised `node n10 has no anchor`. A card_games
+ # writer rewrote around this by De Morgan without ever learning what was wrong.
+ ("projecting a name bound inside one alternative is refused, and says why",
+  "LIST n, g FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "
+  "OR OTHERWISE has EmployeeSalary: 1",
+  refuses("bound inside one alternative")),
+ ("the same query without the alternative is fine",
+  "LIST n, g FROM Employee has EmployeeName n AND ALSO has EmployeeGender g",
+  same_as("SELECT emp_name, gender FROM employee")),
+
+ # The condition parser took the `AND` of `AND ALSO` as a boolean operator, so the branch
+ # after a mid-path WHERE was rooted at the last thing named instead of at the head. The
+ # query below is correct ConQuer; it produced a confident, wrong refusal about Employee and
+ # DepartmentCode being the same thing.
+ ("WHERE mid-path: the branch after it still comes off the head",
+  "LIST n FROM Employee has EmployeeName n WHERE n <> 'x' AND ALSO has EmployeeGender: 'F'",
+  same_as("SELECT emp_name FROM employee WHERE emp_name <> 'x' AND gender = 'F'")),
+ ("and a grouped aggregate after a mid-path WHERE means what it says",
+  "LIST d, c FROM Employee e has Department has DepartmentCode d WHERE d <> 'HR' "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c",
+  same_as("SELECT d.dept_code, COUNT(*) FROM employee e JOIN department d "
+          "ON e.dept_code = d.dept_code WHERE d.dept_code <> 'HR' GROUP BY d.dept_code")),
+ ("which is the same answer as writing the WHERE at the end",
+  "LIST d, c FROM Employee e has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE d <> 'HR'",
+  same_as("SELECT d.dept_code, COUNT(*) FROM employee e JOIN department d "
+          "ON e.dept_code = d.dept_code WHERE d.dept_code <> 'HR' GROUP BY d.dept_code")),
 ]
 
 

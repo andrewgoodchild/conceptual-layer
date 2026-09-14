@@ -379,11 +379,16 @@ class Context:
                     continue
                 self.anchors[nid] = self.anchors[root]
 
+        reached = {s["to"] for s in block.get("steps", [])}
         for nid, c in self.concept.items():
             if nid in self.anchors:
                 continue
             entry = self.em.concept_map.get(c)
             if entry is None:
+                if nid not in reached:
+                    # A value type named with no path -- `THE AVERAGE EmployeeSalary`. It has
+                    # no table of its own, but the fact type that carries it does.
+                    self.anchors[nid] = self.anchor_value(c)
                 continue                                  # a value node reached only by exit
             self.anchors[nid] = self.anchor_new(entry)
             # the root keeps the anchor it has, so a subtype's own table is equated to it
@@ -534,6 +539,45 @@ class Context:
         self.anchors[node_id] = anchor
         self.anchors[union.find(node_id)] = anchor
         return anchor
+
+    def anchor_value(self, concept: str) -> Anchor:
+        """Range over a value type that was named without a path.
+
+        `THE AVERAGE EmployeeSalary` says "of every EmployeeSalary there is", and a value type's
+        population is by definition the values appearing in its fact types. It has no table of
+        its own, so the range is over the table that carries the role it plays. Where several
+        tables carry it -- one value domain held by two columns, which rule 6d exists to find --
+        there is no single population to average and the query has to say which it means.
+        """
+        places = {}
+        for rid, role in self.em.roles.items():
+            if role.get("player") != concept:
+                continue
+            m = self.em.role_map.get(rid)
+            if m:
+                places[(m["table"], tuple(m["columns"]))] = self.em.role_owner.get(rid, rid)
+        name = self.concept_name(concept)
+        if not places:
+            raise SqlError(
+                "%s is not stored anywhere this query can read: it plays no role that the "
+                "mapping puts in a table." % name)
+        if len(places) > 1:
+            raise SqlError(
+                "%s is carried by %d different fact types, so \"every %s\" is not one "
+                "population: %s. Say which by walking a path to it -- `THE AVERAGE v IN "
+                "<Type> has %s v`." % (
+                    name, len(places), name,
+                    ", ".join(sorted(self.concept_name(f) for f in places.values())), name))
+        (tid, columns), _ = next(iter(places.items()))
+        alias = self.em.alias(self.em.table(tid)["name"])
+        self.froms.append("%s AS %s" % (self.em.table_name(tid), alias))
+        return Anchor(alias, self.em.col_names(list(columns)), tid)
+
+    def concept_name(self, cid: str) -> str:
+        for c in self.em.model.get("concepts", []):
+            if c["id"] == cid:
+                return c.get("name", cid)
+        return cid
 
     def anchor_new(self, entry) -> Anchor:
         """A fresh range over a concept's table. A derived subtype ranges over its

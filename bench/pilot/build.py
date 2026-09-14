@@ -67,6 +67,16 @@ ARMS = {
     # Against `modelled` it asks whether a shorter, shaped description beats a complete flat
     # one; against `modelled_full` it holds the writer fixed and changes only the shaping.
     "modelled_abstract": ["ddl", "forml_abstract"],
+    # the control the abstract arms need. Both were launched with prompts written on 15 Sep;
+    # the prompt the original `modelled_full` agents were given cannot be recovered verbatim,
+    # so a loss could be the material or could be the wording. This is `modelled_full` again,
+    # same material, under the NEW prompt: whatever it scores is what the new prompt is worth
+    # on flat English, and the abstract arm's gap against IT is what the shaping is worth.
+    "modelled_full_v2": ["ddl", "forml_full"],
+    # and the control for THAT: `direct` again under the same new prompt. Without it,
+    # "the English is worth nothing here" and "this prompt is worth three points less"
+    # cannot be told apart, and the first would overturn finding 43.
+    "direct_v2": ["ddl"],
     "conquer_abstract": ["schema", "primer", "forml_abstract"],
                                                      # a selector over three writers' candidates
 }

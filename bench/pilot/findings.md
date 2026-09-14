@@ -1129,3 +1129,52 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     `modelled` and `modelled_full`, and `conquer_abstract` against `conquer_forml`. Until they
     are, the claim here is exactly "three times shorter and it keeps what may be absent",
     which is not the same claim as "better".
+
+70. **Three crashes and a wrong refusal, all found by writers rather than by tests.**
+    The 15 Sep round put 22 fresh writers against the compiler and they turned up four defects
+    in a morning, none of which the 1,500-assertion suite had. Each is now a case in
+    `test_operators.py`, reproduced on the company fixture first.
+
+    - **A bare value type could not be aggregated.** `THE AVERAGE EmployeeSalary` raised
+      `node n3 has no anchor` — a crash carrying an internal node id. A value type has no
+      table of its own, but its population is by definition the values in its fact type, so
+      the range is over the table that carries the role. **Fixed**; where two fact types carry
+      the same value type the message now names them and says to walk a path instead.
+    - **Projecting out of an alternative crashed the same way.** `LIST n, g FROM ... AND ALSO
+      has X g OR OTHERWISE has Y` asks for a `g` on rows that arrived by the other branch.
+      `OR OTHERWISE` folds its operands into sub-blocks and the projection escaped its scope.
+      **Fixed** as a refusal that says so; a card_games writer had rewritten around it by
+      De Morgan without ever learning what was wrong.
+    - **A `WHERE` mid-path rooted the next branch at the wrong place.** The condition parser
+      took the `AND` of `AND ALSO` as a boolean operator, so `... has DepartmentCode d WHERE
+      d <> 'HR' AND ALSO THE COUNT OF e GROUPED BY d` continued from `d` instead of from the
+      head and produced a confident, **wrong** refusal: "Employee and DepartmentCode cannot be
+      the same thing". The query is correct ConQuer. A california_schools writer got past it
+      only by moving the WHERE to the end. **Fixed**: a condition's atom is a comparison, and
+      both orders now return the same rows. This is finding 3's shape a second time — that fix
+      turned a crash into a message, and the message was false.
+    - **The primer asserted a limitation that no longer existed.** It said two independent
+      aggregates cannot sit side by side; `test_operators.py` has had a passing case for the
+      opposite since the conquer-2026 work. Written from finding 9's status rather than from
+      the tests. **Corrected**, and the working form is now a checked example.
+
+    Nothing in the recorded corpus moved: 1,186 queries recompile byte-identical.
+
+71. **The harness let one arm break another, and the benchmark corpus was modified.**
+    `card_games` failed for every query in the `modelled_abstract` batch with
+    `unable to open database file`. Cause: `conquer.py` opened the database with a plain
+    `sqlite3.connect()`, which opens for **writing**; SQLite moved the file into WAL mode and
+    left `-wal` and `-shm` beside it, and `sqlite3 -readonly` — what the SQL arms' `try` uses
+    — cannot then open it at all, because read-only mode cannot create the `-shm` that WAL
+    needs. Two arms sharing one corpus had never run concurrently before, so this had never
+    fired. That writer spent a large part of its budget diagnosing a fault in the apparatus.
+
+    **Fixed**: the compiler opens `file:...?mode=ro`. A query compiler has no business writing
+    to the database it reads. `conquer/tests/test_readonly.py` now checks the invariant in
+    the three ways it broke — no sidecars appear, the file is byte-for-byte untouched, and
+    `sqlite3 -readonly` can still open it afterwards. The corpus was restored to `delete`
+    journal mode.
+
+    A second, smaller thing: three abandoned slow queries were still running as orphaned
+    processes after their agents had finished and moved on, holding a lock on that database.
+    An abandoned query needs a timeout, not just an agent that stops waiting for it.

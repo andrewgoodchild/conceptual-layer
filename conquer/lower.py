@@ -1555,11 +1555,42 @@ def _lower_query(self, query, block):
                 lo, [cq.OrderItem(key=query.limit.per, direction="asc")], block, head, tail)
             block["_limit"]["per"] = per_value
     check_rooted(block, refuse=lo.refuse)
+    check_projections(block, refuse=lo.refuse)
     check_aggregate_locality(block, lo.lex, refuse=lo.refuse)
     return head, tail
 
 
 Lowering.lower_query = _lower_query
+
+
+def check_projections(block, refuse):
+    """A LIST may only project something every answer row actually has.
+
+    `OR OTHERWISE` folds its operands into sub-blocks, and a name bound inside one of them is
+    bound in *that* alternative only: `LIST n, g FROM Employee has EmployeeName n AND ALSO has
+    EmployeeGender g OR OTHERWISE has EmployeeSalary: 1` asks for a gender on rows that got in
+    by their salary and never touched the gender fact. The emitter met this as a node with no
+    anchor and raised `node n10 has no anchor`, which tells the author nothing; a card_games
+    writer spent several attempts rewriting around it by De Morgan before finding a form that
+    compiled. Without the union the same names stay in the outer block, so an escaped
+    projection is always this.
+    """
+    inside = {}
+    for sub in block.get("subBlocks", []):
+        for n in sub.get("nodes", []):
+            inside.setdefault(n["id"], sub)
+    own = {n["id"] for n in block.get("nodes", [])}
+    for p in block.get("projections", []):
+        src = p.get("source") or {}
+        if src.get("kind") != "node" or src.get("node") in own:
+            continue
+        sub = inside.get(src["node"])
+        if sub is None:
+            continue                       # not an alternative branch; leave it to the emitter
+        refuse(
+            "`%s` is bound inside one alternative of this query, so the rows that came in "
+            "through another alternative have no %s to show. Project only what every answer "
+            "has, or ask the alternatives as separate queries." % (p.get("name"), p.get("name")))
 
 
 def check_rooted(block, refuse, ancestry=()):

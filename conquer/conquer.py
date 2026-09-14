@@ -445,7 +445,13 @@ def main(argv=None):
         print(describe(model, args.about))
         return 0
 
-    conn = sqlite3.connect(args.db) if args.db else None
+    # Read-only, and read-only in the way that leaves the file alone: a plain connect()
+    # opens for writing, and SQLite then puts the database into WAL mode and leaves a -wal
+    # and a -shm beside it. On 15 Sep that turned a benchmark database into one that
+    # `sqlite3 -readonly` could no longer open at all, and a writer in another arm spent
+    # half its budget working out why. A query compiler has no business writing to the
+    # database it is reading.
+    conn = sqlite3.connect("file:%s?mode=ro" % args.db, uri=True) if args.db else None
     lexicon = parser_mod.Lexicon(model)
     emitter = sql_mod.Emitter(model) if model.get("mapping") else None
     try:

@@ -996,7 +996,24 @@ class Parser:
     def parse_descriptor(self):
         node = self.parse_set_level()
         if self.try_phrase("WHERE"):
+            # `A WHERE c AND ALSO B` is `(A WHERE c) AND ALSO B`: WHERE is a condition on the
+            # path so far, and the branch after it still comes off the head. Before this, the
+            # condition parser swallowed the `AND` of `AND ALSO` as a boolean operator, so the
+            # branch was rooted at the last thing named instead of at the head -- which
+            # surfaced as a confident and wrong refusal ("Employee and DepartmentCode cannot
+            # be the same thing") on a query that is fine, and a california_schools writer
+            # only got past it by moving the WHERE to the end.
             node = Where(node, self.parse_condition())
+            while True:
+                op = self.try_phrase(*FR_SET)
+                if op is None:
+                    break
+                node = Binary(FR_SET[op], node, self.parse_comparison())
+            while True:
+                op = self.try_phrase(*SET_OP)
+                if op is None:
+                    break
+                node = Binary(SET_OP[op], node, self.parse_fr_level())
         return node
 
     def parse_set_level(self):
@@ -1332,6 +1349,11 @@ class Parser:
         left = self.parse_condition_atom()
         while True:
             save = self.i
+            # `AND ALSO` and `OR OTHERWISE` begin with a boolean keyword but are path
+            # operators, not conditions. LOGIC's longest-first rule cannot separate them
+            # because the phrases are not in LOGIC at all, so look before taking one.
+            if self.at_phrase(*FR_SET):
+                return left
             op = self.try_phrase(*LOGIC)
             if op is None:
                 return left
@@ -1367,7 +1389,10 @@ class Parser:
                 self.i = save
                 return self.parse_fr_level()
             return inner
-        return self.parse_fr_level()
+        # A condition's atom is a comparison, never an Fr expression: the `AND ALSO` after
+        # `WHERE d <> 'HR'` is a path operator belonging to the descriptor outside, and taking
+        # it here rooted the branch at the last thing named instead of at the head.
+        return self.parse_comparison()
 
 
 def parse(model: dict, text: str) -> Query:

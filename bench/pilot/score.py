@@ -35,7 +35,9 @@ ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
         "conquer_dc", "conquer_plan", "conquer_shots", "conquer_chase", "conquer_chase_vote",
         # 15 Sep: the model's English said at Bird's second level of abstraction rather than
         # flat, for each language
-        "modelled_abstract", "conquer_abstract"]
+        "modelled_abstract", "conquer_abstract",
+        # the prompt control for those two
+        "modelled_full_v2", "direct_v2"]
 SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
 
 

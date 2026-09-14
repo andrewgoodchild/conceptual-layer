@@ -202,10 +202,21 @@ continue from the last thing, keep stepping: `has Department has DepartmentCode 
 second, uncorrelated range, so every group gets the same total. Bind the head (`Employee e`)
 and aggregate over `e`.
 
+**21 — whole-query scalars sit side by side with no FROM at all**, and each may be an
+expression. This is how "the difference between A and B, and between B and C" fits in one row.
+```conquer
+LIST THE COUNT OF Employee, THE AVERAGE EmployeeSalary
+-- 1 row
+```
+Naming a value type on its own aggregates every value it has: `THE AVERAGE EmployeeSalary` is
+the average over the fact type that carries it. Where two fact types carry the same value type,
+say which by walking a path — `THE AVERAGE v IN Employee has EmployeeSalary v`.
+
 ## What you cannot write
 
-- **Two independent aggregates side by side.** `LIST THE COUNT OF A, THE COUNT OF B` needs a
-  shared FROM path; without one, ask them as separate queries.
+- **A projection out of one alternative.** `LIST n, g FROM ... AND ALSO has X g OR OTHERWISE
+  has Y: 1` asks for a `g` on rows that came in by the other branch. Ask the alternatives as
+  separate queries.
 - **A table or a column.** If the type is not in the schema listing, the model does not have
   it, and the question may be unanswerable — say so rather than inventing a name.
 - **`IS NULL`, `IN (subquery)`, `EXISTS`.** Absence is `BUT NOT`, membership is just a step,
