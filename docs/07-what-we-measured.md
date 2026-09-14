@@ -132,6 +132,36 @@ Recall on foreign keys is the weak spot, and scoring against *declared* referenc
 it: dozens more proposals land on columns the schema declares nothing for, and some of those
 are omissions in the schema rather than mistakes in the inference. They are counted apart.
 
+## Schema linking: the lever the leaderboards agree on
+
+Every system at the front of BIRD and Spider 2.0 spends most of its effort on one thing —
+picking the part of the schema a question is about before writing anything. A conceptual model
+is a better thing to link against than a DDL, for three reasons that cost nothing: the readings
+are English, the value domains are *in* the model (so a literal in the question says which
+column the filter is on), and the model is a graph, so keeping the answer connected is a walk
+rather than a guess.
+
+`conquer/link.py` does it with token overlap and a bounded walk — nothing learned, fetched or
+fitted — and `bench/pilot/linking.py` scores it against the tables BIRD's gold SQL actually
+touches, over all 500 mini-dev questions:
+
+| setting | every gold table kept | of the model kept |
+|---|---|---|
+| 20 seeds, no hop | 67% | 8% |
+| **40 seeds, no hop** | **94%** | **27%** |
+| 20 seeds, one hop | 98% | 69% |
+
+The shape of that curve is the finding: **more seeds beats more hops.** A hop is
+indiscriminate — it takes everything adjacent — where a seed is a word the question actually
+used. Forty seeds and no hop keep every table the answer needs for 94% of questions while
+dropping three quarters of the model.
+
+Two cautions worth more than the numbers. Tuning on the first 120 questions said the knee was
+at twenty seeds; the full 500 said forty, because the first 120 covered three of the eleven
+databases. And the method's first hour produced 87% recall for a reason that had nothing to do
+with method: the tokeniser did not split camelCase, so `IncomeAmount` matched no question ever
+asked. Fixing that was worth ten points, and no amount of tuning would have found it.
+
 ## The benchmarks are shakier than the systems
 
 Running Spider 2.0's own gold SQL against its own databases and grading it with its own

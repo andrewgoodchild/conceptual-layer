@@ -918,3 +918,36 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     and is not portable to another. And the error messages carry the repair: this one named
     every reading that reaches the type, which is what made the fix a single edit rather than a
     re-derivation.
+
+64. **Schema linking over the model: 94% of gold tables kept, 27% of the model.** The one
+    lever every system at the front of the leaderboards pulls, and the first thing in this
+    project aimed at it. `conquer/link.py` scores a model's concepts against a question by
+    token overlap, matches quoted literals against the value domains rule 6b puts on the value
+    types, connects the seeds through the fact types that lie between them, and keeps whatever
+    identifies what survives. Nothing learned, nothing fetched.
+
+    Measured against the tables BIRD's gold SQL touches, over all 500 mini-dev questions:
+
+    | setting | every gold table kept | of the model kept |
+    |---|---|---|
+    | 20 seeds, no hop | 67% | 8% |
+    | 40 seeds, no hop | **94%** | **27%** |
+    | 20 seeds, one hop | 98% | 69% |
+
+    **More seeds beats more hops**, which is the part worth carrying away: a hop takes
+    everything adjacent, a seed is a word the question used. At the same 92% recall, twenty
+    seeds and no hop keep 24% of the model where three seeds and one hop keep 31%.
+
+    Two process notes, both of which cost more than the tuning did.
+
+    *The tokeniser did not split camelCase.* `IncomeAmount` became one token and matched no
+    question ever asked, so student_club returned **no seeds at all** for two thirds of its
+    questions. Fixing it moved recall 87% -> 97% on the tuning subset. The stemmer had the
+    same class of bug: `employees` stemmed to `employe` while `Employee` stemmed to itself.
+    Neither was findable by tuning, and both were found by printing the seeds for one failing
+    question.
+
+    *The tuning subset lied.* The first 120 questions cover three of the eleven databases, and
+    said the knee was at twenty seeds. Over all 500 it is at forty: 67% against 94% for the
+    same setting. This is finding 59's lesson again -- a measurement without its corpus is not
+    a measurement -- now with the corpus being a *prefix* rather than a different benchmark.

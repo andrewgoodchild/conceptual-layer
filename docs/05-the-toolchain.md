@@ -61,6 +61,7 @@ python3 conquer/conquer.py MODEL.ccm.json --db DB.sqlite "Employee has EmployeeN
 | flag | what it does |
 |---|---|
 | `--schema` | what the model lets you say: types, readings, verb parts, value domains |
+| `--schema --for "…"` | only the part of the model a question is about — schema linking, measured in [7](07-what-we-measured.md#schema-linking-the-lever-the-leaderboards-agree-on) |
 | `--sql-only` | print the SQL and stop |
 | `--show-sql` | print the SQL *and* the rows |
 | `--explain` | read the query back in English, with its assumptions and risks, without running |
