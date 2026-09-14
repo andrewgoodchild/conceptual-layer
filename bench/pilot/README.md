@@ -29,7 +29,7 @@ budgets and feedback loops. The gold SQL was absent from every working directory
 | | |
 |---|---|
 | `questions.json` | the sample, with gold SQL (never copied into a working directory) |
-| `material/` | per-database DDL, schema listing, FORML; the primer |
+| `material/` | per-database DDL, schema listing, FORML; the strategy prompts. The primer now comes from `conquer/primer.md`, so an arm reads what `conquer.py --primer` prints; each arm's `work/` copy records the text that run was given |
 | `build.py` | makes one scratch directory per (arm, database) under `work/` |
 | `work/<arm>/<db>/answers.json` | what each agent wrote; `answers-before-*.json` the earlier runs |
 | `score.py` | BIRD's execution accuracy, plus loud vs quiet failure, per arm |

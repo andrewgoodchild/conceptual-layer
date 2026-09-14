@@ -1,0 +1,212 @@
+# ConQuer-92 in one page
+
+A **conceptual query language**. You never name a table, a column or a join. You name the
+*types* in the model and walk the *fact types* between them by their reading. The compiler
+works out the joins from the model.
+
+Every example here runs against the model built from `conquer/tests/company.sql`, and the
+counts under them are what it actually returns. `conquer/tests/test_primer.py` checks them, so
+an example that stops being true is a failing test rather than a misleading prompt.
+
+## The shape of a query
+
+    LIST <names> FROM <path>  [ORDERED WITH <name> ASCENDING|DESCENDING]  [THE FIRST n [AFTER m]]
+
+A **path** starts at a type and steps along verb readings. `Employee has EmployeeName n`
+starts at Employee, steps through the fact type read "Employee has EmployeeName", and calls
+what it reaches `n`. A lower-case word after a type is a variable name you may then LIST,
+compare or sort by.
+
+The `--schema` listing gives you every type and every reading. Use it literally: if the
+listing says `EmployeeHasSalary   Employee has EmployeeSalary`, then `Employee has
+EmployeeSalary s` is the step. If a reading is `Atom is connected to Atom`, the step is
+`is connected to`.
+
+## The twenty things you need
+
+**1 — project one value.**
+```conquer
+LIST n FROM Employee has EmployeeName n
+-- 6 rows
+```
+
+**2 — `AND ALSO` branches from the SAME head.** Both branches are about one Employee; the
+second omits the head, so `has ...` continues from Employee, not from `n`.
+```conquer
+LIST n, d FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d
+-- 6 rows
+```
+
+**3 — `[ ... ]` filters the head so far and does not move the path.** `Type: value` is a
+denotation: the thing whose identifier is that value.
+```conquer
+LIST n FROM Employee [has EmployeeGender: 'F'] has EmployeeName n
+-- 4 rows
+```
+
+**4 — `WHERE` compares named values.** `= <> < <= > >=`, and `AND` / `OR` / `NOT`.
+```conquer
+LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s WHERE s > 100000
+-- 4 rows
+```
+
+**5 — `BUT NOT` excludes heads for which the branch holds**; `OR OTHERWISE` is the union.
+`BUT NOT has X` is also how you say "has no X at all": there is no NULL and no IS NULL.
+```conquer
+LIST n FROM Employee has EmployeeName n BUT NOT has Department: 'ENG'
+-- 3 rows
+```
+
+**6 — a whole-query aggregate.** Also `THE SUM OF`, `THE AVERAGE`, `THE MINIMUM`,
+`THE MAXIMUM`, `THE DISTINCT COUNT OF`. Counting a type counts its instances.
+```conquer
+THE COUNT OF Employee [has EmployeeGender: 'F']
+-- 1 row: 4
+```
+
+**7 — `x IN <path>` says WHICH value is aggregated** when the path does not end on it.
+```conquer
+THE AVERAGE h IN Assignment has AssignmentHours h
+-- 1 row
+```
+To aggregate something computed, bind it with `AS` inside a parenthesised path:
+```conquer
+THE AVERAGE v IN (Department has DepartmentBudget b AND ALSO (b / 2) AS v)
+-- 1 row
+```
+
+**8 — a grouped aggregate.** Name the thing counted (`e`), `GROUPED BY` a projected name, and
+name the result with `AS` so you can LIST it, sort by it, or compare it.
+```conquer
+LIST d, c FROM Employee e has Department has DepartmentCode d AND ALSO THE COUNT OF e GROUPED BY d AS c
+-- 3 rows
+```
+
+**9 — ordering and a row limit.** The sort key must be a name the query binds.
+```conquer
+LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 3
+-- 3 rows
+```
+
+**10 — arithmetic over aggregates.** `/` is REAL division; `div(a,b)` is integer division.
+```conquer
+THE COUNT OF Employee [has EmployeeGender: 'F'] * 100 / THE COUNT OF Employee
+-- 1 row
+```
+
+**11 — `OPTIONALLY` is an outer join.** Reading a role normally REQUIRES it, so a row whose
+salary is NULL is dropped. Use `OPTIONALLY` whenever you project something that may be absent.
+```conquer
+LIST n, s FROM Employee has EmployeeName n AND ALSO OPTIONALLY has EmployeeSalary s
+-- 6 rows
+```
+
+**12 — functions**: starts_with, ends_with, contains, like, instr, substr, length, upper,
+lower, abs, round, year, month, day, today, days_between, if(c,a,b), div. A boolean function
+stands alone as a condition.
+```conquer
+LIST n FROM Employee has EmployeeName n WHERE starts_with(n, 'A')
+-- 2 rows
+```
+
+**13 — an aggregate inside a condition**: an uncorrelated subquery.
+```conquer
+LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s WHERE s > THE AVERAGE Employee has EmployeeSalary
+-- 3 rows
+```
+
+**14 — `!d` correlates the subquery to the outer instance `d`.** This is the per-group
+comparison: "earns more than the average for THEIR OWN department".
+```conquer
+LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s AND ALSO has Department d
+   WHERE s > THE AVERAGE Employee [has Department: !d] has EmployeeSalary
+-- 2 rows
+```
+
+**15 — a multi-hop path.** Assignment is an objectified fact type (a table with its own
+columns); you step into it and out the other side. No join is written.
+```conquer
+LIST n, p FROM Employee has EmployeeName n AND ALSO has Assignment has Project has ProjectName p
+-- 7 rows
+```
+
+**16 — `DISTINCT` goes before the head.**
+```conquer
+LIST n FROM DISTINCT Employee has EmployeeName n
+-- 6 rows
+```
+
+**17 — a scalar conditional.** Also `if(s > 100000, 'high', 'low')`.
+```conquer
+LIST IF s > 100000 THEN 'high' ELSE 'low' FROM Employee has EmployeeSalary s
+-- 6 rows
+```
+
+**18 — a filter binding a variable, then a condition on it, inside an aggregate.**
+```conquer
+THE COUNT OF Employee [has EmployeeSalary s] WHERE s > 100000
+-- 1 row: 4
+```
+
+**19 — "the department with the highest payroll"**: group, order by the group value, take one.
+```conquer
+LIST d, t FROM Employee has Department has DepartmentCode d
+   AND ALSO THE SUM OF s IN Employee has EmployeeSalary s GROUPED BY d AS t
+   ORDERED WITH t DESCENDING THE FIRST 1
+-- 1 row
+```
+
+**20 — name the verb phrase, not bare `has`,** when two types have several fact types between
+them or one type plays two roles in one. `is of` walks a reading backwards
+(`Department is of Employee`). If `has` is ambiguous the compiler says so and names every
+candidate.
+```conquer
+LIST n FROM Employee has manager Employee has EmployeeName n
+-- 3 rows
+```
+
+## Traps that produce silently wrong answers
+
+These cost real answers. They compile, they run, and the number is wrong.
+
+**Counting counts the END of the path.** The bracket form counts the head:
+```conquer
+THE COUNT OF Employee has Assignment
+-- 1 row: 7
+```
+```conquer
+THE COUNT OF Employee [has Assignment]
+-- 1 row: 5
+```
+
+**`OPTIONALLY` covers one step, not the rest of the path.** Every later step needs its own, or
+the rows you were protecting are dropped one step later:
+```conquer
+LIST n, m FROM Employee has EmployeeName n AND ALSO OPTIONALLY has manager Employee has EmployeeName m
+-- 3 rows
+```
+```conquer
+LIST n, m FROM Employee has EmployeeName n AND ALSO OPTIONALLY has manager Employee OPTIONALLY has EmployeeName m
+-- 6 rows
+```
+
+**A denotation on an entity compares against its identifier**, which is often a surrogate id.
+`has Superpower: 'Death Touch'` matches nothing if Superpower is identified by a number. Check
+the listing: denote by the identifier it shows, otherwise step to the named value —
+`has Superpower has SuperpowerPowerName: 'Death Touch'`.
+
+**Every branch after `AND ALSO` continues from the head**, not from the last thing named. To
+continue from the last thing, keep stepping: `has Department has DepartmentCode d`.
+
+**A grouped aggregate that restates the whole path instead of reusing a bound name** is a
+second, uncorrelated range, so every group gets the same total. Bind the head (`Employee e`)
+and aggregate over `e`.
+
+## What you cannot write
+
+- **Two independent aggregates side by side.** `LIST THE COUNT OF A, THE COUNT OF B` needs a
+  shared FROM path; without one, ask them as separate queries.
+- **A table or a column.** If the type is not in the schema listing, the model does not have
+  it, and the question may be unanswerable — say so rather than inventing a name.
+- **`IS NULL`, `IN (subquery)`, `EXISTS`.** Absence is `BUT NOT`, membership is just a step,
+  existence is a `[...]` filter.

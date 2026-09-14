@@ -142,11 +142,17 @@ def main(argv=None):
                     shutil.copy(os.path.join(MAT, spec["strategy"]),
                                 os.path.join(d, "how-to-work.md"))
                 for w in wants:
+                    if w == "primer":
+                        # the primer ships with the compiler now (`conquer.py --primer`), so
+                        # an arm reads what a user reads. Each arm keeps its own copy in
+                        # work/, which is the record of the text that run was actually given.
+                        shutil.copy(os.path.join(ROOT, "conquer/primer.md"),
+                                    os.path.join(d, "conquer-primer.md"))
+                        continue
                     src = {"ddl": "%s.ddl.sql" % db, "schema": "%s.schema.txt" % db,
                            "forml": "%s.forml.md" % db, "forml_full": "%s.forml-full.md" % db,
                            "schema_sem": "%s.schema-sem.txt" % db,
-                           "forml_sem": "%s.forml-sem.md" % db,
-                           "primer": "conquer-primer.md"}[w]
+                           "forml_sem": "%s.forml-sem.md" % db}[w]
                     shutil.copy(os.path.join(MAT, src), os.path.join(d, src))
             dbfile = os.path.join(DBS, db, db + ".sqlite")
             script = TRY_CQ if arm.startswith("conquer") else TRY_SQL

@@ -377,7 +377,7 @@ def check_constraints(model, conn, lexicon=None, emitter=None, limit=5, verbose=
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("model", help="a .ccm.json model with a relational mapping")
+    p.add_argument("model", nargs="?", help="a .ccm.json model with a relational mapping")
     p.add_argument("query", nargs="*", help="ConQuer-92 query text")
     p.add_argument("--db", help="SQLite database to run against")
     p.add_argument("-f", "--file", help="read queries from a file, one per non-blank line "
@@ -416,11 +416,27 @@ def main(argv=None):
                    help="run every constraint carrying a `violation` query -- ConQuer whose "
                         "result must be empty -- and report the counter-examples. Needs --db "
                         "to run them; without one it only checks that they compile")
+    p.add_argument("--primer", action="store_true",
+                   help="print the one-page language primer and the working method, which is "
+                        "the whole prompt a writer needs beside `--schema --for QUESTION`. "
+                        "Measured: the method is worth about six points of accuracy "
+                        "(docs/07-what-we-measured.md), and every example in the primer is "
+                        "checked by conquer/tests/test_primer.py")
     p.add_argument("--repl", action="store_true")
     p.add_argument("--limit", type=int, default=50)
     # parse_intermixed_args so options may follow the query text, which is the natural
     # order to type: conquer.py model.json "Employee has ..." --db x.sqlite --show-sql
     args = p.parse_intermixed_args(argv)
+
+    if args.primer:
+        here = os.path.dirname(os.path.abspath(__file__))
+        for part in ("primer.md", "method.md"):
+            with open(os.path.join(here, part)) as fh:
+                print(fh.read().rstrip())
+            print()
+        return 0
+    if not args.model:
+        p.error("a model is required (or --primer, which needs none)")
 
     with open(args.model) as fh:
         model = json.load(fh)

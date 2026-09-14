@@ -60,6 +60,7 @@ python3 conquer/conquer.py MODEL.ccm.json --db DB.sqlite "Employee has EmployeeN
 
 | flag | what it does |
 |---|---|
+| `--primer` | the one-page language primer and the working method — with `--schema --for "…"`, the whole prompt an LLM needs to write ConQuer here. The method is worth about six points, [measured](07-what-we-measured.md#the-largest-lever-is-how-you-ask) |
 | `--schema` | what the model lets you say: types, readings, verb parts, value domains |
 | `--schema --for "…"` | only the part of the model a question is about — schema linking, measured in [7](07-what-we-measured.md#schema-linking-the-lever-the-leaderboards-agree-on) |
 | `--sql-only` | print the SQL and stop |
