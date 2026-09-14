@@ -65,6 +65,56 @@ def concept_tables(model):
     return out
 
 
+def sufficiency(args):
+    """Does a pruned model still compile the queries people actually wrote?
+
+    Table recall against gold SQL says the subset contains the answer's tables. It does not say
+    the subset is *usable*: a model missing one value type is a model a query cannot be written
+    against. The pilot left 1,186 real ConQuer queries with the questions that produced them,
+    so this asks the question directly -- prune by the question, compile the query that was
+    written, and count what survives.
+    """
+    import conquer as driver, parser as parser_mod, sql as sql_mod, corpus
+    questions = {}
+    for q in json.load(open(MINIDEV)):
+        questions[(q["db_id"], str(q["question_id"]))] = q
+    whole = pruned = total = 0
+    lost = []
+    tools = {}
+    for arm, db, qid, text in corpus.answers():
+        if arm in corpus.SEMANTIC:
+            continue                       # its concepts are hand-written, not derived
+        q = questions.get((db, str(qid)))
+        path = os.path.join(MODELS, "%s.ccm.json" % db)
+        if not q or not os.path.exists(path):
+            continue
+        if path not in tools:
+            m = json.load(open(path))
+            tools[path] = (m, link_mod.Linker(m))
+        model, linker = tools[path]
+        total += 1
+        try:
+            driver.transpile(model, text, parser_mod.Lexicon(model), sql_mod.Emitter(model))
+            whole += 1
+        except Exception:                                             # noqa: BLE001
+            continue                       # it did not compile whole either; not linking's fault
+        keep = linker.relevant(q["question"] + " " + (q.get("evidence") or ""),
+                               args.seeds, args.hops, args.connect, args.attributes)
+        small = dict(model, concepts=[c for c in model["concepts"] if c["id"] in keep])
+        try:
+            driver.transpile(small, text, parser_mod.Lexicon(small), sql_mod.Emitter(small))
+            pruned += 1
+        except Exception as e:                                        # noqa: BLE001
+            lost.append((db, qid, "%s: %s" % (type(e).__name__, str(e)[:70])))
+    print("%d queries, %d of which compile against the whole model" % (total, whole))
+    print("  still compile against the pruned model  %3.0f%%  (%d of %d)"
+          % (100.0 * pruned / whole if whole else 0, pruned, whole))
+    if args.verbose:
+        for db, qid, why in lost[:15]:
+            print("    lost %-24s q%-6s %s" % (db, qid, why))
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--questions", type=int, default=0, help="stop after this many")
@@ -72,8 +122,16 @@ def main(argv=None):
     p.add_argument("--hops", type=int, default=0)
     p.add_argument("--connect", type=int, default=2,
                    help="how far apart two seeds may be and still be joined")
+    p.add_argument("--queries", action="store_true",
+                   help="instead of gold tables, ask whether the pruned model still compiles "
+                        "the 1,186 ConQuer queries the pilot actually wrote")
+    p.add_argument("--attributes", default="anchors", choices=("none", "anchors", "all"),
+                   help="whose value facts to keep: only the entities the question\n                        named, or every entity kept")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
+
+    if args.queries:
+        return sufficiency(args)
 
     if not os.path.exists(MINIDEV):
         print("no BIRD mini-dev here: run bench/fetch.sh")
@@ -98,7 +156,7 @@ def main(argv=None):
             continue
         n += 1
         keep = linker.relevant(q["question"] + " " + (q.get("evidence") or ""),
-                               args.seeds, args.hops, args.connect)
+                               args.seeds, args.hops, args.connect, args.attributes)
         ct = concept_tables(model)
         got = set().union(*[ct.get(c, set()) for c in keep]) if keep else set()
         total_concepts += len(model["concepts"])

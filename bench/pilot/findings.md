@@ -985,3 +985,33 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     where a schema's spelling conventions are understood, and the reverse engineer no longer
     computes an abbreviation expansion and throws it away. The 1,186-query corpus is unchanged
     by the rebuilt models.
+
+66. **Table recall was the wrong measure for schema linking, and the right one says 75%.**
+    Finding 64 reported that the linker keeps every table BIRD's gold SQL touches for 96% of
+    questions while keeping under a third of the model. That is the metric the literature
+    reports and it is a proxy. The 1,186 ConQuer queries the pilot wrote are a better one, and
+    they are already here with the questions that produced them: prune the model by the
+    question, then compile the query somebody actually wrote against it.
+
+    | | still compiles |
+    |---|---|
+    | pruned, no attributes (32% of the model kept) | **75%** |
+    | plus the anchors' own value facts (79% kept) | 87% |
+    | plus every kept entity's value facts (80% kept) | 88% |
+
+    **A quarter of real queries stop compiling** at the setting table recall was happy with,
+    and the losses are all one shape: the query names a value type the question never did --
+    `DistrictA3` for "east Bohemia", `CustomerSegment` for "SME", `SetIsForeignOnly`. A
+    question names what it is *about* and almost never names the column it filters *by*. Table
+    recall cannot see this, because the table is there and the column is missing.
+
+    Putting the attributes back costs nearly all the compression: on these models the concepts
+    *are* mostly value types hanging off seven or eight entities, so keeping any entity's
+    attributes keeps most of the model. 32% -> 79%.
+
+    That is the answer to whether schema linking is worth an arm on BIRD: **no.** At a safe
+    setting it drops a fifth of the concepts and a third of the tables, and run-to-run noise is
+    three points. The regime the leaderboards are talking about is Spider 2.0 -- 812 columns
+    per database against BIRD's 54, f1 alone carrying 216 fact types -- where the whole schema
+    does not fit in the prompt and pruning is not optional. That is where to measure next, and
+    it can be measured the same two ways without an agent.

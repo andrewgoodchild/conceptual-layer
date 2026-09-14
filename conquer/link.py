@@ -188,17 +188,28 @@ class Linker:
         return None
 
     def relevant(self, question: str, seeds: int = 40, hops: int = 0,
-                 connect: int = 2) -> Set[str]:
+                 connect: int = 2, attributes: str = "anchors") -> Set[str]:
         """The concept ids to show a writer.
 
         Seeds, the fact types on shortest paths *between* seeds, whatever identifies what is
         kept, and optionally `hops` of indiscriminate neighbourhood.
 
-        The defaults come off the curve `bench/pilot/linking.py` measures against the tables
-        BIRD's gold SQL touches, and the shape of that curve is the finding: **more seeds
-        beats more hops**. Over all 500 mini-dev questions, forty seeds and no hop keep every
-        gold table for 94% of questions while keeping 27% of the model; twenty seeds and one
-        hop reach 98% and keep 69%. A hop is indiscriminate and a seed is not.
+        The defaults come off two measurements, and they disagree in a way worth knowing.
+        Against the tables BIRD's gold SQL touches, forty seeds and no hop keep every gold
+        table for 96% of questions -- and **more seeds beats more hops**, since a hop takes
+        everything adjacent where a seed is a word the question used.
+
+        But table recall is a proxy. `linking.py --queries` asks the harder question -- do the
+        1,186 ConQuer queries the pilot actually wrote still *compile* against the pruned
+        model -- and without `attributes` the answer is 75%: the subset holds the right tables
+        and is missing the column the filter is on. A question names what it is about and
+        almost never names the column it filters by. Keeping an entity's own value facts puts
+        that back, at 87%, and costs most of the compression on BIRD-shaped models, where the
+        model is mostly value types hanging off a handful of entities.
+
+        `attributes="none"` is the aggressive setting: 32% of the model kept, and a quarter of
+        real queries no longer expressible. Pick it only where the schema is wide enough for
+        that to be worth it.
         """
         scored = sorted(self.score(question).items(), key=lambda kv: -kv[1])
         chosen = {cid for cid, _ in scored[:seeds]}
@@ -247,6 +258,19 @@ class Linker:
                     keep.add(other)
                     nxt.add(other)
             frontier = nxt
+
+        # An entity's own value facts. A question names the things it is about and almost
+        # never names the column it filters on -- `q89` asks for east Bohemia and the query
+        # needs `DistrictA3` -- so keeping an entity without its attributes keeps a type
+        # nothing can be said about. This is the cheap part of a hop: value types only, no
+        # other entity and nothing beyond it.
+        widen = (() if attributes == "none" else anchors if attributes == "anchors" else
+                 [c for c in keep if self.ix.concepts.get(c, {}).get("kind") == "entity"])
+        for cid in widen:
+            for fid, other in self.neighbours(cid):
+                if self.ix.concepts.get(other, {}).get("kind") == "value":
+                    keep.add(fid)
+                    keep.add(other)
 
         # Everything that identifies what is kept, or a query cannot name an instance; and
         # subtypes travel with their supertypes, since one is walked through the other.
