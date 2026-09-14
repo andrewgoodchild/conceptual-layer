@@ -891,3 +891,30 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     the one artefact the benchmark measured as worth eight points -- stored aggregates are
     common in warehouses and rare in these eleven databases -- and it is reported here rather
     than left unmentioned.
+
+63. **The weekend's work did not move Spider 2.0, and made one recorded attempt stop
+    compiling.** Asked directly: with the improved key and reference inference (finding 61),
+    the six Spider 2.0 local tasks the trial covers still score **5 of 6**, and the sixth is
+    `local309`, which `calibrate.py` already classified as unscoreable -- its shipped CSV holds
+    championship winners and its shipped SQL sums points.
+
+    What did change is the model, and it broke the query. Rebuilt with the better inference,
+    f1 no longer has a value type called `ConstructorName`: rule 9c reads `constructors.name`
+    as a *reference* to another table, so the name is now an entity, `ConstructorsExt`, reached
+    by a qualified verb. The recorded attempt failed with *"'has' from Constructor is ambiguous
+    between ConstructorHasId, ConstructorHasNationality, ConstructorHasUrl and none of them
+    reaches ConstructorsExt"*. The compiler's own message named the four ways to reach it and
+    the repair was one phrase -- `has name ConstructorsExt has ConstructorsExtName` -- after
+    which the query returns the same 75 rows as before.
+
+    That is the third time this has happened, and it is the same lesson each time: **a better
+    model is a migration, not a free upgrade.** Rule 9c broke 110 of 1086 pilot queries when it
+    landed (17 fatally); the same rule broke this one; and the reason is always that the model
+    got *truer* -- a value became a reference, and every query written for the old shape was
+    written against a schema that was wrong.
+
+    Two things follow for anyone shipping this. The inference flags have to be part of the
+    model's identity, because a query is written against a model derived with particular flags
+    and is not portable to another. And the error messages carry the repair: this one named
+    every reading that reaches the type, which is what made the fix a single edit rather than a
+    re-derivation.
