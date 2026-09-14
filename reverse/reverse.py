@@ -139,7 +139,7 @@ def main(argv=None):
                         "Rule 1 can read no shape at all without a key and half the tables "
                         "in some schemas declare none. Measured by stripping schemas that do "
                         "declare: over BIRD mini-dev's 11 databases, 94%% recall / 97%% "
-                        "precision for keys and 53%% / 100%% for references "
+                        "precision for keys and 81%% / 100%% for references "
                         "(reverse/tests/test_inference.py, which names its corpus because the "
                         "rates move with naming convention); each one is reported as the "
                         "guess it is. SQLite only.")

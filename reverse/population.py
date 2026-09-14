@@ -137,7 +137,8 @@ def _t(name: str) -> str:
 
 
 def analyse(conn: sqlite3.Connection, catalog, tables=None,
-            include_declared: bool = False, ignore_names: bool = False) -> Analysis:
+            include_declared: bool = False, ignore_names: bool = False,
+            also_unique: Optional[List["Finding"]] = None) -> Analysis:
     """Run the three algorithms over a live connection. Read-only throughout.
 
     `include_declared` keeps columns that already carry a declared foreign key in the
@@ -154,7 +155,8 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
     live = [t for t in (tables or catalog.tables) if not t.is_view]
     _junk_dimensions(conn, live, out)
     _inclusions(conn, live, out, include_declared,
-                *(( SHAPE_ONLY, SHAPE_ONLY_THRESHOLD) if ignore_names else (None, None)))
+                *(( SHAPE_ONLY, SHAPE_ONLY_THRESHOLD) if ignore_names else (None, None)),
+                also_unique=also_unique)
     _violations(conn, live, out)
     _value_domains(conn, live, out)      # after inclusions: a candidate key is not a domain
     _undeclared_types(conn, live, out)
@@ -780,7 +782,7 @@ _BARE_KEY_NAMES = {"id", "key", "pk"}
 # -- 3.9-g: subset constraints, i.e. candidate foreign keys -----------------------------
 
 def _inclusions(conn, tables, out: Analysis, include_declared: bool = False,
-                weights=None, threshold=None) -> None:
+                weights=None, threshold=None, also_unique=None) -> None:
     """Bird's Algorithm 3.9-g, narrowed to the case that recovers relationships.
 
     A subset constraint says one role's population is contained in another's. When the
@@ -796,10 +798,23 @@ def _inclusions(conn, tables, out: Analysis, include_declared: bool = False,
     threshold = THRESHOLD if threshold is None else threshold
     vcache: Dict[Tuple[str, str], object] = {}
     targets: List[Tuple[object, List[str]]] = []
+    by_name = {t.name: t for t in tables}
     for t in tables:
         for key in ([t.primary_key] if t.primary_key else []) + list(t.uniques):
             if key:
                 targets.append((t, list(key)))
+    # A reference points at *a* key, not at the one chosen to be primary. On a schema that
+    # declares nothing, rule 9b picks one identifier per table and every other unique column
+    # becomes invisible as a target -- which is where the largest single share of the missed
+    # references went: 29 of the 49 BIRD misses were contained in a column the search never
+    # offered, `rulings.uuid -> cards` among them, because `cards` had been keyed on `id`.
+    seen = {(t.name, tuple(k)) for t, k in targets}
+    for f in list(out.of_kind("unique")) + list(also_unique or []):
+        t = by_name.get(f.table)
+        if t is None or len(f.columns) != 1 or (f.table, tuple(f.columns)) in seen:
+            continue
+        seen.add((f.table, tuple(f.columns)))
+        targets.append((t, list(f.columns)))
 
     for t in tables:
         n = out.row_counts.get(t.name, 0)
@@ -1373,11 +1388,15 @@ def recover(conn: sqlite3.Connection, catalog, tables=None,
     twice, once here and once in the harness that measures it. Two copies of an order is two
     chances to measure something the tool does not do, so both callers use this.
     """
-    keys = apply_keys(analyse_keys(conn, catalog, tables), catalog, tables=tables, conn=conn)
+    before = analyse_keys(conn, catalog, tables)
+    keys = apply_keys(before, catalog, tables=tables, conn=conn)
     # analyse() runs the key pass again on purpose: the catalogue now declares what rule 9b
     # found, so the inclusion search can aim at it, and the keyed tables skip the unique
-    # search the second time round.
-    analysis = analyse(conn, catalog, tables, ignore_names=ignore_names)
+    # search the second time round. That skip is why the first pass's unique findings are
+    # carried forward -- once a table has a key, nothing mines its *other* unique columns
+    # again, and a reference points at whichever key it likes.
+    analysis = analyse(conn, catalog, tables, ignore_names=ignore_names,
+                       also_unique=before.of_kind("unique"))
     return analysis, keys, apply_references(analysis, catalog, tables)
 
 

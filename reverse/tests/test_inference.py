@@ -79,6 +79,92 @@ def infer(conn, cat):
     return pks, fks
 
 
+# Why a declared foreign key was not recovered. Ordered so that the first reason that applies
+# is the one reported, because they compose: a reference whose target lost its key was never
+# going to be scored on anything else.
+def diagnose(path):
+    """(reason -> [missed foreign keys]) for one database.
+
+    Recall on references is the weakest number this harness reports, and "53%" says nothing
+    about what to do next. These reasons do: one of them is a threshold to move, one is a
+    scoring bug waiting to be found, and two are ceilings no data-based method can pass.
+    """
+    cat = catalog_mod.from_sqlite(path)
+    conn = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+    conn.text_factory = lambda b: b.decode("utf-8", "replace")
+    try:
+        want_pk, want_fk = truth(cat)
+        blind = stripped(cat)
+        analysis, keys, refs = pop.recover(conn, blind)
+        deriver = derive_mod.Deriver(blind, infer_undeclared_fks=True)
+        deriver.infer_foreign_keys()
+        got = set()
+        for t in blind.tables:
+            for fk in t.foreign_keys:
+                got.add((t.name.casefold(), tuple(c.casefold() for c in fk.columns),
+                         fk.ref_table.casefold()))
+        keyed = {t.name.casefold() for t in blind.tables if t.primary_key}
+        rows = {t.name.casefold(): analysis.row_counts.get(t.name, 0) for t in blind.tables}
+        incl = {}
+        for f in analysis.of_kind("inclusion") + analysis.of_kind("inclusion-1to1"):
+            k = (f.table.casefold(), tuple(c.casefold() for c in f.columns),
+                 (f.target_table or "").casefold())
+            incl[k] = f
+
+        by = {t.name.casefold(): t for t in blind.tables}
+        out = {}
+        for miss in sorted(want_fk - got):
+            table, cols, target = miss
+            f = incl.get(miss)
+            if len(cols) > 1:
+                why = "composite: the inclusion search reads one column"
+            elif target not in keyed:
+                why = "the target kept no key, so there was nothing to point at"
+            elif rows.get(table, 0) < pop.MIN_ROWS:
+                why = "too few rows for the population to be evidence"
+            elif f is None:
+                why = ("containment does not hold: the declared reference is violated by the "
+                       "data" if not _contained(conn, cat, miss) else
+                       "contained, but the search never proposed it")
+            elif not f.significant:
+                why = "proposed but below the significance threshold"
+            elif not f.preferred:
+                why = "proposed, but another target scored higher for the same column"
+            elif not f.corroborated:
+                why = "preferred, but the column's name points nowhere near the target"
+            elif [c.casefold() for c in (by.get(table).primary_key if by.get(table) else [])] \
+                    == list(cols):
+                why = "rejected: the column is this table's whole key, which reads as a subtype"
+            else:
+                why = "preferred, significant and corroborated, and still not applied"
+            out.setdefault(why, []).append(miss)
+        return out, len(want_fk)
+    finally:
+        conn.close()
+
+
+def _contained(conn, cat, miss) -> bool:
+    """Does the declared reference actually hold in the data? `_violations` reports that 28%
+    of declared single-column foreign keys in a Spider sample do not."""
+    table, cols, target = miss
+    by = {t.name.casefold(): t for t in cat.tables}
+    t, tgt = by.get(table), by.get(target)
+    if not t or not tgt or len(cols) != 1:
+        return False
+    fk = next((f for f in t.foreign_keys
+               if tuple(c.casefold() for c in f.columns) == cols), None)
+    key = (fk.ref_columns if fk and fk.ref_columns else tgt.primary_key or [None])[0]
+    if not key:
+        return False
+    try:
+        return not conn.execute(
+            'SELECT COUNT(*) FROM (SELECT DISTINCT "%s" FROM "%s" WHERE "%s" IS NOT NULL '
+            'EXCEPT SELECT "%s" FROM "%s")'
+            % (cols[0], t.name, cols[0], key, tgt.name)).fetchone()[0]
+    except sqlite3.Error:
+        return False
+
+
 def measure(path):
     """(counts, notes) for one database."""
     cat = catalog_mod.from_sqlite(path)
@@ -178,8 +264,31 @@ def build(path):
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--db", nargs="*", help="measure against real databases instead")
+    p.add_argument("--why", action="store_true",
+                   help="with --db, classify every declared foreign key the inference did not "
+                        "recover, instead of scoring")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
+
+    if args.db and args.why:
+        import collections
+        tally, examples, declared = collections.Counter(), {}, 0
+        for path in args.db:
+            try:
+                reasons, n = diagnose(path)
+            except sqlite3.Error as e:
+                print("%-26s %s" % (os.path.basename(path)[:26], e))
+                continue
+            declared += n
+            for why, misses in reasons.items():
+                tally[why] += len(misses)
+                examples.setdefault(why, []).append(
+                    "%s.%s -> %s" % (misses[0][0], ",".join(misses[0][1]), misses[0][2]))
+        missed = sum(tally.values())
+        print("%d declared foreign keys, %d not recovered:\n" % (declared, missed))
+        for why, n in tally.most_common():
+            print("  %4d  %-58s %s" % (n, why, examples[why][0][:40]))
+        return 0
 
     if args.db:
         print("%-26s %7s %-18s %-18s" % ("database", "tables", "primary keys", "foreign keys"))

@@ -820,3 +820,38 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     on float aggregates.** And the first measurement's hole is the general lesson: a predicate
     measured over the wrong population reports zero just as confidently as a predicate that is
     wrong.
+
+61. **Asked where the missed references went, and recall moved 53% to 81%.** Foreign-key
+    recall was the weakest number this project reports and "53%" says nothing about what to do
+    next. `test_inference.py --why` classifies every declared reference the inference does not
+    recover, and the classification turned out to be the whole answer:
+
+    | 104 declared foreign keys, 49 missed | |
+    |---|---|
+    | contained, but the search never offered that target | **29** |
+    | containment does not hold: the declared reference is violated by its own data | 9 |
+    | too few rows for the population to be evidence | 6 |
+    | preferred and significant, and still not applied | 3 |
+    | lost to a better-scoring target; target kept no key | 1 + 1 |
+
+    The 29 have one cause. A reference points at *a* key, not at the one rule 9b chose to be
+    primary, and `_unique` skips a table that already has one -- so once `apply_keys` keyed
+    `cards` on `id`, every reference to `cards.uuid` became invisible, because no target was
+    ever offered. The first pass's unique findings are now carried into the inclusion search
+    as targets.
+
+    **Foreign keys: recall 53% -> 81%, precision 100% either way** (55 of 104, then 84). Keys
+    unchanged at 94% / 97%. No benchmark model changes: rebuilding one is byte-identical.
+
+    What is left is mostly ceiling. **Nine of the twenty are references the data refutes** --
+    the schema declares them and the values are not there -- which no data-based method can
+    recover, and which `_violations` has been reporting all along at a rate of 28% in a Spider
+    sample. Six are below the significance threshold, which is a dial. Three are
+    `hero_attribute.hero_id -> superhero`: preferred, significant, and not *corroborated*,
+    because `hero_id` is not the name of `superhero`. Corroboration is the signal measured at
+    100% precision on its own, so loosening it to substrings is exactly the trade this project
+    refuses to make blind.
+
+    The lesson is the one finding 44 taught about measurement, applied to a number rather than
+    a claim: a rate with no decomposition is not actionable. Twenty minutes of classifying
+    moved more than a week of scoring would have.
