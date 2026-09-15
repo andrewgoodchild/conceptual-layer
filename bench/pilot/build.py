@@ -77,6 +77,12 @@ ARMS = {
     # "the English is worth nothing here" and "this prompt is worth three points less"
     # cannot be told apart, and the first would overturn finding 43.
     "direct_v2": ["ddl"],
+    # Finding 72: the abstraction loses no tables, so what the flat English has that the
+    # summary lacks is what it is *made of* -- 82% of its sentences are "each X has at most
+    # one Y". These two arms test that from both sides, under the same prompt as direct_v2
+    # (68), modelled_full_v2 (70) and modelled_abstract (68).
+    "modelled_nouniq": ["ddl", "forml_nouniq"],              # flat, cardinality removed
+    "modelled_abstract_card": ["ddl", "forml_abstract_card"],  # summary, cardinality added
     "conquer_abstract": ["schema", "primer", "forml_abstract"],
                                                      # a selector over three writers' candidates
 }
@@ -162,6 +168,25 @@ def main(argv=None):
                     shutil.copy(os.path.join(MAT, spec["strategy"]),
                                 os.path.join(d, "how-to-work.md"))
                 for w in wants:
+                    if w in ("forml_abstract_card", "forml_nouniq"):
+                        sys.path.insert(0, os.path.join(ROOT, "core"))
+                        mpath = os.path.join(ROOT, "bench/models/%s.ccm.json" % db)
+                        mm = json.load(open(mpath))
+                        if w == "forml_abstract_card":
+                            import abstract as abstract_mod
+                            name = "%s.forml-abstract-card.md" % db
+                            text = abstract_mod.summarise(mm, 2, cardinality=True)
+                        else:
+                            import forml as forml_mod
+                            name = "%s.forml-nouniq.md" % db
+                            text = ("# What the model says\n\nEvery constraint in the "
+                                    "conceptual model of this database, as FORML 2 "
+                                    "sentences.\n\n" + "\n".join(
+                                        "- " + x for x in forml_mod.verbalize_model(
+                                            mm, skip_kinds={"uniqueness"})))
+                        with open(os.path.join(d, name), "w") as fh:
+                            fh.write(text + "\n")
+                        continue
                     if w == "forml_abstract":
                         # derived, not stored: the summary is a function of the model, and a
                         # stored copy would be one more thing to forget to regenerate

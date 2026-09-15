@@ -423,7 +423,7 @@ def _short(s: Schema, oid: str, owner_name: str) -> str:
     return name[:1].lower() + name[1:]
 
 
-def summarise(model: dict, level: int = 2) -> str:
+def summarise(model: dict, level: int = 2, cardinality: bool = False) -> str:
     """One level of the ladder, as English.
 
     The flat verbalisation says every elementary fact in one list, which is the right thing for
@@ -489,6 +489,18 @@ def summarise(model: dict, level: int = 2) -> str:
             say += ". Through absorbed detail, reaches %s" % "; ".join(refs)
         lines.append("- " + say + ".")
 
+    # Which roles a single-role uniqueness constraint covers: "each Result has at most one
+    # Race" is the sentence a SQL writer reads join cardinality off, and 82% of the flat
+    # verbalisation is sentences of that shape. The summary drops them by default, which is
+    # the difference finding 72 put its money on.
+    unique = {}
+    for k in model.get("constraints", []):
+        seqs = k.get("roleSequences") or ([k["roles"]] if k.get("roles") else [])
+        if k.get("kind") == "uniqueness" and len(seqs) == 1:
+            owner = ix.role_owner.get(seqs[0][0])
+            if owner:
+                unique.setdefault(owner, []).append((seqs[0], k.get("isPreferredIdentifier")))
+
     between = []
     for fid in sorted(lvl.facts):
         if fid in s.reference:
@@ -498,8 +510,12 @@ def summarise(model: dict, level: int = 2) -> str:
             continue
         for r in s.roles(fid):
             if r in (lvl.anchored.get(fid) or []):
-                between.append(v.mandatory(s.facts[fid], r) if _mandatory(s, r)
-                               else _plain(s, v, fid, r))
+                said = (v.mandatory(s.facts[fid], r) if _mandatory(s, r)
+                        else _plain(s, v, fid, r))
+                if cardinality:
+                    for seq, preferred in unique.get(fid, []):
+                        said += " " + v.uniqueness(s.facts[fid], seq, preferred=bool(preferred))
+                between.append(said)
                 break
     if between:
         lines += ["", "## How they relate", ""] + ["- " + b for b in sorted(set(between))]
@@ -529,6 +545,9 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("model", help="a .ccm.json model")
     p.add_argument("--level", type=int, default=2, help="which rung to say in English")
+    p.add_argument("--cardinality", action="store_true",
+                   help="add the uniqueness sentence to each relationship -- the one thing the "
+                        "flat verbalisation is mostly made of, and the summary otherwise drops")
     p.add_argument("--ladder", action="store_true", help="show the rungs and stop")
     p.add_argument("--weights", action="store_true", help="the anchor chosen for each fact type")
     args = p.parse_args(argv)
@@ -548,7 +567,7 @@ def main(argv=None):
                 print("%-38s -> %s" % (s.concepts[fid]["name"],
                                        ", ".join(s.concepts[s.player[r]]["name"] for r in anch)))
         return 0
-    print(summarise(model, args.level))
+    print(summarise(model, args.level, cardinality=args.cardinality))
     return 0
 
 

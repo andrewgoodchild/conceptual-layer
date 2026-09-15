@@ -374,7 +374,7 @@ class Verbalizer:
         return "Each %s is %s %s." % (sub_name, article, super_name)
 
 
-def verbalize_model(model: dict, index=None) -> List[str]:
+def verbalize_model(model: dict, index=None, skip_kinds=()) -> List[str]:
     """Every constraint in a CCM model, as FORML 2 sentences, in reading order.
 
     This is what the reverse-engineering report should show a domain expert: not "27
@@ -425,6 +425,11 @@ def verbalize_model(model: dict, index=None) -> List[str]:
         if fact is None:
             continue
         kind = k.get("kind")
+        if kind in skip_kinds:
+            # `skip_kinds={"uniqueness"}` is the ablation finding 72 asks for: 82% of these
+            # sentences are "each X has at most one Y", and the question is whether that is
+            # what a SQL writer is actually getting from the verbalisation.
+            continue
         if kind == "uniqueness":
             s = v.uniqueness(fact, roles, preferred=k.get("isPreferredIdentifier", False))
         elif kind == "mandatory":

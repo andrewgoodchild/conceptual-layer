@@ -37,7 +37,10 @@ ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
         # flat, for each language
         "modelled_abstract", "conquer_abstract",
         # the prompt control for those two
-        "modelled_full_v2", "direct_v2"]
+        "modelled_full_v2", "direct_v2",
+        # finding 72's two-sided ablation: cardinality removed from the flat text, and added
+        # to the summary
+        "modelled_nouniq", "modelled_abstract_card"]
 SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
 
 

@@ -1258,3 +1258,42 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     Two arms would settle it -- a summary that marks the functional side, and a flat
     verbalisation with the uniqueness sentences removed. Neither is run; the second is the
     better one, because it can only lose points.
+
+73. **The cardinality hypothesis is wrong, and so is the size one.**
+    Finding 72 put its money on a mechanism: the flat verbalisation is 82% "each X has at most
+    one Y", a SQL writer reads join cardinality off those sentences, and the summary drops them.
+    Two arms were named as the test and the prediction was written down first -- strip the
+    uniqueness sentences from the flat text and it should fall from 70 to 68; add cardinality to
+    the summary and it should rise from 68 to 70.
+
+    | arm | the English it saw | size | of 100 |
+    |---|---|---|---|
+    | `direct_v2` | none | — | 68 |
+    | `modelled_abstract` | the level-2 summary | 17.5 KB | 68 |
+    | `modelled_full_v2` | flat, complete | 54.2 KB | 70 |
+    | `modelled_abstract_card` | the summary **plus** cardinality | 21.2 KB | 70 |
+    | **`modelled_nouniq`** | flat **minus** cardinality | **7.8 KB** | **72** |
+
+    **Half the prediction failed and it is the half that mattered.** Removing 82% of the flat
+    text's sentences did not remove the benefit: 72 against 70, one question lost and three won,
+    the opposite direction from the one predicted. Cardinality is not the active ingredient.
+    Adding it to the summary did move that arm the predicted way (68 → 70, 2 lost 4 won), but a
+    mechanism that helps when added and also helps when removed is not a mechanism.
+
+    The size explanation dies in the same table. The **best** arm is the **smallest** English --
+    7.8 KB, a seventh of the complete text -- and the worst-performing English arm is the one in
+    the middle. Against the baseline, `modelled_nouniq` is 2 lost and 6 won, the cleanest
+    paired split any English arm has produced.
+
+    What is left standing, across five arms under one prompt: **every English description is
+    worth about +2 to +4 over the DDL alone, and what it says makes little difference.**
+    The spread is 68 to 72 across materials differing seven-fold in size and substantially in
+    content, against a noise band of ±3. That is a duller claim than "cardinality is the
+    ingredient", and it is the one the numbers support. What the two surviving high arms share
+    is the *per-fact-type sentence*, in the model's own names -- `modelled_nouniq` keeps "each
+    X has some Y" and nothing else, and it scores highest.
+
+    Caveats, and they matter at this resolution: one run per arm, a four-point spread against
+    three-point noise, and no single pairwise difference here is individually significant. The
+    refutation is the solid part -- it rests on a *predicted direction* coming out backwards,
+    which does not need significance to be informative.

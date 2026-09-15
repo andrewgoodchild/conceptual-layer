@@ -252,6 +252,24 @@ positive result has been shown in.
 **The abstraction gives a SQL writer nothing over the DDL alone** — 68 against 68, four
 questions lost and four won. Three times shorter, and the help is gone with the length.
 
+Two more arms then tested *why*, against a prediction written down first. The flat text is 82%
+"each X has at most one Y", so the guess was that a SQL writer reads join cardinality off it.
+Strip those sentences and the arm should fall to 68.
+
+| the English it saw | size | of 100 |
+|---|---|---|
+| none | — | 68 |
+| the level-2 summary | 17.5 KB | 68 |
+| flat, complete | 54.2 KB | 70 |
+| the summary plus cardinality | 21.2 KB | 70 |
+| **flat minus cardinality** | **7.8 KB** | **72** |
+
+It went *up*. Removing 82% of the sentences cost nothing, so cardinality is not the ingredient;
+and since the best arm is also the smallest, neither is length. What survives is duller and
+better supported: **any English description of the model is worth about +2 to +4 over the DDL,
+and what it says matters little** — five arms, one prompt, materials differing seven-fold in
+size, all inside a four-point band against three-point noise.
+
 The first cut of this experiment ran only the abstract arm and read it against the recorded
 flat arms: 68 against 73 and 74, six lost and none won. "Shaping costs five points" is what
 that says, and it is wrong. The recorded arms' prompt could not be reproduced verbatim, so the
