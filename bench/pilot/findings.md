@@ -1336,3 +1336,51 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     list. It also means the published leaderboard figure of 82 for this subset is at or above
     the honest ceiling -- a system scoring 82 here is not 18 points from perfect, it is at the
     annotation's limit.
+
+75. **The method and the stronger model do not add — and the primer rewrite cost fifteen points.**
+    Finding 74 put the ceiling near 86 and named one untried combination of two measured
+    winners: the divide-and-conquer method (+6 on Sonnet) under a stronger writer (+5 for Opus
+    with the plain prompt). Two arms, because the primer was rewritten the same morning and
+    without a control the Opus arm would differ from `conquer_dc` in two things at once.
+
+    | arm | writer | primer | method | of 100 |
+    |---|---|---|---|---|
+    | `conquer` | Sonnet | old | — | 71 |
+    | `conquer_opus` | Opus | old | — | 76 |
+    | `conquer_dc` | Sonnet | old | divide and conquer | **77** |
+    | `conquer_dc_v2` | Sonnet | **new** | divide and conquer | **62** |
+    | `conquer_dc_opus` | Opus | **new** | divide and conquer | **77** |
+
+    **They do not add.** `conquer_dc_opus` 77 against `conquer_opus` 76 is 3 lost and 3 won —
+    nothing. Against `conquer_dc` (77) it is 3 and 3. The method is worth +6 to Sonnet and
+    **zero** to Opus: it buys what the stronger writer already has, and the two levers overlap
+    completely rather than stacking. The ceiling stands, and the last cheap shot at it missed.
+
+    **And the control found something worse.** `conquer_dc_v2` is `conquer_dc` again, same
+    method, same schema listing, same model, differing only in the primer rewritten that
+    morning — and it scored **62 against 77, losing 17 questions and winning 2**. McNemar on
+    17–2 is p ≈ 0.0005. That is five times the noise band and by a wide margin the largest
+    effect this project has measured. It is a regression, and it was shipped that morning as an
+    improvement on the grounds that its examples were now under test.
+
+    The style did not change: DISTINCT in 18% of answers before and 17% after, mean answer
+    length 175 against 177, attempts 2.73 against 2.82. Whatever the new text does, it is not
+    making writers more verbose or more defensive — it is making them **wrong**, quietly: 37
+    `wrong_quietly` against the old primer's ~23 at the same attempt cost.
+
+    Two confounds, honestly:
+
+    - **The compiler also changed that morning** (finding 70's three fixes). `corpus.py` shows
+      all 1,186 recorded queries recompiling byte-identical, so the fixes did not move any
+      existing answer, but they were new capability and this is a new run.
+    - **One run per arm**, and the ±3 noise band was measured on the *base* arm, never on this
+      one. 15 points is far outside it, but the dc arm's own variance is unmeasured.
+
+    The confirmation is one arm: `conquer_dc` again with the **old** primer under today's
+    compiler. If it returns to 77 the primer did it; if it lands near 62 the compiler did.
+    Until that runs, the shipped primer must be treated as a regression — and the general
+    lesson is the one this project keeps relearning and I keep having to be taught: **a change
+    that improves a text by inspection is not an improvement until it is measured.** Finding 73
+    said the *model's* English barely matters whatever it says; I generalised that to the
+    primer, which is a different document doing a different job, and shipped an unmeasured
+    rewrite of the single most load-bearing prompt in the system.
