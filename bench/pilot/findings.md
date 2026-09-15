@@ -1574,3 +1574,29 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     - **ungrouped `COUNT` over a fan-out** — left to the author, as before
 
     1,186 recorded queries: 0 changed. Suite 1,531 assertions.
+
+
+80. **The refusal's own advice did not work when followed literally.**
+    Building `conquer/tests/test_fanout.py` — thirteen cases over every shape of the trap —
+    turned up one failure, and it was in the message rather than the compiler. The fan-trap
+    refusal ends:
+
+    > Put the multiplying path in brackets -- `[Department has Employee]` matches without
+    > joining, so it cannot multiply
+
+    True only while the bracket **binds nothing**. `[is of Employee]` works; `[is of Employee
+    has EmployeeName n]` binds a name, compiles to a join rather than a semijoin, and
+    multiplies exactly as the bare path did — so it is refused again, by the message that told
+    the author to write it.
+
+    This is not a new discovery so much as one this project kept paying for and never fixed.
+    The benchmark writers found it independently and repeatedly: *"a bracket filter that binds
+    a variable turns it from an EXISTS check into a real JOIN, which fans out and inflates
+    counts"* (thrombosis, 7 against 6); *"needed `THE DISTINCT COUNT OF` since a plain count
+    over-fans"* (codebase_community, 19 against 14). Each of them worked it out alone, an
+    attempt at a time, because the message that should have said it did not.
+
+    The message now names both forms and the difference between them. The test suite covers
+    both, and every case that asserts a corrected number also asserts what the naive join would
+    have given — so a case fails if the fixture ever stops containing the trap, rather than
+    passing vacuously.

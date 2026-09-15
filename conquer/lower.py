@@ -1848,11 +1848,17 @@ def _fanout_message(lex, func, role) -> str:
     far = next((lex.concepts.get(r["player"], {}).get("name", "them")
                 for r in lex.concepts[fact].get("roles", []) if r["id"] != role),
                lex.concepts[fact].get("name", "them"))
+    # The bracket only stops the multiplication while it binds no name: a bracket that binds
+    # one is a join, not a semijoin, and multiplies exactly as the bare path did. Saying
+    # "put it in brackets" without that caveat is advice that fails when followed -- the
+    # benchmark writers kept finding it out for themselves, one wasted attempt at a time.
     return ("THE %s OF here is computed over rows this query multiplies: one %s has many %s, "
             "and nothing in the model says otherwise, so the value is counted once per %s "
-            "rather than once per %s. Put the multiplying path in brackets -- `[%s has %s]` "
-            "matches without joining, so it cannot multiply -- or aggregate over %s itself."
-            % (func.upper(), near, far, far, near, near, far, far))
+            "rather than once per %s. Put the multiplying path in brackets and bind nothing "
+            "inside them -- `[%s has %s]` matches without joining, so it cannot multiply, but "
+            "`[%s has %s x]` binds a name and joins, which multiplies again -- or aggregate "
+            "over %s itself."
+            % (func.upper(), near, far, far, near, near, far, near, far, far))
 
 
 def nested_blocks(cond):

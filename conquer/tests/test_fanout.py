@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""The fan trap: every shape of it, and what the compiler does with each.
+
+A block is one flat join, so a path that branches many-ways repeats everything on the other
+branch. Aggregate over that and the number is wrong by a factor nobody can see — the query is
+well formed, the SQL runs, and the answer is confidently false. It is the one error class a
+conceptual model already holds the answer to, because uniqueness constraints say which steps
+multiply.
+
+The compiler does three different things, and the difference is not stylistic:
+
+    grouped aggregate over a fan-out      refused, naming the role that multiplies
+    ungrouped value aggregate (SUM, AVG)  computed correctly, deduplicated on what
+                                          determines the value
+    ungrouped COUNT                       left alone — counting a fanned head is ambiguous
+                                          and `DISTINCT` is how an author says which they mean
+
+Every case here states the truth as SQL and, where a trap exists, the wrong answer the naive
+join gives. That second part is what makes these tests mean something: a case that only asserts
+today's output would still pass if the deduplication were deleted and the data happened not to
+fan out. A case that passes a `wrong=` fails if the fixture stops containing that trap at all.
+
+    test_fanout.py [-v] [--only SUBSTRING]
+"""
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.path.join(HERE, "..", "..", ".work")
+sys.path.insert(0, os.path.join(HERE, ".."))
+
+import conquer as driver          # noqa: E402
+import parser as parser_mod       # noqa: E402
+import sql as sql_mod             # noqa: E402
+
+
+# -- expectations --------------------------------------------------------------------------
+
+def same_as(sql, wrong=None):
+    """The query must return what this SQL returns. `wrong` is what the un-deduplicated join
+    gives: asserted to differ, so the case proves the trap is present in the fixture."""
+    return ("same_as", sql, wrong)
+
+
+def refuses(fragment):
+    return ("refuses", fragment, None)
+
+
+CASES = [
+    # -- the trap itself ------------------------------------------------------------------
+    # One Department has many Employee. Summing the budget over that path adds each budget
+    # once per employee: 2.4M x 3 + 0.3M x 1 + 0.9M x 2 = 9,300,000 against a true 3,600,000.
+    ("a summed value is counted once, not once per fan-out row",
+     "THE SUM OF b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n",
+     same_as("SELECT SUM(d.budget) FROM department d WHERE EXISTS "
+             "(SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code AND e.emp_name IS NOT NULL)",
+             wrong="SELECT SUM(d.budget) FROM department d "
+                   "JOIN employee e ON e.dept_code = d.dept_code")),
+
+    ("and an averaged one",
+     "THE AVERAGE b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n",
+     same_as("SELECT AVG(d.budget) FROM department d WHERE EXISTS "
+             "(SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code AND e.emp_name IS NOT NULL)",
+             wrong="SELECT AVG(d.budget) FROM department d "
+                   "JOIN employee e ON e.dept_code = d.dept_code")),
+
+    # A second, independent trap: one Employee has many Assignment, so a salary summed over
+    # the assignment path is added once per assignment. 1,069,500 against a true 720,500.
+    ("the same through an objectified fact type",
+     "THE SUM OF s IN Employee has EmployeeSalary s AND ALSO has Assignment has AssignmentHours h",
+     same_as("SELECT SUM(e.salary) FROM employee e WHERE EXISTS "
+             "(SELECT 1 FROM assignment a WHERE a.emp_nr = e.emp_nr AND a.hours IS NOT NULL)",
+             wrong="SELECT SUM(e.salary) FROM employee e "
+                   "JOIN assignment a ON a.emp_nr = e.emp_nr")),
+
+    # -- what needs no fixing -------------------------------------------------------------
+    ("no fan-out, no deduplication",
+     "THE SUM OF b IN Department has DepartmentBudget b",
+     same_as("SELECT SUM(budget) FROM department")),
+
+    # MIN and MAX are unchanged by repetition: the largest of a bag is the largest of that bag
+    # with duplicates in it. They are never deduplicated and never refused.
+    ("a maximum is unchanged by repetition",
+     "THE MAXIMUM b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n",
+     same_as("SELECT MAX(budget) FROM department")),
+    ("and so is a minimum",
+     "THE MINIMUM b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n",
+     same_as("SELECT MIN(budget) FROM department")),
+
+    # -- the grouped form still refuses ----------------------------------------------------
+    # Grouped aggregates are rendered in the enclosing block, where there is no separate bag to
+    # deduplicate, so the refusal stands and names the role.
+    ("a grouped aggregate over a fan-out is refused, naming the role",
+     "LIST c, t FROM Department has DepartmentCode c AND ALSO has DepartmentBudget b "
+     "AND ALSO is of Employee has EmployeeName n AND ALSO THE SUM OF b GROUPED BY c AS t",
+     refuses("one Department has many Employee")),
+
+    ("and the refusal's own suggestion works",
+     "LIST c, t FROM Department has DepartmentCode c AND ALSO has DepartmentBudget b "
+     "AND ALSO [is of Employee] AND ALSO THE SUM OF b GROUPED BY c AS t",
+     same_as("SELECT d.dept_code, SUM(d.budget) FROM department d WHERE EXISTS "
+             "(SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code) GROUP BY d.dept_code",
+             wrong="SELECT d.dept_code, SUM(d.budget) FROM department d "
+                   "JOIN employee e ON e.dept_code = d.dept_code GROUP BY d.dept_code")),
+
+    # ...but only while the bracket binds nothing. Binding a name makes it a join again, and
+    # it multiplies exactly as the bare path did. The refusal says so, because writers kept
+    # discovering it one wasted attempt at a time.
+    ("a bracket that binds a name is a join again, and is still refused",
+     "LIST c, t FROM Department has DepartmentCode c AND ALSO has DepartmentBudget b "
+     "AND ALSO [is of Employee has EmployeeName n] AND ALSO THE SUM OF b GROUPED BY c AS t",
+     refuses("binds a name and joins")),
+
+    # -- COUNT is the author's call --------------------------------------------------------
+    # Counting a fanned head has two defensible readings and the compiler picks neither:
+    # deduplicating it scored net -1 over the recorded corpus (finding 79), refusing it
+    # rejected 20 right answers for 5 wrong (finding 78).
+    ("counting a fanned head counts the rows, as written",
+     "THE COUNT OF Employee has Assignment",
+     same_as("SELECT COUNT(*) FROM employee e JOIN assignment a ON a.emp_nr = e.emp_nr")),
+    ("and the bracket form counts the heads",
+     "THE COUNT OF Employee [has Assignment]",
+     same_as("SELECT COUNT(*) FROM employee e WHERE EXISTS "
+             "(SELECT 1 FROM assignment a WHERE a.emp_nr = e.emp_nr)")),
+    ("DISTINCT is how the author says which they mean",
+     "THE DISTINCT COUNT OF s IN Employee has EmployeeSalary s AND ALSO has Assignment",
+     same_as("SELECT COUNT(DISTINCT e.salary) FROM employee e "
+             "JOIN assignment a ON a.emp_nr = e.emp_nr")),
+
+    # -- a fan-out the model proves harmless ----------------------------------------------
+    # Assignment carries a uniqueness constraint spanning BOTH its roles, so for one
+    # (employee, project) there is one row. A count grouped by those is not multiplied, and
+    # check_aggregate_locality has to see that or it would refuse every many-to-many.
+    ("a many-to-many pinned by a spanning uniqueness constraint is not refused",
+     "LIST p, c FROM Employee e has Assignment has Project has ProjectName p "
+     "AND ALSO THE COUNT OF e GROUPED BY p AS c",
+     same_as("SELECT pr.proj_name, COUNT(*) FROM assignment a "
+             "JOIN project pr ON pr.proj_code = a.proj_code GROUP BY pr.proj_name")),
+]
+
+
+def run(model, conn, lexicon, emitter, query, expect, verbose):
+    kind, sql, wrong = expect
+    try:
+        _, statement, params = driver.transpile(model, query, lexicon, emitter)
+    except Exception as e:                                             # noqa: BLE001
+        if kind == "refuses":
+            return (sql in str(e)), "%s: %s" % (type(e).__name__, str(e).split("\n")[0][:70])
+        return False, "%s: %s" % (type(e).__name__, str(e).split("\n")[0][:80])
+    if kind == "refuses":
+        return False, "expected a refusal mentioning %r, but it compiled" % sql
+
+    got = sorted(tuple(str(v) for v in r) for r in conn.execute(statement, params).fetchall())
+    want = sorted(tuple(str(v) for v in r) for r in conn.execute(sql).fetchall())
+    if got != want:
+        return False, "returns %s, should be %s" % (got[:3], want[:3])
+    if wrong is not None:
+        naive = sorted(tuple(str(v) for v in r) for r in conn.execute(wrong).fetchall())
+        if naive == want:
+            return False, ("the fixture no longer contains this trap: the naive join gives the "
+                           "same answer, so this case proves nothing")
+        return True, "%s, where the naive join gives %s" % (
+            got[0] if len(got) == 1 else "%d rows" % len(got),
+            naive[0] if len(naive) == 1 else "%d rows" % len(naive))
+    return True, str(got[:2])
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--model", default=os.path.join(WORK, "company.ccm.json"))
+    p.add_argument("--db", default=os.path.join(WORK, "company.sqlite"))
+    p.add_argument("--only")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+    if not (os.path.exists(args.model) and os.path.exists(args.db)):
+        print("fixture missing: run ./run-tests.sh first (it builds %s)" % args.db)
+        return 2
+
+    model = json.load(open(args.model))
+    conn = sqlite3.connect("file:%s?mode=ro" % args.db, uri=True)
+    lexicon, emitter = parser_mod.Lexicon(model), sql_mod.Emitter(model)
+    cases = [c for c in CASES if not args.only or args.only.lower() in c[0].lower()]
+    passed = failed = 0
+    for name, query, expect in cases:
+        ok, note = run(model, conn, lexicon, emitter, query, expect, args.verbose)
+        if ok:
+            passed += 1
+            print("ok    %-62s %s" % (name, note if args.verbose else ""))
+        else:
+            failed += 1
+            print("FAIL  %s\n        %s\n        %s" % (name, query, note))
+    print("\n%d passed, %d failed, %d total" % (passed, failed, passed + failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
