@@ -27,7 +27,7 @@ Everything below is reproducible: `bench/fetch.sh`, `bench/run.sh`, then `bench/
 | ConQuer plus the model verbalised as English | 66 |
 | ConQuer plus a verifier pass | 73 |
 | three writers, voted / selected | 71 / 70 |
-| **three writers given three different *strategies*** | **77 / 76 / 75** |
+| **three writers given three different *strategies*** | **77 / 76 / 75** — one session; the first of these re-ran at 64 and 62, see below |
 | oracle over every arm | 82 |
 
 71 against 70. The arms are paired, so the statistic is McNemar's test on the questions where
