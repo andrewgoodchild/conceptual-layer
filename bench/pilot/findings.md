@@ -1480,3 +1480,54 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     idea wholesale to buy one question (`local197`).
 
     1,186 recorded queries recompile byte-identical; the suite is 1,513 assertions.
+
+78. **The fan trap was guarded in the grouped case and open in the ungrouped one — and the
+    obvious fix costs three right answers per wrong one.**
+    `check_aggregate_locality` refuses a grouped aggregate over rows the query multiplies, with
+    a message that names the offending role. It did not refuse the *ungrouped* form, because a
+    whole-query aggregate lowers into a block of its own: the fan-out is inside that block and
+    the `SUM` is on a calculation outside it, so nothing ever tested one against the other.
+
+        THE SUM OF b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n
+
+    returned **9,300,000** against a true 3,600,000 — each department's budget counted once per
+    employee (2.4M×3 + 0.3M×1 + 0.9M×2). Silent, on the fixture the whole test suite runs on.
+    The immediate cause was an early `if not fanout: return` on the outer block, which has no
+    steps at all, so the descent into the aggregate's block never happened.
+
+    **Then the interesting part.** Carrying the outer aggregate into the inner block's check
+    fixes it — and also fires on 26 recorded pilot answers. Scored:
+
+    | the refused aggregate | was correct | was wrong |
+    |---|---|---|
+    | `THE COUNT OF` | **20** | 5 |
+    | `THE SUM OF` | 0 | 1 |
+
+    Refusing a fanned COUNT rejects three right answers for every wrong one, and it refuses
+    `THE COUNT OF DISTINCT Account [...]` where the author had already guarded it. That is the
+    trade this project has measured before from the other side (finding: the refusals never
+    fire on real authoring) and it is a bad one.
+
+    The split is principled, not merely convenient. `THE COUNT OF Account [is of Loan …]` has a
+    reading — *accounts with any such loan* — and authors mean it; the data usually obliges.
+    Summing a value that fans out has no reading at all: it is arithmetically wrong the moment
+    the fan-out has degree above one. **So counting a fanned head is the author's business;
+    summing a fanned value is a defect.** The check now applies to value aggregates in that
+    position and leaves COUNT alone. 1,186 recorded queries: **0 changed.**
+
+    **How the neighbours handle the same class**, since it decides what to do next:
+
+    - **Rel (RelationalAI)** cannot have it. Null-free *set* semantics over 6NF/Graph Normal
+      Form: a fact is one tuple in its own relation, so there is no row to repeat. The price is
+      many joins, which is why the paper's performance answer is worst-case optimal joins and
+      factorised representations.
+    - **Malloy** computes it correctly anyway — symmetric aggregates, keyed on the source's
+      primary key, which is why it needs `join_one`/`join_many` to be right.
+    - **MetricFlow** aggregates each measure at its own grain and joins afterwards, rather than
+      joining and then aggregating.
+    - **ConQuer** refuses, and offers `[...]` — the semijoin that matches without multiplying.
+
+    Ours is the only one of the four that declines rather than computes. That is defensible for
+    a language whose selling point is refusals, and it is also why the consolidated plan
+    (`reference/consolidated-plan.md`) hands execution to Malloy and keeps this compiler's
+    inferred uniqueness constraints as the thing that makes Malloy's cardinality right.

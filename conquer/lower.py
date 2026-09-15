@@ -1658,7 +1658,7 @@ def check_rooted(block, refuse, ancestry=()):
 FANOUT_SAFE = {"min", "max"}
 
 
-def check_aggregate_locality(block, lex, refuse, ancestry=()):
+def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
     """Refuse an aggregate over a value the block repeats. Malloy calls this aggregate
     locality; ORM calls the information it needs a uniqueness constraint.
 
@@ -1720,8 +1720,10 @@ def check_aggregate_locality(block, lex, refuse, ancestry=()):
     own = block.get("steps", [])
     fanout = [st for st in own
               if st["kind"] == "enter" and not lex.is_functional(st["role"])]
-    if not fanout:
-        return
+    # No early return here. A block with no fan-out of its own still *contains* blocks that
+    # have one: a whole-query aggregate's block hangs off a calculation of a step-less outer
+    # block, and returning here meant that inner block was never walked at all. The local
+    # tests below are skipped when `fanout` is empty; the descent is not.
 
     # which nodes fill which role of each fact node this block reaches, either way round
     fills: Dict[Tuple[str, str], str] = {}
@@ -1763,18 +1765,26 @@ def check_aggregate_locality(block, lex, refuse, ancestry=()):
             if not grew:
                 return keyed, accepted
 
-    for calc in block.get("calculations", []):
-        agg = calc.get("aggregation")
+    def test(calc, value_only=False):
+        """Is this aggregate computed over rows *this* block multiplies?
+
+        `value_only` guards the case where an enclosing block's aggregate ranges over this
+        one. Measured over the 1,186 recorded pilot queries, refusing a COUNT in that position
+        rejects 20 answers that were right for every 5 that were wrong -- authors write
+        `THE COUNT OF Account [is of Loan ...]` meaning "accounts with any such loan", and the
+        data usually obliges. Summing a *value* that fans out has no such reading: it is
+        arithmetically wrong whenever the fan-out has degree above one, and there it was 1 for
+        1. So the rule is counting a fanned head is the author's business; summing a fanned
+        value is a defect.
+        """
+        agg = calc["aggregation"]
         if not isinstance(agg, dict):
-            continue                                  # a scalar calculation repeats no bag
-        if calc.get("_block") is not None:
-            # an ungrouped aggregate ranges over a bag of its own; that block is checked as
-            # a block, with this one as its scope
-            check_aggregate_locality(calc["_block"], lex, refuse, tuple(scope))
-            continue
+            return
+        if value_only and calc["function"].rsplit(".", 1)[-1] == "count":
+            return
         func = calc["function"].rsplit(".", 1)[-1]
         if func in FANOUT_SAFE or agg.get("distinct"):
-            continue
+            return
         # what one row of the answer holds fixed: the value aggregated, and the group keys
         keyed = set()
         context = agg.get("context")
@@ -1783,12 +1793,31 @@ def check_aggregate_locality(block, lex, refuse, ancestry=()):
             for nid in ({thing} if isinstance(thing, str) else Lowering._nodes_named(thing)):
                 keyed |= chain(nid)
         if not keyed:
-            continue                                  # nothing walked: no rows to repeat
+            return                                    # nothing walked: no rows to repeat
         keyed, accepted = settled(keyed)
         offender = next((st for st in fanout if st["id"] not in accepted
                          and find(st["to"]) not in keyed), None)
         if offender is not None:
             refuse(_fanout_message(lex, func, offender["role"]))
+
+    for calc in block.get("calculations", []):
+        agg = calc.get("aggregation")
+        if not isinstance(agg, dict):
+            continue                                  # a scalar calculation repeats no bag
+        if calc.get("_block") is not None:
+            # An ungrouped aggregate ranges over a bag of its own. The block is checked as a
+            # block -- and the aggregate is carried *into* that check, because the fan-out is
+            # in there while the SUM is out here, so nothing tested one against the other and
+            # `THE SUM OF b IN Department has DepartmentBudget b AND ALSO is of Employee has
+            # EmployeeName n` returned each budget once per employee, silently.
+            check_aggregate_locality(calc["_block"], lex, refuse, tuple(scope), ranging=(calc,))
+            continue
+        if fanout:
+            test(calc)
+
+    for calc in ranging:                              # an enclosing block's aggregate over this one
+        if fanout:
+            test(calc, value_only=True)
 
     for sub in block.get("subBlocks", []):
         check_aggregate_locality(sub, lex, refuse, tuple(scope))

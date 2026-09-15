@@ -999,6 +999,27 @@ CASES = [
   "AND ALSO THE COUNT OF e GROUPED BY d AS c",
   same_as("SELECT d.dept_code, COUNT(*) FROM employee e JOIN department d "
           "ON e.dept_code = d.dept_code WHERE d.dept_code <> 'HR' GROUP BY d.dept_code")),
+ # -- the fan trap in a whole-query aggregate ----------------------------------------------
+ # check_aggregate_locality guarded a GROUPED aggregate and not an ungrouped one: the fan-out
+ # sits in the aggregate's own block while the SUM sits on a calculation outside it, so nothing
+ # tested one against the other. Each department's budget was returned once per employee --
+ # 9,300,000 against a true 3,600,000, silently.
+ ("the fan trap is caught in a whole-query aggregate, not only a grouped one",
+  "THE SUM OF b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n",
+  refuses("computed over rows this query multiplies")),
+ ("the same sum without the fan-out is fine",
+  "THE SUM OF b IN Department has DepartmentBudget b",
+  same_as("SELECT SUM(budget) FROM department")),
+ # MIN and MAX are unchanged by repetition, so they are never refused.
+ ("a fan-out cannot change a maximum, so it is allowed",
+  "THE MAXIMUM b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n",
+  same_as("SELECT MAX(budget) FROM department")),
+ # Counting a fanned head stays the author's business: over the recorded corpus, refusing it
+ # rejected 20 right answers for every 5 wrong ones.
+ ("counting a head reached through a fan-out is still allowed",
+  "THE COUNT OF Employee [has EmployeeSalary s] WHERE s > 100000",
+  same_as("SELECT COUNT(*) FROM employee WHERE salary > 100000")),
+
  # -- conquer-2026 §11: WITHIN, the partition without the collapse -------------------------
  # A third of Spider 2.0's local gold queries need a window function and ConQuer had none.
  # `GROUPED BY` already partitions; it just also collapses. `WITHIN` is the same partition
