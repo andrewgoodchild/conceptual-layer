@@ -1212,3 +1212,49 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     A second, smaller thing: three abandoned slow queries were still running as orphaned
     processes after their agents had finished and moved on, holding a lock on that database.
     An abandoned query needs a timeout, not just an agent that stops waiting for it.
+
+72. **The abstraction is lossless for querying; what it drops is the cardinality sentences.**
+    Finding 69 left an open question and an obvious objection. The question: *why* did the
+    level-2 summary score nothing over the bare DDL? The objection: BIRD's schemas are 7 tables
+    and its flat verbalisation is 5 KB, so perhaps there was nothing for a summary to help with,
+    and the answer would differ on a large schema.
+
+    The large-schema accuracy arm **was not run**, and the reason is worth recording. Spider
+    2.0's local slice has 135 questions, of which the twelve largest databases (87 to 341 fact
+    types) carry 60. Of those 60, **ten ship gold SQL and seven of those reproduce their own
+    recorded answer**; the other fifty are graded against a CSV nothing can check, on a
+    benchmark where 38% of the checkable answers are wrong (`calibrate.py`; Jin et al. put
+    Spider2.0-Snow at 66%). Published baselines on this slice run 10-20%. Three arms over 60
+    such questions would land within a question or two of each other, and the number would be
+    noise wearing a result's clothes. `bench/spider2-trial/build.py` and `score.py` are written
+    and the work directories exist; what is missing is a benchmark worth scoring against.
+
+    What *is* sound on those schemas is coverage, because a gold query that cannot reproduce
+    its recorded answer still names the right tables: the annotation problem does not reach
+    this measurement. `abstraction_recall.py` walks the ladder and asks, per question, whether
+    every table the gold touches is still present.
+
+    | | level 1 | **level 2** | level 3 | level 4 |
+    |---|---|---|---|---|
+    | BIRD, 500 questions | 100% | **100%** | 83% | 61% |
+    | Spider 2.0, 24 questions | 87% | **87%** | 45% | 25% |
+    | fact types shown (BIRD) | 792 | **167** | 61 | 39 |
+    | fact types shown (Spider) | 1624 | **436** | 148 | 120 |
+
+    **Level 2 loses nothing.** Not on BIRD, where it keeps every gold table on all 500
+    questions at a 4.7x compression, and not on the large schemas, where it scores exactly what
+    the *whole model* scores -- the three Spider misses are tables the reverse engineer never
+    derived, not tables the abstraction dropped. The ladder only becomes lossy at level 3.
+
+    So the failure in finding 69 is not about missing content, and the size objection does not
+    survive either: a summary that keeps every needed table on a 341-fact-type schema is not
+    failing for want of room. It is about what the flat form *says*. Counted over the eleven
+    BIRD models, the flat verbalisation is 1,059 sentences of which **82% are uniqueness --
+    "each X has at most one Y"** -- and 17% mandatory. The summary carries optionality (the
+    `?` marks) and drops functionality entirely.
+
+    That makes the hypothesis concrete and cheap to test: a SQL writer reads join cardinality
+    off those 867 sentences, and nothing else in the prompt says whether a join is one-to-many.
+    Two arms would settle it -- a summary that marks the functional side, and a flat
+    verbalisation with the uniqueness sentences removed. Neither is run; the second is the
+    better one, because it can only lose points.
