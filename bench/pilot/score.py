@@ -42,7 +42,7 @@ ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
         # to the summary
         "modelled_nouniq", "modelled_abstract_card",
         # finding 74's last shot at the ceiling: the method and the stronger writer together
-        "conquer_dc_v2", "conquer_dc_opus"]
+        "conquer_dc_v2", "conquer_dc_opus", "conquer_dc_old"]
 SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
 
 

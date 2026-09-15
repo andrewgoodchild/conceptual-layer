@@ -93,8 +93,16 @@ fails. So three more writers, same hundred questions, differing only in strategy
 | the same prompt, three times | 71, 68, 68 | 1.71, 1.71, 1.60 |
 
 Every strategy arm beats every same-prompt arm, and the weakest beats the base by four. Two of
-them spend no more attempts than the base did, so it is method and not iteration. The best of
-them matches a *stronger model* on the same questions.
+them spend no more attempts than the base did, so it is method and not iteration.
+
+**A later round undercut the size of this.** Re-running the divide-and-conquer arm twice more —
+once with the byte-identical frozen primer, to rule that out — gave **64 and 62 against the
+recorded 77**, with the compiler, the scorer and the primer each separately exonerated. The
+arm's honest range is 62 to 77, so "worth six points" is not established: what survives is that
+the strategy arms beat the base *within the session they were run in*, which is the only
+comparison that holds. The ±3 noise band on this page was measured on the base arm at 1.7
+attempts per question; an arm that averages 2.7 and explores far more has roughly five times
+that spread.
 
 **But the mechanism the claim rests on is not there.** Diverse strategies are supposed to make
 complementary mistakes for a selector to exploit. These agree *more* than the same-prompt trio

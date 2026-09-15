@@ -87,6 +87,10 @@ ARMS = {
     # comparison needs: the primer was rewritten this morning, so without it the Opus arm
     # would differ from `conquer_dc` (77) in two things at once.
     "conquer_dc_v2":   {"materials": ["schema", "primer"], "strategy": "strategy-dc.md"},
+    # finding 75: dc_v2 scored 62 where dc scored 77, and the two differ in the primer AND in
+    # the compiler (both changed on 15 Sep). This is dc again with the FROZEN primer -- the
+    # exact text conquer_dc was given -- under today's compiler, which separates the two.
+    "conquer_dc_old":  {"materials": ["schema", "primer_frozen"], "strategy": "strategy-dc.md"},
     "conquer_dc_opus": {"materials": ["schema", "primer"], "strategy": "strategy-dc.md"},
     "modelled_nouniq": ["ddl", "forml_nouniq"],              # flat, cardinality removed
     "modelled_abstract_card": ["ddl", "forml_abstract_card"],  # summary, cardinality added
@@ -175,6 +179,10 @@ def main(argv=None):
                     shutil.copy(os.path.join(MAT, spec["strategy"]),
                                 os.path.join(d, "how-to-work.md"))
                 for w in wants:
+                    if w == "primer_frozen":
+                        shutil.copy(os.path.join(MAT, "conquer-primer-frozen.md"),
+                                    os.path.join(d, "conquer-primer.md"))
+                        continue
                     if w in ("forml_abstract_card", "forml_nouniq"):
                         sys.path.insert(0, os.path.join(ROOT, "core"))
                         mpath = os.path.join(ROOT, "bench/models/%s.ccm.json" % db)

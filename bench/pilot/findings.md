@@ -1379,8 +1379,60 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     The confirmation is one arm: `conquer_dc` again with the **old** primer under today's
     compiler. If it returns to 77 the primer did it; if it lands near 62 the compiler did.
     Until that runs, the shipped primer must be treated as a regression — and the general
-    lesson is the one this project keeps relearning and I keep having to be taught: **a change
-    that improves a text by inspection is not an improvement until it is measured.** Finding 73
-    said the *model's* English barely matters whatever it says; I generalised that to the
-    primer, which is a different document doing a different job, and shipped an unmeasured
-    rewrite of the single most load-bearing prompt in the system.
+    lesson is the one this project keeps relearning: **a change that improves a text by
+    inspection is not an improvement until it is measured.**
+
+    **Retracted the same day by finding 76 — the primer was not the cause.** The accusation
+    above is left standing as written because the reasoning that produced it is the point: a
+    15-point gap, a plausible culprit changed that morning, and a confound named but weighted
+    too lightly. The control exonerated the primer and indicted something worse.
+
+
+76. **The arm does not reproduce: 77, 64, 62. Cross-session numbers are not comparable.**
+    Finding 75 blamed the primer rewrite for a 15-point drop. The confirming arm ran
+    `conquer_dc` again with the **frozen primer** — the byte-identical text the original arm
+    read, md5-checked — under today's compiler.
+
+    | arm | primer | compiler | writer | of 100 |
+    |---|---|---|---|---|
+    | `conquer_dc` (14 Sep) | frozen | 14 Sep | Sonnet | **77** |
+    | `conquer_dc_old` (15 Sep) | **frozen** | 15 Sep | Sonnet | **64** |
+    | `conquer_dc_v2` (15 Sep) | new | 15 Sep | Sonnet | **62** |
+    | `conquer_dc_opus` (15 Sep) | new | 15 Sep | **Opus** | **77** |
+
+    **The primer is exonerated.** `conquer_dc_old` 64 against `conquer_dc_v2` 62 is 8 lost and
+    6 won — a wash. The drop happens with the old text too.
+
+    **The compiler is exonerated.** All ten questions `conquer_dc` won and both of today's arms
+    lost recompile against today's compiler without error, and `corpus.py` already showed the
+    SQL byte-identical.
+
+    **The scorer is exonerated.** `conquer_dc` re-scored today gives **exactly 77 with zero
+    outcome changes**.
+
+    So the same arm, re-run twice, produced 64 and 62 against a recorded 77. What is left is
+    the launching prompt — mine, rewritten for this session, against the original which cannot
+    be recovered — and plain run-to-run variance, and **this round cannot separate them**. The
+    honest range for that arm is 62 to 77.
+
+    Three things follow, and they cost more than the primer would have:
+
+    - **Finding 68's +6 does not reproduce.** "Divide and conquer is worth six points, the
+      largest lever measured" rests on a single run of an arm that scores anywhere in a
+      15-point band. The strategy arms may still beat the base — they were run in the same
+      session under one prompt, which is the comparison that holds — but the *size* is not
+      established and 77 is not a number to quote.
+    - **The ±3 noise band does not apply to agentic arms.** It was measured on three runs of
+      the base `conquer` arm at 1.7 attempts per question. This arm averages 2.7 attempts and
+      does far more exploring; its spread is five times as wide. Every claim of "outside the
+      noise band" made about a strategy arm needs that caveat.
+    - **Within a session, arms are comparable; across sessions they are not.** Today's arms
+      agree with each other: Sonnet 62-64, Opus 77, identical everything else — **a 13-point
+      model effect with the method held constant**, where the cross-session comparison had
+      recorded +5. Neither number is wrong; they are answers to different questions asked on
+      different days.
+
+    The repair is to the claims, not the code. Nothing is reverted: the primer stays (it is
+    under test and fixes four real defects), the compiler fixes stay (they are regression-tested
+    and moved no recorded query). What changes is that every cross-session figure in this file
+    is now a within-session comparison plus a date.
