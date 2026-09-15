@@ -427,6 +427,34 @@ That is a genuine, verifiable gap in the Bloesch/Halpin line, and the
 and asked which of many databases could answer it — a question ConQuer
 itself never posed.
 
+Worth being specific, because "exists only in this thesis" reads as
+*unbuilt* and it is not (`../thesis-revisit/thesis-1998-reference.md`).
+The user poses a query **in ConQuer notation** against an enterprise
+model — a coarse global schema of 10 to 400 strategically important
+concepts. Chapter 5 translates that ConQuer query into a conceptual
+schema, then *approximates* it against each component database's
+**resource model** using description-logic subsumption, disjointness and
+type-relatedness, **ranks** the databases by a relevance function in
+[0,1], and — where a mapping exists — translates the query down to the
+chosen database. A ~500-line SICStus Prolog prototype implements the
+catalogue and the search.
+
+Two constructs answer exactly the questions a single-model compiler
+cannot. A **bridging model** describes a *partial* integration across two
+or more component databases and carries a **bridge quality** in [0,1] —
+BM-1 in the thesis joins two databases on a customer number that matches
+about 80% of the time, and says so as `0.8` rather than pretending the
+join is clean. A **resource ranking model** is a query fragment plus a
+weighted partial order over resources, which applies to any query it
+subsumes: it encodes "when the question is about accounts, prefer RM-1
+(1.0) over RM-4 (0.8)" for the case where several databases hold
+overlapping information in different shapes.
+
+So the design answer to "what if two databases overlap, and disagree
+about how to represent it" already exists in this lineage, and it is
+neither "integrate perfectly" nor "give up": it is *graded* coverage —
+rank the sources, quantify how well the bridge holds, and tell the user.
+
 
 ## 4. How each generation handled a fact that might not be there
 

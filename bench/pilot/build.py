@@ -81,6 +81,13 @@ ARMS = {
     # summary lacks is what it is *made of* -- 82% of its sentences are "each X has at most
     # one Y". These two arms test that from both sides, under the same prompt as direct_v2
     # (68), modelled_full_v2 (70) and modelled_abstract (68).
+    # 15 Sep, finding 74: with the ceiling near 86 and the best arm at 77, the only untried
+    # combination of two measured winners is the divide-and-conquer method (+6, Sonnet) under
+    # a stronger writer (+5, Opus with the plain prompt). `conquer_dc_v2` is the control the
+    # comparison needs: the primer was rewritten this morning, so without it the Opus arm
+    # would differ from `conquer_dc` (77) in two things at once.
+    "conquer_dc_v2":   {"materials": ["schema", "primer"], "strategy": "strategy-dc.md"},
+    "conquer_dc_opus": {"materials": ["schema", "primer"], "strategy": "strategy-dc.md"},
     "modelled_nouniq": ["ddl", "forml_nouniq"],              # flat, cardinality removed
     "modelled_abstract_card": ["ddl", "forml_abstract_card"],  # summary, cardinality added
     "conquer_abstract": ["schema", "primer", "forml_abstract"],
