@@ -171,6 +171,9 @@ class Aggregate:
     path: object
     distinct: bool = False
     group_by: List[str] = field(default_factory=list)
+    # `WITHIN d` is `GROUPED BY d` without the collapse: the same partition, reported beside
+    # every row rather than instead of them. conquer-2026 §11.
+    windowed: bool = False
     over: Optional[str] = None      # B.2's `<variable> IN`: which attribute is aggregated
     # Only `THE LIST OF` can carry these: it is the one group function whose result is a bag,
     # and a bag is the only result an order or a cut means anything to. Parsed straight after
@@ -371,7 +374,7 @@ PHRASES = sorted(
     set(FR_SET) | set(SET_OP) | set(SET_CMP) | set(VALUE_CMP) | set(AGGREGATES) | set(LOGIC)
     | set(UNLOWERED)
     | {"LIST", "FROM", "WHERE", "NOT", "SOME", "DISTINCT", "ONLY", "ORDERED WITH", "ORDERED",
-       "ASCENDING", "DESCENDING", "GROUPED BY", "EACH", "AS", "VIA", "OPTIONALLY",
+       "ASCENDING", "DESCENDING", "GROUPED BY", "WITHIN", "EACH", "AS", "VIA", "OPTIONALLY",
        "THE FIRST", "THE TOP", "AFTER", "THEN", "ELSE", "PER", "DEFINE",
        "THE", "A", "AN", "AND"},
     key=lambda p: (-len(p.split()), -len(p)))
@@ -1102,8 +1105,10 @@ class Parser:
                 if limit is not None and limit.per is not None:
                     raise ParseError("PER inside THE LIST OF: the gathered bag is already "
                                      "one per row of the query around it")
-            group = []
-            if self.try_phrase("GROUPED BY"):
+            group, windowed = [], False
+            if self.at_phrase("WITHIN"):
+                windowed = True
+            if self.try_phrase("GROUPED BY", "WITHIN"):
                 while True:
                     t, nxt = self.peek(), self.peek(1)
                     if t is None:
@@ -1122,7 +1127,11 @@ class Parser:
                         self.i += 1
                         continue
                     break
-            return Aggregate(func, inner, distinct, group, over, ordering, limit)
+            if windowed and not group:
+                raise ParseError("WITHIN needs the partition it is within -- "
+                                 "`THE COUNT OF e WITHIN d`. For a whole-query total, "
+                                 "leave it off entirely")
+            return Aggregate(func, inner, distinct, group, windowed, over, ordering, limit)
 
         parts = [ImplicitHead() if self._at_verb() and not self._starts_descriptor()
                  else self.parse_atom()]

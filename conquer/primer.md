@@ -202,7 +202,20 @@ continue from the last thing, keep stepping: `has Department has DepartmentCode 
 second, uncorrelated range, so every group gets the same total. Bind the head (`Employee e`)
 and aggregate over `e`.
 
-**21 — whole-query scalars sit side by side with no FROM at all**, and each may be an
+**21 — `WITHIN` is `GROUPED BY` without the collapse**: the same partition, reported beside
+every row instead of instead of them. This is how you compare a row with its own group.
+```conquer
+LIST n, d, c FROM Employee e has EmployeeName n AND ALSO has Department has DepartmentCode d
+   AND ALSO THE COUNT OF e WITHIN d AS c
+-- 6 rows
+```
+```conquer
+LIST n FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d
+   AND ALSO has EmployeeSalary s AND ALSO THE AVERAGE s WITHIN d AS a WHERE s > a
+-- 2 rows
+```
+
+**22 — whole-query scalars sit side by side with no FROM at all**, and each may be an
 expression. This is how "the difference between A and B, and between B and C" fits in one row.
 ```conquer
 LIST THE COUNT OF Employee, THE AVERAGE EmployeeSalary

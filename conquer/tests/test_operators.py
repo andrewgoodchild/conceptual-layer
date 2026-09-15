@@ -999,6 +999,33 @@ CASES = [
   "AND ALSO THE COUNT OF e GROUPED BY d AS c",
   same_as("SELECT d.dept_code, COUNT(*) FROM employee e JOIN department d "
           "ON e.dept_code = d.dept_code WHERE d.dept_code <> 'HR' GROUP BY d.dept_code")),
+ # -- conquer-2026 §11: WITHIN, the partition without the collapse -------------------------
+ # A third of Spider 2.0's local gold queries need a window function and ConQuer had none.
+ # `GROUPED BY` already partitions; it just also collapses. `WITHIN` is the same partition
+ # reported beside every row, which is what SQL spells OVER (PARTITION BY ...).
+ ("2026  WITHIN keeps every row and carries its group's figure",
+  "LIST n, d, c FROM Employee e has EmployeeName n AND ALSO has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e WITHIN d AS c",
+  same_as("SELECT e.emp_name, e.dept_code, COUNT(*) OVER (PARTITION BY e.dept_code) "
+          "FROM employee e")),
+ ("2026  where GROUPED BY returns one row per group",
+  "LIST d, c FROM Employee e has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF e GROUPED BY d AS c",
+  same_as("SELECT dept_code, COUNT(*) FROM employee GROUP BY dept_code")),
+ ("2026  a WITHIN value can be compared: the top of each group",
+  "LIST n, d FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d "
+  "AND ALSO has EmployeeSalary s AND ALSO THE MAXIMUM s WITHIN d AS m WHERE s = m",
+  same_as("SELECT e.emp_name, e.dept_code FROM employee e WHERE e.salary = "
+          "(SELECT MAX(x.salary) FROM employee x WHERE x.dept_code = e.dept_code)")),
+ ("2026  and compared the other way: above your group's average",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d "
+  "AND ALSO has EmployeeSalary s AND ALSO THE AVERAGE s WITHIN d AS a WHERE s > a",
+  same_as("SELECT e.emp_name FROM employee e WHERE e.salary > "
+          "(SELECT AVG(x.salary) FROM employee x WHERE x.dept_code = e.dept_code)")),
+ ("2026  WITHIN without a partition is refused, and says what to write instead",
+  "LIST n FROM Employee has EmployeeName n AND ALSO THE COUNT OF Employee WITHIN",
+  refuses("WITHIN needs the partition")),
+
  ("which is the same answer as writing the WHERE at the end",
   "LIST d, c FROM Employee e has Department has DepartmentCode d "
   "AND ALSO THE COUNT OF e GROUPED BY d AS c WHERE d <> 'HR'",

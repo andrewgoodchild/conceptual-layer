@@ -30,6 +30,7 @@ Where the rules map:
     §8.7  sub-expressions        a step off the line of the path is a filter `[ ... ]`
     §8.9  selection              WHERE
     §8.10 group functions        THE COUNT OF ... GROUPED BY ... ([V29]), named with AS;
+                                 WITHIN for the uncollapsed form (conquer-2026 §11);
                                  an aggregate over a path names what it aggregates only when
                                  that is not the path's last node (`THE SUM OF s IN ...`)
     §8.11 gathering              an outer-joined step is OPTIONALLY -- the normalised form of
@@ -740,7 +741,12 @@ class Normaliser:
         arg = over if over is not None else self.value(block, calc["arguments"][0])
         keys = ", ".join(self.ensure_name(block, c) if isinstance(c, str)
                          else self.value(block, c) for c in agg.get("context", []))
-        return "%s %s GROUPED BY %s AS %s" % (word, arg, keys, self.calc_name(block, calc["id"]))
+        # `WITHIN` is the same partition without the collapse, and reading it back as
+        # GROUPED BY changes the answer -- the round-trip test caught exactly that, comparing
+        # 6 rows against 3.
+        joiner = "WITHIN" if agg.get("window") else "GROUPED BY"
+        return "%s %s %s %s AS %s" % (word, arg, joiner, keys,
+                                      self.calc_name(block, calc["id"]))
 
     # the parser's own precedence for the connectives, so a condition is bracketed only
     # where it has to be and `WHERE a AND b` is the same text however it was lowered

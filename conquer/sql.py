@@ -317,6 +317,16 @@ class Context:
         self.froms: List[str] = []
         self.joins: List[Tuple[str, str, str]] = []      # (kind, table AS alias, condition)
         self.where: List[str] = []
+        # `WITHIN` conditions cannot sit in WHERE -- SQL evaluates windows after it -- so they
+        # are deferred to a query wrapped around this one, exactly as `THE FIRST n PER` does.
+        self.window_calcs: Dict[str, str] = {}      # calc id -> the alias it is selected as
+        self.window_where: List[str] = []
+        self.p_window: list = []
+        # While a deferred condition is being rendered, every ordinary value in it is selected
+        # by the inner query under an alias too: the wrapping query cannot see inner columns,
+        # only what the subquery returns. None when not deferring.
+        self._defer: Dict[str, str] = {}            # inner expression -> the alias it is given
+        self._deferring = False                     # true only while one is being rendered
         # Parameters are bound in the order their placeholders appear in the text, and the
         # text is assembled out of order -- the SELECT list is rendered after the WHERE it
         # follows, HAVING after both. Keeping one list per clause and concatenating in clause
@@ -418,6 +428,21 @@ class Context:
             # reports: a bare column in HAVING is evaluated against an arbitrary row of each
             # group, so the query returns confidently wrong rows.
             for part in self._conjuncts(cond):
+                if self._names_window(part):
+                    # Rendered against the *alias*, because in the wrapping query the inner
+                    # columns the window was computed from are no longer in scope.
+                    saved = {cid: self.calc_sql[cid] for cid in self.window_calcs
+                             if cid in self.calc_sql}
+                    for cid, alias in self.window_calcs.items():
+                        self.calc_sql[cid] = (alias, [])
+                    self._deferring = True
+                    try:
+                        with self.binding(self.p_window):
+                            self.window_where.append(self.condition(part))
+                    finally:
+                        self._deferring = False
+                    self.calc_sql.update(saved)
+                    continue
                 grouped = self._names_grouped(part)
                 with self.binding(self.p_having if grouped else self.p_where):
                     text = self.condition(part)
@@ -665,7 +690,11 @@ class Context:
             anchor = self.anchors.get(v["node"])
             if anchor is None:
                 raise SqlError("node %s has no anchor" % v["node"])
-            return anchor.scalar()
+            ref = anchor.scalar()
+            if self._deferring:
+                # exported by the inner query so the wrapping one can compare against it
+                return self._defer.setdefault(ref, '"__c%d"' % len(self._defer))
+            return ref
         if v["kind"] == "constant":
             self._sink.append(_coerce(v))
             return "?"
@@ -701,6 +730,27 @@ class Context:
                 out.extend(Context._conjuncts(operand))
             return out
         return [cond]
+
+    def _names_window(self, cond) -> bool:
+        """Does this condition mention a `WITHIN` aggregate? Those are computed after WHERE,
+        so the condition belongs to a query wrapped around this one."""
+        if not self.window_calcs:
+            return False
+        found = []
+
+        def walk(node):
+            if isinstance(node, dict):
+                if node.get("kind") == "calculation" \
+                        and node.get("calculation") in self.window_calcs:
+                    found.append(True)
+                for v in node.values():
+                    walk(v)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v)
+
+        walk(cond)
+        return bool(found)
 
     def _names_grouped(self, cond) -> bool:
         """Does this condition mention an aggregate grouped in the enclosing block?"""
@@ -829,6 +879,29 @@ class Context:
                 raise SqlError("a distinct count needs a single column, but this instance is "
                                "identified by several; count one of its roles instead")
             text = "%s(%s%s)" % (fn, "DISTINCT " if agg.get("distinct") else "", src)
+            if agg.get("window"):
+                # `WITHIN d` -- the partition without the collapse. Every row keeps its own
+                # identity and carries the group's figure beside it, which GROUP BY cannot do
+                # because it returns one row per group. The partition keys are rendered into
+                # the same clause as the aggregate, so their parameters bind with it.
+                partition = []
+                with self.binding(own_agg):
+                    for key in agg.get("context") or []:
+                        if isinstance(key, dict):
+                            partition.append(self.value(key))
+                            continue
+                        anchor = self.anchors.get(key)
+                        if anchor is not None:
+                            partition.extend(anchor.refs())
+                if not partition:
+                    raise SqlError("WITHIN needs a partition this query binds")
+                text = "%s OVER (PARTITION BY %s)" % (text, ", ".join(partition))
+                self.calc_sql[calc["id"]] = (text, own_agg)
+                self.window_calcs[calc["id"]] = '"__w%d"' % len(self.window_calcs)
+                node = calc.get("_result")
+                if node:
+                    self.anchors[node] = _ScalarAnchor(self, calc["id"])
+                return
             self.calc_sql[calc["id"]] = (text, own_agg)
             self.grouped_calcs.add(calc["id"])
             for key in agg.get("context") or []:
@@ -966,6 +1039,13 @@ class Context:
         for ctx in [self] + self.em._contexts[::-1]:
             if cid in ctx.calc_sql:
                 sql, params = ctx.calc_sql[cid]
+                if self._deferring and cid not in self.window_calcs:
+                    # A `WITHIN` condition may compare against an ordinary computed value --
+                    # `THE COUNT OF r GROUPED BY ... AS c ... THE MAXIMUM c WITHIN st AS mx
+                    # WHERE c = mx`. That value is computed inside, so the wrapping query has
+                    # to read it under an alias like any other inner column.
+                    self._sink.extend(params)
+                    return self._defer.setdefault(sql, '"__c%d"' % len(self._defer))
                 self._sink.extend(params)
                 return sql
         raise SqlError("this query names a computed value that is not in scope where it is "
@@ -1078,6 +1158,24 @@ class Context:
         # the query does not list is legal -- see [P57], which sorts on the path head.
         ordering = block.get("_ordering") or []
         limit = block.get("_limit")
+        if self.window_where:
+            # The `WITHIN` values this query filters on are selected alongside the answer and
+            # the filter applied outside, which is the only order SQL allows: WHERE runs before
+            # a window function exists. Same wrap as `THE FIRST n PER` below.
+            extra = []
+            for cid, alias in self.window_calcs.items():
+                text, params = self.calc_sql.get(cid, ("", []))
+                if text:
+                    extra.append("%s AS %s" % (text, alias))
+                    self.p_select.extend(params)
+            extra += ["%s AS %s" % (ref, alias) for ref, alias in self._defer.items()]
+            if extra:
+                sql = sql.replace(" FROM ", ", %s FROM " % ", ".join(extra), 1) \
+                    if " FROM " in sql else sql + ", " + ", ".join(extra)
+            names = ", ".join(_quote_ident(p["name"]) for p in block.get("projections", []))
+            sql = "SELECT %s FROM (%s) WHERE %s" % (names or "*", sql,
+                                                    " AND ".join(self.window_where))
+            self.p_where.extend(self.p_window)
         if limit is not None and limit.get("per") is not None and not agg:
             # conquer-2026.md §8: the first n WITHIN each group. The query becomes a derived
             # table carrying a row number per partition, and the outer query keeps the rows

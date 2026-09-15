@@ -1436,3 +1436,47 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     under test and fixes four real defects), the compiler fixes stay (they are regression-tested
     and moved no recorded query). What changes is that every cross-session figure in this file
     is now a within-session comparison plus a date.
+
+77. **`WITHIN`: the partition without the collapse. A window function, in one keyword.**
+    A third of Spider 2.0's local gold queries use a window function and ConQuer had none
+    (finding on the spider2 profile: 8 of 24, and 7 of those 8 need only a partitioned rank or
+    aggregate — one needs `LAG`). The gap turned out to be one distinction, not a feature.
+
+    ConQuer already partitions. `GROUPED BY` does it and then *collapses*:
+
+        THE COUNT OF e GROUPED BY d AS c     one row per d
+        THE COUNT OF e WITHIN   d AS c       every row, carrying its group's figure
+
+    That is exactly `OVER (PARTITION BY ...)` against `GROUP BY`, and it is the distinction a
+    conceptual language should be able to make in English rather than in join syntax: *per
+    group, instead of* against *per group, alongside*.
+
+    The emitter already produced window SQL — `THE FIRST n PER` compiles to
+    `ROW_NUMBER() OVER (PARTITION BY ...)` wrapped in a derived table — so the partitioning,
+    the window ORDER BY and the wrap all existed. What was added:
+
+    - `WITHIN` in the parser, reusing the `GROUPED BY` parse path, refusing an empty partition;
+    - `aggregation.window` on the calculation in the lowering;
+    - `OVER (PARTITION BY ...)` instead of `GROUP BY` in the emitter;
+    - **the wrap, generalised.** SQL evaluates windows after `WHERE`, so a query that *filters*
+      on a `WITHIN` value has to be wrapped — and the wrapping query cannot see inner columns,
+      only what the subquery returns. Every value a deferred condition names is now exported
+      under an alias, whether it is a column or another computed value. That last part is what
+      makes `WHERE c = mx` work when `c` is itself a grouped aggregate.
+
+    **Measured on Spider 2.0.** `local199` — "the year and month with the highest rental orders
+    for each store" — is a grouped count with a window over it, and it now scores **1 under
+    Spider 2.0's own evaluator**. The trial goes from 5 of 6 to **6 of 7**.
+
+    Two honest notes on the rest. `local309` still fails and always will: `calibrate.py` shows
+    its gold cannot reproduce its own recorded answer. And `local019`, whose gold uses
+    `ROW_NUMBER`, is not blocked by the language at all — `WWE`'s model has `MatchWinnerId` as
+    a plain value type with no reading to `Wrestler`, so the join the question needs does not
+    exist. That is the no-declared-foreign-key family again, and it is the reverse engineer's
+    problem, not the query language's.
+
+    `LAG`/`LEAD` are deliberately not implemented. They are about row *adjacency* in an
+    ordering, which has no reading in a fact-type model; adding them would import a relational
+    idea wholesale to buy one question (`local197`).
+
+    1,186 recorded queries recompile byte-identical; the suite is 1,513 assertions.

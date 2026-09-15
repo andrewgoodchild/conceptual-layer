@@ -912,7 +912,11 @@ class Lowering:
                     "arguments": [as_value(it)],
                     "aggregation": {"context": [c if isinstance(c, dict) else as_node(c)
                                                 for c in context],
-                                    "distinct": ast.distinct}}
+                                    "distinct": ast.distinct,
+                                    # `WITHIN` partitions without collapsing: the same keys,
+                                    # reported beside every row. The emitter turns this into
+                                    # OVER (PARTITION BY ...) rather than GROUP BY.
+                                    "window": bool(getattr(ast, "windowed", False))}}
             block["calculations"].append(calc)
             v = {"kind": "calculation", "calculation": calc["id"]}
             self.agg_names[calc["id"]] = ast.func

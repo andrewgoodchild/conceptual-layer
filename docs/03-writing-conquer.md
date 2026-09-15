@@ -135,6 +135,20 @@ its group key:
 cq "LIST d, c FROM Employee e has Department has DepartmentName d AND ALSO THE COUNT OF e GROUPED BY d AS c"
 cq "LIST d, t FROM Employee [has EmployeeSalary s] has Department has DepartmentName d AND ALSO THE SUM OF s GROUPED BY d AS t"
 ```
+
+`GROUPED BY` **collapses**: one row per group. When you want the group's figure *beside* each
+row rather than instead of them — to compare a row with its own group — say `WITHIN`:
+
+```sh
+cq "LIST n, d, c FROM Employee e has EmployeeName n AND ALSO has Department has DepartmentCode d AND ALSO THE COUNT OF e WITHIN d AS c"
+cq "LIST n FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d AND ALSO has EmployeeSalary s AND ALSO THE AVERAGE s WITHIN d AS a WHERE s > a"
+```
+
+The second reads "everyone paid above their own department's average", and it is the same
+question the correlated `!d` form in example 14 asks — `WITHIN` is the one that scales, because
+it computes every group's figure once instead of once per row. In SQL this is
+`OVER (PARTITION BY …)`; the compiler wraps the query itself when you filter on the result,
+since SQL evaluates windows after `WHERE`.
 ```
 d            t
 -----------  ------
