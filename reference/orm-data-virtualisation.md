@@ -1,5 +1,11 @@
 # An ORM data virtualisation layer over many databases
 
+**Superseded by `reference/consolidated-plan.md` (16 Sep)**, which merges this with the 2026
+restatement of the 1998 thesis. What survives from here and is not repeated there: the taxonomy
+of how virtualization layers work, the homonym evidence against name-matching, and the argument
+for graded coverage over exactness. What changed: execution is DuckDB with sources attached, and
+the resource model is generated rather than hand-written.
+
 Design note, 15 September 2026. Nothing here is built. It is written down because the question
 keeps arriving — "how would you query 300 databases through one conceptual model?" — and
 because the answer is largely *already settled* in this lineage and worth not re-deriving.
