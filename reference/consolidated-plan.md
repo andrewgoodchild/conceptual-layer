@@ -47,16 +47,30 @@ The 2026 plan's resource model is a **Malloy** model, drafted by a language mode
 and samples, validated by execution. `conquer-core` has its own model format (CCM) and its own
 query language, and compiles straight to SQL.
 
-The plan's argument against writing a compiler is sound and should be honoured: semantic-model
-compilers exist, and Malloy in particular computes **aggregates across join fan-out
-symmetrically**, so a count over a one-to-many join does not inflate. That is precisely the bug
-class this compiler's benchmark writers keep hitting — "counting counts the END of the path",
-the `DISTINCT COUNT` fan-out traps, finding 30's cross product.
+The plan argues from **feature class**: semantic-model compilers exist, Malloy computes
+aggregates across join fan-out symmetrically, and it expresses a strictly larger class than
+ConQuer-II as published. Two of those three have weakened, and the decision should not rest on
+them.
 
-But the plan's coverage comparison is against *ConQuer-II as published*, which is not what
-exists here: BIRD coverage went 45% → 79%, and `WITHIN` (finding 77) closed the window-function
-gap. The gap is narrower than the plan assumes. That does not overturn the decision — it
-changes what the decision is *about*.
+- **Coverage.** The comparison is against ConQuer-II *as published*, which is not what exists
+  here: BIRD coverage went 45% → 79%, and `WITHIN` (finding 77) closed the window-function gap.
+- **Fan-out.** This compiler computes it now rather than refusing (finding 79), and by an
+  *exact* method — deduplicate on what determines the value — where Malloy's symmetric
+  aggregate encodes the primary key into a number's high bits and has precision limits. But
+  only for **ungrouped value aggregates**. Malloy computes the grouped case too, and a measure
+  beside its dimensions is the common shape, so Malloy is still ahead where it matters most.
+- **And a question the other way.** Deduplicating a `COUNT` scored **net −1** over the recorded
+  corpus (finding 79): `card_games` q416's evidence wants the joined rows, so the fan-out is the
+  author's intent. If Malloy deduplicates counts automatically it makes that same choice
+  silently. **Unverified — it needs checking against a running Malloy**, and it is the one
+  technical question that could genuinely reverse this section.
+
+**The argument that survives is not coverage, it is maintenance surface.** In a single week this
+compiler yielded four defects found by benchmark writers rather than tests (finding 70), a silent
+9,300,000 on the fixture the whole suite runs against (78), and a refusal whose advice failed
+when followed (80). Each is the ordinary cost of owning a compiler — and both projects measured
+the *language* at zero for answering accuracy, so that cost buys nothing measurable. Rent the
+compiler; own the model. That reasoning does not depend on which language expresses more.
 
 ## 3. The idea the merge creates
 
@@ -111,6 +125,12 @@ happens next.
 1. **CCM → Malloy generator**, with `join_one`/`join_many` from inferred uniqueness, and
    validation by execution (compiles, non-empty, key holds, match rate measured). This is the
    plan's step 2 done deterministically, and it is the single highest-value piece of the merge.
+   **Its first test is the fan trap**, because that is the bet stated and not yet checked:
+   generate a Malloy model from `company.ccm.json`, run the three traps in
+   `conquer/tests/test_fanout.py` through it, and compare with the compiler's answers —
+   3,600,000, 1,200,000 and 720,500. That settles three things at once: whether inferred
+   uniqueness really gives Malloy the cardinality it needs, whether Malloy handles the grouped
+   case we refuse, and what it does with a fanned `COUNT`.
 2. **`source` on mapping tables + registry + per-source binding check**, refusing cross-source
    queries loudly until step 4. Improves single-source behaviour immediately.
 3. **The decision experiment** (plan step 1) unchanged: coverage and approximation under
