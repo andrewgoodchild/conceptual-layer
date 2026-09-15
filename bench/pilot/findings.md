@@ -1527,7 +1527,50 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
       joining and then aggregating.
     - **ConQuer** refuses, and offers `[...]` — the semijoin that matches without multiplying.
 
-    Ours is the only one of the four that declines rather than computes. That is defensible for
-    a language whose selling point is refusals, and it is also why the consolidated plan
-    (`reference/consolidated-plan.md`) hands execution to Malloy and keeps this compiler's
-    inferred uniqueness constraints as the thing that makes Malloy's cardinality right.
+    Ours was the only one of the four that declined rather than computed. **Superseded the same
+    day by finding 79: it computes now.** The refusal was inertia — the existing code refused, so
+    the fix extended a refusal — and the question "why can't we find a solve?" was the right one.
+
+
+79. **Compute it, don't refuse it — where the question has one answer.**
+    Finding 78 caught the fanned-out `SUM` and refused it. That was the wrong instinct, and
+    extending a refusal because the existing code refused is not a reason.
+
+    Malloy uses *symmetric aggregates* — encode the primary key into the high bits of a number,
+    `SUM(DISTINCT ...)`, subtract the key's contribution — because Looker had to emit one flat
+    statement. It works, with precision limits. **We own the whole statement**, and we already
+    wrap queries in derived tables twice (`THE FIRST n PER`, and `WITHIN` in finding 77). So the
+    fix is exact and needs no arithmetic trick:
+
+        SELECT SUM("v") FROM (SELECT DISTINCT <determinants>, <value> AS "v" FROM <block>)
+
+    And the neat part: **the check that detects the fan-out already computes what the fix
+    needs.** `keyed` in `check_aggregate_locality` is "what one row of the answer holds fixed" —
+    exactly the determinants to deduplicate on. The refusal became three lines that attach
+    `aggregation.dedupe`, and the emitter projects those keys beside the value, takes DISTINCT,
+    and aggregates outside.
+
+        THE SUM OF b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n
+        9,300,000  ->  3,600,000, the truth
+
+    **Then the same treatment was tried on `COUNT`, and measured, and rejected.** 24 recorded
+    answers would have changed SQL; re-scored against gold:
+
+    | | |
+    |---|---|
+    | was right, stays right | 18 |
+    | was right, becomes **wrong** | 2 |
+    | was wrong, becomes right | 1 |
+    | was wrong, stays wrong | 3 |
+
+    **Net −1.** The two losses are `card_games` q416, where the evidence's formula wants the
+    *joined rows* — the fan-out is the author's intent. So counting a fanned head is genuinely
+    ambiguous in a way that summing a fanned value is not, and neither refusing it (20 right
+    rejected for 5 wrong, finding 78) nor deduplicating it (net −1) is an improvement. `DISTINCT`
+    is how an author says which they mean. The final rule:
+
+    - **grouped aggregate over a fan-out** — refused, as before, with the role named
+    - **ungrouped value aggregate over a fan-out** — **computed correctly**, deduplicated
+    - **ungrouped `COUNT` over a fan-out** — left to the author, as before
+
+    1,186 recorded queries: 0 changed. Suite 1,531 assertions.

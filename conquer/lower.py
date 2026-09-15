@@ -1781,7 +1781,13 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
         if not isinstance(agg, dict):
             return
         if value_only and calc["function"].rsplit(".", 1)[-1] == "count":
+            # Counting a fanned head is genuinely ambiguous and we cannot resolve it for the
+            # author. Refusing it rejected 20 right answers for 5 wrong (finding 78);
+            # deduplicating it scored net -1 over the recorded corpus, because `card_games`
+            # q416's evidence wants the joined rows and the fan-out is the intent. `DISTINCT`
+            # is how the author says which they mean. A summed *value* has no such ambiguity.
             return
+
         func = calc["function"].rsplit(".", 1)[-1]
         if func in FANOUT_SAFE or agg.get("distinct"):
             return
@@ -1797,8 +1803,18 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
         keyed, accepted = settled(keyed)
         offender = next((st for st in fanout if st["id"] not in accepted
                          and find(st["to"]) not in keyed), None)
-        if offender is not None:
-            refuse(_fanout_message(lex, func, offender["role"]))
+        if offender is None:
+            return
+        if value_only:
+            # We know the fan-out, and we know what the value is determined by -- `keyed` is
+            # exactly that. So compute it rather than decline: the aggregate ranges over the
+            # DISTINCT (determinants, value) rows, which counts each value once. Malloy has to
+            # do this with symmetric-aggregate arithmetic because Looker emitted one flat
+            # statement; we own the whole statement and can simply deduplicate, which is exact
+            # and has no precision limit.
+            agg["dedupe"] = sorted(keyed)
+            return
+        refuse(_fanout_message(lex, func, offender["role"]))
 
     for calc in block.get("calculations", []):
         agg = calc.get("aggregation")

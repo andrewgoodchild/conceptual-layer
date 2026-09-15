@@ -1004,9 +1004,16 @@ CASES = [
  # sits in the aggregate's own block while the SUM sits on a calculation outside it, so nothing
  # tested one against the other. Each department's budget was returned once per employee --
  # 9,300,000 against a true 3,600,000, silently.
- ("the fan trap is caught in a whole-query aggregate, not only a grouped one",
+ ("a fanned-out sum is computed once per value, not once per fan-out row",
   "THE SUM OF b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n",
-  refuses("computed over rows this query multiplies")),
+  same_as("SELECT SUM(d.budget) FROM department d WHERE EXISTS "
+          "(SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code "
+          "AND e.emp_name IS NOT NULL)")),
+ ("and the average with it",
+  "THE AVERAGE b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n",
+  same_as("SELECT AVG(d.budget) FROM department d WHERE EXISTS "
+          "(SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code "
+          "AND e.emp_name IS NOT NULL)")),
  ("the same sum without the fan-out is fine",
   "THE SUM OF b IN Department has DepartmentBudget b",
   same_as("SELECT SUM(budget) FROM department")),

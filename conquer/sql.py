@@ -978,6 +978,23 @@ class Context:
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
             return
+        if agg.get("dedupe"):
+            # The block repeats the value, and `dedupe` names what determines it. Project
+            # those alongside the value, take DISTINCT rows, and aggregate outside: each value
+            # is then added exactly once. (lower.check_aggregate_locality, finding 79.)
+            here = {n["id"] for n in inner.get("nodes", [])}
+            keys = [{"id": "k%d" % i, "name": "__k%d" % i,
+                     "source": {"kind": "node", "node": nid}}
+                    for i, nid in enumerate(agg["dedupe"]) if nid in here]
+            sub["projections"] = keys + [{"id": "p", "name": "v", "source": arg}]
+            sub["distinct"] = True
+            dsql, dparams = self.em.emit(sub, self.anchors)
+            over = "%s\"v\"" % ("DISTINCT " if agg.get("distinct") else "")
+            self.calc_sql[calc["id"]] = ("(SELECT %s(%s) FROM (%s))" % (fn, over, dsql), dparams)
+            node = calc.get("_result")
+            if node:
+                self.anchors[node] = _ScalarAnchor(self, calc["id"])
+            return
         sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
         sub["_aggregate"] = (fn, agg.get("distinct", False))
         flat = self.em.emit_decorrelated(sub, self.anchors)
