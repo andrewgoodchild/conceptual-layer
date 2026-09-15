@@ -1297,3 +1297,42 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     three-point noise, and no single pairwise difference here is individually significant. The
     refutation is the solid part -- it rests on a *predicted direction* coming out backwards,
     which does not need significance to be informative.
+
+74. **The remaining headroom on BIRD mini-dev is mostly annotation, not capability.**
+    Eighteen of the hundred questions have never been answered correctly by any of the 24
+    writer arms. That number has been quoted all along as "mostly the gold's reading of an
+    ambiguous question", which was an assumption, not a measurement. Measured:
+
+    **14 of the 18 have a clear cross-arm consensus that the gold rejects** -- a majority of
+    the eleven independent SQL arms, written from different materials under different prompts,
+    producing the *same* answer, which the gold marks wrong. On four of them the agreement is
+    11 of 11. Independent writers converging is weak evidence on its own; converging against
+    the gold, on questions no system has ever passed, is not.
+
+    Four inspected by hand:
+
+    - **toxicology q234** ("how many bonds involve atom 12 of molecule TR009"). The gold joins
+      `T2.atom_id = T1.molecule_id` -- an atom id compared with a molecule id -- and returns
+      **1041**. The question's own evidence says `atom_id = 'TR009_12' OR atom_id2 =
+      'TR009_12'`. Eleven of eleven arms return **3**. The gold is broken.
+    - **thrombosis q1256** ("how many patients..."). The gold counts `COUNT(T1.ID)` over the
+      join to Laboratory, so a patient with several abnormal CRP records counts several times:
+      **208**. Ten of eleven arms return **25**, the number of patients. A fan-out bug in the
+      annotation.
+    - **card_games q352** (percentage of cards in Chinese Simplified). Gold 8.7734, arms
+      8.7728 -- the same calculation over a slightly different denominator, both defensible.
+      Unwinnable without guessing which join the annotator used.
+    - **toxicology q215** ("how many atoms with iodine and with sulfur"). The gold returns two
+      columns (3, 77); every arm returns one number. The question does not say which shape it
+      wants.
+
+    So the ceiling is not 100 and it is not really 82 either. Of the 18 unsolved, about 14 are
+    not winnable by being better at SQL. **The best single arm is 77, the oracle over every arm
+    is 82, and the practical maximum is somewhere near 86.** From 77 that leaves roughly four
+    points of genuine authoring headroom plus whatever selection could recover, and selection
+    has measured +3 available and 0 realised, twice.
+
+    This is the number that should govern what gets tried next, and it retires most of the
+    list. It also means the published leaderboard figure of 82 for this subset is at or above
+    the honest ceiling -- a system scoring 82 here is not 18 points from perfect, it is at the
+    annotation's limit.
