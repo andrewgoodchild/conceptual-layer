@@ -87,6 +87,25 @@ def transpile(model, text, lexicon=None, emitter=None, permissive=False):
     return block, statement, params
 
 
+def unmapped_tables(model, conn):
+    """The mapping's tables that are not in this database.
+
+    Nothing used to check that a model and its `--db` were about the same database. A name that
+    does not exist fails loudly enough, but a *partially* overlapping schema -- the same model
+    against last quarter's extract, or one of two databases that share half their tables --
+    runs and returns wrong rows. A model is bound to one physical schema by construction: the
+    mapping names bare tables and has no notion of a source (see
+    `reference/orm-data-virtualisation.md`), so the binding has to be checked rather than
+    assumed. Derived tables are virtual and are skipped.
+    """
+    here = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
+    if not here:
+        return []                       # an empty database is someone else's problem to report
+    want = [t for t in model.get("mapping", {}).get("tables", []) if not t.get("derived")]
+    return [t["name"] for t in want if t["name"] not in here]
+
+
 def describe(model, question=None):
     """What the schema lets you say. With a question, only the part of it that question is
     about -- `link.py`, which keeps every table the answer needs for 94% of BIRD's questions
@@ -452,6 +471,14 @@ def main(argv=None):
     # half its budget working out why. A query compiler has no business writing to the
     # database it is reading.
     conn = sqlite3.connect("file:%s?mode=ro" % args.db, uri=True) if args.db else None
+    if conn is not None:
+        missing = unmapped_tables(model, conn)
+        if missing:
+            print("this model does not describe this database: %d of its tables are not here "
+                  "(%s%s).\nA model is bound to one physical schema; check --db."
+                  % (len(missing), ", ".join(missing[:4]),
+                     ", ..." if len(missing) > 4 else ""), file=sys.stderr)
+            return 2
     lexicon = parser_mod.Lexicon(model)
     emitter = sql_mod.Emitter(model) if model.get("mapping") else None
     try:

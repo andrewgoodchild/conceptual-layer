@@ -95,6 +95,10 @@ echo
 python3 "$root/core/tests/test_abstract.py"
 
 echo
+python3 "$root/conquer/tests/test_binding.py" \
+        --model "$work/company.ccm.json" --db "$work/company.sqlite"
+
+echo
 python3 "$root/conquer/tests/test_readonly.py" \
         --model "$work/company.ccm.json" --db "$work/company.sqlite"
 
