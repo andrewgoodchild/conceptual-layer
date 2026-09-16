@@ -43,3 +43,4 @@ bench/pilot/work/*/*/*.forml.md
 bench/pilot/work/*/*/*.forml-full.md
 bench/pilot/work/*/*/*.forml-sem.md
 bench/pilot/work/*/*/conquer-primer.md
+*.duckdb

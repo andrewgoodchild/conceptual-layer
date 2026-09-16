@@ -1600,3 +1600,44 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     both, and every case that asserts a corrected number also asserts what the naive join would
     have given — so a case fails if the fixture ever stops containing the trap, rather than
     passing vacuously.
+
+81. **What Malloy actually does with the fan trap, run rather than assumed — and the three
+    gaps it exposes.**
+    `reference/consolidated-plan.md` bet that this project's inferred uniqueness constraints
+    could supply the `join_one`/`join_many` that makes Malloy's fan-out handling correct. That
+    was an assertion. `bench/malloy-probe/` checks it: Malloy 0.0.433 over DuckDB, the same
+    fixture and the same three traps as `conquer/tests/test_fanout.py`.
+
+    **Malloy has two mechanisms, not one.** Neither is the Looker symmetric-aggregate
+    arithmetic I had described:
+
+    1. **Join elimination.** If the aggregate names nothing from the joined source, the join is
+       simply dropped — `SELECT COUNT(1) FROM employee as base`. No fan-out because no join.
+    2. **A synthesised row key.** When the join is needed, every row of the many side gets
+       `GEN_RANDOM_UUID() AS "__distinct_key"`; counts become `COUNT(DISTINCT __distinct_key)`
+       and sums become `SUM` over `UNNEST(list(distinct {key: <pk>, val: <value>}))`.
+
+    The second is **the same idea as finding 79's fix** — deduplicate (determinant, value)
+    pairs — written in DuckDB's struct and list functions rather than a derived table. On
+    method the two are equivalent and ours is the more portable SQL. The difference is coverage.
+
+    **Gap 1 — the grouped fan-out, and it is ours.** Malloy returns ENG 2,400,000 / SALES
+    900,000 / HR 300,000 beside heads 3/2/1. This compiler refuses that shape, and a measure
+    beside its dimensions is the common BI question. Confirmed, not argued.
+
+    **Gap 2 — a CCM path step is not a Malloy join, and this would have bitten the generator.**
+    The emitted SQL is `LEFT JOIN employee AS emps_0`: Malloy's joins are **outer**. A ConQuer
+    path step is **inner** — reading a role asserts the fact exists. So the same question gives
+    **808,500 through Malloy and 720,500 through the compiler**, not because either is wrong
+    about fan-out but because they disagree about who is in scope. A generator must emit a
+    filter for mandatory steps, or the two artifacts silently answer differently on the very
+    fixture the plan proposes to validate them on.
+
+    **Gap 3 — the COUNT question is answered, and Malloy's answer is better than either of
+    ours.** It deduplicates counts, but resolves *which grain* by **where the measure is
+    declared**: `emp_count is count()` on `employee` counts employees; `asg.count()` counts
+    assignment rows. The author picks the grain when authoring the model, not when writing the
+    query. That is why Malloy never faces the dilemma finding 79 measured — refusing a fanned
+    COUNT costs 20 right answers per 5 wrong, deduplicating it scores net −1 — and it is a
+    design worth stealing whatever else is decided: **resolve the ambiguity once, in the model,
+    rather than every time, in the query.**
