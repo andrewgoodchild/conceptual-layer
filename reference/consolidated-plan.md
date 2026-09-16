@@ -67,12 +67,31 @@ them.
   silently. **Unverified — it needs checking against a running Malloy**, and it is the one
   technical question that could genuinely reverse this section.
 
-**The argument that survives is not coverage, it is maintenance surface.** In a single week this
-compiler yielded four defects found by benchmark writers rather than tests (finding 70), a silent
-9,300,000 on the fixture the whole suite runs against (78), and a refusal whose advice failed
-when followed (80). Each is the ordinary cost of owning a compiler — and both projects measured
-the *language* at zero for answering accuracy, so that cost buys nothing measurable. Rent the
-compiler; own the model. That reasoning does not depend on which language expresses more.
+**The maintenance argument is weaker than it reads, and it was the one left standing.** "Rent
+the compiler, own the model" sounds like it retires the compiler. Measured, it retires a fifth:
+
+| | lines |
+|---|---|
+| `sql.py` — what retiring the emitter actually retires | **1,021** |
+| `parser.py` + `lower.py` — kept; the refusals live in lowering | 2,693 |
+| `normalise.py` — kept; it is the normal form | 715 |
+
+Four fifths stays, a generator is added, and gap 2 proves that generator needs a semantic
+translation layer of its own — a CCM path step is inner, a Malloy join is outer. This week's
+defects were spread across parser, lowering and emission; retiring `sql.py` would have prevented
+roughly a third.
+
+**So the question is narrower than the section title suggests.** Not "Malloy or ConQuer as a
+language" but: *should the CCM emit SQL directly, or emit Malloy which emits SQL?* With
+correctness at parity after findings 79 and 82, that turns almost entirely on **dialect
+breadth**. Need BigQuery, Snowflake, Postgres and Trino, and Malloy has them where we would be
+writing them. If DuckDB and SQLite cover the target, the generator buys a fifth of a compiler's
+maintenance and costs a translation layer.
+
+⚠️ **Hold this section loosely.** It has now been revised twice, both times toward keeping the
+compiler, both times by the same author on the days that compiler was being improved. The number
+worth trusting is the one that is not a judgement — 1,021 of 5,129 lines — together with the fact
+that the merge's benefit was overstated in a document written here.
 
 ## 3. The idea the merge creates
 
