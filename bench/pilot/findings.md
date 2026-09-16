@@ -1641,3 +1641,41 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     COUNT costs 20 right answers per 5 wrong, deduplicating it scores net −1 — and it is a
     design worth stealing whatever else is decided: **resolve the ambiguity once, in the model,
     rather than every time, in the query.**
+
+82. **Closing the gap the probe found: the grouped fan-out, where the keys pin the value.**
+    Finding 81 measured Malloy computing the grouped fan-out that this compiler refused — ENG
+    2,400,000, SALES 900,000, HR 300,000 beside heads 3/2/1 — and called it the real gap,
+    because a measure beside its dimensions is the common BI question.
+
+    Most of it closes without any deduplication machinery at all. **If the group keys already
+    pin what determines the value, every row of the group carries the same value and the group
+    holds exactly one instance** — so summing it n times is n × the value when what is wanted
+    is the value itself. `MIN` of a constant is that constant, exactly. `Department has
+    DepartmentBudget b … is of Employee … THE SUM OF b GROUPED BY c` is that shape, and it is
+    the common one: a parent's measure reported beside the parent.
+
+    The test is not a heuristic. `check_aggregate_locality` already settles what a set of nodes
+    pins, run to a fixed point through the uniqueness constraints; the rewrite fires only when
+    the group keys settle the argument's whole determinant chain. Where they do not — salary is
+    determined by Employee, and a Department has many — the group really does hold several
+    distinct values, each repeated, and there is no single instance to take. That is refused
+    still, and it is the case that needs **per-aggregate** deduplication, which flat SQL cannot
+    express without Looker's key-in-the-high-bits arithmetic. Malloy pays for it with
+    `GEN_RANDOM_UUID()` and DuckDB's `list(distinct …)`; we decline it and say why.
+
+    A second thing fell out. The binding-bracket trap of finding 80 — `[is of Employee has
+    EmployeeName n]` joins rather than semijoins, so it multiplies — **stops mattering whenever
+    the keys pin the value**: the answer is right either way. The refusal now fires only where
+    the binding actually changes the number.
+
+    Where the three gaps stand after this:
+
+    | gap | verdict |
+    |---|---|
+    | grouped fan-out | **closed for the common case**, refused where per-aggregate dedup would be needed |
+    | joins outer vs inner | **not a ConQuer defect** — ORM semantics. It is a requirement on the CCM → Malloy generator, recorded in the plan |
+    | COUNT grain | **not changed** — finding 79 measured that at net −1. Malloy's design (grain fixed once, in the model) is the better one and is worth stealing elsewhere, but not by silently redefining `THE COUNT OF` |
+
+    Two tests in `test_errors.py` asserted the refusal that is now a computation; they were
+    retargeted to the unpinned shape rather than deleted, so the refusal stays covered.
+    1,186 recorded queries: 0 changed. Suite 1,546 assertions.

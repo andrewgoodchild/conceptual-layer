@@ -54,11 +54,13 @@ them.
 
 - **Coverage.** The comparison is against ConQuer-II *as published*, which is not what exists
   here: BIRD coverage went 45% → 79%, and `WITHIN` (finding 77) closed the window-function gap.
-- **Fan-out.** This compiler computes it now rather than refusing (finding 79), and by an
-  *exact* method — deduplicate on what determines the value — where Malloy's symmetric
-  aggregate encodes the primary key into a number's high bits and has precision limits. But
-  only for **ungrouped value aggregates**. Malloy computes the grouped case too, and a measure
-  beside its dimensions is the common shape, so Malloy is still ahead where it matters most.
+- **Fan-out.** This compiler computes it now rather than refusing — ungrouped value aggregates
+  by deduplicating on what determines the value (finding 79), and the grouped case where the
+  group keys pin that value (finding 82), which is the common shape. `bench/malloy-probe/`
+  shows Malloy's actual mechanism is join elimination plus a synthesised row key
+  (`GEN_RANDOM_UUID()`, `list(distinct …)`), not the Looker arithmetic — the same idea as ours,
+  in DuckDB-specific functions. What is left to Malloy is the grouped case needing
+  **per-aggregate** deduplication, which flat SQL cannot express without that arithmetic.
 - **And a question the other way.** Deduplicating a `COUNT` scored **net −1** over the recorded
   corpus (finding 79): `card_games` q416's evidence wants the joined rows, so the fan-out is the
   author's intent. If Malloy deduplicates counts automatically it makes that same choice

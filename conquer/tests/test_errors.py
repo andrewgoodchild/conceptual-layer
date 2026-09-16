@@ -104,14 +104,22 @@ QUERY_CASES = [
  # aggregate locality: the fan trap, refused from the uniqueness constraints (lower.py's
  # check_aggregate_locality). Each department has one budget and many employees, so joining
  # the employees puts the budget on the row once per employee and SUM adds it that often.
- ("summing a value the query multiplies",
-  "LIST d, t FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b "
-  "AND ALSO is of Employee e AND ALSO THE SUM OF b GROUPED BY d AS t", Judgement,
+ # A grouped fan-out whose group keys do NOT pin the value: the salary is determined by the
+ # Employee, and one Department has many, so the group holds several distinct salaries and
+ # each is repeated once per assignment. There is no single instance to take, so this is
+ # refused -- deduplicating it per-aggregate is what flat SQL cannot express without Looker's
+ # key-in-the-high-bits arithmetic. (Where the keys DO pin the value the compiler computes it
+ # instead; see test_fanout.py.)
+ ("summing a value the query multiplies, which the group keys do not pin",
+  "LIST c, t FROM Department has DepartmentCode c AND ALSO is of Employee has EmployeeSalary s "
+  "AND ALSO is of Employee has Assignment has AssignmentHours h "
+  "AND ALSO THE SUM OF s GROUPED BY c AS t", Judgement,
   "one Department has many Employee"),
- ("and the message names the bracket that fixes it",
-  "LIST d, t FROM Department has DepartmentCode d AND ALSO has DepartmentBudget b "
-  "AND ALSO is of Employee e AND ALSO THE AVERAGE b GROUPED BY d AS t", Judgement,
-  "matches without joining"),
+ ("and the message names the bracket that fixes it, and its one condition",
+  "LIST c, t FROM Department has DepartmentCode c AND ALSO is of Employee has EmployeeSalary s "
+  "AND ALSO is of Employee has Assignment has AssignmentHours h "
+  "AND ALSO THE AVERAGE s GROUPED BY c AS t", Judgement,
+  "binds a name and joins"),
  # §11's query-local derivation rules
  ("DEFINE with a name the model already uses",
   "DEFINE Employee ::= LIST e FROM Employee e LIST n FROM Employee has EmployeeName n",

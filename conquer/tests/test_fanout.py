@@ -94,9 +94,32 @@ CASES = [
     # -- the grouped form still refuses ----------------------------------------------------
     # Grouped aggregates are rendered in the enclosing block, where there is no separate bag to
     # deduplicate, so the refusal stands and names the role.
-    ("a grouped aggregate over a fan-out is refused, naming the role",
+    # -- the grouped form, where the group keys pin the value ------------------------------
+    # Grouping by DepartmentCode pins the Department, which determines the budget, so every row
+    # of a group carries the same one and the group holds exactly one instance. MIN of a
+    # constant is that constant. Malloy reaches the same numbers by its distinct-key route
+    # (bench/malloy-probe): ENG 2,400,000, SALES 900,000, HR 300,000.
+    ("a grouped sum whose keys pin the value is computed, not refused",
      "LIST c, t FROM Department has DepartmentCode c AND ALSO has DepartmentBudget b "
      "AND ALSO is of Employee has EmployeeName n AND ALSO THE SUM OF b GROUPED BY c AS t",
+     same_as("SELECT d.dept_code, d.budget FROM department d WHERE EXISTS "
+             "(SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code AND e.emp_name IS NOT NULL)",
+             wrong="SELECT d.dept_code, SUM(d.budget) FROM department d "
+                   "JOIN employee e ON e.dept_code = d.dept_code GROUP BY d.dept_code")),
+    ("and the average with it",
+     "LIST c, t FROM Department has DepartmentCode c AND ALSO has DepartmentBudget b "
+     "AND ALSO is of Employee has EmployeeName n AND ALSO THE AVERAGE b GROUPED BY c AS t",
+     same_as("SELECT d.dept_code, d.budget FROM department d WHERE EXISTS "
+             "(SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code AND e.emp_name IS NOT NULL)")),
+
+    # ...but when the keys do NOT pin it -- salary is determined by Employee, and a Department
+    # has many -- the group holds several distinct values, each repeated. There is no single
+    # instance to take, and per-aggregate deduplication is what flat SQL cannot do without
+    # Looker's arithmetic. Refused.
+    ("a grouped sum whose keys do not pin the value is still refused",
+     "LIST c, t FROM Department has DepartmentCode c AND ALSO is of Employee has EmployeeSalary s "
+     "AND ALSO is of Employee has Assignment has AssignmentHours h "
+     "AND ALSO THE SUM OF s GROUPED BY c AS t",
      refuses("one Department has many Employee")),
 
     ("and the refusal's own suggestion works",
@@ -107,13 +130,17 @@ CASES = [
              wrong="SELECT d.dept_code, SUM(d.budget) FROM department d "
                    "JOIN employee e ON e.dept_code = d.dept_code GROUP BY d.dept_code")),
 
-    # ...but only while the bracket binds nothing. Binding a name makes it a join again, and
-    # it multiplies exactly as the bare path did. The refusal says so, because writers kept
-    # discovering it one wasted attempt at a time.
-    ("a bracket that binds a name is a join again, and is still refused",
+    # A bracket that binds a name is a join, not a semijoin, so it multiplies like the bare
+    # path -- but the group keys still pin the budget, so the value is taken once and the
+    # answer is right either way. Where the keys do NOT pin it, the binding bracket is refused
+    # and the message says so; that is `test_errors.py`.
+    ("a bracket that binds a name joins, but a pinned value survives it",
      "LIST c, t FROM Department has DepartmentCode c AND ALSO has DepartmentBudget b "
      "AND ALSO [is of Employee has EmployeeName n] AND ALSO THE SUM OF b GROUPED BY c AS t",
-     refuses("binds a name and joins")),
+     same_as("SELECT d.dept_code, d.budget FROM department d WHERE EXISTS "
+             "(SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code AND e.emp_name IS NOT NULL)",
+             wrong="SELECT d.dept_code, SUM(d.budget) FROM department d "
+                   "JOIN employee e ON e.dept_code = d.dept_code GROUP BY d.dept_code")),
 
     # -- COUNT is the author's call --------------------------------------------------------
     # Counting a fanned head has two defensible readings and the compiler picks neither:

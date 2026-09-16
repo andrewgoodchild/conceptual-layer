@@ -1805,6 +1805,23 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
                          and find(st["to"]) not in keyed), None)
         if offender is None:
             return
+        context = agg.get("context")
+        if context and func not in ("count",):
+            # The fan-out repeats the value, but if the *group keys alone* already pin what
+            # determines it, every row of a group carries the same value and the group holds
+            # exactly one instance. Summing it n times is n x the value; what is wanted is the
+            # value. So take one -- MIN of a constant is that constant, exactly, with no
+            # deduplication needed. `Department has DepartmentBudget b ... is of Employee ...
+            # THE SUM OF b GROUPED BY c` is this shape, and it is the common one: a parent's
+            # measure reported beside the parent.
+            pinned = set()
+            for key in context:
+                for nid in ({key} if isinstance(key, str) else Lowering._nodes_named(key)):
+                    pinned |= chain(nid)
+            pinned, _ = settled(pinned)
+            if all(n in pinned for n in chain(_first_node(calc.get("arguments", [])))):
+                agg["constant_in_group"] = True
+                return
         if value_only:
             # We know the fan-out, and we know what the value is determined by -- `keyed` is
             # exactly that. So compute it rather than decline: the aggregate ranges over the
@@ -1840,6 +1857,14 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
     for cond in block.get("conditions", []):
         for nested in nested_blocks(cond):
             check_aggregate_locality(nested, lex, refuse, tuple(scope))
+
+
+def _first_node(arguments):
+    """The node an aggregate's argument names, if it names one."""
+    for thing in arguments:
+        for nid in ({thing} if isinstance(thing, str) else Lowering._nodes_named(thing)):
+            return nid
+    return None
 
 
 def _fanout_message(lex, func, role) -> str:

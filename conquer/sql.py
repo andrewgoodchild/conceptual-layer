@@ -878,6 +878,12 @@ class Context:
             if src == "*" and agg.get("distinct"):
                 raise SqlError("a distinct count needs a single column, but this instance is "
                                "identified by several; count one of its roles instead")
+            if agg.get("constant_in_group"):
+                # The group keys pin what determines this value, so every row of the group
+                # carries the same one and MIN returns it exactly. Provable, not heuristic:
+                # lower.check_aggregate_locality only sets this when the keys settle the
+                # argument's whole determinant chain.
+                fn = "MIN"
             text = "%s(%s%s)" % (fn, "DISTINCT " if agg.get("distinct") else "", src)
             if agg.get("window"):
                 # `WITHIN d` -- the partition without the collapse. Every row keeps its own
