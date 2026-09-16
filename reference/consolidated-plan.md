@@ -83,10 +83,19 @@ roughly a third.
 
 **So the question is narrower than the section title suggests.** Not "Malloy or ConQuer as a
 language" but: *should the CCM emit SQL directly, or emit Malloy which emits SQL?* With
-correctness at parity after findings 79 and 82, that turns almost entirely on **dialect
-breadth**. Need BigQuery, Snowflake, Postgres and Trino, and Malloy has them where we would be
-writing them. If DuckDB and SQLite cover the target, the generator buys a fifth of a compiler's
-maintenance and costs a translation layer.
+correctness at parity after findings 79 and 82, that turned almost entirely on **dialect
+breadth** — and finding 83 measured that too. 344 recorded answers run against SQLite and
+against DuckDB with the same file attached: **302 identical**, 9 differing only where the query
+has no defined answer, 10 needing one date-function spelling, and 18 refused by DuckDB *because
+SQLite was being permissive*. No new dialect was needed; the emitter's SQL-92 runs on DuckDB
+unmodified, and the single portability defect in 344 queries was one word (`REAL` is 64-bit in
+SQLite and 32-bit in DuckDB) carried in the model, where this plan already puts the seam.
+
+DuckDB attaches SQLite, PostgreSQL, MySQL, Iceberg, Delta, DuckLake, Parquet and object storage.
+It does **not** push compute into Snowflake or BigQuery — for those it is a data mover. If the
+estate is operational databases and files, targeting DuckDB alone costs approximately nothing
+and the dialect argument is gone. If it is a cloud warehouse whose compute you must use, that is
+the case for Malloy, and it is now the *only* one.
 
 ⚠️ **Hold this section loosely.** It has now been revised twice, both times toward keeping the
 compiler, both times by the same author on the days that compiler was being improved. The number

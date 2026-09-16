@@ -193,7 +193,11 @@ def standard_functions() -> List[dict]:
         # conceptual one -- core/conquer-2026.md §1. `div` is the integer kind, for the rare
         # case that wants it.
         fn("add", "+"), fn("subtract", "-"), fn("multiply", "*"),
-        fn("divide", "/", template="(CAST({0} AS REAL) / {1})"),
+        # DOUBLE, not REAL: SQLite gives both 64-bit affinity, but DuckDB follows Postgres
+        # where REAL is float32 -- so `CAST(.. AS REAL)` silently computed every percentage to
+        # seven digits there (66.66666412353516 against 66.66666666666667). One word, and it
+        # is the only portability defect in 12 queries run against both engines.
+        fn("divide", "/", template="(CAST({0} AS DOUBLE) / {1})"),
         fn("div", template="CAST(({0} / {1}) AS INTEGER)"),
         fn("negate", "-", params=("a",)),
         # group functions (section 6.6)

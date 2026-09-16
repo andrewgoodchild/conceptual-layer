@@ -1679,3 +1679,42 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     Two tests in `test_errors.py` asserted the refusal that is now a computation; they were
     retargeted to the unpinned shape rather than deleted, so the refusal stays covered.
     1,186 recorded queries: 0 changed. Suite 1,546 assertions.
+
+83. **DuckDB alone may be enough, and our SQL already runs there — which removes the last
+    argument for Malloy.**
+    The Malloy case had narrowed to dialect breadth (finding 82 and the plan's §2). So: does
+    DuckDB reach far enough, and what would it cost us to target only it?
+
+    **Its reach.** `ATTACH` for SQLite, PostgreSQL, MySQL and DuckDB files; readers for Iceberg,
+    Delta, DuckLake, Parquet, CSV and JSON; `httpfs`/S3/Azure/AWS. What it does *not* give is
+    push-down **into** Snowflake or BigQuery as compute — for those it is a data mover, not a
+    federator, and that is the honest limit of "just support DuckDB".
+
+    **The cost.** 344 recorded ConQuer answers, compiled and run against SQLite directly and
+    against DuckDB with the same file attached:
+
+    | | |
+    |---|---|
+    | identical | **302** |
+    | differ only where the query has no defined answer — ties under `ORDER BY … LIMIT 1` | 9 |
+    | need one model-level date-function spelling | 10 |
+    | **refused by DuckDB because SQLite was being permissive** | **18** |
+
+    Nothing needed a new dialect. The emitter's SQL-92 output runs on DuckDB unmodified.
+
+    **One real defect, one word.** `fn.divide` carried `CAST({0} AS REAL)`. SQLite gives `REAL`
+    64-bit affinity; **DuckDB follows Postgres, where `REAL` is float32** — so every percentage
+    came out right to seven digits and wrong after (66.66666412353516 against
+    66.66666666666667). `CAST(… AS DOUBLE)` is full precision on both. Fixed in
+    `reverse/derive.py` and patched into 53 built models; 171 recorded queries change their SQL
+    text and **none change their answer**, which is what SQLite's affinity rules predict.
+
+    **And the 18 refusals are the interesting ones.** Fifteen relied on SQLite silently coercing
+    text to a number (`avg(VARCHAR)`), three on a bare column beside `GROUP BY`. DuckDB is the
+    stricter and more correct engine in every one, and some of those queries are recorded in the
+    pilot as **correct answers**. Moving to DuckDB would surface them rather than hide them.
+
+    So the dialect-breadth argument does not survive: we already emit SQL that runs on DuckDB,
+    DuckDB attaches the source kinds a messy estate actually has, and the one portability defect
+    found in 344 queries was a single word carried in the model — which is exactly where the
+    plan says the dialect seam belongs.
