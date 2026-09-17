@@ -11,6 +11,7 @@ an example that stops being true is a failing test rather than a misleading prom
 ## The shape of a query
 
     LIST <names> FROM <path>  [ORDERED WITH <name> ASCENDING|DESCENDING]  [THE FIRST n [AFTER m]]
+                                                                          (THE TOP n is the same thing)
 
 A **path** starts at a type and steps along verb readings. `Employee has EmployeeName n`
 starts at Employee, steps through the fact type read "Employee has EmployeeName", and calls
@@ -58,7 +59,8 @@ LIST n FROM Employee has EmployeeName n BUT NOT has Department: 'ENG'
 ```
 
 **6 — a whole-query aggregate.** Also `THE SUM OF`, `THE AVERAGE`, `THE MINIMUM`,
-`THE MAXIMUM`, `THE DISTINCT COUNT OF`. Counting a type counts its instances.
+`THE MAXIMUM`, `THE DISTINCT COUNT OF`, `THE DISTINCT SUM OF`. Counting a type counts its
+instances. `THE MEDIAN` may also be written `THE MEDIAN OF`.
 ```conquer
 THE COUNT OF Employee [has EmployeeGender: 'F']
 -- 1 row: 4
@@ -99,6 +101,15 @@ largest; `THE PREVIOUS x BY t WITHIN g` is x from the row before, in t's order. 
 LIST n, r FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d
    AND ALSO has EmployeeSalary s AND ALSO THE RANK OF s WITHIN d AS r
 -- 6 rows
+```
+
+**9d — `THE LIST OF x GROUPED BY g`** gathers rather than reduces: the values come back as
+one JSON array per group instead of multiplying the rows. `THE DISTINCT LIST OF` drops
+repeats. It carries its own `ORDERED WITH ... THE FIRST n`, which is top-n-per-group.
+```conquer
+LIST d, l FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeGender g
+   AND ALSO THE DISTINCT LIST OF g GROUPED BY d AS l
+-- 3 rows
 ```
 
 **10 — arithmetic over aggregates.** `/` is REAL division; `div(a,b)` is integer division.

@@ -2351,3 +2351,42 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      **What is left of finding 99's four.** The `concat` gap was documentation and is fixed;
      median, rank and lag now exist. Nothing from that round is outstanding -- though `median`
      exists only where the dialect has one, which is the honest state rather than a closed gap.
+
+105. **Spec completeness, made a test rather than an audit.**
+
+     Three documents describe this language and none is generated from the code:
+     `reference/conquer-92-grammar.ebnf` (ConQuer-92 as Proper published it, appendices A and
+     B), `core/conquer-2026.md` (what this project added, and why), and `conquer/primer.md`
+     (the one page a query writer gets). A language grows by someone adding a keyword to a
+     table in `parser.py`, and nothing had ever noticed when the documents did not follow.
+
+     Audited: **73 multi-word phrases the parser accepts, 61 of them in the 1992 grammar.** The
+     twelve that are not are this project's additions, and the spec or primer named all but
+     three:
+
+     | | |
+     |---|---|
+     | `THE TOP n` | a synonym for `THE FIRST n`, working and unmentioned anywhere |
+     | `THE DISTINCT LIST OF` | the bag-valued group function, distinct |
+     | `THE MEDIAN OF` | an alias added three commits ago and documented only as `THE MEDIAN` |
+
+     `conquer-2026.md` was two weeks stale and did not carry **`WITHIN`**, which has been in the
+     compiler since finding 77. Items 28-35 and sections 12 and 13 bring it current.
+
+     `conquer/tests/test_spec.py` now enforces it both ways: every phrase the parser recognises
+     must appear in one of the three documents, and every library function that is not an
+     operator or an internal must be named in the primer -- **and every function the primer
+     names must exist**, because a primer promising something absent is worse than one omitting
+     something present. That second direction is finding 99's `concat` in reverse: a writer
+     reported string concatenation impossible because the primer's list omitted it, and it had
+     always worked.
+
+     116 checks. Adding a keyword and documenting it are now one task, because leaving the
+     second undone fails the suite.
+
+     Suite 1,615 -> 1,732.
+
+     **What the grammar is, and is not.** The EBNF is ConQuer-92 and is *correct as history*;
+     it is not a grammar of what this compiler accepts, and should not be edited to become one.
+     The 2026 additions are a separate layer with their own document, which is the honest
+     arrangement: someone reading Proper's paper can still check the compiler against it.
