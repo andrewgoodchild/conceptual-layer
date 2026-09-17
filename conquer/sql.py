@@ -973,9 +973,20 @@ class Context:
             self.grouped_calcs.add(calc["id"])
             for key in agg.get("context") or []:
                 if isinstance(key, dict):
-                    # a computed key: rendered in GROUP BY, its parameters bound there
-                    with self.binding(self.p_group):
-                        self.groups.append(self.value(key))
+                    # A computed key: rendered in GROUP BY, its parameters bound there. Two
+                    # grouped aggregates over the SAME computed key render it once -- the
+                    # GROUP BY list is deduplicated below -- so binding its parameters again
+                    # per aggregate left more supplied than the statement uses, and every
+                    # query with two grouped aggregates over a parameterised key failed with
+                    # "Incorrect number of bindings supplied". Render into a scratch sink and
+                    # keep the parameters only when the term is new.
+                    scratch: List = []
+                    with self.binding(scratch):
+                        term = self.value(key)
+                    if term in self.groups:
+                        continue
+                    self.p_group.extend(scratch)
+                    self.groups.append(term)
                     continue
                 anchor = self.anchors.get(key)
                 if anchor is not None:
@@ -1108,6 +1119,11 @@ class Context:
             return "(%s %s %s)" % (args[0], symbol, args[1])
         if symbol and len(args) == 1:
             return "(%s%s)" % (symbol, args[0])
+        if symbol and len(args) > 2:
+            # An associative operator folds. Without this, `concat(a, '-', b)` fell through to
+            # a CONCAT() call, which SQLite before 3.44 does not have -- so a query that was
+            # fine with two arguments failed with three, and the model's own `||` was ignored.
+            return "(%s)" % ((" %s " % symbol).join(args))
         name = (spec or {}).get("name") or fid.split(".")[-1]
         return "%s(%s)" % (name.upper(), ", ".join(args))
 

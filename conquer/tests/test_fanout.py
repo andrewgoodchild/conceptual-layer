@@ -51,6 +51,60 @@ def refuses(fragment):
 
 
 CASES = [
+    # -- what blind benchmark writers found (findings 97-98) --------------------------------
+    # Two grouped aggregates over ONE computed key. The GROUP BY list is deduplicated but the
+    # key's parameters were bound once per aggregate, so every such query failed to run at all
+    # with "Incorrect number of bindings supplied". Two writers hit it independently.
+    ("two grouped aggregates over one computed key bind their parameters once",
+     "LIST g, n, m FROM Employee has EmployeeSalary s AND ALSO if(s > 100000, 'high', 'low') "
+     "AS g AND ALSO THE COUNT OF s GROUPED BY g AS n AND ALSO THE AVERAGE s GROUPED BY g AS m",
+     same_as("SELECT CASE WHEN salary > 100000 THEN 'high' ELSE 'low' END, COUNT(salary), "
+             "AVG(salary) FROM employee WHERE salary IS NOT NULL "
+             "GROUP BY CASE WHEN salary > 100000 THEN 'high' ELSE 'low' END")),
+
+    ("and a third aggregate over the same key does not break it either",
+     "LIST g, n, t FROM Employee has EmployeeSalary s AND ALSO if(s > 100000, 'high', 'low') "
+     "AS g AND ALSO THE COUNT OF s GROUPED BY g AS n AND ALSO THE AVERAGE s GROUPED BY g AS m "
+     "AND ALSO THE SUM OF s GROUPED BY g AS t",
+     same_as("SELECT CASE WHEN salary > 100000 THEN 'high' ELSE 'low' END, COUNT(salary), "
+             "SUM(salary) FROM employee WHERE salary IS NOT NULL "
+             "GROUP BY CASE WHEN salary > 100000 THEN 'high' ELSE 'low' END")),
+
+    # An associative operator over more than two arguments folds. `concat(a, '-', b)` fell
+    # through to CONCAT(), which SQLite before 3.44 does not have -- so a query that worked
+    # with two arguments failed with three, and the model's own `||` was ignored.
+    ("an associative operator folds over more than two arguments",
+     "LIST c FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "
+     "AND ALSO concat(n, '-', g) AS c",
+     same_as("SELECT emp_name || '-' || gender FROM employee WHERE gender IS NOT NULL")),
+
+    # -- what blind benchmark writers found (findings 97-98) --------------------------------
+    # Two grouped aggregates over ONE computed key. The GROUP BY list is deduplicated but the
+    # key's parameters were bound once per aggregate, so every such query failed to run at all
+    # with "Incorrect number of bindings supplied".
+    ("two grouped aggregates over one computed key bind their parameters once",
+     "LIST g, n, m FROM Employee has EmployeeSalary s AND ALSO if(s > 100000, 'high', 'low') "
+     "AS g AND ALSO THE COUNT OF s GROUPED BY g AS n AND ALSO THE AVERAGE s GROUPED BY g AS m",
+     same_as("SELECT CASE WHEN salary > 100000 THEN 'high' ELSE 'low' END, COUNT(salary), "
+             "AVG(salary) FROM employee WHERE salary IS NOT NULL "
+             "GROUP BY CASE WHEN salary > 100000 THEN 'high' ELSE 'low' END")),
+
+    ("and a third aggregate does not break it either",
+     "LIST g, n, t FROM Employee has EmployeeSalary s AND ALSO if(s > 100000, 'high', 'low') "
+     "AS g AND ALSO THE COUNT OF s GROUPED BY g AS n AND ALSO THE AVERAGE s GROUPED BY g AS m "
+     "AND ALSO THE SUM OF s GROUPED BY g AS t",
+     same_as("SELECT CASE WHEN salary > 100000 THEN 'high' ELSE 'low' END, COUNT(salary), "
+             "SUM(salary) FROM employee WHERE salary IS NOT NULL "
+             "GROUP BY CASE WHEN salary > 100000 THEN 'high' ELSE 'low' END")),
+
+    # An associative operator over more than two arguments folds. `concat(a, '-', b)` fell
+    # through to CONCAT(), which SQLite before 3.44 does not have -- so a query that worked
+    # with two arguments failed with three, and the model's own `||` was ignored.
+    ("an associative operator folds over more than two arguments",
+     "LIST c FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "
+     "AND ALSO concat(n, '-', g) AS c",
+     same_as("SELECT emp_name || '-' || gender FROM employee WHERE gender IS NOT NULL")),
+
     # -- the trap itself ------------------------------------------------------------------
     # One Department has many Employee. Summing the budget over that path adds each budget
     # once per employee: 2.4M x 3 + 0.3M x 1 + 0.9M x 2 = 9,300,000 against a true 3,600,000.

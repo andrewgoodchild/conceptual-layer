@@ -2094,3 +2094,40 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     identifier folds to lower case and a quoted one does not, and SQLite's identifiers are
     case-insensitive. That is a difference between the engines, and renaming one column would
     change what a query is allowed to name, so it stays out and is reported.
+
+97. **Two grouped aggregates over one computed key could never run.**
+
+    A blind ConQuer writer on `exchange_traded_funds` reported a bind-parameter mismatch, and
+    when I could not reproduce it from the description, isolated the mechanism exactly:
+
+        supplied = used + p x (k - 1)
+
+    where `p` is the parameter count of the group key and `k` the number of `GROUPED BY`
+    aggregates sharing it. The `GROUP BY` list is deduplicated at emission -- the key is
+    rendered twice, once in the SELECT and once in the GROUP BY, however many aggregates share
+    it -- but its parameters were bound **once per aggregate**. So the statement had 2
+    placeholders and 3 bindings, and failed outright before touching the database.
+
+    A second writer, on a different database, hit the same bug on two of its eight questions
+    and worked around it by inventing a literal-free group key (`instr(f, f)`). The first
+    writer's minimal case is the cleanest statement of it: the same query with
+    `abs(pe) - abs(pe)` as the key runs, because `p = 0` makes the miscount vanish.
+
+    **Any query with two grouped aggregates over a parameterised key was affected** -- which
+    is an ordinary shape (a count and an average per band). It never appeared in 1,567 tests
+    because every grouped-aggregate case in them groups by a *column*, and a column carries no
+    parameters.
+
+98. **An associative operator stopped being one at three arguments.**
+
+    `concat(a, b)` compiles to `a || b` through the model's `operatorSymbol`. `concat(a, '-',
+    b)` fell through to `CONCAT(...)` -- a function SQLite did not have before 3.44 -- so a
+    query that worked with two arguments failed with three, and the model's own spelling was
+    ignored. `render_call` now folds an operator over any number of arguments.
+
+    Both writers hit this one too, and one of them needed **four nested two-argument calls** to
+    get round it while rebuilding a date comparison that `days_between` could not do (this
+    corpus stores dates as `YYYY/MM/DD`, which `julianday` returns NULL for).
+
+    Suite 1,567 -> 1,573. Both are regression cases in `test_fanout.py`, which is where
+    "well-formed query, confidently wrong answer" already lives.
