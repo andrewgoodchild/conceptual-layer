@@ -163,7 +163,33 @@ class Emitter:
     # existed can still be queried.
     AGGREGATE_SQL = {"fn.list": "json_group_array"}
 
+    def aggregate_sql(self, fid: str, spec, src: str, distinct: bool) -> str:
+        """One aggregate call, honouring the dialect's spelling.
+
+        `aggregate_name` gives the function's name; a few aggregates are not a name applied to
+        an argument at all. PostgreSQL's median is
+        `percentile_cont(0.5) WITHIN GROUP (ORDER BY x)`, and rendering it as `MEDIAN(x)`
+        produced SQL PostgreSQL does not have -- the template existed in the model and nothing
+        read it, because only scalar functions went through `render_call`.
+        """
+        template = (spec or {}).get("sqlTemplate")
+        if template and not distinct:
+            return template.format(src)
+        return "%s(%s%s)" % (self.aggregate_name(fid, spec),
+                             "DISTINCT " if distinct else "", src)
+
     def aggregate_name(self, fid: str, spec) -> str:
+        if fid not in self.AGGREGATE_SQL and not spec:
+            # An aggregate the model does not declare was being emitted as a bare SQL call on
+            # the strength of its own name, so a model built for a dialect without `median`
+            # still produced `MEDIAN(...)` and failed at the database. The model's function
+            # table is what the model can say (core/model.md section 3); if it is not in
+            # there, say so here rather than letting the engine say it later.
+            raise SqlError(
+                "this model declares no %s, so it cannot be asked for one. The function table "
+                "is built for the model's target dialect: %s exists in DuckDB and PostgreSQL "
+                "and not in SQLite, which has no median and no percentile."
+                % (fid.split(".")[-1], fid.split(".")[-1]))
         return (self.AGGREGATE_SQL.get(fid)
                 or (spec or {}).get("name") or fid.split(".")[-1]).upper()
 
@@ -966,7 +992,10 @@ class Context:
                 # lower.check_aggregate_locality only sets this when the keys settle the
                 # argument's whole determinant chain.
                 fn = "MIN"
-            text = "%s(%s%s)" % (fn, "DISTINCT " if agg.get("distinct") else "", src)
+            text = self.em.aggregate_sql(calc["function"], spec, src,
+                                         bool(agg.get("distinct")))
+            if fn == "MIN" and agg.get("constant_in_group"):
+                text = "MIN(%s)" % src        # the pinned-value case above overrode `fn`
             if agg.get("window"):
                 # `WITHIN d` -- the partition without the collapse. Every row keeps its own
                 # identity and carries the group's figure beside it, which GROUP BY cannot do
@@ -1095,7 +1124,9 @@ class Context:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
             return
         sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
-        sub["_aggregate"] = (fn, agg.get("distinct", False))
+        # The function's id travels with its name: the name is what most aggregates render
+        # as, and the id is what finds the dialect's template for the few that do not.
+        sub["_aggregate"] = (fn, agg.get("distinct", False), calc["function"])
         flat = self.em.emit_decorrelated(sub, self.anchors)
         if flat is not None:
             dsql, dparams, corr = flat
@@ -1211,7 +1242,8 @@ class Context:
         select_items = []
         with self.binding(self.p_select):
             if agg:
-                fn, distinct = agg
+                fn, distinct = agg[0], agg[1]
+                fid = agg[2] if len(agg) > 2 else None
                 source = block["projections"][0]["source"]
                 if fn == "JSON_GROUP_ARRAY":
                     # an instance identified by several columns nests as all of them
@@ -1223,7 +1255,10 @@ class Context:
                     raise SqlError("a distinct count needs a single column, but this "
                                    "instance is identified by several; count one of its "
                                    "roles instead")
-                select_items.append("%s(%s%s)" % (fn, "DISTINCT " if distinct else "", src))
+                spec = self.em.functions.get(fid) if fid else None
+                select_items.append(
+                    self.em.aggregate_sql(fid, spec, src, distinct) if fid
+                    else "%s(%s%s)" % (fn, "DISTINCT " if distinct else "", src))
             elif block.get("_probe"):
                 select_items.append("1")
             else:

@@ -364,6 +364,12 @@ AGGREGATES = {"THE COUNT OF": ("count", False), "THE DISTINCT COUNT OF": ("count
               "THE SUM OF": ("sum", False), "THE DISTINCT SUM OF": ("sum", True),
               "THE MINIMUM": ("min", False), "THE MAXIMUM": ("max", False),
               "THE AVERAGE": ("avg", False),
+              # The middle value, not the mean. A benchmark writer asked for one, could not
+              # say it, and reported THE AVERAGE instead -- 0.4485 where the median is 0.4097
+              # (finding 99). Whether the model *has* `fn.median` is the dialect's business:
+              # DuckDB and PostgreSQL do, and a model built for SQLite leaves it out, so
+              # naming it there fails in lowering rather than emitting SQL no engine will run.
+              "THE MEDIAN OF": ("median", False), "THE MEDIAN": ("median", False),
               "THE LIST OF": ("list", False), "THE DISTINCT LIST OF": ("list", True)}
 LOGIC = {"AND": "and", "OR": "or", "EXCLUSIVE OR": "xor", "IMPLIES": "implies",
          "IFF": "iff", "&": "and", "|": "or", "||": "xor", "=>": "implies", "<=>": "iff"}

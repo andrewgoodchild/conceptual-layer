@@ -2283,3 +2283,39 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      rebuild when recorded answers are present, and grew `--refresh-tools` to rewrite the
      scripts in place. This is the same rule the BIRD harness already carries about
      `build.py --fresh`, which I knew and did not apply here.
+
+103. **`THE MEDIAN`, and the discovery that an undeclared aggregate was emitted anyway.**
+
+     Finding 99's most costly gap was the median: a writer asked for one, could not say it,
+     and reported `THE AVERAGE` instead -- **0.4485 where the median is 0.4097**. Not a missing
+     column; a different number, in the same shape, with nothing to mark it.
+
+     `THE MEDIAN` now exists, and it exists **per dialect**, which is the honest form:
+
+     | | |
+     |---|---|
+     | DuckDB | `median(x)` |
+     | PostgreSQL | `percentile_cont(0.5) WITHIN GROUP (ORDER BY x)` |
+     | SQLite | **absent** -- no median, no percentile, and the LIMIT/OFFSET trick that computes one is not a scalar aggregate and cannot be a template |
+
+     So a model built for SQLite leaves `fn.median` out of its function table, and asking for
+     one is refused with a message naming which dialects have it. (Python's bundled SQLite is
+     3.35.5 and has no `median`; the 3.51 CLI on this machine does, which is exactly the kind
+     of difference that makes "SQLite has it" the wrong question.)
+
+     **Two defects surfaced on the way, both of them the same mistake in different places.**
+
+     - *An aggregate the model did not declare was emitted on the strength of its own name.* A
+       SQLite model with no `fn.median` still produced `MEDIAN(...)`, and the database said
+       "no such function" after the query had looked fine. `aggregate_name` now refuses
+       anything the function table does not carry -- which is the rule for scalar functions
+       already, applied where it had never been applied.
+     - *Aggregates ignored `sqlTemplate` entirely.* Only `render_call` read it, so PostgreSQL's
+       median came out as `MEDIAN(x)` even with the right template sitting in the model. The
+       dialect seam existed and one side of it was not wired in. `aggregate_sql` reads it now.
+
+     The second is the more interesting: the seam has been in `core/model.md` since the
+     beginning and half of it was dead. Nothing found it because no aggregate had ever needed
+     a spelling other than its name.
+
+     Suite 1,579; corpus 1,982 unchanged.

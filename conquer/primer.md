@@ -88,6 +88,10 @@ LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s ORDERED WI
 -- 3 rows
 ```
 
+**9b — `THE MEDIAN`** is the middle value, not the mean, and exists only where the target
+dialect has one: DuckDB and PostgreSQL do, SQLite has neither a median nor a percentile. A
+model built for SQLite leaves it out and says so rather than emitting a call no engine runs.
+
 **10 — arithmetic over aggregates.** `/` is REAL division; `div(a,b)` is integer division.
 ```conquer
 THE COUNT OF Employee [has EmployeeGender: 'F'] * 100 / THE COUNT OF Employee

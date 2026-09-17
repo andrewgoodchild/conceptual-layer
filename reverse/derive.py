@@ -188,9 +188,14 @@ _JSON_UNSPELLABLE = re.compile(r"""['"\\]""")
 # the entries that actually differ appear. Measured on 344 recorded queries (finding 83), the
 # SQL-92 the emitter produces needs no dialect at all -- these are the functions, not the
 # shape of the statement.
+# A dialect maps a function name to its SQL template, or to _ABSENT when the dialect simply
+# does not have it.
+_ABSENT = object()
+
 DIALECTS = {
-    "sqlite": {},
+    "sqlite": {"median": _ABSENT},
     "duckdb": {
+        "median": "median({0})",
         # json_extract returns JSON; the _string form returns the scalar.
         "jsonPath": "json_extract_string({0}, '{1}')",
         "list": "list({0})",
@@ -202,6 +207,7 @@ DIALECTS = {
         "days_between": "DATE_DIFF('day', {1}, {0})",
     },
     "postgresql": {
+        "median": "percentile_cont(0.5) WITHIN GROUP (ORDER BY {0})",
         # No DOUBLE: Postgres spells 64-bit float DOUBLE PRECISION, and `CAST(x AS DOUBLE)`
         # is a syntax error rather than a wrong answer -- which is the better failure, but
         # still a failure.
@@ -235,6 +241,11 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
     def fn(name, symbol=None, boolean=False, params=("a", "b"), bag=(), template=None,
            sqlname=None):
         template = patch.get(name, template)
+        if template is _ABSENT:
+            # The dialect does not have this function at all. Leaving it out of the model is
+            # the honest report: the parser then says the name is not a function here, rather
+            # than the database saying "no such function" after the query looked fine.
+            return None
         return {"id": "fn." + name, "name": sqlname or name,
                 **({"operatorSymbol": symbol} if symbol else {}),
                 **({"sqlTemplate": template} if template else {}),
@@ -242,7 +253,7 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
                 "isAggregate": bool(bag),
                 "parameters": [{"name": p, "bagInput": p in bag} for p in params]}
 
-    return [
+    return [f for f in [
         # arithmetic (section 6.3 scalar expressions). Division is REAL: a ratio of two counts
         # is a ratio, and SQL-92's integer truncation was the target's rule rather than a
         # conceptual one -- core/conquer-2026.md §1. `div` is the integer kind, for the rare
@@ -303,7 +314,13 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         fn("day", params=("a",), template="CAST(strftime('%d', {0}) AS INTEGER)"),
         fn("today", params=(), template="date('now')"),
         fn("days_between", template="(julianday({0}) - julianday({1}))"),
-    ]
+        # The median. A benchmark writer asked for one, could not say it, and reported the
+        # AVERAGE instead -- 0.4485 where the median is 0.4097 (finding 99). DuckDB and
+        # PostgreSQL both have it; SQLite has no median and no percentile, and the LIMIT/OFFSET
+        # trick that computes one is not a scalar aggregate and cannot be a template. So it is
+        # absent there, and absent loudly.
+        fn("median", params=("bag",), bag=("bag",)),
+    ] if f is not None]
 
 
 # --------------------------------------------------------------------------- report
