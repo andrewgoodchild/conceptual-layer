@@ -2214,3 +2214,43 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     the three was the maps.
 
     Suite 1,573 -> 1,575.
+
+101. **The self-join collapse: three writers, three schemas, and two recorded answers were
+     relying on it.**
+
+     `Employee has Department is of Employee` stands on `employee.dept_code` and re-enters the
+     same fact type by its *department* role, which is also `employee.dept_code`. Same table,
+     same columns -- so the emitter read it as **absorbed** and handed back the row already in
+     hand. Every round trip through an entity silently paired each row with itself: **six rows
+     where the colleague pairs are fourteen**, from a well-formed query, with the join
+     eliminated entirely.
+
+     Three blind benchmark writers hit it independently on three different schemas -- "`Planet
+     has Star is of Planet` collapses back to the same planet", "the compiler unifies
+     `DriverStanding has Driver is of DriverStanding`", "`AnnualReturn has Fund is of
+     AnnualReturn`". None could see the others.
+
+     **The fix is one clause.** Absorption is valid only when the value in hand *identifies*
+     the instance being entered: `join_cols == identity`. Standing on the fact type's
+     identifying columns means standing on its row; standing on any other column of it -- a
+     foreign key, a value -- means the instances that share that value, which is a join.
+
+     **A second bug hid behind the first.** With the collapse gone, the same shape emitted
+     `annual2."tickersym" = annual1."portfolioref"` -- a join on a column of the *wrong table*,
+     because the referenced-column substitution replaced the target's identifier with a column
+     of `funds` while entering `annual_returns`. The inverse guard has always checked the
+     table; this side never did.
+
+     **Two recorded BIRD answers change, and both were relying on the bug.**
+     `superhero/796` asks for one hero's attribute values and writes `a is of HeroAttribute`,
+     which means every HeroAttribute that attribute is of -- across all 750 heroes. It returned
+     6 rows; it now returns 112, and 112 is what the query says. The compiler is now right and
+     those two queries are now wrong, which is the correct direction for both to move.
+
+     **The suite did not catch any of this; `corpus.py` caught all of it.** 1,982 recorded
+     queries recompiled, 2 changed. It also caught a defect of mine from finding 87 that had
+     been live for several commits: `Anchor.columns` holds reference *templates* now, and a
+     CTE's column names are built from them, so `Laboratory as (ID, Date)` had become
+     `Laboratory_{0}."ID"`. 1,575 tests never touched it.
+
+     Suite 1,575 -> 1,579.

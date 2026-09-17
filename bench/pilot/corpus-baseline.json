@@ -1593,7 +1593,7 @@
    "190",
    "No Colour"
   ],
-  "sql": "SELECT superh85.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh85 WHERE superh85.\"height_cm\" IS NOT NULL AND superh85.\"superhero_name\" IS NOT NULL AND superh85.\"height_cm\" >= ? AND superh85.\"height_cm\" <= ? AND EXISTS (SELECT 1 FROM \"colour\" AS colour86 WHERE colour86.\"id\" = superh85.\"eye_colour_id\" AND superh85.\"eye_colour_id\" IS NOT NULL AND colour86.\"colour\" IS NOT NULL AND colour86.\"colour\" = ?)",
+  "sql": "SELECT superh89.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh89 WHERE superh89.\"height_cm\" IS NOT NULL AND superh89.\"superhero_name\" IS NOT NULL AND superh89.\"height_cm\" >= ? AND superh89.\"height_cm\" <= ? AND EXISTS (SELECT 1 FROM \"colour\" AS colour90 WHERE colour90.\"id\" = superh89.\"eye_colour_id\" AND superh89.\"eye_colour_id\" IS NOT NULL AND colour90.\"colour\" IS NOT NULL AND colour90.\"colour\" = ?)",
   "text": "LIST n FROM Superhero [has SuperheroHeightCm h] [has eye Colour has ColourColour: 'No Colour'] has SuperheroName n WHERE h >= 170 AND h <= 190"
  },
  "conquer_abstract/superhero/765": {
@@ -1612,7 +1612,7 @@
    "100",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh78.\"id\") FROM \"superhero\" AS superh78 WHERE (EXISTS (SELECT 1 FROM \"colour\" AS colour79 WHERE colour79.\"id\" = superh78.\"skin_colour_id\" AND superh78.\"skin_colour_id\" IS NOT NULL AND colour79.\"colour\" IS NOT NULL AND colour79.\"colour\" = ?) AND EXISTS (SELECT 1 FROM \"gender\" AS gender80 WHERE gender80.\"id\" = superh78.\"gender_id\" AND superh78.\"gender_id\" IS NOT NULL AND gender80.\"gender\" IS NOT NULL AND gender80.\"gender\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh83.\"id\") FROM \"superhero\" AS superh83 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender84 WHERE gender84.\"id\" = superh83.\"gender_id\" AND superh83.\"gender_id\" IS NOT NULL AND gender84.\"gender\" IS NOT NULL AND gender84.\"gender\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh82.\"id\") FROM \"superhero\" AS superh82 WHERE (EXISTS (SELECT 1 FROM \"colour\" AS colour83 WHERE colour83.\"id\" = superh82.\"skin_colour_id\" AND superh82.\"skin_colour_id\" IS NOT NULL AND colour83.\"colour\" IS NOT NULL AND colour83.\"colour\" = ?) AND EXISTS (SELECT 1 FROM \"gender\" AS gender84 WHERE gender84.\"id\" = superh82.\"gender_id\" AND superh82.\"gender_id\" IS NOT NULL AND gender84.\"gender\" IS NOT NULL AND gender84.\"gender\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh87.\"id\") FROM \"superhero\" AS superh87 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender88 WHERE gender88.\"id\" = superh87.\"gender_id\" AND superh87.\"gender_id\" IS NOT NULL AND gender88.\"gender\" IS NOT NULL AND gender88.\"gender\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has skin Colour has ColourColour: 'Blue'] [has Gender has GenderGender: 'Female'] * 100 / THE COUNT OF Superhero [has Gender has GenderGender: 'Female']"
  },
  "conquer_abstract/superhero/785": {
@@ -1631,7 +1631,7 @@
    "100",
    "Marvel Comics"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh65.\"id\") FROM \"superhero\" AS superh65 WHERE (EXISTS (SELECT 1 FROM \"gender\" AS gender66 WHERE gender66.\"id\" = superh65.\"gender_id\" AND superh65.\"gender_id\" IS NOT NULL AND gender66.\"gender\" IS NOT NULL AND gender66.\"gender\" = ?) AND EXISTS (SELECT 1 FROM \"publisher\" AS publis67 WHERE publis67.\"id\" = superh65.\"publisher_id\" AND superh65.\"publisher_id\" IS NOT NULL AND publis67.\"publisher_name\" IS NOT NULL AND publis67.\"publisher_name\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh70.\"id\") FROM \"superhero\" AS superh70 WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis71 WHERE publis71.\"id\" = superh70.\"publisher_id\" AND superh70.\"publisher_id\" IS NOT NULL AND publis71.\"publisher_name\" IS NOT NULL AND publis71.\"publisher_name\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh69.\"id\") FROM \"superhero\" AS superh69 WHERE (EXISTS (SELECT 1 FROM \"gender\" AS gender70 WHERE gender70.\"id\" = superh69.\"gender_id\" AND superh69.\"gender_id\" IS NOT NULL AND gender70.\"gender\" IS NOT NULL AND gender70.\"gender\" = ?) AND EXISTS (SELECT 1 FROM \"publisher\" AS publis71 WHERE publis71.\"id\" = superh69.\"publisher_id\" AND superh69.\"publisher_id\" IS NOT NULL AND publis71.\"publisher_name\" IS NOT NULL AND publis71.\"publisher_name\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh74.\"id\") FROM \"superhero\" AS superh74 WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis75 WHERE publis75.\"id\" = superh74.\"publisher_id\" AND superh74.\"publisher_id\" IS NOT NULL AND publis75.\"publisher_name\" IS NOT NULL AND publis75.\"publisher_name\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has Gender has GenderGender: 'Female'] [has Publisher has PublisherName: 'Marvel Comics'] * 100 / THE COUNT OF Superhero [has Publisher has PublisherName: 'Marvel Comics']"
  },
  "conquer_abstract/superhero/794": {
@@ -1640,7 +1640,7 @@
    "Speed",
    "Speed"
   ],
-  "sql": "SELECT superh50.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh50 JOIN \"hero_attribute\" AS heroat51 ON heroat51.\"hero_id\" = superh50.\"id\" WHERE superh50.\"superhero_name\" IS NOT NULL AND heroat51.\"attribute_id\" IS NOT NULL AND heroat51.\"attribute_value\" IS NOT NULL AND heroat51.\"attribute_value\" = (SELECT MAX(heroat56.\"attribute_value\") FROM \"superhero\" AS superh55 JOIN \"hero_attribute\" AS heroat56 ON heroat56.\"hero_id\" = superh55.\"id\" WHERE heroat56.\"attribute_id\" IS NOT NULL AND heroat56.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib57 WHERE attrib57.\"id\" = heroat56.\"attribute_id\" AND attrib57.\"attribute_name\" IS NOT NULL AND attrib57.\"attribute_name\" = ?)) AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib58 WHERE attrib58.\"id\" = heroat51.\"attribute_id\" AND attrib58.\"attribute_name\" IS NOT NULL AND attrib58.\"attribute_name\" = ?)",
+  "sql": "SELECT superh50.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh50 JOIN \"hero_attribute\" AS heroat51 ON heroat51.\"hero_id\" = superh50.\"id\" JOIN \"hero_attribute\" AS heroat52 ON heroat52.\"attribute_id\" = heroat51.\"attribute_id\" WHERE superh50.\"superhero_name\" IS NOT NULL AND heroat51.\"attribute_id\" IS NOT NULL AND heroat52.\"attribute_value\" IS NOT NULL AND heroat52.\"attribute_value\" = (SELECT MAX(heroat59.\"attribute_value\") FROM \"superhero\" AS superh57 JOIN \"hero_attribute\" AS heroat58 ON heroat58.\"hero_id\" = superh57.\"id\" JOIN \"hero_attribute\" AS heroat59 ON heroat59.\"attribute_id\" = heroat58.\"attribute_id\" WHERE heroat58.\"attribute_id\" IS NOT NULL AND heroat59.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib60 WHERE attrib60.\"id\" = heroat58.\"attribute_id\" AND attrib60.\"attribute_name\" IS NOT NULL AND attrib60.\"attribute_name\" = ?)) AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib61 WHERE attrib61.\"id\" = heroat51.\"attribute_id\" AND attrib61.\"attribute_name\" IS NOT NULL AND attrib61.\"attribute_name\" = ?)",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has Attribute [has AttributeName: 'Speed'] is of HeroAttribute has HeroAttributeAttributeValue v WHERE v = THE MAXIMUM v2 IN Superhero has Attribute [has AttributeName: 'Speed'] is of HeroAttribute has HeroAttributeAttributeValue v2"
  },
  "conquer_abstract/superhero/796": {
@@ -1648,7 +1648,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib61.\"attribute_name\" AS \"attrName\", heroat60.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh59 JOIN \"hero_attribute\" AS heroat60 ON heroat60.\"hero_id\" = superh59.\"id\" JOIN \"attribute\" AS attrib61 ON attrib61.\"id\" = heroat60.\"attribute_id\" WHERE heroat60.\"attribute_id\" IS NOT NULL AND attrib61.\"attribute_name\" IS NOT NULL AND heroat60.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh59.\"superhero_name\" IS NOT NULL AND superh59.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib64.\"attribute_name\" AS \"attrName\", heroat65.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh62 JOIN \"hero_attribute\" AS heroat63 ON heroat63.\"hero_id\" = superh62.\"id\" JOIN \"attribute\" AS attrib64 ON attrib64.\"id\" = heroat63.\"attribute_id\" JOIN \"hero_attribute\" AS heroat65 ON heroat65.\"attribute_id\" = heroat63.\"attribute_id\" WHERE heroat63.\"attribute_id\" IS NOT NULL AND attrib64.\"attribute_name\" IS NOT NULL AND heroat65.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh62.\"superhero_name\" IS NOT NULL AND superh62.\"superhero_name\" = ?)",
   "text": "LIST attrName, v FROM Superhero [has SuperheroName: '3-D Man'] has Attribute a AND ALSO a has AttributeName attrName AND ALSO a is of HeroAttribute has HeroAttributeAttributeValue v"
  },
  "conquer_abstract/superhero/824": {
@@ -1656,7 +1656,7 @@
   "params": [
    "Wind Control"
   ],
-  "sql": "SELECT superh72.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh72 WHERE superh72.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo73 JOIN \"superpower\" AS superp74 ON superp74.\"id\" = heropo73.\"power_id\" WHERE heropo73.\"hero_id\" = superh72.\"id\" AND heropo73.\"power_id\" IS NOT NULL AND superp74.\"power_name\" IS NOT NULL AND superp74.\"power_name\" = ?) ORDER BY superh72.\"superhero_name\" ASC",
+  "sql": "SELECT superh76.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh76 WHERE superh76.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo77 JOIN \"superpower\" AS superp78 ON superp78.\"id\" = heropo77.\"power_id\" WHERE heropo77.\"hero_id\" = superh76.\"id\" AND heropo77.\"power_id\" IS NOT NULL AND superp78.\"power_name\" IS NOT NULL AND superp78.\"power_name\" = ?) ORDER BY superh76.\"superhero_name\" ASC",
   "text": "LIST n FROM Superhero [has Superpower has SuperpowerPowerName: 'Wind Control'] has SuperheroName n ORDERED WITH n ASCENDING"
  },
  "conquer_abstract/thrombosis_prediction/1157": {
@@ -2591,7 +2591,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib88.\"attribute_name\" AS \"a\", heroat87.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat87 JOIN \"attribute\" AS attrib88 ON attrib88.\"id\" = heroat87.\"attribute_id\" WHERE heroat87.\"attribute_id\" IS NOT NULL AND attrib88.\"attribute_name\" IS NOT NULL AND heroat87.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh89 WHERE superh89.\"id\" = heroat87.\"hero_id\" AND heroat87.\"hero_id\" IS NOT NULL AND superh89.\"superhero_name\" IS NOT NULL AND superh89.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib92.\"attribute_name\" AS \"a\", heroat91.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat91 JOIN \"attribute\" AS attrib92 ON attrib92.\"id\" = heroat91.\"attribute_id\" WHERE heroat91.\"attribute_id\" IS NOT NULL AND attrib92.\"attribute_name\" IS NOT NULL AND heroat91.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh93 WHERE superh93.\"id\" = heroat91.\"hero_id\" AND heroat91.\"hero_id\" IS NOT NULL AND superh93.\"superhero_name\" IS NOT NULL AND superh93.\"superhero_name\" = ?)",
   "text": "LIST a, v FROM HeroAttribute [has Superhero has SuperheroName: '3-D Man'] has Attribute has AttributeName a AND ALSO has HeroAttributeAttributeValue v"
  },
  "conquer_chase_vote/superhero/824": {
@@ -3533,7 +3533,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib88.\"attribute_name\" AS \"a\", heroat87.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat87 JOIN \"attribute\" AS attrib88 ON attrib88.\"id\" = heroat87.\"attribute_id\" WHERE heroat87.\"attribute_id\" IS NOT NULL AND attrib88.\"attribute_name\" IS NOT NULL AND heroat87.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh89 WHERE superh89.\"id\" = heroat87.\"hero_id\" AND heroat87.\"hero_id\" IS NOT NULL AND superh89.\"superhero_name\" IS NOT NULL AND superh89.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib92.\"attribute_name\" AS \"a\", heroat91.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat91 JOIN \"attribute\" AS attrib92 ON attrib92.\"id\" = heroat91.\"attribute_id\" WHERE heroat91.\"attribute_id\" IS NOT NULL AND attrib92.\"attribute_name\" IS NOT NULL AND heroat91.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh93 WHERE superh93.\"id\" = heroat91.\"hero_id\" AND heroat91.\"hero_id\" IS NOT NULL AND superh93.\"superhero_name\" IS NOT NULL AND superh93.\"superhero_name\" = ?)",
   "text": "LIST a, v FROM HeroAttribute [has Superhero has SuperheroName: '3-D Man'] has Attribute has AttributeName a AND ALSO has HeroAttributeAttributeValue v"
  },
  "conquer_dc/superhero/824": {
@@ -4387,7 +4387,7 @@
   "params": [
    "Death Touch"
   ],
-  "sql": "SELECT superh90.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh90 JOIN \"hero_power\" AS heropo91 ON heropo91.\"hero_id\" = superh90.\"id\" JOIN \"superpower\" AS superp92 ON superp92.\"id\" = heropo91.\"power_id\" WHERE heropo91.\"power_id\" IS NOT NULL AND superp92.\"power_name\" IS NOT NULL AND superh90.\"superhero_name\" IS NOT NULL AND superp92.\"power_name\" = ?",
+  "sql": "SELECT superh94.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh94 JOIN \"hero_power\" AS heropo95 ON heropo95.\"hero_id\" = superh94.\"id\" JOIN \"superpower\" AS superp96 ON superp96.\"id\" = heropo95.\"power_id\" WHERE heropo95.\"power_id\" IS NOT NULL AND superp96.\"power_name\" IS NOT NULL AND superh94.\"superhero_name\" IS NOT NULL AND superp96.\"power_name\" = ?",
   "text": "LIST n FROM Superhero has Superpower has SuperpowerPowerName: 'Death Touch' AND ALSO has SuperheroName n"
  },
  "conquer_dc_old/superhero/753": {
@@ -4397,7 +4397,7 @@
    "190",
    "No Colour"
   ],
-  "sql": "SELECT superh124.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh124 WHERE superh124.\"height_cm\" IS NOT NULL AND superh124.\"superhero_name\" IS NOT NULL AND superh124.\"height_cm\" >= ? AND superh124.\"height_cm\" <= ? AND EXISTS (SELECT 1 FROM \"colour\" AS colour125 WHERE colour125.\"id\" = superh124.\"eye_colour_id\" AND superh124.\"eye_colour_id\" IS NOT NULL AND colour125.\"colour\" IS NOT NULL AND colour125.\"colour\" = ?)",
+  "sql": "SELECT superh128.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh128 WHERE superh128.\"height_cm\" IS NOT NULL AND superh128.\"superhero_name\" IS NOT NULL AND superh128.\"height_cm\" >= ? AND superh128.\"height_cm\" <= ? AND EXISTS (SELECT 1 FROM \"colour\" AS colour129 WHERE colour129.\"id\" = superh128.\"eye_colour_id\" AND superh128.\"eye_colour_id\" IS NOT NULL AND colour129.\"colour\" IS NOT NULL AND colour129.\"colour\" = ?)",
   "text": "LIST n FROM Superhero has SuperheroHeightCm h AND ALSO has eye Colour has ColourColour: 'No Colour' AND ALSO has SuperheroName n WHERE h >= 170 AND h <= 190"
  },
  "conquer_dc_old/superhero/765": {
@@ -4416,7 +4416,7 @@
    "100",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh117.\"id\") FROM \"superhero\" AS superh117 WHERE EXISTS (SELECT 1 FROM \"colour\" AS colour118 WHERE colour118.\"id\" = superh117.\"skin_colour_id\" AND superh117.\"skin_colour_id\" IS NOT NULL AND colour118.\"colour\" IS NOT NULL AND colour118.\"colour\" = ? AND EXISTS (SELECT 1 FROM \"gender\" AS gender119 WHERE gender119.\"id\" = superh117.\"gender_id\" AND superh117.\"gender_id\" IS NOT NULL AND gender119.\"gender\" IS NOT NULL AND gender119.\"gender\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh122.\"id\") FROM \"superhero\" AS superh122 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender123 WHERE gender123.\"id\" = superh122.\"gender_id\" AND superh122.\"gender_id\" IS NOT NULL AND gender123.\"gender\" IS NOT NULL AND gender123.\"gender\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh121.\"id\") FROM \"superhero\" AS superh121 WHERE EXISTS (SELECT 1 FROM \"colour\" AS colour122 WHERE colour122.\"id\" = superh121.\"skin_colour_id\" AND superh121.\"skin_colour_id\" IS NOT NULL AND colour122.\"colour\" IS NOT NULL AND colour122.\"colour\" = ? AND EXISTS (SELECT 1 FROM \"gender\" AS gender123 WHERE gender123.\"id\" = superh121.\"gender_id\" AND superh121.\"gender_id\" IS NOT NULL AND gender123.\"gender\" IS NOT NULL AND gender123.\"gender\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh126.\"id\") FROM \"superhero\" AS superh126 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender127 WHERE gender127.\"id\" = superh126.\"gender_id\" AND superh126.\"gender_id\" IS NOT NULL AND gender127.\"gender\" IS NOT NULL AND gender127.\"gender\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has skin Colour has ColourColour: 'Blue' AND ALSO has Gender has GenderGender: 'Female'] * 100 / THE COUNT OF Superhero [has Gender has GenderGender: 'Female']"
  },
  "conquer_dc_old/superhero/785": {
@@ -4424,7 +4424,7 @@
   "params": [
    "Neutral"
   ],
-  "sql": "SELECT superh93.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh93 JOIN \"alignment\" AS alignm94 ON alignm94.\"id\" = superh93.\"alignment_id\" WHERE superh93.\"alignment_id\" IS NOT NULL AND alignm94.\"alignment\" IS NOT NULL AND superh93.\"superhero_name\" IS NOT NULL AND alignm94.\"alignment\" = ?",
+  "sql": "SELECT superh97.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh97 JOIN \"alignment\" AS alignm98 ON alignm98.\"id\" = superh97.\"alignment_id\" WHERE superh97.\"alignment_id\" IS NOT NULL AND alignm98.\"alignment\" IS NOT NULL AND superh97.\"superhero_name\" IS NOT NULL AND alignm98.\"alignment\" = ?",
   "text": "LIST n FROM Superhero has Alignment has AlignmentAlignment: 'Neutral' AND ALSO has SuperheroName n"
  },
  "conquer_dc_old/superhero/788": {
@@ -4435,7 +4435,7 @@
    "100",
    "Marvel Comics"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh104.\"id\") FROM \"superhero\" AS superh104 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender105 WHERE gender105.\"id\" = superh104.\"gender_id\" AND superh104.\"gender_id\" IS NOT NULL AND gender105.\"gender\" IS NOT NULL AND gender105.\"gender\" = ? AND EXISTS (SELECT 1 FROM \"publisher\" AS publis106 WHERE publis106.\"id\" = superh104.\"publisher_id\" AND superh104.\"publisher_id\" IS NOT NULL AND publis106.\"publisher_name\" IS NOT NULL AND publis106.\"publisher_name\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh109.\"id\") FROM \"superhero\" AS superh109 WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis110 WHERE publis110.\"id\" = superh109.\"publisher_id\" AND superh109.\"publisher_id\" IS NOT NULL AND publis110.\"publisher_name\" IS NOT NULL AND publis110.\"publisher_name\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh108.\"id\") FROM \"superhero\" AS superh108 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender109 WHERE gender109.\"id\" = superh108.\"gender_id\" AND superh108.\"gender_id\" IS NOT NULL AND gender109.\"gender\" IS NOT NULL AND gender109.\"gender\" = ? AND EXISTS (SELECT 1 FROM \"publisher\" AS publis110 WHERE publis110.\"id\" = superh108.\"publisher_id\" AND superh108.\"publisher_id\" IS NOT NULL AND publis110.\"publisher_name\" IS NOT NULL AND publis110.\"publisher_name\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh113.\"id\") FROM \"superhero\" AS superh113 WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis114 WHERE publis114.\"id\" = superh113.\"publisher_id\" AND superh113.\"publisher_id\" IS NOT NULL AND publis114.\"publisher_name\" IS NOT NULL AND publis114.\"publisher_name\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has Gender has GenderGender: 'Female' AND ALSO has Publisher has PublisherName: 'Marvel Comics'] * 100 / THE COUNT OF Superhero [has Publisher has PublisherName: 'Marvel Comics']"
  },
  "conquer_dc_old/superhero/794": {
@@ -4444,7 +4444,7 @@
    "Speed",
    "1"
   ],
-  "sql": "SELECT superh95.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh95 JOIN \"hero_attribute\" AS heroat96 ON heroat96.\"hero_id\" = superh95.\"id\" WHERE superh95.\"superhero_name\" IS NOT NULL AND heroat96.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib97 WHERE attrib97.\"id\" = heroat96.\"attribute_id\" AND heroat96.\"attribute_id\" IS NOT NULL AND attrib97.\"attribute_name\" IS NOT NULL AND attrib97.\"attribute_name\" = ?) ORDER BY heroat96.\"attribute_value\" DESC LIMIT ?",
+  "sql": "SELECT superh99.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh99 JOIN \"hero_attribute\" AS heroat100 ON heroat100.\"hero_id\" = superh99.\"id\" WHERE superh99.\"superhero_name\" IS NOT NULL AND heroat100.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib101 WHERE attrib101.\"id\" = heroat100.\"attribute_id\" AND heroat100.\"attribute_id\" IS NOT NULL AND attrib101.\"attribute_name\" IS NOT NULL AND attrib101.\"attribute_name\" = ?) ORDER BY heroat100.\"attribute_value\" DESC LIMIT ?",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has HeroAttribute ha AND ALSO ha has Attribute has AttributeName: 'Speed' AND ALSO ha has HeroAttributeAttributeValue v ORDERED WITH v DESCENDING THE FIRST 1"
  },
  "conquer_dc_old/superhero/796": {
@@ -4452,7 +4452,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib100.\"attribute_name\" AS \"a\", heroat99.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh98 JOIN \"hero_attribute\" AS heroat99 ON heroat99.\"hero_id\" = superh98.\"id\" JOIN \"attribute\" AS attrib100 ON attrib100.\"id\" = heroat99.\"attribute_id\" WHERE heroat99.\"attribute_id\" IS NOT NULL AND attrib100.\"attribute_name\" IS NOT NULL AND heroat99.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh98.\"superhero_name\" IS NOT NULL AND superh98.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib104.\"attribute_name\" AS \"a\", heroat103.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh102 JOIN \"hero_attribute\" AS heroat103 ON heroat103.\"hero_id\" = superh102.\"id\" JOIN \"attribute\" AS attrib104 ON attrib104.\"id\" = heroat103.\"attribute_id\" WHERE heroat103.\"attribute_id\" IS NOT NULL AND attrib104.\"attribute_name\" IS NOT NULL AND heroat103.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh102.\"superhero_name\" IS NOT NULL AND superh102.\"superhero_name\" = ?)",
   "text": "LIST a, v FROM Superhero [has SuperheroName: '3-D Man'] has HeroAttribute ha AND ALSO ha has Attribute has AttributeName a AND ALSO ha has HeroAttributeAttributeValue v"
  },
  "conquer_dc_old/superhero/824": {
@@ -4460,7 +4460,7 @@
   "params": [
    "Wind Control"
   ],
-  "sql": "SELECT superh111.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh111 JOIN \"hero_power\" AS heropo112 ON heropo112.\"hero_id\" = superh111.\"id\" JOIN \"superpower\" AS superp113 ON superp113.\"id\" = heropo112.\"power_id\" WHERE heropo112.\"power_id\" IS NOT NULL AND superp113.\"power_name\" IS NOT NULL AND superh111.\"superhero_name\" IS NOT NULL AND superp113.\"power_name\" = ? ORDER BY superh111.\"superhero_name\" ASC",
+  "sql": "SELECT superh115.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh115 JOIN \"hero_power\" AS heropo116 ON heropo116.\"hero_id\" = superh115.\"id\" JOIN \"superpower\" AS superp117 ON superp117.\"id\" = heropo116.\"power_id\" WHERE heropo116.\"power_id\" IS NOT NULL AND superp117.\"power_name\" IS NOT NULL AND superh115.\"superhero_name\" IS NOT NULL AND superp117.\"power_name\" = ? ORDER BY superh115.\"superhero_name\" ASC",
   "text": "LIST n FROM Superhero has Superpower has SuperpowerPowerName: 'Wind Control' AND ALSO has SuperheroName n ORDERED WITH n ASCENDING"
  },
  "conquer_dc_old/thrombosis_prediction/1157": {
@@ -5355,7 +5355,7 @@
    "100",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh78.\"id\") FROM \"superhero\" AS superh78 WHERE (EXISTS (SELECT 1 FROM \"colour\" AS colour79 WHERE colour79.\"id\" = superh78.\"skin_colour_id\" AND superh78.\"skin_colour_id\" IS NOT NULL AND colour79.\"colour\" IS NOT NULL AND colour79.\"colour\" = ?) AND EXISTS (SELECT 1 FROM \"gender\" AS gender80 WHERE gender80.\"id\" = superh78.\"gender_id\" AND superh78.\"gender_id\" IS NOT NULL AND gender80.\"gender\" IS NOT NULL AND gender80.\"gender\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh83.\"id\") FROM \"superhero\" AS superh83 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender84 WHERE gender84.\"id\" = superh83.\"gender_id\" AND superh83.\"gender_id\" IS NOT NULL AND gender84.\"gender\" IS NOT NULL AND gender84.\"gender\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh82.\"id\") FROM \"superhero\" AS superh82 WHERE (EXISTS (SELECT 1 FROM \"colour\" AS colour83 WHERE colour83.\"id\" = superh82.\"skin_colour_id\" AND superh82.\"skin_colour_id\" IS NOT NULL AND colour83.\"colour\" IS NOT NULL AND colour83.\"colour\" = ?) AND EXISTS (SELECT 1 FROM \"gender\" AS gender84 WHERE gender84.\"id\" = superh82.\"gender_id\" AND superh82.\"gender_id\" IS NOT NULL AND gender84.\"gender\" IS NOT NULL AND gender84.\"gender\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh87.\"id\") FROM \"superhero\" AS superh87 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender88 WHERE gender88.\"id\" = superh87.\"gender_id\" AND superh87.\"gender_id\" IS NOT NULL AND gender88.\"gender\" IS NOT NULL AND gender88.\"gender\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has skin Colour has ColourColour: 'Blue'] [has Gender has GenderGender: 'Female'] * 100 / THE COUNT OF Superhero [has Gender has GenderGender: 'Female']"
  },
  "conquer_dc_opus/superhero/785": {
@@ -5391,7 +5391,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib88.\"attribute_name\" AS \"a\", heroat87.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat87 JOIN \"attribute\" AS attrib88 ON attrib88.\"id\" = heroat87.\"attribute_id\" WHERE heroat87.\"attribute_id\" IS NOT NULL AND attrib88.\"attribute_name\" IS NOT NULL AND heroat87.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh89 WHERE superh89.\"id\" = heroat87.\"hero_id\" AND heroat87.\"hero_id\" IS NOT NULL AND superh89.\"superhero_name\" IS NOT NULL AND superh89.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib92.\"attribute_name\" AS \"a\", heroat91.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat91 JOIN \"attribute\" AS attrib92 ON attrib92.\"id\" = heroat91.\"attribute_id\" WHERE heroat91.\"attribute_id\" IS NOT NULL AND attrib92.\"attribute_name\" IS NOT NULL AND heroat91.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh93 WHERE superh93.\"id\" = heroat91.\"hero_id\" AND heroat91.\"hero_id\" IS NOT NULL AND superh93.\"superhero_name\" IS NOT NULL AND superh93.\"superhero_name\" = ?)",
   "text": "LIST a, v FROM HeroAttribute [has Superhero has SuperheroName: '3-D Man'] has Attribute has AttributeName a AND ALSO has HeroAttributeAttributeValue v"
  },
  "conquer_dc_opus/superhero/824": {
@@ -6277,7 +6277,7 @@
    "190",
    "No Colour"
   ],
-  "sql": "SELECT superh132.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh132 WHERE superh132.\"superhero_name\" IS NOT NULL AND superh132.\"height_cm\" IS NOT NULL AND superh132.\"height_cm\" >= ? AND superh132.\"height_cm\" <= ? AND EXISTS (SELECT 1 FROM \"colour\" AS colour133 WHERE colour133.\"id\" = superh132.\"eye_colour_id\" AND superh132.\"eye_colour_id\" IS NOT NULL AND colour133.\"colour\" IS NOT NULL AND colour133.\"colour\" = ?)",
+  "sql": "SELECT superh136.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh136 WHERE superh136.\"superhero_name\" IS NOT NULL AND superh136.\"height_cm\" IS NOT NULL AND superh136.\"height_cm\" >= ? AND superh136.\"height_cm\" <= ? AND EXISTS (SELECT 1 FROM \"colour\" AS colour137 WHERE colour137.\"id\" = superh136.\"eye_colour_id\" AND superh136.\"eye_colour_id\" IS NOT NULL AND colour137.\"colour\" IS NOT NULL AND colour137.\"colour\" = ?)",
   "text": "LIST n FROM Superhero [has eye Colour has ColourColour: 'No Colour'] has SuperheroName n AND ALSO has SuperheroHeightCm h WHERE h >= 170 AND h <= 190"
  },
  "conquer_dc_v2/superhero/765": {
@@ -6324,7 +6324,7 @@
    "Speed",
    "1"
   ],
-  "sql": "SELECT superh126.\"superhero_name\" AS \"n\", heroat127.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh126 JOIN \"hero_attribute\" AS heroat127 ON heroat127.\"hero_id\" = superh126.\"id\" WHERE superh126.\"superhero_name\" IS NOT NULL AND heroat127.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib128 WHERE attrib128.\"id\" = heroat127.\"attribute_id\" AND heroat127.\"attribute_id\" IS NOT NULL AND attrib128.\"attribute_name\" IS NOT NULL AND attrib128.\"attribute_name\" = ?) ORDER BY heroat127.\"attribute_value\" DESC LIMIT ?",
+  "sql": "SELECT superh130.\"superhero_name\" AS \"n\", heroat131.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh130 JOIN \"hero_attribute\" AS heroat131 ON heroat131.\"hero_id\" = superh130.\"id\" WHERE superh130.\"superhero_name\" IS NOT NULL AND heroat131.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib132 WHERE attrib132.\"id\" = heroat131.\"attribute_id\" AND heroat131.\"attribute_id\" IS NOT NULL AND attrib132.\"attribute_name\" IS NOT NULL AND attrib132.\"attribute_name\" = ?) ORDER BY heroat131.\"attribute_value\" DESC LIMIT ?",
   "text": "LIST n, v FROM Superhero has SuperheroName n AND ALSO has HeroAttribute [has Attribute has AttributeName: 'Speed'] has HeroAttributeAttributeValue v ORDERED WITH v DESCENDING THE FIRST 1"
  },
  "conquer_dc_v2/superhero/796": {
@@ -6332,7 +6332,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib131.\"attribute_name\" AS \"a\", heroat130.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh129 JOIN \"hero_attribute\" AS heroat130 ON heroat130.\"hero_id\" = superh129.\"id\" JOIN \"attribute\" AS attrib131 ON attrib131.\"id\" = heroat130.\"attribute_id\" WHERE heroat130.\"attribute_id\" IS NOT NULL AND attrib131.\"attribute_name\" IS NOT NULL AND heroat130.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh129.\"superhero_name\" IS NOT NULL AND superh129.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib135.\"attribute_name\" AS \"a\", heroat134.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh133 JOIN \"hero_attribute\" AS heroat134 ON heroat134.\"hero_id\" = superh133.\"id\" JOIN \"attribute\" AS attrib135 ON attrib135.\"id\" = heroat134.\"attribute_id\" WHERE heroat134.\"attribute_id\" IS NOT NULL AND attrib135.\"attribute_name\" IS NOT NULL AND heroat134.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh133.\"superhero_name\" IS NOT NULL AND superh133.\"superhero_name\" = ?)",
   "text": "LIST a, v FROM Superhero [has SuperheroName: '3-D Man'] has HeroAttribute h AND ALSO h has Attribute has AttributeName a AND ALSO h has HeroAttributeAttributeValue v"
  },
  "conquer_dc_v2/superhero/824": {
@@ -7168,7 +7168,7 @@
    "100.0",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh153.\"id\") FROM \"superhero\" AS superh153 WHERE EXISTS (SELECT 1 FROM \"colour\" AS colour154 WHERE colour154.\"id\" = superh153.\"skin_colour_id\" AND superh153.\"skin_colour_id\" IS NOT NULL AND colour154.\"colour\" IS NOT NULL AND colour154.\"colour\" = ? AND EXISTS (SELECT 1 FROM \"gender\" AS gender155 WHERE gender155.\"id\" = superh153.\"gender_id\" AND superh153.\"gender_id\" IS NOT NULL AND gender155.\"gender\" IS NOT NULL AND gender155.\"gender\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh158.\"id\") FROM \"superhero\" AS superh158 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender159 WHERE gender159.\"id\" = superh158.\"gender_id\" AND superh158.\"gender_id\" IS NOT NULL AND gender159.\"gender\" IS NOT NULL AND gender159.\"gender\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh157.\"id\") FROM \"superhero\" AS superh157 WHERE EXISTS (SELECT 1 FROM \"colour\" AS colour158 WHERE colour158.\"id\" = superh157.\"skin_colour_id\" AND superh157.\"skin_colour_id\" IS NOT NULL AND colour158.\"colour\" IS NOT NULL AND colour158.\"colour\" = ? AND EXISTS (SELECT 1 FROM \"gender\" AS gender159 WHERE gender159.\"id\" = superh157.\"gender_id\" AND superh157.\"gender_id\" IS NOT NULL AND gender159.\"gender\" IS NOT NULL AND gender159.\"gender\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh162.\"id\") FROM \"superhero\" AS superh162 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender163 WHERE gender163.\"id\" = superh162.\"gender_id\" AND superh162.\"gender_id\" IS NOT NULL AND gender163.\"gender\" IS NOT NULL AND gender163.\"gender\" = ?))) AS \"head\"",
   "text": "LIST THE COUNT OF Superhero [has skin Colour has ColourColour: 'Blue' AND ALSO has Gender has GenderGender: 'Female'] * 100.0 / THE COUNT OF Superhero [has Gender has GenderGender: 'Female']"
  },
  "conquer_forml/superhero/785": {
@@ -7187,7 +7187,7 @@
    "100.0",
    "Marvel Comics"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh143.\"id\") FROM \"superhero\" AS superh143 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender144 WHERE gender144.\"id\" = superh143.\"gender_id\" AND superh143.\"gender_id\" IS NOT NULL AND gender144.\"gender\" IS NOT NULL AND gender144.\"gender\" = ? AND EXISTS (SELECT 1 FROM \"publisher\" AS publis145 WHERE publis145.\"id\" = superh143.\"publisher_id\" AND superh143.\"publisher_id\" IS NOT NULL AND publis145.\"publisher_name\" IS NOT NULL AND publis145.\"publisher_name\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh148.\"id\") FROM \"superhero\" AS superh148 WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis149 WHERE publis149.\"id\" = superh148.\"publisher_id\" AND superh148.\"publisher_id\" IS NOT NULL AND publis149.\"publisher_name\" IS NOT NULL AND publis149.\"publisher_name\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh147.\"id\") FROM \"superhero\" AS superh147 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender148 WHERE gender148.\"id\" = superh147.\"gender_id\" AND superh147.\"gender_id\" IS NOT NULL AND gender148.\"gender\" IS NOT NULL AND gender148.\"gender\" = ? AND EXISTS (SELECT 1 FROM \"publisher\" AS publis149 WHERE publis149.\"id\" = superh147.\"publisher_id\" AND superh147.\"publisher_id\" IS NOT NULL AND publis149.\"publisher_name\" IS NOT NULL AND publis149.\"publisher_name\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh152.\"id\") FROM \"superhero\" AS superh152 WHERE EXISTS (SELECT 1 FROM \"publisher\" AS publis153 WHERE publis153.\"id\" = superh152.\"publisher_id\" AND superh152.\"publisher_id\" IS NOT NULL AND publis153.\"publisher_name\" IS NOT NULL AND publis153.\"publisher_name\" = ?))) AS \"head\"",
   "text": "LIST THE COUNT OF Superhero [has Gender has GenderGender: 'Female' AND ALSO has Publisher has PublisherName: 'Marvel Comics'] * 100.0 / THE COUNT OF Superhero [has Publisher has PublisherName: 'Marvel Comics']"
  },
  "conquer_forml/superhero/794": {
@@ -7196,7 +7196,7 @@
    "Speed",
    "1"
   ],
-  "sql": "SELECT superh135.\"superhero_name\" AS \"n\" FROM \"hero_attribute\" AS heroat134 JOIN \"superhero\" AS superh135 ON superh135.\"id\" = heroat134.\"hero_id\" WHERE heroat134.\"attribute_value\" IS NOT NULL AND heroat134.\"hero_id\" IS NOT NULL AND superh135.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib136 WHERE attrib136.\"id\" = heroat134.\"attribute_id\" AND heroat134.\"attribute_id\" IS NOT NULL AND attrib136.\"attribute_name\" IS NOT NULL AND attrib136.\"attribute_name\" = ?) ORDER BY heroat134.\"attribute_value\" DESC LIMIT ?",
+  "sql": "SELECT superh139.\"superhero_name\" AS \"n\" FROM \"hero_attribute\" AS heroat138 JOIN \"superhero\" AS superh139 ON superh139.\"id\" = heroat138.\"hero_id\" WHERE heroat138.\"attribute_value\" IS NOT NULL AND heroat138.\"hero_id\" IS NOT NULL AND superh139.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib140 WHERE attrib140.\"id\" = heroat138.\"attribute_id\" AND heroat138.\"attribute_id\" IS NOT NULL AND attrib140.\"attribute_name\" IS NOT NULL AND attrib140.\"attribute_name\" = ?) ORDER BY heroat138.\"attribute_value\" DESC LIMIT ?",
   "text": "LIST n FROM HeroAttribute has HeroAttributeAttributeValue v AND ALSO is of Superhero has SuperheroName n AND ALSO is of Attribute has AttributeName: 'Speed' ORDERED WITH v DESCENDING THE FIRST 1"
  },
  "conquer_forml/superhero/796": {
@@ -7204,7 +7204,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib138.\"attribute_name\" AS \"an\", heroat137.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat137 JOIN \"attribute\" AS attrib138 ON attrib138.\"id\" = heroat137.\"attribute_id\" WHERE heroat137.\"attribute_value\" IS NOT NULL AND heroat137.\"attribute_id\" IS NOT NULL AND attrib138.\"attribute_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh139 WHERE superh139.\"id\" = heroat137.\"hero_id\" AND heroat137.\"hero_id\" IS NOT NULL AND superh139.\"superhero_name\" IS NOT NULL AND superh139.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib142.\"attribute_name\" AS \"an\", heroat141.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat141 JOIN \"attribute\" AS attrib142 ON attrib142.\"id\" = heroat141.\"attribute_id\" WHERE heroat141.\"attribute_value\" IS NOT NULL AND heroat141.\"attribute_id\" IS NOT NULL AND attrib142.\"attribute_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh143 WHERE superh143.\"id\" = heroat141.\"hero_id\" AND heroat141.\"hero_id\" IS NOT NULL AND superh143.\"superhero_name\" IS NOT NULL AND superh143.\"superhero_name\" = ?)",
   "text": "LIST an, v FROM HeroAttribute has HeroAttributeAttributeValue v AND ALSO is of Superhero has SuperheroName: '3-D Man' AND ALSO is of Attribute has AttributeName an"
  },
  "conquer_forml/superhero/824": {
@@ -8155,7 +8155,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib162.\"attribute_name\" AS \"an\", heroat161.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh160 JOIN \"hero_attribute\" AS heroat161 ON heroat161.\"hero_id\" = superh160.\"id\" JOIN \"attribute\" AS attrib162 ON attrib162.\"id\" = heroat161.\"attribute_id\" WHERE heroat161.\"attribute_id\" IS NOT NULL AND attrib162.\"attribute_name\" IS NOT NULL AND heroat161.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh160.\"superhero_name\" IS NOT NULL AND superh160.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib166.\"attribute_name\" AS \"an\", heroat165.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh164 JOIN \"hero_attribute\" AS heroat165 ON heroat165.\"hero_id\" = superh164.\"id\" JOIN \"attribute\" AS attrib166 ON attrib166.\"id\" = heroat165.\"attribute_id\" WHERE heroat165.\"attribute_id\" IS NOT NULL AND attrib166.\"attribute_name\" IS NOT NULL AND heroat165.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh164.\"superhero_name\" IS NOT NULL AND superh164.\"superhero_name\" = ?)",
   "text": "LIST an, v FROM Superhero [has SuperheroName: '3-D Man'] has HeroAttribute [has Attribute has AttributeName an] has HeroAttributeAttributeValue v"
  },
  "conquer_logged/superhero/824": {
@@ -8994,7 +8994,7 @@
   "params": [
    "Copycat"
   ],
-  "sql": "SELECT race174.\"race\" AS \"v\" FROM \"superhero\" AS superh173 JOIN \"race\" AS race174 ON race174.\"id\" = superh173.\"race_id\" WHERE superh173.\"race_id\" IS NOT NULL AND race174.\"race\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh173.\"superhero_name\" IS NOT NULL AND superh173.\"superhero_name\" = ?)",
+  "sql": "SELECT race178.\"race\" AS \"v\" FROM \"superhero\" AS superh177 JOIN \"race\" AS race178 ON race178.\"id\" = superh177.\"race_id\" WHERE superh177.\"race_id\" IS NOT NULL AND race178.\"race\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh177.\"superhero_name\" IS NOT NULL AND superh177.\"superhero_name\" = ?)",
   "text": "LIST v FROM Superhero [has SuperheroName: 'Copycat'] has Race has RaceRace v"
  },
  "conquer_noev/superhero/739": {
@@ -9012,7 +9012,7 @@
    "190",
    "No Colour"
   ],
-  "sql": "SELECT superh185.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh185 WHERE superh185.\"height_cm\" IS NOT NULL AND superh185.\"superhero_name\" IS NOT NULL AND superh185.\"height_cm\" >= ? AND superh185.\"height_cm\" <= ? AND EXISTS (SELECT 1 FROM \"colour\" AS colour186 WHERE colour186.\"id\" = superh185.\"eye_colour_id\" AND superh185.\"eye_colour_id\" IS NOT NULL AND colour186.\"colour\" IS NOT NULL AND colour186.\"colour\" = ?)",
+  "sql": "SELECT superh189.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh189 WHERE superh189.\"height_cm\" IS NOT NULL AND superh189.\"superhero_name\" IS NOT NULL AND superh189.\"height_cm\" >= ? AND superh189.\"height_cm\" <= ? AND EXISTS (SELECT 1 FROM \"colour\" AS colour190 WHERE colour190.\"id\" = superh189.\"eye_colour_id\" AND superh189.\"eye_colour_id\" IS NOT NULL AND colour190.\"colour\" IS NOT NULL AND colour190.\"colour\" = ?)",
   "text": "LIST n FROM Superhero [has SuperheroHeightCm h WHERE h >= 170 AND h <= 190] [has eye Colour has ColourColour: 'No Colour'] has SuperheroName n"
  },
  "conquer_noev/superhero/765": {
@@ -9031,7 +9031,7 @@
    "100",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh178.\"id\") FROM \"superhero\" AS superh178 WHERE (EXISTS (SELECT 1 FROM \"gender\" AS gender179 WHERE gender179.\"id\" = superh178.\"gender_id\" AND superh178.\"gender_id\" IS NOT NULL AND gender179.\"gender\" IS NOT NULL AND gender179.\"gender\" = ?) AND EXISTS (SELECT 1 FROM \"colour\" AS colour180 WHERE colour180.\"id\" = superh178.\"eye_colour_id\" AND superh178.\"eye_colour_id\" IS NOT NULL AND colour180.\"colour\" IS NOT NULL AND colour180.\"colour\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh183.\"id\") FROM \"superhero\" AS superh183 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender184 WHERE gender184.\"id\" = superh183.\"gender_id\" AND superh183.\"gender_id\" IS NOT NULL AND gender184.\"gender\" IS NOT NULL AND gender184.\"gender\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh182.\"id\") FROM \"superhero\" AS superh182 WHERE (EXISTS (SELECT 1 FROM \"gender\" AS gender183 WHERE gender183.\"id\" = superh182.\"gender_id\" AND superh182.\"gender_id\" IS NOT NULL AND gender183.\"gender\" IS NOT NULL AND gender183.\"gender\" = ?) AND EXISTS (SELECT 1 FROM \"colour\" AS colour184 WHERE colour184.\"id\" = superh182.\"eye_colour_id\" AND superh182.\"eye_colour_id\" IS NOT NULL AND colour184.\"colour\" IS NOT NULL AND colour184.\"colour\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh187.\"id\") FROM \"superhero\" AS superh187 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender188 WHERE gender188.\"id\" = superh187.\"gender_id\" AND superh187.\"gender_id\" IS NOT NULL AND gender188.\"gender\" IS NOT NULL AND gender188.\"gender\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has Gender has GenderGender: 'Female'] [has eye Colour has ColourColour: 'Blue'] * 100 / THE COUNT OF Superhero [has Gender has GenderGender: 'Female']"
  },
  "conquer_noev/superhero/785": {
@@ -9050,7 +9050,7 @@
    "100",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh166.\"id\") FROM \"superhero\" AS superh166 WHERE (EXISTS (SELECT 1 FROM \"gender\" AS gender167 WHERE gender167.\"id\" = superh166.\"gender_id\" AND superh166.\"gender_id\" IS NOT NULL AND gender167.\"gender\" IS NOT NULL AND gender167.\"gender\" = ?) AND EXISTS (SELECT 1 FROM \"publisher\" AS publis168 WHERE publis168.\"id\" = superh166.\"publisher_id\" AND superh166.\"publisher_id\" IS NOT NULL AND publis168.\"publisher_name\" IS NOT NULL AND publis168.\"publisher_name\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh171.\"id\") FROM \"superhero\" AS superh171 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender172 WHERE gender172.\"id\" = superh171.\"gender_id\" AND superh171.\"gender_id\" IS NOT NULL AND gender172.\"gender\" IS NOT NULL AND gender172.\"gender\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh170.\"id\") FROM \"superhero\" AS superh170 WHERE (EXISTS (SELECT 1 FROM \"gender\" AS gender171 WHERE gender171.\"id\" = superh170.\"gender_id\" AND superh170.\"gender_id\" IS NOT NULL AND gender171.\"gender\" IS NOT NULL AND gender171.\"gender\" = ?) AND EXISTS (SELECT 1 FROM \"publisher\" AS publis172 WHERE publis172.\"id\" = superh170.\"publisher_id\" AND superh170.\"publisher_id\" IS NOT NULL AND publis172.\"publisher_name\" IS NOT NULL AND publis172.\"publisher_name\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh175.\"id\") FROM \"superhero\" AS superh175 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender176 WHERE gender176.\"id\" = superh175.\"gender_id\" AND superh175.\"gender_id\" IS NOT NULL AND gender176.\"gender\" IS NOT NULL AND gender176.\"gender\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has Gender has GenderGender: 'Female'] [has Publisher has PublisherName: 'Marvel Comics'] * 100 / THE COUNT OF Superhero [has Gender has GenderGender: 'Female']"
  },
  "conquer_noev/superhero/794": {
@@ -9067,7 +9067,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib131.\"attribute_name\" AS \"a\", heroat130.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh129 JOIN \"hero_attribute\" AS heroat130 ON heroat130.\"hero_id\" = superh129.\"id\" JOIN \"attribute\" AS attrib131 ON attrib131.\"id\" = heroat130.\"attribute_id\" WHERE heroat130.\"attribute_id\" IS NOT NULL AND attrib131.\"attribute_name\" IS NOT NULL AND heroat130.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh129.\"superhero_name\" IS NOT NULL AND superh129.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib135.\"attribute_name\" AS \"a\", heroat134.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh133 JOIN \"hero_attribute\" AS heroat134 ON heroat134.\"hero_id\" = superh133.\"id\" JOIN \"attribute\" AS attrib135 ON attrib135.\"id\" = heroat134.\"attribute_id\" WHERE heroat134.\"attribute_id\" IS NOT NULL AND attrib135.\"attribute_name\" IS NOT NULL AND heroat134.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh133.\"superhero_name\" IS NOT NULL AND superh133.\"superhero_name\" = ?)",
   "text": "LIST a, v FROM Superhero [has SuperheroName: '3-D Man'] has HeroAttribute h AND ALSO h has Attribute has AttributeName a AND ALSO h has HeroAttributeAttributeValue v"
  },
  "conquer_noev/superhero/824": {
@@ -9075,7 +9075,7 @@
   "params": [
    "Wind Control"
   ],
-  "sql": "SELECT superh72.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh72 WHERE superh72.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo73 JOIN \"superpower\" AS superp74 ON superp74.\"id\" = heropo73.\"power_id\" WHERE heropo73.\"hero_id\" = superh72.\"id\" AND heropo73.\"power_id\" IS NOT NULL AND superp74.\"power_name\" IS NOT NULL AND superp74.\"power_name\" = ?) ORDER BY superh72.\"superhero_name\" ASC",
+  "sql": "SELECT superh76.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh76 WHERE superh76.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo77 JOIN \"superpower\" AS superp78 ON superp78.\"id\" = heropo77.\"power_id\" WHERE heropo77.\"hero_id\" = superh76.\"id\" AND heropo77.\"power_id\" IS NOT NULL AND superp78.\"power_name\" IS NOT NULL AND superp78.\"power_name\" = ?) ORDER BY superh76.\"superhero_name\" ASC",
   "text": "LIST n FROM Superhero [has Superpower has SuperpowerPowerName: 'Wind Control'] has SuperheroName n ORDERED WITH n ASCENDING"
  },
  "conquer_noev/thrombosis_prediction/1157": {
@@ -9930,7 +9930,7 @@
   "params": [
    "Copycat"
   ],
-  "sql": "SELECT race204.\"race\" AS \"rn\" FROM \"superhero\" AS superh203 JOIN \"race\" AS race204 ON race204.\"id\" = superh203.\"race_id\" WHERE superh203.\"race_id\" IS NOT NULL AND race204.\"race\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh203.\"superhero_name\" IS NOT NULL AND superh203.\"superhero_name\" = ?)",
+  "sql": "SELECT race208.\"race\" AS \"rn\" FROM \"superhero\" AS superh207 JOIN \"race\" AS race208 ON race208.\"id\" = superh207.\"race_id\" WHERE superh207.\"race_id\" IS NOT NULL AND race208.\"race\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh207.\"superhero_name\" IS NOT NULL AND superh207.\"superhero_name\" = ?)",
   "text": "LIST rn FROM Superhero [has SuperheroName: 'Copycat'] has Race has RaceRace rn"
  },
  "conquer_noev_lookup/superhero/739": {
@@ -9967,7 +9967,7 @@
    "100",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh208.\"id\") FROM \"superhero\" AS superh208 WHERE (EXISTS (SELECT 1 FROM \"gender\" AS gender209 WHERE gender209.\"id\" = superh208.\"gender_id\" AND superh208.\"gender_id\" IS NOT NULL AND gender209.\"gender\" IS NOT NULL AND gender209.\"gender\" = ?) AND EXISTS (SELECT 1 FROM \"colour\" AS colour210 WHERE colour210.\"id\" = superh208.\"eye_colour_id\" AND superh208.\"eye_colour_id\" IS NOT NULL AND colour210.\"colour\" IS NOT NULL AND colour210.\"colour\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh213.\"id\") FROM \"superhero\" AS superh213 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender214 WHERE gender214.\"id\" = superh213.\"gender_id\" AND superh213.\"gender_id\" IS NOT NULL AND gender214.\"gender\" IS NOT NULL AND gender214.\"gender\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh212.\"id\") FROM \"superhero\" AS superh212 WHERE (EXISTS (SELECT 1 FROM \"gender\" AS gender213 WHERE gender213.\"id\" = superh212.\"gender_id\" AND superh212.\"gender_id\" IS NOT NULL AND gender213.\"gender\" IS NOT NULL AND gender213.\"gender\" = ?) AND EXISTS (SELECT 1 FROM \"colour\" AS colour214 WHERE colour214.\"id\" = superh212.\"eye_colour_id\" AND superh212.\"eye_colour_id\" IS NOT NULL AND colour214.\"colour\" IS NOT NULL AND colour214.\"colour\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh217.\"id\") FROM \"superhero\" AS superh217 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender218 WHERE gender218.\"id\" = superh217.\"gender_id\" AND superh217.\"gender_id\" IS NOT NULL AND gender218.\"gender\" IS NOT NULL AND gender218.\"gender\" = ?))) AS \"head\"",
   "text": "LIST THE COUNT OF Superhero [has Gender has GenderGender: 'Female'] [has eye Colour has ColourColour: 'Blue'] * 100 / THE COUNT OF Superhero [has Gender has GenderGender: 'Female']"
  },
  "conquer_noev_lookup/superhero/785": {
@@ -9986,7 +9986,7 @@
    "100",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh196.\"id\") FROM \"superhero\" AS superh196 WHERE (EXISTS (SELECT 1 FROM \"gender\" AS gender197 WHERE gender197.\"id\" = superh196.\"gender_id\" AND superh196.\"gender_id\" IS NOT NULL AND gender197.\"gender\" IS NOT NULL AND gender197.\"gender\" = ?) AND EXISTS (SELECT 1 FROM \"publisher\" AS publis198 WHERE publis198.\"id\" = superh196.\"publisher_id\" AND superh196.\"publisher_id\" IS NOT NULL AND publis198.\"publisher_name\" IS NOT NULL AND publis198.\"publisher_name\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh201.\"id\") FROM \"superhero\" AS superh201 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender202 WHERE gender202.\"id\" = superh201.\"gender_id\" AND superh201.\"gender_id\" IS NOT NULL AND gender202.\"gender\" IS NOT NULL AND gender202.\"gender\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh200.\"id\") FROM \"superhero\" AS superh200 WHERE (EXISTS (SELECT 1 FROM \"gender\" AS gender201 WHERE gender201.\"id\" = superh200.\"gender_id\" AND superh200.\"gender_id\" IS NOT NULL AND gender201.\"gender\" IS NOT NULL AND gender201.\"gender\" = ?) AND EXISTS (SELECT 1 FROM \"publisher\" AS publis202 WHERE publis202.\"id\" = superh200.\"publisher_id\" AND superh200.\"publisher_id\" IS NOT NULL AND publis202.\"publisher_name\" IS NOT NULL AND publis202.\"publisher_name\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(superh205.\"id\") FROM \"superhero\" AS superh205 WHERE EXISTS (SELECT 1 FROM \"gender\" AS gender206 WHERE gender206.\"id\" = superh205.\"gender_id\" AND superh205.\"gender_id\" IS NOT NULL AND gender206.\"gender\" IS NOT NULL AND gender206.\"gender\" = ?))) AS \"head\"",
   "text": "LIST THE COUNT OF Superhero [has Gender has GenderGender: 'Female'] [has Publisher has PublisherName: 'Marvel Comics'] * 100 / THE COUNT OF Superhero [has Gender has GenderGender: 'Female']"
  },
  "conquer_noev_lookup/superhero/794": {
@@ -9995,7 +9995,7 @@
    "Speed",
    "1"
   ],
-  "sql": "SELECT superh188.\"superhero_name\" AS \"sn\" FROM \"hero_attribute\" AS heroat187 JOIN \"superhero\" AS superh188 ON superh188.\"id\" = heroat187.\"hero_id\" WHERE heroat187.\"attribute_value\" IS NOT NULL AND heroat187.\"hero_id\" IS NOT NULL AND superh188.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib189 WHERE attrib189.\"id\" = heroat187.\"attribute_id\" AND heroat187.\"attribute_id\" IS NOT NULL AND attrib189.\"attribute_name\" IS NOT NULL AND attrib189.\"attribute_name\" = ?) ORDER BY heroat187.\"attribute_value\" DESC LIMIT ?",
+  "sql": "SELECT superh192.\"superhero_name\" AS \"sn\" FROM \"hero_attribute\" AS heroat191 JOIN \"superhero\" AS superh192 ON superh192.\"id\" = heroat191.\"hero_id\" WHERE heroat191.\"attribute_value\" IS NOT NULL AND heroat191.\"hero_id\" IS NOT NULL AND superh192.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib193 WHERE attrib193.\"id\" = heroat191.\"attribute_id\" AND heroat191.\"attribute_id\" IS NOT NULL AND attrib193.\"attribute_name\" IS NOT NULL AND attrib193.\"attribute_name\" = ?) ORDER BY heroat191.\"attribute_value\" DESC LIMIT ?",
   "text": "LIST sn FROM HeroAttribute has HeroAttributeAttributeValue v AND ALSO has Superhero has SuperheroName sn AND ALSO has Attribute has AttributeName: 'Speed' ORDERED WITH v DESCENDING THE FIRST 1"
  },
  "conquer_noev_lookup/superhero/796": {
@@ -10003,7 +10003,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib191.\"attribute_name\" AS \"an\", heroat190.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat190 JOIN \"attribute\" AS attrib191 ON attrib191.\"id\" = heroat190.\"attribute_id\" WHERE heroat190.\"attribute_id\" IS NOT NULL AND attrib191.\"attribute_name\" IS NOT NULL AND heroat190.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh192 WHERE superh192.\"id\" = heroat190.\"hero_id\" AND heroat190.\"hero_id\" IS NOT NULL AND superh192.\"superhero_name\" IS NOT NULL AND superh192.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib195.\"attribute_name\" AS \"an\", heroat194.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat194 JOIN \"attribute\" AS attrib195 ON attrib195.\"id\" = heroat194.\"attribute_id\" WHERE heroat194.\"attribute_id\" IS NOT NULL AND attrib195.\"attribute_name\" IS NOT NULL AND heroat194.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh196 WHERE superh196.\"id\" = heroat194.\"hero_id\" AND heroat194.\"hero_id\" IS NOT NULL AND superh196.\"superhero_name\" IS NOT NULL AND superh196.\"superhero_name\" = ?)",
   "text": "LIST an, v FROM HeroAttribute has Attribute has AttributeName an AND ALSO has HeroAttributeAttributeValue v AND ALSO has Superhero has SuperheroName: '3-D Man'"
  },
  "conquer_noev_lookup/superhero/824": {
@@ -10946,7 +10946,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib162.\"attribute_name\" AS \"an\", heroat161.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh160 JOIN \"hero_attribute\" AS heroat161 ON heroat161.\"hero_id\" = superh160.\"id\" JOIN \"attribute\" AS attrib162 ON attrib162.\"id\" = heroat161.\"attribute_id\" WHERE heroat161.\"attribute_id\" IS NOT NULL AND attrib162.\"attribute_name\" IS NOT NULL AND heroat161.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh160.\"superhero_name\" IS NOT NULL AND superh160.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib166.\"attribute_name\" AS \"an\", heroat165.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh164 JOIN \"hero_attribute\" AS heroat165 ON heroat165.\"hero_id\" = superh164.\"id\" JOIN \"attribute\" AS attrib166 ON attrib166.\"id\" = heroat165.\"attribute_id\" WHERE heroat165.\"attribute_id\" IS NOT NULL AND attrib166.\"attribute_name\" IS NOT NULL AND heroat165.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh164.\"superhero_name\" IS NOT NULL AND superh164.\"superhero_name\" = ?)",
   "text": "LIST an, v FROM Superhero [has SuperheroName: '3-D Man'] has HeroAttribute [has Attribute has AttributeName an] has HeroAttributeAttributeValue v"
  },
  "conquer_opus/superhero/824": {
@@ -11823,7 +11823,7 @@
    "190",
    "No Colour"
   ],
-  "sql": "SELECT superh132.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh132 WHERE superh132.\"superhero_name\" IS NOT NULL AND superh132.\"height_cm\" IS NOT NULL AND superh132.\"height_cm\" >= ? AND superh132.\"height_cm\" <= ? AND EXISTS (SELECT 1 FROM \"colour\" AS colour133 WHERE colour133.\"id\" = superh132.\"eye_colour_id\" AND superh132.\"eye_colour_id\" IS NOT NULL AND colour133.\"colour\" IS NOT NULL AND colour133.\"colour\" = ?)",
+  "sql": "SELECT superh136.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh136 WHERE superh136.\"superhero_name\" IS NOT NULL AND superh136.\"height_cm\" IS NOT NULL AND superh136.\"height_cm\" >= ? AND superh136.\"height_cm\" <= ? AND EXISTS (SELECT 1 FROM \"colour\" AS colour137 WHERE colour137.\"id\" = superh136.\"eye_colour_id\" AND superh136.\"eye_colour_id\" IS NOT NULL AND colour137.\"colour\" IS NOT NULL AND colour137.\"colour\" = ?)",
   "text": "LIST n FROM Superhero [has eye Colour has ColourColour: 'No Colour'] has SuperheroName n AND ALSO has SuperheroHeightCm h WHERE h >= 170 AND h <= 190"
  },
  "conquer_plan/superhero/765": {
@@ -11878,7 +11878,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib217.\"attribute_name\" AS \"a\", heroat216.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh215 JOIN \"hero_attribute\" AS heroat216 ON heroat216.\"hero_id\" = superh215.\"id\" JOIN \"attribute\" AS attrib217 ON attrib217.\"id\" = heroat216.\"attribute_id\" WHERE heroat216.\"attribute_value\" IS NOT NULL AND heroat216.\"attribute_id\" IS NOT NULL AND attrib217.\"attribute_name\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh215.\"superhero_name\" IS NOT NULL AND superh215.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib221.\"attribute_name\" AS \"a\", heroat220.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh219 JOIN \"hero_attribute\" AS heroat220 ON heroat220.\"hero_id\" = superh219.\"id\" JOIN \"attribute\" AS attrib221 ON attrib221.\"id\" = heroat220.\"attribute_id\" WHERE heroat220.\"attribute_value\" IS NOT NULL AND heroat220.\"attribute_id\" IS NOT NULL AND attrib221.\"attribute_name\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh219.\"superhero_name\" IS NOT NULL AND superh219.\"superhero_name\" = ?)",
   "text": "LIST a, v FROM Superhero [has SuperheroName: '3-D Man'] has HeroAttribute [has HeroAttributeAttributeValue v] has Attribute has AttributeName a"
  },
  "conquer_plan/superhero/824": {
@@ -11886,7 +11886,7 @@
   "params": [
    "Wind Control"
   ],
-  "sql": "SELECT superh72.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh72 WHERE superh72.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo73 JOIN \"superpower\" AS superp74 ON superp74.\"id\" = heropo73.\"power_id\" WHERE heropo73.\"hero_id\" = superh72.\"id\" AND heropo73.\"power_id\" IS NOT NULL AND superp74.\"power_name\" IS NOT NULL AND superp74.\"power_name\" = ?) ORDER BY superh72.\"superhero_name\" ASC",
+  "sql": "SELECT superh76.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh76 WHERE superh76.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo77 JOIN \"superpower\" AS superp78 ON superp78.\"id\" = heropo77.\"power_id\" WHERE heropo77.\"hero_id\" = superh76.\"id\" AND heropo77.\"power_id\" IS NOT NULL AND superp78.\"power_name\" IS NOT NULL AND superp78.\"power_name\" = ?) ORDER BY superh76.\"superhero_name\" ASC",
   "text": "LIST n FROM Superhero [has Superpower has SuperpowerPowerName: 'Wind Control'] has SuperheroName n ORDERED WITH n ASCENDING"
  },
  "conquer_plan/thrombosis_prediction/1157": {
@@ -12678,7 +12678,7 @@
   "params": [
    "Death Touch"
   ],
-  "sql": "SELECT superh218.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh218 WHERE superh218.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo219 WHERE heropo219.\"hero_id\" = superh218.\"id\" AND heropo219.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp220 WHERE superp220.\"id\" = heropo219.\"power_id\" AND superp220.\"power_name\" IS NOT NULL AND superp220.\"power_name\" = ?))",
+  "sql": "SELECT superh222.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh222 WHERE superh222.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo223 WHERE heropo223.\"hero_id\" = superh222.\"id\" AND heropo223.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp224 WHERE superp224.\"id\" = heropo223.\"power_id\" AND superp224.\"power_name\" IS NOT NULL AND superp224.\"power_name\" = ?))",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has Superpower [has SuperpowerPowerName: 'Death Touch']"
  },
  "conquer_run2/superhero/753": {
@@ -12688,7 +12688,7 @@
    "190",
    "No Colour"
   ],
-  "sql": "SELECT superh258.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh258 WHERE superh258.\"superhero_name\" IS NOT NULL AND superh258.\"height_cm\" IS NOT NULL AND superh258.\"height_cm\" >= ? AND superh258.\"height_cm\" <= ? AND EXISTS (SELECT 1 WHERE superh258.\"eye_colour_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"colour\" AS colour259 WHERE colour259.\"id\" = superh258.\"eye_colour_id\" AND colour259.\"colour\" IS NOT NULL AND colour259.\"colour\" = ?))",
+  "sql": "SELECT superh262.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh262 WHERE superh262.\"superhero_name\" IS NOT NULL AND superh262.\"height_cm\" IS NOT NULL AND superh262.\"height_cm\" >= ? AND superh262.\"height_cm\" <= ? AND EXISTS (SELECT 1 WHERE superh262.\"eye_colour_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"colour\" AS colour263 WHERE colour263.\"id\" = superh262.\"eye_colour_id\" AND colour263.\"colour\" IS NOT NULL AND colour263.\"colour\" = ?))",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has eye Colour [has ColourColour: 'No Colour'] AND ALSO has SuperheroHeightCm h WHERE h >= 170 AND h <= 190"
  },
  "conquer_run2/superhero/765": {
@@ -12696,7 +12696,7 @@
   "params": [
    "Stealth"
   ],
-  "sql": "SELECT (SELECT COUNT(superh245.\"id\") FROM \"superhero\" AS superh245 WHERE EXISTS (SELECT 1 FROM \"hero_power\" AS heropo246 WHERE heropo246.\"hero_id\" = superh245.\"id\" AND heropo246.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp247 WHERE superp247.\"id\" = heropo246.\"power_id\" AND superp247.\"power_name\" IS NOT NULL AND superp247.\"power_name\" = ?))) AS \"count\"",
+  "sql": "SELECT (SELECT COUNT(superh249.\"id\") FROM \"superhero\" AS superh249 WHERE EXISTS (SELECT 1 FROM \"hero_power\" AS heropo250 WHERE heropo250.\"hero_id\" = superh249.\"id\" AND heropo250.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp251 WHERE superp251.\"id\" = heropo250.\"power_id\" AND superp251.\"power_name\" IS NOT NULL AND superp251.\"power_name\" = ?))) AS \"count\"",
   "text": "THE COUNT OF Superhero [has Superpower [has SuperpowerPowerName: 'Stealth']]"
  },
  "conquer_run2/superhero/775": {
@@ -12707,7 +12707,7 @@
    "100.0",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh251.\"id\") FROM \"superhero\" AS superh251 WHERE (EXISTS (SELECT 1 WHERE superh251.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender252 WHERE gender252.\"id\" = superh251.\"gender_id\" AND gender252.\"gender\" IS NOT NULL AND gender252.\"gender\" = ?)) AND EXISTS (SELECT 1 WHERE superh251.\"skin_colour_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"colour\" AS colour253 WHERE colour253.\"id\" = superh251.\"skin_colour_id\" AND colour253.\"colour\" IS NOT NULL AND colour253.\"colour\" = ?)))) * ?) AS DOUBLE) / (SELECT COUNT(superh256.\"id\") FROM \"superhero\" AS superh256 WHERE EXISTS (SELECT 1 WHERE superh256.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender257 WHERE gender257.\"id\" = superh256.\"gender_id\" AND gender257.\"gender\" IS NOT NULL AND gender257.\"gender\" = ?)))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh255.\"id\") FROM \"superhero\" AS superh255 WHERE (EXISTS (SELECT 1 WHERE superh255.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender256 WHERE gender256.\"id\" = superh255.\"gender_id\" AND gender256.\"gender\" IS NOT NULL AND gender256.\"gender\" = ?)) AND EXISTS (SELECT 1 WHERE superh255.\"skin_colour_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"colour\" AS colour257 WHERE colour257.\"id\" = superh255.\"skin_colour_id\" AND colour257.\"colour\" IS NOT NULL AND colour257.\"colour\" = ?)))) * ?) AS DOUBLE) / (SELECT COUNT(superh260.\"id\") FROM \"superhero\" AS superh260 WHERE EXISTS (SELECT 1 WHERE superh260.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender261 WHERE gender261.\"id\" = superh260.\"gender_id\" AND gender261.\"gender\" IS NOT NULL AND gender261.\"gender\" = ?)))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has Gender [has GenderGender: 'Female']] [has skin Colour [has ColourColour: 'Blue']] * 100.0 / THE COUNT OF Superhero [has Gender [has GenderGender: 'Female']]"
  },
  "conquer_run2/superhero/785": {
@@ -12715,7 +12715,7 @@
   "params": [
    "Neutral"
   ],
-  "sql": "SELECT superh221.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh221 WHERE superh221.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh221.\"alignment_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"alignment\" AS alignm222 WHERE alignm222.\"id\" = superh221.\"alignment_id\" AND alignm222.\"alignment\" IS NOT NULL AND alignm222.\"alignment\" = ?))",
+  "sql": "SELECT superh225.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh225 WHERE superh225.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh225.\"alignment_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"alignment\" AS alignm226 WHERE alignm226.\"id\" = superh225.\"alignment_id\" AND alignm226.\"alignment\" IS NOT NULL AND alignm226.\"alignment\" = ?))",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has Alignment [has AlignmentAlignment: 'Neutral']"
  },
  "conquer_run2/superhero/788": {
@@ -12726,7 +12726,7 @@
    "100.0",
    "Marvel Comics"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh232.\"id\") FROM \"superhero\" AS superh232 WHERE (EXISTS (SELECT 1 WHERE superh232.\"publisher_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"publisher\" AS publis233 WHERE publis233.\"id\" = superh232.\"publisher_id\" AND publis233.\"publisher_name\" IS NOT NULL AND publis233.\"publisher_name\" = ?)) AND EXISTS (SELECT 1 WHERE superh232.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender234 WHERE gender234.\"id\" = superh232.\"gender_id\" AND gender234.\"gender\" IS NOT NULL AND gender234.\"gender\" = ?)))) * ?) AS DOUBLE) / (SELECT COUNT(superh237.\"id\") FROM \"superhero\" AS superh237 WHERE EXISTS (SELECT 1 WHERE superh237.\"publisher_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"publisher\" AS publis238 WHERE publis238.\"id\" = superh237.\"publisher_id\" AND publis238.\"publisher_name\" IS NOT NULL AND publis238.\"publisher_name\" = ?)))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh236.\"id\") FROM \"superhero\" AS superh236 WHERE (EXISTS (SELECT 1 WHERE superh236.\"publisher_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"publisher\" AS publis237 WHERE publis237.\"id\" = superh236.\"publisher_id\" AND publis237.\"publisher_name\" IS NOT NULL AND publis237.\"publisher_name\" = ?)) AND EXISTS (SELECT 1 WHERE superh236.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender238 WHERE gender238.\"id\" = superh236.\"gender_id\" AND gender238.\"gender\" IS NOT NULL AND gender238.\"gender\" = ?)))) * ?) AS DOUBLE) / (SELECT COUNT(superh241.\"id\") FROM \"superhero\" AS superh241 WHERE EXISTS (SELECT 1 WHERE superh241.\"publisher_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"publisher\" AS publis242 WHERE publis242.\"id\" = superh241.\"publisher_id\" AND publis242.\"publisher_name\" IS NOT NULL AND publis242.\"publisher_name\" = ?)))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has Publisher [has PublisherName: 'Marvel Comics']] [has Gender [has GenderGender: 'Female']] * 100.0 / THE COUNT OF Superhero [has Publisher [has PublisherName: 'Marvel Comics']]"
  },
  "conquer_run2/superhero/794": {
@@ -12735,7 +12735,7 @@
    "Speed",
    "1"
   ],
-  "sql": "SELECT superh224.\"superhero_name\" AS \"n\" FROM \"hero_attribute\" AS heroat223 JOIN \"superhero\" AS superh224 ON superh224.\"id\" = heroat223.\"hero_id\" WHERE heroat223.\"attribute_id\" IS NOT NULL AND heroat223.\"attribute_value\" IS NOT NULL AND heroat223.\"hero_id\" IS NOT NULL AND superh224.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib225 WHERE attrib225.\"id\" = heroat223.\"attribute_id\" AND attrib225.\"attribute_name\" IS NOT NULL AND attrib225.\"attribute_name\" = ?) ORDER BY heroat223.\"attribute_value\" DESC LIMIT ?",
+  "sql": "SELECT superh228.\"superhero_name\" AS \"n\" FROM \"hero_attribute\" AS heroat227 JOIN \"superhero\" AS superh228 ON superh228.\"id\" = heroat227.\"hero_id\" WHERE heroat227.\"attribute_id\" IS NOT NULL AND heroat227.\"attribute_value\" IS NOT NULL AND heroat227.\"hero_id\" IS NOT NULL AND superh228.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib229 WHERE attrib229.\"id\" = heroat227.\"attribute_id\" AND attrib229.\"attribute_name\" IS NOT NULL AND attrib229.\"attribute_name\" = ?) ORDER BY heroat227.\"attribute_value\" DESC LIMIT ?",
   "text": "LIST n FROM HeroAttribute has Attribute [has AttributeName: 'Speed'] AND ALSO has HeroAttributeAttributeValue v AND ALSO is of Superhero has SuperheroName n ORDERED WITH v DESCENDING THE FIRST 1"
  },
  "conquer_run2/superhero/796": {
@@ -12743,7 +12743,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib227.\"attribute_name\" AS \"a\", heroat226.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat226 JOIN \"attribute\" AS attrib227 ON attrib227.\"id\" = heroat226.\"attribute_id\" WHERE heroat226.\"attribute_id\" IS NOT NULL AND attrib227.\"attribute_name\" IS NOT NULL AND heroat226.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE heroat226.\"hero_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh228 WHERE superh228.\"id\" = heroat226.\"hero_id\" AND superh228.\"superhero_name\" IS NOT NULL AND superh228.\"superhero_name\" = ?))",
+  "sql": "SELECT attrib231.\"attribute_name\" AS \"a\", heroat230.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat230 JOIN \"attribute\" AS attrib231 ON attrib231.\"id\" = heroat230.\"attribute_id\" WHERE heroat230.\"attribute_id\" IS NOT NULL AND attrib231.\"attribute_name\" IS NOT NULL AND heroat230.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE heroat230.\"hero_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superhero\" AS superh232 WHERE superh232.\"id\" = heroat230.\"hero_id\" AND superh232.\"superhero_name\" IS NOT NULL AND superh232.\"superhero_name\" = ?))",
   "text": "LIST a, v FROM HeroAttribute has Attribute has AttributeName a AND ALSO has HeroAttributeAttributeValue v AND ALSO is of Superhero [has SuperheroName: '3-D Man']"
  },
  "conquer_run2/superhero/824": {
@@ -12751,7 +12751,7 @@
   "params": [
    "Wind Control"
   ],
-  "sql": "SELECT superh239.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh239 WHERE superh239.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo240 WHERE heropo240.\"hero_id\" = superh239.\"id\" AND heropo240.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp241 WHERE superp241.\"id\" = heropo240.\"power_id\" AND superp241.\"power_name\" IS NOT NULL AND superp241.\"power_name\" = ?)) ORDER BY superh239.\"superhero_name\" ASC",
+  "sql": "SELECT superh243.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh243 WHERE superh243.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo244 WHERE heropo244.\"hero_id\" = superh243.\"id\" AND heropo244.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp245 WHERE superp245.\"id\" = heropo244.\"power_id\" AND superp245.\"power_name\" IS NOT NULL AND superp245.\"power_name\" = ?)) ORDER BY superh243.\"superhero_name\" ASC",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has Superpower [has SuperpowerPowerName: 'Wind Control'] ORDERED WITH n ASCENDING"
  },
  "conquer_run2/thrombosis_prediction/1157": {
@@ -13610,7 +13610,7 @@
   "params": [
    "Death Touch"
   ],
-  "sql": "SELECT superh218.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh218 WHERE superh218.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo219 WHERE heropo219.\"hero_id\" = superh218.\"id\" AND heropo219.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp220 WHERE superp220.\"id\" = heropo219.\"power_id\" AND superp220.\"power_name\" IS NOT NULL AND superp220.\"power_name\" = ?))",
+  "sql": "SELECT superh222.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh222 WHERE superh222.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo223 WHERE heropo223.\"hero_id\" = superh222.\"id\" AND heropo223.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp224 WHERE superp224.\"id\" = heropo223.\"power_id\" AND superp224.\"power_name\" IS NOT NULL AND superp224.\"power_name\" = ?))",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has Superpower [has SuperpowerPowerName: 'Death Touch']"
  },
  "conquer_run3/superhero/753": {
@@ -13620,7 +13620,7 @@
    "190",
    "No Colour"
   ],
-  "sql": "SELECT superh286.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh286 WHERE superh286.\"superhero_name\" IS NOT NULL AND superh286.\"height_cm\" IS NOT NULL AND superh286.\"height_cm\" >= ? AND superh286.\"height_cm\" <= ? AND EXISTS (SELECT 1 WHERE superh286.\"eye_colour_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"colour\" AS colour287 WHERE colour287.\"id\" = superh286.\"eye_colour_id\" AND colour287.\"colour\" IS NOT NULL AND colour287.\"colour\" = ?))",
+  "sql": "SELECT superh290.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh290 WHERE superh290.\"superhero_name\" IS NOT NULL AND superh290.\"height_cm\" IS NOT NULL AND superh290.\"height_cm\" >= ? AND superh290.\"height_cm\" <= ? AND EXISTS (SELECT 1 WHERE superh290.\"eye_colour_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"colour\" AS colour291 WHERE colour291.\"id\" = superh290.\"eye_colour_id\" AND colour291.\"colour\" IS NOT NULL AND colour291.\"colour\" = ?))",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has SuperheroHeightCm h AND ALSO has eye Colour [has ColourColour: 'No Colour'] WHERE h >= 170 AND h <= 190"
  },
  "conquer_run3/superhero/765": {
@@ -13628,7 +13628,7 @@
   "params": [
    "Stealth"
   ],
-  "sql": "SELECT (SELECT COUNT(superh245.\"id\") FROM \"superhero\" AS superh245 WHERE EXISTS (SELECT 1 FROM \"hero_power\" AS heropo246 WHERE heropo246.\"hero_id\" = superh245.\"id\" AND heropo246.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp247 WHERE superp247.\"id\" = heropo246.\"power_id\" AND superp247.\"power_name\" IS NOT NULL AND superp247.\"power_name\" = ?))) AS \"count\"",
+  "sql": "SELECT (SELECT COUNT(superh249.\"id\") FROM \"superhero\" AS superh249 WHERE EXISTS (SELECT 1 FROM \"hero_power\" AS heropo250 WHERE heropo250.\"hero_id\" = superh249.\"id\" AND heropo250.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp251 WHERE superp251.\"id\" = heropo250.\"power_id\" AND superp251.\"power_name\" IS NOT NULL AND superp251.\"power_name\" = ?))) AS \"count\"",
   "text": "THE COUNT OF Superhero [has Superpower [has SuperpowerPowerName: 'Stealth']]"
  },
  "conquer_run3/superhero/775": {
@@ -13639,7 +13639,7 @@
    "100",
    "Female"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh279.\"id\") FROM \"superhero\" AS superh279 WHERE (EXISTS (SELECT 1 WHERE superh279.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender280 WHERE gender280.\"id\" = superh279.\"gender_id\" AND gender280.\"gender\" IS NOT NULL AND gender280.\"gender\" = ?)) AND EXISTS (SELECT 1 WHERE superh279.\"skin_colour_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"colour\" AS colour281 WHERE colour281.\"id\" = superh279.\"skin_colour_id\" AND colour281.\"colour\" IS NOT NULL AND colour281.\"colour\" = ?)))) * ?) AS DOUBLE) / (SELECT COUNT(superh284.\"id\") FROM \"superhero\" AS superh284 WHERE EXISTS (SELECT 1 WHERE superh284.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender285 WHERE gender285.\"id\" = superh284.\"gender_id\" AND gender285.\"gender\" IS NOT NULL AND gender285.\"gender\" = ?)))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh283.\"id\") FROM \"superhero\" AS superh283 WHERE (EXISTS (SELECT 1 WHERE superh283.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender284 WHERE gender284.\"id\" = superh283.\"gender_id\" AND gender284.\"gender\" IS NOT NULL AND gender284.\"gender\" = ?)) AND EXISTS (SELECT 1 WHERE superh283.\"skin_colour_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"colour\" AS colour285 WHERE colour285.\"id\" = superh283.\"skin_colour_id\" AND colour285.\"colour\" IS NOT NULL AND colour285.\"colour\" = ?)))) * ?) AS DOUBLE) / (SELECT COUNT(superh288.\"id\") FROM \"superhero\" AS superh288 WHERE EXISTS (SELECT 1 WHERE superh288.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender289 WHERE gender289.\"id\" = superh288.\"gender_id\" AND gender289.\"gender\" IS NOT NULL AND gender289.\"gender\" = ?)))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has Gender [has GenderGender: 'Female']] [has skin Colour [has ColourColour: 'Blue']] * 100 / THE COUNT OF Superhero [has Gender [has GenderGender: 'Female']]"
  },
  "conquer_run3/superhero/785": {
@@ -13647,7 +13647,7 @@
   "params": [
    "Neutral"
   ],
-  "sql": "SELECT superh221.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh221 WHERE superh221.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh221.\"alignment_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"alignment\" AS alignm222 WHERE alignm222.\"id\" = superh221.\"alignment_id\" AND alignm222.\"alignment\" IS NOT NULL AND alignm222.\"alignment\" = ?))",
+  "sql": "SELECT superh225.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh225 WHERE superh225.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh225.\"alignment_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"alignment\" AS alignm226 WHERE alignm226.\"id\" = superh225.\"alignment_id\" AND alignm226.\"alignment\" IS NOT NULL AND alignm226.\"alignment\" = ?))",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has Alignment [has AlignmentAlignment: 'Neutral']"
  },
  "conquer_run3/superhero/788": {
@@ -13658,7 +13658,7 @@
    "100",
    "Marvel Comics"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(superh269.\"id\") FROM \"superhero\" AS superh269 WHERE (EXISTS (SELECT 1 WHERE superh269.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender270 WHERE gender270.\"id\" = superh269.\"gender_id\" AND gender270.\"gender\" IS NOT NULL AND gender270.\"gender\" = ?)) AND EXISTS (SELECT 1 WHERE superh269.\"publisher_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"publisher\" AS publis271 WHERE publis271.\"id\" = superh269.\"publisher_id\" AND publis271.\"publisher_name\" IS NOT NULL AND publis271.\"publisher_name\" = ?)))) * ?) AS DOUBLE) / (SELECT COUNT(superh274.\"id\") FROM \"superhero\" AS superh274 WHERE EXISTS (SELECT 1 WHERE superh274.\"publisher_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"publisher\" AS publis275 WHERE publis275.\"id\" = superh274.\"publisher_id\" AND publis275.\"publisher_name\" IS NOT NULL AND publis275.\"publisher_name\" = ?)))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(superh273.\"id\") FROM \"superhero\" AS superh273 WHERE (EXISTS (SELECT 1 WHERE superh273.\"gender_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"gender\" AS gender274 WHERE gender274.\"id\" = superh273.\"gender_id\" AND gender274.\"gender\" IS NOT NULL AND gender274.\"gender\" = ?)) AND EXISTS (SELECT 1 WHERE superh273.\"publisher_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"publisher\" AS publis275 WHERE publis275.\"id\" = superh273.\"publisher_id\" AND publis275.\"publisher_name\" IS NOT NULL AND publis275.\"publisher_name\" = ?)))) * ?) AS DOUBLE) / (SELECT COUNT(superh278.\"id\") FROM \"superhero\" AS superh278 WHERE EXISTS (SELECT 1 WHERE superh278.\"publisher_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"publisher\" AS publis279 WHERE publis279.\"id\" = superh278.\"publisher_id\" AND publis279.\"publisher_name\" IS NOT NULL AND publis279.\"publisher_name\" = ?)))) AS \"head\"",
   "text": "THE COUNT OF Superhero [has Gender [has GenderGender: 'Female']] [has Publisher [has PublisherName: 'Marvel Comics']] * 100 / THE COUNT OF Superhero [has Publisher [has PublisherName: 'Marvel Comics']]"
  },
  "conquer_run3/superhero/794": {
@@ -13667,7 +13667,7 @@
    "Speed",
    "1"
   ],
-  "sql": "SELECT superh260.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh260 JOIN \"hero_attribute\" AS heroat261 ON heroat261.\"hero_id\" = superh260.\"id\" WHERE superh260.\"superhero_name\" IS NOT NULL AND heroat261.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE heroat261.\"attribute_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib262 WHERE attrib262.\"id\" = heroat261.\"attribute_id\" AND attrib262.\"attribute_name\" IS NOT NULL AND attrib262.\"attribute_name\" = ?)) ORDER BY heroat261.\"attribute_value\" DESC LIMIT ?",
+  "sql": "SELECT superh264.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh264 JOIN \"hero_attribute\" AS heroat265 ON heroat265.\"hero_id\" = superh264.\"id\" WHERE superh264.\"superhero_name\" IS NOT NULL AND heroat265.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE heroat265.\"attribute_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"attribute\" AS attrib266 WHERE attrib266.\"id\" = heroat265.\"attribute_id\" AND attrib266.\"attribute_name\" IS NOT NULL AND attrib266.\"attribute_name\" = ?)) ORDER BY heroat265.\"attribute_value\" DESC LIMIT ?",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has HeroAttribute [has Attribute [has AttributeName: 'Speed']] has HeroAttributeAttributeValue v ORDERED WITH v DESCENDING THE FIRST 1"
  },
  "conquer_run3/superhero/796": {
@@ -13675,7 +13675,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib265.\"attribute_name\" AS \"a\", heroat264.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh263 JOIN \"hero_attribute\" AS heroat264 ON heroat264.\"hero_id\" = superh263.\"id\" JOIN \"attribute\" AS attrib265 ON attrib265.\"id\" = heroat264.\"attribute_id\" WHERE heroat264.\"attribute_id\" IS NOT NULL AND attrib265.\"attribute_name\" IS NOT NULL AND heroat264.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh263.\"superhero_name\" IS NOT NULL AND superh263.\"superhero_name\" = ?)",
+  "sql": "SELECT attrib269.\"attribute_name\" AS \"a\", heroat268.\"attribute_value\" AS \"v\" FROM \"superhero\" AS superh267 JOIN \"hero_attribute\" AS heroat268 ON heroat268.\"hero_id\" = superh267.\"id\" JOIN \"attribute\" AS attrib269 ON attrib269.\"id\" = heroat268.\"attribute_id\" WHERE heroat268.\"attribute_id\" IS NOT NULL AND attrib269.\"attribute_name\" IS NOT NULL AND heroat268.\"attribute_value\" IS NOT NULL AND EXISTS (SELECT 1 WHERE superh267.\"superhero_name\" IS NOT NULL AND superh267.\"superhero_name\" = ?)",
   "text": "LIST a, v FROM Superhero [has SuperheroName: '3-D Man'] has HeroAttribute ha has Attribute has AttributeName a AND ALSO ha has HeroAttributeAttributeValue v"
  },
  "conquer_run3/superhero/824": {
@@ -13683,7 +13683,7 @@
   "params": [
    "Wind Control"
   ],
-  "sql": "SELECT superh239.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh239 WHERE superh239.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo240 WHERE heropo240.\"hero_id\" = superh239.\"id\" AND heropo240.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp241 WHERE superp241.\"id\" = heropo240.\"power_id\" AND superp241.\"power_name\" IS NOT NULL AND superp241.\"power_name\" = ?)) ORDER BY superh239.\"superhero_name\" ASC",
+  "sql": "SELECT superh243.\"superhero_name\" AS \"n\" FROM \"superhero\" AS superh243 WHERE superh243.\"superhero_name\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"hero_power\" AS heropo244 WHERE heropo244.\"hero_id\" = superh243.\"id\" AND heropo244.\"power_id\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"superpower\" AS superp245 WHERE superp245.\"id\" = heropo244.\"power_id\" AND superp245.\"power_name\" IS NOT NULL AND superp245.\"power_name\" = ?)) ORDER BY superh243.\"superhero_name\" ASC",
   "text": "LIST n FROM Superhero has SuperheroName n AND ALSO has Superpower [has SuperpowerPowerName: 'Wind Control'] ORDERED WITH n ASCENDING"
  },
  "conquer_run3/thrombosis_prediction/1157": {
@@ -16462,7 +16462,7 @@
    "Speed",
    "1"
   ],
-  "sql": "SELECT superh290.\"superhero_name\" AS \"n\" FROM \"hero_attribute\" AS heroat288 JOIN \"attribute\" AS attrib289 ON attrib289.\"id\" = heroat288.\"attribute_id\" JOIN \"superhero\" AS superh290 ON superh290.\"id\" = heroat288.\"hero_id\" WHERE heroat288.\"attribute_id\" IS NOT NULL AND attrib289.\"attribute_name\" IS NOT NULL AND heroat288.\"attribute_value\" IS NOT NULL AND heroat288.\"hero_id\" IS NOT NULL AND superh290.\"superhero_name\" IS NOT NULL AND attrib289.\"attribute_name\" = ? ORDER BY heroat288.\"attribute_value\" DESC LIMIT ?",
+  "sql": "SELECT superh294.\"superhero_name\" AS \"n\" FROM \"hero_attribute\" AS heroat292 JOIN \"attribute\" AS attrib293 ON attrib293.\"id\" = heroat292.\"attribute_id\" JOIN \"superhero\" AS superh294 ON superh294.\"id\" = heroat292.\"hero_id\" WHERE heroat292.\"attribute_id\" IS NOT NULL AND attrib293.\"attribute_name\" IS NOT NULL AND heroat292.\"attribute_value\" IS NOT NULL AND heroat292.\"hero_id\" IS NOT NULL AND superh294.\"superhero_name\" IS NOT NULL AND attrib293.\"attribute_name\" = ? ORDER BY heroat292.\"attribute_value\" DESC LIMIT ?",
   "text": "LIST n FROM HeroAttribute has Attribute has AttributeName: 'Speed' AND ALSO has HeroAttributeAttributeValue v AND ALSO has Superhero has SuperheroName n ORDERED WITH v DESCENDING THE FIRST 1"
  },
  "conquer_shots/superhero/796": {
@@ -16470,7 +16470,7 @@
   "params": [
    "3-D Man"
   ],
-  "sql": "SELECT attrib293.\"attribute_name\" AS \"an\", heroat291.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat291 JOIN \"superhero\" AS superh292 ON superh292.\"id\" = heroat291.\"hero_id\" JOIN \"attribute\" AS attrib293 ON attrib293.\"id\" = heroat291.\"attribute_id\" WHERE heroat291.\"hero_id\" IS NOT NULL AND superh292.\"superhero_name\" IS NOT NULL AND heroat291.\"attribute_id\" IS NOT NULL AND attrib293.\"attribute_name\" IS NOT NULL AND heroat291.\"attribute_value\" IS NOT NULL AND superh292.\"superhero_name\" = ?",
+  "sql": "SELECT attrib297.\"attribute_name\" AS \"an\", heroat295.\"attribute_value\" AS \"v\" FROM \"hero_attribute\" AS heroat295 JOIN \"superhero\" AS superh296 ON superh296.\"id\" = heroat295.\"hero_id\" JOIN \"attribute\" AS attrib297 ON attrib297.\"id\" = heroat295.\"attribute_id\" WHERE heroat295.\"hero_id\" IS NOT NULL AND superh296.\"superhero_name\" IS NOT NULL AND heroat295.\"attribute_id\" IS NOT NULL AND attrib297.\"attribute_name\" IS NOT NULL AND heroat295.\"attribute_value\" IS NOT NULL AND superh296.\"superhero_name\" = ?",
   "text": "LIST an, v FROM HeroAttribute has Superhero has SuperheroName: '3-D Man' AND ALSO has Attribute has AttributeName an AND ALSO has HeroAttributeAttributeValue v"
  },
  "conquer_shots/superhero/824": {

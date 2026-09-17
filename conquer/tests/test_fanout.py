@@ -73,6 +73,23 @@ CASES = [
     # An associative operator over more than two arguments folds. `concat(a, '-', b)` fell
     # through to CONCAT(), which SQLite before 3.44 does not have -- so a query that worked
     # with two arguments failed with three, and the model's own `||` was ignored.
+    # Finding 101. `Employee has Department is of Employee` stands on `employee.dept_code`
+    # and re-enters the same fact type by its department role -- same table, same columns --
+    # which read as absorbed and handed back the row already in hand. Each employee was paired
+    # with themselves: six rows where the colleague pairs are fourteen, silently, from a
+    # well-formed query. Three blind benchmark writers hit it on three different schemas.
+    ("a round trip through an entity joins rather than returning the row in hand",
+     "LIST a, b FROM Employee has EmployeeName a AND ALSO has Department is of Employee "
+     "has EmployeeName b",
+     same_as("SELECT a.emp_name, b.emp_name FROM employee a "
+             "JOIN employee b ON b.dept_code = a.dept_code")),
+
+    # The same shape one hop further out, and the one that must still absorb: reading another
+    # value of the row in hand is not a join and must not become one.
+    ("but reading another value of the same row still absorbs",
+     "LIST n, s FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+     same_as("SELECT emp_name, salary FROM employee WHERE salary IS NOT NULL")),
+
     # Finding 100: without sqrt, a writer needing an escape velocity implemented
     # Newton-Raphson inline, and a longer version of the same trick overflowed SQLite's parser
     # because every `AS` binding is inlined textually.
@@ -107,6 +124,23 @@ CASES = [
     # An associative operator over more than two arguments folds. `concat(a, '-', b)` fell
     # through to CONCAT(), which SQLite before 3.44 does not have -- so a query that worked
     # with two arguments failed with three, and the model's own `||` was ignored.
+    # Finding 101. `Employee has Department is of Employee` stands on `employee.dept_code`
+    # and re-enters the same fact type by its department role -- same table, same columns --
+    # which read as absorbed and handed back the row already in hand. Each employee was paired
+    # with themselves: six rows where the colleague pairs are fourteen, silently, from a
+    # well-formed query. Three blind benchmark writers hit it on three different schemas.
+    ("a round trip through an entity joins rather than returning the row in hand",
+     "LIST a, b FROM Employee has EmployeeName a AND ALSO has Department is of Employee "
+     "has EmployeeName b",
+     same_as("SELECT a.emp_name, b.emp_name FROM employee a "
+             "JOIN employee b ON b.dept_code = a.dept_code")),
+
+    # The same shape one hop further out, and the one that must still absorb: reading another
+    # value of the row in hand is not a join and must not become one.
+    ("but reading another value of the same row still absorbs",
+     "LIST n, s FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+     same_as("SELECT emp_name, salary FROM employee WHERE salary IS NOT NULL")),
+
     # Finding 100: without sqrt, a writer needing an escape velocity implemented
     # Newton-Raphson inline, and a longer version of the same trick overflowed SQLite's parser
     # because every `AS` binding is inlined textually.

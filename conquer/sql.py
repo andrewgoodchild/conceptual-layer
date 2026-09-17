@@ -548,15 +548,36 @@ class Context:
             # wrong and the join matches nothing, or matches the wrong rows and says nothing.
             join_cols, src_refs = cols, src.refs()
             far = self.em.col_refs(src.references) if src.references else None
-            if far and len(far) == len(src.columns):
+            # The referenced columns replace the target's identifier only when they ARE
+            # columns of the target. `Fund is of AnnualReturn` carries a reference to
+            # `funds.tickersym`, and the table being entered is `annual_returns`: substituting
+            # there emitted `annual2."tickersym" = annual1."portfolioref"` -- a join on a
+            # column of the wrong table, which fails at SQL level. The inverse guard on `near`
+            # below has always had this check; this side did not.
+            if far and len(far) == len(src.columns) \
+                    and self.em.columns[src.references[0]]["table"] == target_table:
                 join_cols = far
             near = self.em.col_refs(rmap["references"]) if rmap.get("references") else None
             if near and src.alias and len(near) == len(cols) \
                     and self.em.columns[rmap["references"][0]]["table"] == src.table:
                 src_refs = [c.format(src.alias) for c in near]
 
-            if src.table == target_table and src.columns == join_cols:
-                # Absorbed: the fact type lives in the entity's own table (binding-sql92 §2).
+            if src.table == target_table and src.columns == join_cols \
+                    and join_cols == identity:
+                # Absorbed: the fact type lives in the entity's own table (binding-sql92 §2),
+                # and the value in hand identifies the very instance being entered.
+                #
+                # That last clause is not decoration. `Employee has Department is of Employee`
+                # stands on `employee.dept_code` and enters the same fact type by its
+                # *department* role, which is also `employee.dept_code` -- same table, same
+                # columns, so this read as absorbed and returned the row already in hand.
+                # Every such round trip silently paired each row with itself: six rows where
+                # the colleague pairs are fourteen, from a well-formed query. Three blind
+                # benchmark writers hit it on three different schemas (finding 101).
+                #
+                # Standing on the fact type's identifying columns means standing on its row.
+                # Standing on any other column of it -- a foreign key, a value -- means the
+                # instances that share that value, which is a join.
                 self.anchors[s["to"]] = Anchor(src.alias, identity, target_table)
                 if s.get("join") == "outer":
                     self.optional.add(s["to"])
@@ -1215,7 +1236,7 @@ class Context:
                         # derived type's CTE and a LIST both get a well-formed row.
                         for ref, col in zip(anchor.refs(), anchor.columns):
                             select_items.append("%s AS %s" % (
-                                ref, _quote_ident("%s_%s" % (p["name"], col))))
+                                ref, _quote_ident("%s_%s" % (p["name"], _ref_name(col)))))
                         continue
                     select_items.append("%s AS %s" % (self.value(src), _quote_ident(p["name"])))
         if not select_items:
@@ -1374,6 +1395,21 @@ _JSON_CAST = {"real": "fn.castNumber", "double": "fn.castNumber",
               "numeric": "fn.castNumber", "decimal": "fn.castNumber",
               "integer": "fn.castInteger", "int": "fn.castInteger",
               "bigint": "fn.castInteger", "smallint": "fn.castInteger"}
+
+
+def _ref_name(ref: str) -> str:
+    """A readable column name from a reference template.
+
+    `Anchor.columns` holds templates now, not names (finding 87), and a CTE's column names are
+    built from them: `Laboratory as (ID, Date)`. Without this the template itself became the
+    name -- `Laboratory_{0}."ID"` -- which the recorded corpus caught and the test suite did
+    not. A path read is named by its last step, which is what a reader would call it.
+    """
+    path = re.findall(r"\$\.([A-Za-z0-9_. \"]+)", ref)
+    if path:
+        return path[-1].split(".")[-1].strip('"')
+    quoted = re.findall(r'"((?:[^"]|"")*)"', ref)
+    return quoted[-1].replace('""', '"') if quoted else ref
 
 
 def _quote_ident(name: str) -> str:
