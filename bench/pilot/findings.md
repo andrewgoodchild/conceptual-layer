@@ -2184,3 +2184,33 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     And two of the "differences" are a label: `Specialists` against `Specialist`, and a group's
     id against its name. Counting those as agreement, the arms agree on substance on **24 of
     40**.
+
+100. **The final arm: no square root, so a writer implemented Newton-Raphson inline.**
+
+    `planets_data` needed an escape velocity. The function library has no `sqrt`, `power`, `ln`
+    or `exp`, so the ConQuer writer computed the root with **six inline Newton-Raphson
+    iterations from a constant guess** and verified the result against the closed form. It
+    then hit the wall: every `AS` binding is inlined textually by the compiler, so an iterative
+    numeric computation grows exponentially in query text, and a four-iteration version of the
+    same trick **overflowed SQLite's parser**.
+
+    Both are now fixed in the cheap direction: `sqrt`, `power`, `ln` and `exp` join the
+    standard library. SQLite has had them since 3.35 with the math extension, which is on by
+    default, and PostgreSQL and DuckDB spell `power` as `pow` too. The textual inlining of `AS`
+    remains, and is worth knowing about -- it is why a long expression chain is a compiler
+    problem rather than a database one.
+
+    **This arm gives the third independent confirmation of the self-join collapse**, on a third
+    database: "`Planet has Star is of Planet` collapses back to the same planet", so a pair of
+    planets in one system can only be formed as two sibling branches from `Star`. Three writers,
+    three schemas, one bug, none of them able to see the others.
+
+    Two smaller gaps it names: scientific-notation literals (`1.898E27`) do not parse, and
+    there is no way to *format* a result in scientific notation.
+
+    **The complete round: 48 questions, 27 identical, 21 differing, and every question answered
+    by both arms.** `planets_data` -- chosen because it holds the three map-shaped documents
+    rule 12 deliberately refuses to model -- came in at 5 agreeing and 3 differing, and none of
+    the three was the maps.
+
+    Suite 1,573 -> 1,575.

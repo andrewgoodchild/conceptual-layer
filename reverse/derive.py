@@ -280,6 +280,13 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         fn("list", params=("bag",), bag=("bag",), sqlname="json_group_array"),
         # a small library so a model can express what real questions ask
         fn("abs", params=("a",)), fn("round", params=("a", "digits")),
+        # Roots and powers. Their absence was not a small gap: a benchmark writer needing an
+        # escape velocity implemented Newton-Raphson inline, six iterations of it, and a
+        # four-iteration version of the same trick overflowed SQLite's parser because every
+        # `AS` binding is inlined textually. SQLite has had these since 3.35 with the math
+        # extension, which is on by default; PostgreSQL and DuckDB spell `power` as `pow` too.
+        fn("sqrt", params=("a",)), fn("power", params=("a", "b"), sqlname="pow"),
+        fn("ln", params=("a",)), fn("exp", params=("a",)),
         fn("length", params=("a",)), fn("lower", params=("a",)), fn("upper", params=("a",)),
         fn("substr", params=("a", "start", "count")),
         fn("concat", "||"),

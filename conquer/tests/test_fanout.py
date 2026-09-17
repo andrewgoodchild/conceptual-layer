@@ -73,6 +73,13 @@ CASES = [
     # An associative operator over more than two arguments folds. `concat(a, '-', b)` fell
     # through to CONCAT(), which SQLite before 3.44 does not have -- so a query that worked
     # with two arguments failed with three, and the model's own `||` was ignored.
+    # Finding 100: without sqrt, a writer needing an escape velocity implemented
+    # Newton-Raphson inline, and a longer version of the same trick overflowed SQLite's parser
+    # because every `AS` binding is inlined textually.
+    ("a root is a function, not six iterations of Newton-Raphson",
+     "LIST r FROM Department has DepartmentBudget b AND ALSO round(sqrt(b), 3) AS r",
+     same_as("SELECT ROUND(sqrt(budget), 3) FROM department")),
+
     ("an associative operator folds over more than two arguments",
      "LIST c FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "
      "AND ALSO concat(n, '-', g) AS c",
@@ -100,6 +107,13 @@ CASES = [
     # An associative operator over more than two arguments folds. `concat(a, '-', b)` fell
     # through to CONCAT(), which SQLite before 3.44 does not have -- so a query that worked
     # with two arguments failed with three, and the model's own `||` was ignored.
+    # Finding 100: without sqrt, a writer needing an escape velocity implemented
+    # Newton-Raphson inline, and a longer version of the same trick overflowed SQLite's parser
+    # because every `AS` binding is inlined textually.
+    ("a root is a function, not six iterations of Newton-Raphson",
+     "LIST r FROM Department has DepartmentBudget b AND ALSO round(sqrt(b), 3) AS r",
+     same_as("SELECT ROUND(sqrt(budget), 3) FROM department")),
+
     ("an associative operator folds over more than two arguments",
      "LIST c FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "
      "AND ALSO concat(n, '-', g) AS c",
