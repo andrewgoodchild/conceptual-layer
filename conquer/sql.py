@@ -185,11 +185,13 @@ class Emitter:
             # still produced `MEDIAN(...)` and failed at the database. The model's function
             # table is what the model can say (core/model.md section 3); if it is not in
             # there, say so here rather than letting the engine say it later.
+            name = fid.split(".")[-1]
             raise SqlError(
-                "this model declares no %s, so it cannot be asked for one. The function table "
-                "is built for the model's target dialect: %s exists in DuckDB and PostgreSQL "
-                "and not in SQLite, which has no median and no percentile."
-                % (fid.split(".")[-1], fid.split(".")[-1]))
+                "this model declares no %s, so it cannot be asked for one. A model's function "
+                "table is built for its target dialect (core/model.md section 3), and %s is "
+                "not in this one -- `median`, for instance, exists in DuckDB and PostgreSQL "
+                "and not in SQLite, which has neither a median nor a percentile."
+                % (name, name))
         return (self.AGGREGATE_SQL.get(fid)
                 or (spec or {}).get("name") or fid.split(".")[-1]).upper()
 
@@ -980,9 +982,12 @@ class Context:
             # aggregate is rendered in the SELECT list and the context nodes become GROUP BY.
             fn = self.em.aggregate_name(calc["function"], spec)
             own_agg: list = []
-            arg = calc["arguments"][0]
+            # RANK takes no argument: what would be its argument is what the window is
+            # ordered by, and lowering moved it there.
+            arg = calc["arguments"][0] if calc["arguments"] else None
             with self.binding(own_agg):
-                src = self.count_source(arg) if fn == "COUNT" else self.value(arg)
+                src = "" if arg is None else (
+                    self.count_source(arg) if fn == "COUNT" else self.value(arg))
             if src == "*" and agg.get("distinct"):
                 raise SqlError("a distinct count needs a single column, but this instance is "
                                "identified by several; count one of its roles instead")
@@ -1012,7 +1017,14 @@ class Context:
                             partition.extend(anchor.refs())
                 if not partition:
                     raise SqlError("WITHIN needs a partition this query binds")
-                text = "%s OVER (PARTITION BY %s)" % (text, ", ".join(partition))
+                # Row-relative functions order the window. Their keys bind in the same clause
+                # as the call, after the partition keys, which is the order SQL reads them in.
+                order = ""
+                if agg.get("order"):
+                    with self.binding(own_agg):
+                        order = " ORDER BY " + ", ".join(
+                            "%s %s" % (self.value(v), d.upper()) for v, d in agg["order"])
+                text = "%s OVER (PARTITION BY %s%s)" % (text, ", ".join(partition), order)
                 self.calc_sql[calc["id"]] = (text, own_agg)
                 self.window_calcs[calc["id"]] = '"__w%d"' % len(self.window_calcs)
                 node = calc.get("_result")

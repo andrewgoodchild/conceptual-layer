@@ -92,6 +92,15 @@ LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s ORDERED WI
 dialect has one: DuckDB and PostgreSQL do, SQLite has neither a median nor a percentile. A
 model built for SQLite leaves it out and says so rather than emitting a call no engine runs.
 
+**9c — row-relative**: `THE RANK OF x WITHIN g` is x's rank in its partition, 1 for the
+largest; `THE PREVIOUS x BY t WITHIN g` is x from the row before, in t's order. Both need
+`WITHIN`, never `GROUPED BY` — a group returns one row and leaves nothing to be relative to.
+```conquer
+LIST n, r FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d
+   AND ALSO has EmployeeSalary s AND ALSO THE RANK OF s WITHIN d AS r
+-- 6 rows
+```
+
 **10 — arithmetic over aggregates.** `/` is REAL division; `div(a,b)` is integer division.
 ```conquer
 THE COUNT OF Employee [has EmployeeGender: 'F'] * 100 / THE COUNT OF Employee

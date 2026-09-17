@@ -180,6 +180,10 @@ class Aggregate:
     # the path, so an ORDERED WITH written after the whole body still orders the whole body.
     ordering: List["OrderItem"] = field(default_factory=list)
     limit: Optional["Limit"] = None
+    # `THE PREVIOUS x BY t WITHIN g` -- the key the window is ordered by. Only the row-relative
+    # functions carry one: a SUM does not care what order its bag was in, and a LAG is nothing
+    # without it. conquer-2026 section 11.
+    order_key: object = None
 
 
 @dataclass
@@ -268,6 +272,10 @@ class ConfluenceElement:
     via: Optional[str] = None    # VIA: a variable bound in the base path; default its head
     ordering: List["OrderItem"] = field(default_factory=list)
     limit: Optional["Limit"] = None
+    # `THE PREVIOUS x BY t WITHIN g` -- the key the window is ordered by. Only the row-relative
+    # functions carry one: a SUM does not care what order its bag was in, and a LAG is nothing
+    # without it. conquer-2026 section 11.
+    order_key: object = None
 
 
 @dataclass
@@ -308,6 +316,10 @@ class Query:
     projections: List[Tuple[str, object]] = field(default_factory=list)
     ordering: List["OrderItem"] = field(default_factory=list)
     limit: Optional["Limit"] = None
+    # `THE PREVIOUS x BY t WITHIN g` -- the key the window is ordered by. Only the row-relative
+    # functions carry one: a SUM does not care what order its bag was in, and a LAG is nothing
+    # without it. conquer-2026 section 11.
+    order_key: object = None
 
 
 # --------------------------------------------------------------------------- keywords
@@ -370,6 +382,10 @@ AGGREGATES = {"THE COUNT OF": ("count", False), "THE DISTINCT COUNT OF": ("count
               # DuckDB and PostgreSQL do, and a model built for SQLite leaves it out, so
               # naming it there fails in lowering rather than emitting SQL no engine will run.
               "THE MEDIAN OF": ("median", False), "THE MEDIAN": ("median", False),
+              # Row-relative: what a row is against the other rows of its partition, which no
+              # aggregate can say. Both are window-only -- `GROUPED BY` returns one row per
+              # group and there is nothing left to be relative to.
+              "THE RANK OF": ("rank", False), "THE PREVIOUS": ("lag", False),
               "THE LIST OF": ("list", False), "THE DISTINCT LIST OF": ("list", True)}
 LOGIC = {"AND": "and", "OR": "or", "EXCLUSIVE OR": "xor", "IMPLIES": "implies",
          "IFF": "iff", "&": "and", "|": "or", "||": "xor", "=>": "implies", "<=>": "iff"}
@@ -1111,6 +1127,16 @@ class Parser:
                 if limit is not None and limit.per is not None:
                     raise ParseError("PER inside THE LIST OF: the gathered bag is already "
                                      "one per row of the query around it")
+            # `THE PREVIOUS x BY t` -- the order the window runs in. Required there and
+            # accepted nowhere else: ranking is by the value being ranked, and every other
+            # aggregate is order-blind.
+            order_key = None
+            if func == "lag":
+                if not self.try_phrase("BY"):
+                    raise ParseError(
+                        "THE PREVIOUS needs the order it is previous in -- "
+                        "`THE PREVIOUS v BY y WITHIN f`. Without a key there is no previous row")
+                order_key = self.parse_scalar()
             group, windowed = [], False
             if self.at_phrase("WITHIN"):
                 windowed = True
@@ -1137,7 +1163,15 @@ class Parser:
                 raise ParseError("WITHIN needs the partition it is within -- "
                                  "`THE COUNT OF e WITHIN d`. For a whole-query total, "
                                  "leave it off entirely")
-            return Aggregate(func, inner, distinct, group, windowed, over, ordering, limit)
+            if func in ("rank", "lag") and not windowed:
+                raise ParseError(
+                    "%s is what a row is against the other rows of its partition, so it needs "
+                    "WITHIN and not GROUPED BY -- `THE %s v WITHIN g`. GROUPED BY returns one "
+                    "row per group, and there is nothing left for it to be relative to"
+                    % ("THE RANK OF" if func == "rank" else "THE PREVIOUS",
+                       "RANK OF" if func == "rank" else "PREVIOUS ... BY t"))
+            return Aggregate(func, inner, distinct, group, windowed, over, ordering, limit,
+                             order_key)
 
         parts = [ImplicitHead() if self._at_verb() and not self._starts_descriptor()
                  else self.parse_atom()]

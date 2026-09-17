@@ -917,6 +917,19 @@ class Lowering:
                                     # reported beside every row. The emitter turns this into
                                     # OVER (PARTITION BY ...) rather than GROUP BY.
                                     "window": bool(getattr(ast, "windowed", False))}}
+            # Row-relative functions carry the order their window runs in. RANK orders by the
+            # value being ranked, descending, so rank 1 is the largest; LAG orders by the key
+            # the query gave it. Neither means anything without an order, which is why the
+            # parser refuses them outside WITHIN.
+            if ast.func == "rank":
+                calc["aggregation"]["order"] = [(as_value(it), "desc")]
+                calc["arguments"] = []
+            elif ast.func == "lag":
+                key = getattr(ast, "order_key", None)
+                if key is None:
+                    raise ParseError("THE PREVIOUS needs a BY key")
+                ordered, _ = self.lower(block, key)
+                calc["aggregation"]["order"] = [(as_value(ordered), "asc")]
             block["calculations"].append(calc)
             v = {"kind": "calculation", "calculation": calc["id"]}
             self.agg_names[calc["id"]] = ast.func

@@ -73,6 +73,37 @@ CASES = [
     # An associative operator over more than two arguments folds. `concat(a, '-', b)` fell
     # through to CONCAT(), which SQLite before 3.44 does not have -- so a query that worked
     # with two arguments failed with three, and the model's own `||` was ignored.
+    # -- row-relative: what a row is against the other rows of its partition (finding 104) ---
+    # Three blind writers needed one of these and none could be said: a rank column, a median,
+    # a previous-row comparison. RANK orders the window by the value being ranked, descending,
+    # so rank 1 is the largest.
+    ("THE RANK OF is a rank within the partition",
+     "LIST n, r FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d "
+     "AND ALSO has EmployeeSalary s AND ALSO THE RANK OF s WITHIN d AS r",
+     same_as("SELECT e.emp_name, RANK() OVER (PARTITION BY e.dept_code ORDER BY e.salary DESC) "
+             "FROM employee e JOIN department d ON d.dept_code = e.dept_code "
+             "WHERE e.salary IS NOT NULL")),
+
+    ("THE PREVIOUS is the prior row in the order it names",
+     "LIST n, p FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s "
+     "AND ALSO has EmployeeName n AND ALSO THE PREVIOUS s BY n WITHIN d AS p",
+     same_as("SELECT e.emp_name, LAG(e.salary) OVER "
+             "(PARTITION BY e.dept_code ORDER BY e.emp_name ASC) "
+             "FROM employee e JOIN department d ON d.dept_code = e.dept_code "
+             "WHERE e.salary IS NOT NULL")),
+
+    # Both are window-only: GROUPED BY returns one row per group and leaves nothing to be
+    # relative to. And a previous row without an order is not a previous row.
+    ("a rank GROUPED BY is refused, not silently collapsed",
+     "LIST d, r FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s "
+     "AND ALSO THE RANK OF s GROUPED BY d AS r",
+     refuses("needs WITHIN and not GROUPED BY")),
+
+    ("and THE PREVIOUS without a BY key is refused",
+     "LIST d, p FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s "
+     "AND ALSO THE PREVIOUS s WITHIN d AS p",
+     refuses("needs the order it is previous in")),
+
     # Finding 101. `Employee has Department is of Employee` stands on `employee.dept_code`
     # and re-enters the same fact type by its department role -- same table, same columns --
     # which read as absorbed and handed back the row already in hand. Each employee was paired
@@ -124,6 +155,37 @@ CASES = [
     # An associative operator over more than two arguments folds. `concat(a, '-', b)` fell
     # through to CONCAT(), which SQLite before 3.44 does not have -- so a query that worked
     # with two arguments failed with three, and the model's own `||` was ignored.
+    # -- row-relative: what a row is against the other rows of its partition (finding 104) ---
+    # Three blind writers needed one of these and none could be said: a rank column, a median,
+    # a previous-row comparison. RANK orders the window by the value being ranked, descending,
+    # so rank 1 is the largest.
+    ("THE RANK OF is a rank within the partition",
+     "LIST n, r FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d "
+     "AND ALSO has EmployeeSalary s AND ALSO THE RANK OF s WITHIN d AS r",
+     same_as("SELECT e.emp_name, RANK() OVER (PARTITION BY e.dept_code ORDER BY e.salary DESC) "
+             "FROM employee e JOIN department d ON d.dept_code = e.dept_code "
+             "WHERE e.salary IS NOT NULL")),
+
+    ("THE PREVIOUS is the prior row in the order it names",
+     "LIST n, p FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s "
+     "AND ALSO has EmployeeName n AND ALSO THE PREVIOUS s BY n WITHIN d AS p",
+     same_as("SELECT e.emp_name, LAG(e.salary) OVER "
+             "(PARTITION BY e.dept_code ORDER BY e.emp_name ASC) "
+             "FROM employee e JOIN department d ON d.dept_code = e.dept_code "
+             "WHERE e.salary IS NOT NULL")),
+
+    # Both are window-only: GROUPED BY returns one row per group and leaves nothing to be
+    # relative to. And a previous row without an order is not a previous row.
+    ("a rank GROUPED BY is refused, not silently collapsed",
+     "LIST d, r FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s "
+     "AND ALSO THE RANK OF s GROUPED BY d AS r",
+     refuses("needs WITHIN and not GROUPED BY")),
+
+    ("and THE PREVIOUS without a BY key is refused",
+     "LIST d, p FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s "
+     "AND ALSO THE PREVIOUS s WITHIN d AS p",
+     refuses("needs the order it is previous in")),
+
     # Finding 101. `Employee has Department is of Employee` stands on `employee.dept_code`
     # and re-enters the same fact type by its department role -- same table, same columns --
     # which read as absorbed and handed back the row already in hand. Each employee was paired

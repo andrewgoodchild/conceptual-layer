@@ -2319,3 +2319,35 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      a spelling other than its name.
 
      Suite 1,579; corpus 1,982 unchanged.
+
+104. **`THE RANK OF` and `THE PREVIOUS`: the row-relative gap, closed.**
+
+     Finding 99 found ConQuer short on four things, and three were one thing: **a row
+     positioned against the other rows of its partition**. Rank-as-a-column, a median, and a
+     previous-row comparison. `WITHIN` gave a partitioned *aggregate* and `THE FIRST n PER` a
+     top-n; neither gives a rank, a percentile or a `LAG`, so a writer asking for a median
+     reported the average (finding 103) and one asking for year-over-year lost its first year.
+
+         THE RANK OF x WITHIN g        ->  RANK() OVER (PARTITION BY g ORDER BY x DESC)
+         THE PREVIOUS x BY t WITHIN g  ->  LAG(x)  OVER (PARTITION BY g ORDER BY t ASC)
+
+     Three decisions worth recording:
+
+     - **Each carries its own order.** `THE FIRST n PER` borrows the query's `ORDERED WITH`,
+       which works because a top-n and a sort want the same order. A rank and a lag do not:
+       you rank *by* the value and lag *along* a key, and both are usually different from how
+       the answer is sorted. So RANK's argument becomes its ORDER BY -- rank 1 is the largest,
+       which is what "rank" means outside SQL -- and `THE PREVIOUS` takes an explicit `BY`.
+     - **Both are window-only, and say so.** `THE RANK OF s GROUPED BY d` is refused: a group
+       returns one row and there is nothing left for it to be relative to. `THE PREVIOUS`
+       without a `BY` is refused for the same reason in the other direction -- without an order
+       there is no previous row.
+     - **RANK takes no argument in SQL**, so lowering moves what looks like its argument into
+       the window's order and leaves `arguments` empty. That was the one place the emitter
+       assumed every aggregate has an argument.
+
+     Suite 1,579 -> 1,588; corpus 1,982 unchanged.
+
+     **What is left of finding 99's four.** The `concat` gap was documentation and is fixed;
+     median, rank and lag now exist. Nothing from that round is outstanding -- though `median`
+     exists only where the dialect has one, which is the honest state rather than a closed gap.

@@ -320,6 +320,12 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         # trick that computes one is not a scalar aggregate and cannot be a template. So it is
         # absent there, and absent loudly.
         fn("median", params=("bag",), bag=("bag",)),
+        # Row-relative, and window-only. Every dialect here has had window functions for
+        # years -- SQLite since 3.25 -- so unlike `median` these are not a dialect question.
+        # `THE RANK OF x WITHIN g` orders the window by x descending, so rank 1 is the
+        # largest; `THE PREVIOUS x BY t WITHIN g` orders it by t.
+        fn("rank", params=("bag",), bag=("bag",)),
+        fn("lag", params=("bag",), bag=("bag",)),
     ] if f is not None]
 
 
