@@ -102,8 +102,9 @@ LIST n, s FROM Employee has EmployeeName n AND ALSO OPTIONALLY has EmployeeSalar
 ```
 
 **12 — functions**: starts_with, ends_with, contains, like, instr, substr, length, upper,
-lower, abs, round, year, month, day, today, days_between, if(c,a,b), div. A boolean function
-stands alone as a condition.
+lower, concat, abs, round, year, month, day, today, days_between, if(c,a,b), div. A boolean
+function stands alone as a condition. Call them by name: `concat(a, b)` joins two strings,
+and there is no infix `||`.
 ```conquer
 LIST n FROM Employee has EmployeeName n WHERE starts_with(n, 'A')
 -- 2 rows
