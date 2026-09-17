@@ -110,16 +110,31 @@ def describe(model, question=None):
     """What the schema lets you say. With a question, only the part of it that question is
     about -- `link.py`, which keeps every table the answer needs for 94% of BIRD's questions
     while dropping three quarters of the model."""
+    hidden = 0
     if question:
         import link as link_mod
         keep = link_mod.Linker(model).relevant(question)
         if keep:
+            hidden = sum(1 for c in model["concepts"]
+                         if c["kind"] == "entity" and c["id"] not in keep)
             model = dict(model, concepts=[c for c in model["concepts"] if c["id"] in keep])
     lex = parser_mod.Lexicon(model)
     lines = ["Types you can name:", ""]
     for kind, label in (("entity", "Entity types"), ("value", "Value types")):
         names = sorted(c["name"] for c in model["concepts"] if c["kind"] == kind)
         lines += ["  %s (%d): %s" % (label, len(names), ", ".join(names)), ""]
+    if hidden:
+        # The filter scores the words the question uses, and a question names what it is about
+        # rather than what it is computed from: "system unavailability" never says MTTR, so
+        # the entity holding MTTR was dropped and a writer had to dump the whole model to find
+        # it (finding 102). Nothing can recover a word nobody wrote -- but saying that the
+        # view is partial, and that more words widen it, turns a silent omission into a
+        # question the reader can answer.
+        lines += ["  (%d more entity type%s exist and are not shown. This view is scored on "
+                  "the words" % (hidden, "" if hidden == 1 else "s"),
+                  "   you used: add the terms a definition uses -- the quantities a formula "
+                  "is built from,",
+                  "   not just the name of the thing -- to widen it.)", ""]
     domains = [c for c in model["concepts"]
                if c["kind"] == "value" and (c.get("restriction") or {}).get("values")]
     if domains:

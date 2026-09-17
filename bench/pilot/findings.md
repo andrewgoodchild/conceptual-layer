@@ -2254,3 +2254,32 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      `Laboratory_{0}."ID"`. 1,575 tests never touched it.
 
      Suite 1,575 -> 1,579.
+
+102. **The relevance filter cannot see a word nobody wrote, and said nothing about it.**
+
+     A ConQuer writer reported that `./schema --for` "never mentioned `OperationalMetric`, the
+     only place MTTR and MTBF live; I had to dump the whole listing and grep it." Reproduced
+     exactly. The question reads *"calculate its system unavailability"* and **never says MTTR
+     or MTBF** -- only the definition in `knowledge.md` does. Append the definition's terms and
+     `OperationalMetric` appears immediately.
+
+     So the filter is not broken; its input was. `link.py` scores the words the question uses,
+     and a question names **what it is about**, not what it is computed from. On BIRD that
+     rarely bit, because a BIRD question and its evidence field use the same vocabulary as the
+     schema. Here the vocabulary is split across two documents by design.
+
+     Two changes, neither of which pretends to solve the unsolvable part:
+
+     - `--for` now says how many entity types it hid and that more words widen the view. A
+       silent omission becomes a question the reader can answer. The writer had the terms in
+       `knowledge.md` all along; nothing told it they would help.
+     - the harness's `./schema` takes extra terms (`--for "$*"` rather than `"$1"`), so a
+       writer can pass the quantities a formula is built from.
+
+     **And a harness lesson, learned the expensive way.** Rebuilding the working directories to
+     ship that change ran `shutil.rmtree` over `work/pilot` and destroyed all twelve arms'
+     `answers.json` -- an hour of agent work each. They were recoverable only because
+     `compare.py --json` had already recorded every answer verbatim. `pilot.py` now refuses to
+     rebuild when recorded answers are present, and grew `--refresh-tools` to rewrite the
+     scripts in place. This is the same rule the BIRD harness already carries about
+     `build.py --fresh`, which I knew and did not apply here.

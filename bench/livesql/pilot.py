@@ -47,8 +47,14 @@ exec python3 "%s" "%s" --db "%s" --check --limit 20 "$@"
 """
 
 SCHEMA_CQ = """#!/bin/sh
-# What the schema lets you say, narrowed to a question:  ./schema "how many plants ..."
-exec python3 "%s" "%s" --schema --for "$1"
+# What the schema lets you say, narrowed to a question:
+#   ./schema "how many plants ..."
+#   ./schema "how many plants ..." "MTTR MTBF repair"     <- extra terms widen the view
+#
+# The narrowing is scored on the words you pass, and a question names what it is about rather
+# than what it is computed from -- "system unavailability" never says MTTR. When a definition
+# in knowledge.md names quantities, pass those as a second argument.
+exec python3 "%s" "%s" --schema --for "$*"
 """
 
 
@@ -78,6 +84,10 @@ def main(argv=None):
     p.add_argument("--dbs", type=int, default=6)
     p.add_argument("--per-db", type=int, default=8)
     p.add_argument("--seed", type=int, default=18)
+    p.add_argument("--refresh-tools", action="store_true",
+                   help="rewrite the try/schema scripts in place, leaving answers alone")
+    p.add_argument("--force", action="store_true",
+                   help="rebuild even though recorded answers are present, discarding them")
     args = p.parse_args(argv)
 
     tasks = [json.loads(l) for l in
@@ -107,6 +117,35 @@ def main(argv=None):
         pick += [t for t in here if t not in pick][:args.per_db - len(pick)]
         chosen[db] = pick[:args.per_db]
 
+    # Never destroy recorded answers. Rebuilding the working directories is cheap and the
+    # answers in them are not: they are what an agent spent an hour writing, and the only
+    # record of what each arm actually said. Ask for them to be moved, rather than deciding
+    # on the author's behalf that they do not matter.
+    if args.refresh_tools:
+        n = 0
+        for db in sorted(os.listdir(os.path.join(WORK, "conquer"))):
+            model = os.path.join(MODELS, "%s.ccm.json" % db)
+            sqlite = os.path.join(DBS, "%s.sqlite" % db)
+            d = os.path.join(WORK, "conquer", db)
+            open(os.path.join(d, "schema"), "w").write(SCHEMA_CQ % (CQ, model))
+            open(os.path.join(d, "try"), "w").write(TRY_CQ % (CQ, model, sqlite))
+            os.chmod(os.path.join(d, "schema"), 0o755)
+            os.chmod(os.path.join(d, "try"), 0o755)
+            open(os.path.join(WORK, "sql", db, "try"), "w").write(TRY_SQL % sqlite)
+            os.chmod(os.path.join(WORK, "sql", db, "try"), 0o755)
+            n += 1
+        print("refreshed the tooling in %d database pair(s); answers untouched" % n)
+        return 0
+
+    existing = []
+    for root, _, files in os.walk(WORK):
+        existing += [os.path.join(root, f) for f in files if f.startswith("answers")]
+    if existing and not args.force:
+        print("%d recorded answer file(s) under %s.\n"
+              "Move them aside, or pass --force to discard them." % (len(existing), WORK))
+        for f in sorted(existing)[:6]:
+            print("   %s" % f)
+        return 2
     if os.path.exists(WORK):
         shutil.rmtree(WORK)
     total = 0
