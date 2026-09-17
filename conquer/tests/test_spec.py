@@ -35,6 +35,7 @@ import derive as derive_mod       # noqa: E402
 
 DOCS = {
     "grammar": os.path.join(ROOT, "reference", "conquer-92-grammar.ebnf"),
+    "grammar2026": os.path.join(ROOT, "reference", "conquer-2026-grammar.ebnf"),
     "spec": os.path.join(ROOT, "core", "conquer-2026.md"),
     "primer": os.path.join(ROOT, "conquer", "primer.md"),
 }
@@ -89,6 +90,24 @@ def main(argv=None):
         else:
             failed += 1
             print("FAIL  %-30s in the function library and not named in the primer" % name)
+
+    # The 2026 grammar is descriptive, so it is checked the strict way round: every keyword
+    # it quotes must be one the parser really accepts. A grammar that promises a construct
+    # the compiler does not have is worse than no grammar -- it is a specification of
+    # something that does not exist.
+    body = re.sub(r"\(\*.*?\*\)", "", text["grammar2026"], flags=re.S)
+    accepted = phrases() | {"IN", "if", "NOT", "AS", "FROM", "LIST", "WHERE", "THEN", "ELSE",
+                            "ORDERED", "WITH", "ASCENDING", "DESCENDING", "PER", "DEFINE",
+                            "DISTINCT", "ONLY", "GROUPED BY", "BY", "NOT"}
+    for kw in sorted(set(re.findall(r"'([A-Za-z][A-Za-z ]*)'", body))):
+        if kw in accepted:
+            passed += 1
+            if args.verbose:
+                print("ok    %-30s quoted in the 2026 grammar and accepted" % kw)
+        else:
+            failed += 1
+            print("FAIL  %-30s the 2026 grammar quotes it and the parser does not accept it"
+                  % kw)
 
     # The other direction: a function the primer promises had better exist. A primer that
     # names something absent is worse than one that omits something present.
