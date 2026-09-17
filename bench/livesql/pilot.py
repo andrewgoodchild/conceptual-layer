@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""A blind head-to-head on LiveSQLBench: SQL against ConQuer, with no gold to score against.
+
+The gold is withheld by the benchmark, so this cannot measure correctness. What it can measure
+is **agreement**: two writers, the same questions, the same database, differing only in the
+language they write. Where they agree the answer is probably right; where they differ one of
+them is wrong and the difference is worth reading; where one cannot answer at all, that is a
+coverage gap with a name.
+
+Two arms, each given what its language needs and nothing else:
+
+    sql       the PostgreSQL DDL with three sample rows per table, as the corpus ships it
+    conquer   the model's schema listing narrowed to the question, and the one-page primer
+
+Both get the question and the hierarchical knowledge base entries for that database -- 55% of
+these questions name a term defined only there, so withholding it would measure the wrong
+thing. Neither gets gold, because there is none to withhold.
+
+    pilot.py [--dbs N] [--per-db N] [--seed N]
+"""
+
+import argparse
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+DATA = os.path.join(HERE, "data")
+WORK = os.path.join(HERE, "work", "pilot")
+MODELS = os.path.join(HERE, "work", "models")
+DBS = os.path.join(HERE, "work", "db")
+CQ = os.path.join(ROOT, "conquer", "conquer.py")
+
+TRY_SQL = """#!/bin/sh
+# Run a candidate SQL statement and show what it returns. Says nothing about correctness.
+exec sqlite3 -header -readonly "file:%s?mode=ro" "$1"
+"""
+
+TRY_CQ = """#!/bin/sh
+# Run a candidate ConQuer query: the interpretation, then the rows. Says nothing about
+# correctness. Add --sql-only to see the SQL it compiles to.
+exec python3 "%s" "%s" --db "%s" --check --limit 20 "$@"
+"""
+
+SCHEMA_CQ = """#!/bin/sh
+# What the schema lets you say, narrowed to a question:  ./schema "how many plants ..."
+exec python3 "%s" "%s" --schema --for "$1"
+"""
+
+
+def knowledge(db):
+    """The database's hierarchical knowledge base, as markdown."""
+    path = os.path.join(DATA, db, "%s_kb.jsonl" % db)
+    out = ["# Domain knowledge", "",
+           "Terms used by the questions, defined here and nowhere else.", ""]
+    for line in open(path):
+        k = json.loads(line)
+        out.append("## %s" % k.get("knowledge", "?"))
+        if k.get("description"):
+            out.append(k["description"])
+        if k.get("definition"):
+            out.append("")
+            out.append("**Definition.** %s" % k["definition"])
+        ch = k.get("children_knowledge")
+        if ch not in (None, -1, [], [-1]):
+            out.append("")
+            out.append("*Depends on knowledge id(s): %s*" % ch)
+        out.append("")
+    return "\n".join(out)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--dbs", type=int, default=6)
+    p.add_argument("--per-db", type=int, default=8)
+    p.add_argument("--seed", type=int, default=18)
+    args = p.parse_args(argv)
+
+    tasks = [json.loads(l) for l in
+             open(os.path.join(DATA, "livesqlbench_large_v1_data.jsonl"))]
+    query = [t for t in tasks if t["category"] == "Query"]
+
+    # Pick databases that stress different things rather than the first six alphabetically:
+    # documents, foreign keys, maps, scale, and two ordinary ones.
+    WANTED = ["solar_panel_large",            # documents with dirty types ($150.00 as REAL)
+              "sports_events_large",          # 38 jsonb columns, the most of any
+              "labor_certification_applications_large",   # 121 foreign keys, the most
+              "planets_data_large",           # three map-shaped documents
+              "exchange_traded_funds_large",  # the largest, 538,932 rows
+              "museum_artifact_large"]        # ordinary, as a control
+    dbs = [d for d in WANTED if os.path.exists(os.path.join(DBS, "%s.sqlite" % d))][:args.dbs]
+
+    rng = random.Random(args.seed)
+    chosen = {}
+    for db in dbs:
+        here = [t for t in query if t["selected_database"] == db]
+        high = [t for t in here if t.get("high_level")]
+        low = [t for t in here if not t.get("high_level")]
+        rng.shuffle(high)
+        rng.shuffle(low)
+        half = args.per_db // 2
+        pick = high[:half] + low[:args.per_db - half]
+        pick += [t for t in here if t not in pick][:args.per_db - len(pick)]
+        chosen[db] = pick[:args.per_db]
+
+    if os.path.exists(WORK):
+        shutil.rmtree(WORK)
+    total = 0
+    for db in dbs:
+        model = os.path.join(MODELS, "%s.ccm.json" % db)
+        sqlite = os.path.join(DBS, "%s.sqlite" % db)
+        for arm in ("sql", "conquer"):
+            d = os.path.join(WORK, arm, db)
+            os.makedirs(d)
+            qs = [{"instance_id": t["instance_id"], "question": t["normal_query"],
+                   "needs_domain_knowledge": bool(t.get("high_level")),
+                   "conditions": t.get("conditions", {})} for t in chosen[db]]
+            json.dump(qs, open(os.path.join(d, "questions.json"), "w"), indent=1)
+            open(os.path.join(d, "knowledge.md"), "w").write(knowledge(db))
+            if arm == "sql":
+                shutil.copy(os.path.join(DATA, db, "%s_schema.txt" % db),
+                            os.path.join(d, "schema.sql"))
+                open(os.path.join(d, "try"), "w").write(TRY_SQL % sqlite)
+            else:
+                open(os.path.join(d, "primer.md"), "w").write(
+                    subprocess.run([sys.executable, CQ, "--primer"],
+                                   capture_output=True, text=True).stdout)
+                open(os.path.join(d, "try"), "w").write(TRY_CQ % (CQ, model, sqlite))
+                open(os.path.join(d, "schema"), "w").write(SCHEMA_CQ % (CQ, model))
+                os.chmod(os.path.join(d, "schema"), 0o755)
+            os.chmod(os.path.join(d, "try"), 0o755)
+        total += len(chosen[db])
+    print("%d questions over %d databases, 2 arms -> %d working directories"
+          % (total, len(dbs), 2 * len(dbs)))
+    for db in dbs:
+        n = sum(1 for t in chosen[db] if t.get("high_level"))
+        print("   %-40s %d questions (%d need domain knowledge)"
+              % (db, len(chosen[db]), n))
+    json.dump({db: [t["instance_id"] for t in chosen[db]] for db in dbs},
+              open(os.path.join(WORK, "sample.json"), "w"), indent=1)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

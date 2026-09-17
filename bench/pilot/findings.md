@@ -2069,3 +2069,28 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     wrong — real schemas carry undeclared references, and 1,112 is what someone wrote down, not
     what is true. That would move precision up, not recall, and 43%/75% is reported as measured
     rather than adjusted.
+
+96. **A PostgreSQL enum silently deleted nine tables, and a benchmark writer caught it.**
+
+    The blind SQL writer on `labor_certification_applications` reported that the two tables all
+    eight of its questions depend on — `cases` and `case_attorney` — were absent from the
+    database while present in the schema it had been given, and diagnosed the cause without
+    being told: they are the only two tables declaring PostgreSQL enum columns.
+
+    It was right. `visacls public.enum_visa_class` is a **syntax error in SQLite because of the
+    dot**, so the whole `CREATE TABLE` was rejected, the fallback could not save it, and the
+    table vanished — along with every row of it, since the inserts then had nowhere to go.
+    Stripping the `public.` prefix fixes it: 49 tables where there were 47, all 125,534 rows.
+    The same bug had quietly taken 4 more tables in `disaster_relief` and 2 in
+    `reverse_logistics`.
+
+    **This is the second time a blind writer has found a defect the tests did not.** The
+    measurement that mattered — `load.py` reporting "9 tables skipped" — was printed, read by
+    me, and dismissed as acceptable loss. It was not: it was two thirds of one database's
+    questions. A count of things that failed is not a finding until someone asks *which*.
+
+    One table genuinely cannot be carried. `cross_border.Control_Library` declares both
+    `control_code` and `"CONTROL_CODE"`; PostgreSQL keeps them apart because an unquoted
+    identifier folds to lower case and a quoted one does not, and SQLite's identifiers are
+    case-insensitive. That is a difference between the engines, and renaming one column would
+    change what a query is allowed to name, so it stays out and is reported.

@@ -87,6 +87,12 @@ def statements(text):
 
 
 def clean(sql):
+    # A schema-qualified type -- `visacls public.enum_visa_class`, a PostgreSQL enum -- is a
+    # syntax error in SQLite because of the dot, and the whole CREATE TABLE is then lost.
+    # Nine tables went missing this way, and the two central ones of
+    # labor_certification_applications with them. The enum becomes a plain type name; SQLite
+    # takes any type name and gives it affinity by substring, which for these is TEXT.
+    sql = re.sub(r"\bpublic\.", "", sql)
     for pattern, repl in TYPES:
         sql = pattern.sub(repl, sql)
     # `id integer DEFAULT nextval('...')` -- the sequence is gone, so is its default.
@@ -151,6 +157,11 @@ def load(db, out, limit=None):
                 made += 1
             except sqlite3.Error:
                 skipped += 1
+    # One table cannot be carried at all: `Control_Library` declares both `control_code` and
+    # `"CONTROL_CODE"`, which PostgreSQL keeps apart (an unquoted identifier folds to lower
+    # case, a quoted one does not) and SQLite cannot, because its identifiers are
+    # case-insensitive. That is a real difference between the engines, not a defect here, and
+    # renaming one would change what a query is allowed to name.
     rows = failed = 0
     for i, s in enumerate(inserts):
         if limit and i >= limit:
