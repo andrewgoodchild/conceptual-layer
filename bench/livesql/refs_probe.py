@@ -35,6 +35,7 @@ import catalog as catalog_mod        # noqa: E402
 import population as population_mod  # noqa: E402
 
 DBDIR = os.path.join(HERE, "work", "db")
+THRESHOLDS = (0.0, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0)
 
 
 def declared(cat):
@@ -94,6 +95,15 @@ def main(argv=None):
                      for f in analysis.of_kind("inclusion")
                      if f.preferred and f.significant},
         }
+        # The score is 0..6, how far the signals agree. `preferred + significant` takes every
+        # candidate regardless; a threshold on top of it trades recall for precision, and the
+        # question is whether any point on that curve is good enough to apply silently.
+        for thr in THRESHOLDS:
+            hits = {(f.table.casefold(), f.columns[0].casefold(), f.target_table.casefold())
+                    for f in analysis.of_kind("inclusion")
+                    if f.preferred and f.significant and f.score >= thr}
+            tot["thr%.1f.found" % thr] += len(hits)
+            tot["thr%.1f.right" % thr] += len(truth & hits)
         for name, found in gates.items():
             right = truth & found
             tot[name + ".found"] += len(found)
@@ -112,6 +122,12 @@ def main(argv=None):
         f, r = tot[name + ".found"], tot[name + ".right"]
         print("%-38s %7d %7d %7.0f%% %8.0f%%" % (
             label, f, r, 100.0 * r / max(tot["truth"], 1), 100.0 * r / max(f, 1)))
+    print("\nby score threshold (the gate `apply_references` could use instead of names):")
+    print("   %-10s %8s %8s %8s %10s" % ("score >=", "found", "right", "recall", "precision"))
+    for thr in THRESHOLDS:
+        f, r = tot["thr%.1f.found" % thr], tot["thr%.1f.right" % thr]
+        print("   %-10.1f %8d %8d %7.0f%% %9.0f%%" % (
+            thr, f, r, 100.0 * r / max(tot["truth"], 1), 100.0 * r / max(f, 1)))
     print("\ntruth: %d declared references over %d databases" % (tot["truth"], len(dbs)))
     print("rule 9 (names only, finding 84) recovered 37 of 1,122 -- 3%% at 84%% precision.")
     if wrong and args.verbose:

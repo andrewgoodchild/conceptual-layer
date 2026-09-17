@@ -2019,3 +2019,53 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     What a path does **not** get is an index. Filtering or joining on one is a scan, which is
     fine for a leaf value and bad if a path is ever used as a reference — rule 12 does not
     derive references from inside documents, and should not start.
+
+95. **Rule 9c has never run on this corpus. Its analysis has, and the gate throws it away.**
+
+    The dumps put 1,987,698 rows under rule 9c for the first time. Strip all 1,112 declared
+    foreign keys from 18 databases and ask the data to find them back:
+
+    | | found | right | recall | precision |
+    |---|---|---|---|---|
+    | rule 9, names only (finding 84) | 44 | 37 | **3%** | 84% |
+    | **what `apply_references` applies today** | **0** | **0** | **0%** | — |
+    | the shape-only model at its own threshold | 1,033 | 639 | **57%** | **62%** |
+
+    **The zero is the finding.** `apply_references` requires `Finding.corroborated`, which is
+    `any(s in ("name_pk_table", "name_pk_col") …)` — name evidence, documented as "the
+    strongest single signal… measured alone at 100% precision across four databases". That
+    calibration is real and it is exactly inverted here, where 95% of references are not named
+    after what they point at.
+
+    Worse, the contradiction is internal. `population.py` already carries `SHAPE_ONLY` —
+    weights with every name signal removed — and its comment names the reason: *"Bird's own
+    case study… her schema names references for the concept and keys for the identifier, so
+    `Rating.paper` faces `Paper.number` and no amount of string comparison helps."* It has its
+    own fitted threshold, 2.6. **So a mode that exists precisely for schemas where names are no
+    evidence feeds an application step that requires name evidence.** Both cannot be right, and
+    on this corpus the mode is right.
+
+    **A threshold does not rescue it.** `preferred` already encodes the threshold, so sweeping
+    below 2.6 changes nothing; above it the curve is shallow and then falls off a cliff:
+
+        score >= 2.6 (calibrated)   57% recall @ 62% precision
+        score >= 3.5               52% @ 68%
+        score >= 4.0               43% @ 75%
+        score >= 4.5                0% -- 4.5 is SHAPE_ONLY's maximum (1.0+1.0+2.0+0.5)
+
+    The best point available is **43% at 75%**, and a quarter wrong is a wrong join in every
+    query that walks it. **So rule 9c should report on schemas like this, not apply** — which
+    is what it already does for everything the name gate rejects. The defect is that the gate
+    makes the shape-only mode inert rather than cautious: it reports nothing either, because
+    `apply_references` is where findings become refinements.
+
+    **This corrects §3 of the consolidated plan.** "The reverse engineer supplies the
+    `join_one`/`join_many` that makes Malloy correct" was motivated by warehouses declaring
+    nothing. Measured: where keys are declared it holds; where they are not, the best available
+    inference is 57% at 62%, and a wrong `join_one` is a silently inflated aggregate. That step
+    needs a human confirming each reference, and the plan should say so.
+
+    One thing held loosely: a candidate the catalogue does not declare is not automatically
+    wrong — real schemas carry undeclared references, and 1,112 is what someone wrote down, not
+    what is true. That would move precision up, not recall, and 43%/75% is reported as measured
+    rather than adjusted.
