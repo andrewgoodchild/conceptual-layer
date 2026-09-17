@@ -44,3 +44,9 @@ bench/pilot/work/*/*/*.forml-full.md
 bench/pilot/work/*/*/*.forml-sem.md
 bench/pilot/work/*/*/conquer-primer.md
 *.duckdb
+
+# LiveSQLBench Large-v1: the public release is fetched by bench/livesql/fetch.sh (6.7 MB),
+# and work/ is the models built from it. bench/livesql/README.md says how to restore both,
+# and how to request the gold, which is not public and must never be committed here.
+bench/livesql/data/
+bench/livesql/work/

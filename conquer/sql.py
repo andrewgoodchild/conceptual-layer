@@ -28,7 +28,14 @@ class SqlError(Exception):
 
 
 class Anchor:
-    """Where a node's value lives: an alias and the columns in it."""
+    """Where a node's value lives: an alias and the column references in it.
+
+    A reference is a *template* with `{0}` where the alias goes, not a bare column name.
+    For nearly every column that is `{0}."city"` and the distinction does not show. It
+    exists for the columns that are not a column: a value that lives at a path inside a
+    JSON document renders as `json_extract({0}."meta", '$.location.city')`, and nothing
+    downstream -- joins, equality, IS NOT NULL, projection -- needs to know the difference.
+    """
 
     def __init__(self, alias: Optional[str], columns: List[str], table: Optional[str] = None,
                  references: Optional[List[str]] = None):
@@ -38,8 +45,7 @@ class Anchor:
         self.references = references
 
     def refs(self) -> List[str]:
-        return ["%s.%s" % (self.alias, _quote_ident(c)) for c in self.columns] \
-            if self.alias else []
+        return [c.format(self.alias) for c in self.columns] if self.alias else []
 
     def scalar(self) -> str:
         r = self.refs()
@@ -214,12 +220,62 @@ class Emitter:
                 return list(m["identifyingColumns"])
         return []
 
-    def col_names(self, ids: List[str]) -> List[str]:
+    def col_refs(self, ids: List[str]) -> List[str]:
+        """The SQL for each column, as a template with `{0}` for the table alias.
+
+        Every reference in the emitted statement comes through here, which is why a column
+        that is really a path into a document costs nothing anywhere else.
+        """
         missing = [i for i in ids if i not in self.columns]
         if missing:
             raise SqlError("the mapping refers to column(s) %s, which it does not declare"
                            % ", ".join(repr(i) for i in missing))
-        return [self.columns[i]["name"] for i in ids]
+        return [self.col_ref(self.columns[i]) for i in ids]
+
+    def col_ref(self, col: dict) -> str:
+        """One column's reference template.
+
+        A mapping column this emitter does not fully understand is refused rather than
+        approximated. Emitting the base column for a mapping that asked for something else
+        is the failure this project exists to prevent: it does not error, it answers.
+        """
+        unknown = set(col) - _COLUMN_FIELDS
+        if unknown:
+            raise SqlError(
+                "the mapping column %r carries %s, which this emitter does not understand. "
+                "Emitting the bare column instead would answer the wrong question silently."
+                % (col.get("id"), ", ".join(repr(u) for u in sorted(unknown))))
+        base = '{0}.%s' % _quote_ident(col["name"])
+        path = col.get("path")
+        if not path:
+            return base
+        return self.json_path(base, path, col.get("dataType") or {}, col.get("id"))
+
+    def json_path(self, base: str, path: List[str], datatype: dict, cid) -> str:
+        """`fn.jsonPath` applied to a column, cast to the type the mapping declares.
+
+        The spelling is the dialect's and so belongs in the model (core/model.md section 3),
+        the same seam that carries `divide`. The cast is not optional: SQLite's json_extract
+        preserves storage class but DuckDB and PostgreSQL hand back text, so an uncast
+        latitude compares as a string and sorts 9 above 41.
+        """
+        spec = self.functions.get("fn.jsonPath")
+        if spec is None or not spec.get("sqlTemplate"):
+            raise SqlError(
+                "the mapping column %r reads a path inside a document, but the model declares "
+                "no `fn.jsonPath` to spell that in SQL. Reverse engineering writes one; a "
+                "hand-written model has to carry it too (core/model.md section 3)." % cid)
+        bad = [k for k in path if _JSON_UNSAFE.search(str(k))]
+        if bad:
+            raise SqlError(
+                "the mapping column %r has path step(s) %s carrying a quote or a backslash, "
+                "which cannot be spelled in a JSONPath literal" % (
+                    cid, ", ".join(repr(b) for b in bad)))
+        steps = "".join(("." + k) if _JSON_BARE.match(k) else '."%s"' % k
+                        for k in (str(x) for x in path))
+        expr = spec["sqlTemplate"].format(base, "$" + steps)
+        cast = _JSON_CAST.get((datatype.get("name") or "").casefold())
+        return "CAST(%s AS %s)" % (expr, cast) if cast else expr
 
     # -- the main entry ----------------------------------------------------
 
@@ -464,13 +520,13 @@ class Context:
         if rmap is None:
             raise SqlError("role %s has no relational mapping" % s["role"])
         target_table = rmap["table"]
-        cols = self.em.col_names(rmap["columns"])
+        cols = self.em.col_refs(rmap["columns"])
 
         if s["kind"] == "enter":
             src = self.anchor_for(s["from"], union)
 
             fact_entry = self.em.concept_map.get(self.em.role_owner[s["role"]])
-            identity = self.em.col_names(fact_entry["identifyingColumns"]) \
+            identity = self.em.col_refs(fact_entry["identifyingColumns"]) \
                 if fact_entry else cols
 
             # A foreign key may point at a column that is not the target's identifier, and
@@ -486,13 +542,13 @@ class Context:
             # Either way the referenced columns replace an identifier on one side. Get it
             # wrong and the join matches nothing, or matches the wrong rows and says nothing.
             join_cols, src_refs = cols, src.refs()
-            far = self.em.col_names(src.references) if src.references else None
+            far = self.em.col_refs(src.references) if src.references else None
             if far and len(far) == len(src.columns):
                 join_cols = far
-            near = self.em.col_names(rmap["references"]) if rmap.get("references") else None
+            near = self.em.col_refs(rmap["references"]) if rmap.get("references") else None
             if near and src.alias and len(near) == len(cols) \
                     and self.em.columns[rmap["references"][0]]["table"] == src.table:
-                src_refs = ["%s.%s" % (src.alias, _quote_ident(c)) for c in near]
+                src_refs = [c.format(src.alias) for c in near]
 
             if src.table == target_table and src.columns == join_cols:
                 # Absorbed: the fact type lives in the entity's own table (binding-sql92 §2).
@@ -516,7 +572,7 @@ class Context:
                     alias = self.em.alias(self.em.table(target_table)["name"])
                     with self.binding(self.p_join):
                         cond = " AND ".join(
-                            "%s.%s = %s" % (alias, _quote_ident(c), ref)
+                            "%s = %s" % (c.format(alias), ref)
                             for c, ref in zip(join_cols, src_refs))
                     self.joins.append((kind, "%s AS %s" % (self.em.table_name(target_table),
                                                            alias), cond))
@@ -537,8 +593,8 @@ class Context:
                 for cid in rmap["columns"]:
                     col = self.em.columns.get(cid)
                     if col is not None and col.get("nullable", True):
-                        self.where.append("%s.%s IS NOT NULL"
-                                          % (fact.alias, _quote_ident(col["name"])))
+                        self.where.append("%s IS NOT NULL"
+                                          % self.em.col_ref(col).format(fact.alias))
             existing = self.anchors.get(s["to"]) or self.anchors.get(union.find(s["to"]))
             if existing is not None and existing.alias is not None:
                 self.equate(existing, anchor)
@@ -596,7 +652,7 @@ class Context:
         (tid, columns), _ = next(iter(places.items()))
         alias = self.em.alias(self.em.table(tid)["name"])
         self.froms.append("%s AS %s" % (self.em.table_name(tid), alias))
-        return Anchor(alias, self.em.col_names(list(columns)), tid)
+        return Anchor(alias, self.em.col_refs(list(columns)), tid)
 
     def concept_name(self, cid: str) -> str:
         for c in self.em.model.get("concepts", []):
@@ -613,10 +669,10 @@ class Context:
         if base is None:
             alias = self.em.alias(t["name"])
             self.froms.append("%s AS %s" % (self.em.table_name(tid), alias))
-            return Anchor(alias, self.em.col_names(entry["identifyingColumns"]), tid)
+            return Anchor(alias, self.em.col_refs(entry["identifyingColumns"]), tid)
         alias = self.em.alias(self.em.table(base)["name"])
         self.froms.append("%s AS %s" % (self.em.table_name(base), alias))
-        anchor = Anchor(alias, self.em.col_names(t["baseColumns"]), base)
+        anchor = Anchor(alias, self.em.col_refs(t["baseColumns"]), base)
         self.semijoin(entry, anchor)
         return anchor
 
@@ -625,8 +681,8 @@ class Context:
         identity."""
         tid = entry["table"]
         v = self.em.alias(self.em.table(tid)["name"])
-        cols = self.em.col_names(entry["identifyingColumns"])
-        cond = " AND ".join("%s.%s = %s" % (v, _quote_ident(c), ref)
+        cols = self.em.col_refs(entry["identifyingColumns"])
+        cond = " AND ".join("%s = %s" % (c.format(v), ref)
                             for c, ref in zip(cols, anchor.refs()))
         self.joins.append(("JOIN", "%s AS %s" % (self.em.table_name(tid), v), cond))
 
@@ -640,10 +696,10 @@ class Context:
         # legalities.uuid with cards.id and returned nothing (finding 34).
         if a.references and b.alias \
                 and self.em.columns[a.references[0]]["table"] == b.table:
-            rb = ["%s.%s" % (b.alias, _quote_ident(c)) for c in self.em.col_names(a.references)]
+            rb = [c.format(b.alias) for c in self.em.col_refs(a.references)]
         elif b.references and a.alias \
                 and self.em.columns[b.references[0]]["table"] == a.table:
-            ra = ["%s.%s" % (a.alias, _quote_ident(c)) for c in self.em.col_names(b.references)]
+            ra = [c.format(a.alias) for c in self.em.col_refs(b.references)]
         if self.decorrelate and (a.alias in self.outer_aliases) != (b.alias in self.outer_aliases):
             inner, outer = (rb, ra) if a.alias in self.outer_aliases else (ra, rb)
             self.corr.extend(p for p in zip(inner, outer) if p not in self.corr)
@@ -1274,6 +1330,23 @@ def _variant(block, **overrides):
     out = dict(block)
     out.update(overrides)
     return out
+
+
+# Fields of a mapping column this emitter knows how to honour. Anything else is refused by
+# `col_ref` rather than ignored -- see the note there.
+_COLUMN_FIELDS = {"id", "table", "name", "dataType", "nullable", "path", "isRowId"}
+# A key that is a plain identifier goes into the path bare; anything else is bracket-quoted,
+# which every dialect's JSONPath accepts. Real documents have keys like `packetLoss%`,
+# `ISO_27001?` and `tx/hr`, so an allowlist of tidy names refuses legitimate schema.
+_JSON_BARE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# What cannot be carried at all: these would end the SQL string literal or the quoted path.
+_JSON_UNSAFE = re.compile(r"""['"\\]""")
+# What to cast an extracted value to. Text needs none; the numeric kinds do, because two of
+# the three dialects return text from a path read. DOUBLE not REAL -- finding 83.
+_JSON_CAST = {"real": "DOUBLE", "double": "DOUBLE", "double precision": "DOUBLE",
+              "float": "DOUBLE", "numeric": "DOUBLE", "decimal": "DOUBLE",
+              "integer": "INTEGER", "int": "INTEGER", "bigint": "BIGINT",
+              "smallint": "INTEGER", "boolean": "BOOLEAN", "date": "DATE"}
 
 
 def _quote_ident(name: str) -> str:

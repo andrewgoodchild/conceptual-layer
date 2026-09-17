@@ -127,6 +127,12 @@ def main(argv=None):
     p.add_argument("--schema", default="public", help="server schema for --dsn")
     p.add_argument("-o", "--out", default=".", help="output directory")
     p.add_argument("-n", "--name", help="base name for the output files")
+    p.add_argument("--infer-json", action="store_true",
+                   help="read the data and recover the schema inside JSON columns (rule 12): "
+                        "a document whose keys are stable becomes one fact type per value, "
+                        "mapped to a path into the column, so a query never mentions JSON. "
+                        "Documents whose keys are data (a map) or unconstrained (a bag) are "
+                        "reported and left opaque. SQLite only.")
     p.add_argument("--infer-fks", action="store_true",
                    help="apply undeclared foreign keys guessed from column names (rule 9): a "
                         "column named exactly like one other table's single primary key, of "
@@ -195,8 +201,9 @@ def main(argv=None):
 
     name = args.name or default_name
     analysis, keys, refs, mandatory = None, [], [], []
+    json_shapes = {}
     reads_data = (args.analyse_data or args.infer_domains or args.infer_keys
-                  or args.infer_mandatory)
+                  or args.infer_mandatory or args.infer_json)
     if reads_data:
         import sqlite3
         import population as population_mod
@@ -216,8 +223,12 @@ def main(argv=None):
             analysis = population_mod.analyse(data_conn, cat, ignore_names=args.ignore_names)
         if args.infer_mandatory:
             mandatory = population_mod.apply_mandatory(analysis, cat)
+        if args.infer_json:
+            import jsonshape
+            json_shapes = jsonshape.read(data_conn, cat)
 
-    model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks)
+    model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks,
+                                      json_shapes=json_shapes)
     for table, cols, target, score, signals in refs:
         report.refine("rule 9c", "population", "%s.%s -> %s" % (table, ", ".join(cols), target),
                       "No foreign key is declared, but every value is present in %s's key "

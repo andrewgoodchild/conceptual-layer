@@ -200,6 +200,14 @@ def standard_functions() -> List[dict]:
         fn("divide", "/", template="(CAST({0} AS DOUBLE) / {1})"),
         fn("div", template="CAST(({0} / {1}) AS INTEGER)"),
         fn("negate", "-", params=("a",)),
+        # Reading a value out of a JSON document (rule 12). Two arguments: the column and a
+        # JSONPath. SQLite's json_extract preserves storage class, DuckDB's json_extract and
+        # PostgreSQL's jsonb_path_query_first return text, so `sql.py` casts on top of this
+        # to the type the mapping column declares. The spelling differs per dialect and so
+        # lives here, in the model, next to `divide` -- core/model.md section 3.
+        #   DuckDB       json_extract({0}, '{1}')
+        #   PostgreSQL   (jsonb_path_query_first({0}, '{1}') #>> '{{}}')
+        fn("jsonPath", params=("a", "b"), template="json_extract({0}, '{1}')"),
         # group functions (section 6.6)
         fn("count", params=("bag",), bag=("bag",)),
         fn("sum", params=("bag",), bag=("bag",)),
@@ -400,9 +408,14 @@ def conceptual_type(sql_type: str) -> dict:
 # --------------------------------------------------------------------------- the derivation
 
 class Deriver:
-    def __init__(self, catalog: Catalog, infer_undeclared_fks: bool = False):
+    def __init__(self, catalog: Catalog, infer_undeclared_fks: bool = False,
+                 json_shapes: Optional[dict] = None):
         self.catalog = catalog
         self.infer = infer_undeclared_fks
+        # Rule 12: {(table, column): (shape, fields, why)}, from the population or from a
+        # declared field schema. Empty means the rule does not run at all.
+        self.json_shapes = json_shapes or {}
+        self._path_columns: set = set()
         self.report = Report()
         self.reading_guesses: List[Tuple[str, str]] = []     # (fact type, reading as words)
         self.fk_source: Dict[str, str] = {}          # role id -> the column that named it
@@ -644,6 +657,26 @@ class Deriver:
         """
         return list(table.primary_key) or self.identity_columns.get(table.name.casefold(), [])
 
+    def path_column(self, table: Table, col, path: List[str], sql_type: str) -> str:
+        """Declare a mapping column for a value that lives at a path inside a document.
+
+        It is a column like any other downstream -- a role maps to it, the emitter reads it --
+        and the only difference is that its SQL is a `fn.jsonPath` call rather than a name.
+        """
+        base = self.column_id[(table.name.casefold(), col.name.casefold())]
+        cid = "%s|%s" % (base, ".".join(path))
+        if cid not in self._path_columns:
+            self._path_columns.add(cid)
+            self.mapping["columns"].append({
+                "id": cid, "table": self.table_id[table.name.casefold()], "name": col.name,
+                "path": list(path), "dataType": conceptual_type(sql_type), "nullable": True})
+        return cid
+
+    def map_path_role(self, role_id: str, table: Table, column_id: str):
+        self.mapping["roleMap"].append({
+            "role": role_id, "table": self.table_id[table.name.casefold()],
+            "columns": [column_id]})
+
     def map_concept(self, concept_id: str, table: Table, identifying: List[str]):
         self.mapping["conceptMap"].append({
             "concept": concept_id, "table": self.table_id[table.name.casefold()],
@@ -663,6 +696,93 @@ class Deriver:
         self.mapping["roleMap"].append(entry)
 
     # -- passes ------------------------------------------------------------
+
+    def expand_documents(self, table: Table, eid: str, ename: str, col) -> bool:
+        """Rule 12, applied on request (--infer-json).
+
+        A document column whose population reads as a *record* becomes one binary fact type
+        per scalar leaf, each mapped to the path that reaches it. The query author writes
+        `Circuit has City` and never learns that a JSON column was involved; the path lives
+        in the mapping, where every other dialect-specific thing already lives.
+
+        A *map* and a *bag* are reported and left alone. Returns True when the column was
+        expanded, so the caller knows not to make the opaque fact type as well.
+        """
+        verdict = self.json_shapes.get((table.name, col.name))
+        if verdict is None:
+            return False
+        shape, fields, why = verdict
+        where = "%s.%s" % (table.name, col.name)
+        if shape == "map":
+            self.report.refine(
+                "rule 12", "population", where,
+                "A JSON column whose keys are data rather than roles -- %s. In ORM this is a "
+                "fact type whose key plays a role (`Survey has Percentage for Mineral`), not "
+                "a record: making one fact type per key would invent an unbounded, sparse "
+                "schema out of one sample. Left as an opaque value." % why,
+                "Model it by hand as a fact type over the key, or normalise the column out. "
+                "The mapping cannot express it yet: reading it needs an unnest, not a path.")
+            return False
+        if shape != "record" or not fields:
+            self.report.refine(
+                "rule 12", "heuristic", where,
+                "A JSON column with no recoverable record structure -- %s. Left as an opaque "
+                "value, which is what the catalogue declared." % why,
+                "Nothing to do unless the column really does have a schema, in which case "
+                "the sample did not show it.")
+            return False
+
+        ident = self.identifying_columns(table)
+        # A document often repeats a column the table already has -- `funds.strategytype`
+        # beside `fundclass -> Strategy_Type`. Two value types then differ only by case, and
+        # a query naming either is ambiguous: the reader cannot see which fact is meant and
+        # the parser picks one. Qualify the derived name with the column it came out of, so
+        # both stay addressable and the name says where the value lives.
+        # Names already made, *and* the ones rule 2 will make from this table's other
+        # columns: rule 12 runs first within the column loop, so a collision with a column
+        # that comes later is invisible unless it is anticipated. Column order decided
+        # whether the clash was caught, which is no way to name a model.
+        taken = {c["name"].casefold() for c in self.concepts}
+        taken |= {(ename + pascal(strip_prefix(c.name, table.name))).casefold()
+                  for c in table.columns if c.name != col.name}
+        clash = pascal(strip_prefix(col.name, table.name))
+        made, collided = [], []
+        for f in fields:
+            label = pascal("_".join(str(k) for k in f["path"]))
+            if (ename + label).casefold() in taken:
+                collided.append(ename + label)
+                label = clash + label
+            vt = self.value_type(ename + label, f["dataType"], source=col.name)
+            ft = self.fact_type(
+                "%sHas%s" % (ename, label),
+                [{"_slot": ename.lower(), "player": eid, "isMandatory": False},
+                 {"_slot": label.lower(), "player": vt, "isMandatory": True}],
+                "{0} has {1}")
+            self.uniqueness(ft["id"], [ft["roles"][0]["id"]])
+            self.map_concept(ft["id"], table, ident)
+            self.map_role(ft["roles"][0]["id"], table, ident)
+            self.map_path_role(ft["roles"][1]["id"],
+                               table, self.path_column(table, col, f["path"], f["dataType"]))
+            made.append(ft["name"])
+            taken.add((ename + label).casefold())
+        if collided:
+            self.report.refine(
+                "rule 12", "heuristic", where,
+                "%d value(s) in this document are named like something the table already has "
+                "(%s). A query naming either would be ambiguous, so the derived ones carry "
+                "the column: %s. Whether they are the same fact is not something the schema "
+                "says." % (len(collided), ", ".join(collided[:6]), clash + "..."),
+                "Check whether the document repeats the column or means something else. If "
+                "it repeats it, drop one -- two names for one fact is worse than either.")
+        self.report.refine(
+            "rule 12", "population", where,
+            "A JSON column read as a record -- %s. It became %d fact type(s): %s. Each is "
+            "mapped to a path inside the column, so the model says what is in there and a "
+            "query never mentions JSON." % (why, len(made), ", ".join(made[:6]) + (" ..." if len(made) > 6 else "")),
+            "Check the readings and the types against the documents. A key that is absent "
+            "from most rows reads as an optional role here, which may understate a real "
+            "mandatory one, or overstate a key that is simply rare.")
+        return True
 
     def infer_foreign_keys(self):
         """Rule 9, applied on request (--infer-fks).
@@ -956,6 +1076,11 @@ class Deriver:
                 identifying = (not simple_pk
                                and all(table.is_key(c) for c in fk.columns))
                 self.make_fk_fact(table, eid, ename, fk, identifying)
+                continue
+
+            # Rule 12 first: a document column with a record inside it becomes several fact
+            # types rather than one opaque value.
+            if self.json_shapes and self.expand_documents(table, eid, ename, col):
                 continue
 
             # Rule 2: a non-key, non-FK column is a binary fact type to a value type.
@@ -1372,5 +1497,5 @@ class Deriver:
                     "CompanyName usually are not.")
 
 
-def derive(catalog: Catalog, infer_undeclared_fks: bool = False):
-    return Deriver(catalog, infer_undeclared_fks).run()
+def derive(catalog: Catalog, infer_undeclared_fks: bool = False, json_shapes=None):
+    return Deriver(catalog, infer_undeclared_fks, json_shapes).run()

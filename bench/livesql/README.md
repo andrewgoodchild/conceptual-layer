@@ -1,0 +1,143 @@
+# LiveSQLBench Large-v1: a scouting run
+
+17 September 2026. Pulled the public release, built all 18 models, and measured the three
+things that need no gold. Nothing here is an accuracy number, and nothing here can be until
+the ground truth arrives.
+
+## Why this benchmark
+
+`bench/spider2-trial/README.md` records why the Spider 2.0 round stalled: 9 of the 24 local
+tasks that ship gold SQL cannot reproduce their own recorded answer, so a wrong answer and a
+broken question are indistinguishable. LiveSQLBench is the same regime -- industrial schemas,
+not BIRD's seven tables -- from a team that withholds gold rather than publishing it stale.
+
+|  | BIRD | Spider 2.0-lite | LiveSQLBench Large-v1 |
+|---|---|---|---|
+| tables per database | 7 | 4-40 | **54** |
+| columns per database | 54 | 90-900 | **983** |
+| declared primary keys | most | **none** (no field for one) | **971 of 971** |
+| declared foreign keys | most | none | **1,228** |
+| gold SQL | public | public, 38% unscoreable | withheld, by email |
+| engine | SQLite | SQLite / BigQuery / Snowflake | PostgreSQL, Docker, local |
+
+## Getting it
+
+    ./fetch.sh          # 6.7 MB: questions, schemas, column meanings, knowledge bases
+    python3 build.py    # 18 catalogues -> 18 CCM models, ~13 s
+    python3 survey.py   # what is in the corpus
+    python3 coverage.py # what the compiler could attempt
+    python3 keys.py     # strip the foreign keys and try to recover them
+
+The gold SQL and test cases are **not** in the public release. Email `bird.bench25@gmail.com`,
+subject `[livesqlbench-large-v1 GT&Test Cases]`; the reply is automated. The databases
+themselves are PostgreSQL dumps linked from the dataset card and are not fetched here --
+everything above works from the schema text.
+
+## What the run found
+
+**1. The pipeline handles the scale without complaint.** 18 PostgreSQL schemas through a
+reverse engineer that had only ever seen SQLite, via a catalogue fixture rather than a
+connection: 971 tables, 17,606 fact types, 13 seconds, **0 blockers** and 413 refinements.
+The refinements are the interesting half -- rule 3b caught polymorphic
+`(event_type, event_id)` pairs in several databases and correctly refused to model them as
+one fact type.
+
+**2. This is finally the regime where the abstraction ladder could matter.** The flat
+verbalisation is **80 KB per database** against BIRD's 5 KB and Spider 2.0's 6-17 KB.
+Level 2 keeps 11% of the fact types, level 3 6%, level 4 3%. Finding 69 measured level 2 as
+worth nothing over the bare DDL, and the standing objection was that BIRD is too small for a
+summary to matter. That objection no longer has anywhere to stand: 80 KB is past the point
+where anyone reads the whole thing.
+
+**3. Name-based foreign key inference collapses here, and the reason is precise.**
+
+    truth 1,122   reachable 55   found 44   right 37   ->  recall 3%, precision 84%
+
+Rule 9 matches a column named exactly like the target's single-column primary key. **95% of
+these references are not spelled that way** -- `personnel_skills.VerifiedBySupervisorRef`
+points at `personnel.crewregistry`, `qualitycontrol.arcref` at `projects.arcregistry`. Of the
+55 references the rule could reach, it recovered 37. The rule is not broken; its premise is,
+and BIRD's 81% was measured where the premise holds. Twelve of the eighteen databases score a
+flat zero.
+
+That is the first measurement this project has of key inference on schemas named the way
+enterprises name things, and it is only possible because LiveSQLBench declares the keys that
+Spider 2.0 has no field for.
+
+**What it does not say:** rule 9c scores candidate references on value containment, coverage
+and distribution rather than on names, and it is the rule that should survive this. It could
+not run -- the public release ships three sample rows per table, which is not a population.
+Testing 9c is the case for standing up the actual PostgreSQL dumps, and it is the single most
+valuable thing this corpus could tell us.
+
+## What we could attempt, and what we could not
+
+Of 480 tasks, **148 are Management** -- CRUD. The compiler emits SELECT and nothing else, so
+the honest denominator is **332**. Within those:
+
+- **~2% signal a construct we do not have** by their wording: median/percentile (no
+  ordered-set aggregate), recursion, explicit JSON access.
+- **jsonb is the real exposure.** 253 of 971 tables carry a `jsonb` column and every database
+  has some. The wording probe admits only 4 tasks; that is a floor, not the gap.
+- **55% are `high_level`** -- they name a term whose definition lives only in the knowledge
+  base ("Conservation Priority Index", "Veteran's Podium", "Secure Income Efficiency Score").
+
+That last one deserves its own line, because it is this project's own finding turned into a
+benchmark. We measured the semantic layer's whole contribution as coming from the *definitions*
+and not from the language: +8 on BIRD whatever the definitions said, with the control showing
+the language worth 0. LiveSQLBench ships a 1,090-entry hierarchical knowledge base, 560 of
+whose entries depend on other entries, as a first-class input to every competitor. The layer
+we found carries the gain is now the baseline everyone gets. Whatever case this project makes
+here has to be made somewhere else.
+
+## Rule 12: the schema inside the jsonb columns
+
+Added 17 September after the scouting run found 253 of 971 tables carrying a `jsonb` column
+the model could not reach. A document column is a catalogue that stopped short -- the database
+says "one column of type json" where it means "nine values of known type" -- so recovering it
+is the same act as rules 9, 9b and 9c, one level further in. `reverse/jsonshape.py` classifies
+a column three ways and only one of them is a record:
+
+| | | |
+|---|---|---|
+| **record** | keys stable row to row, naming roles | one fact type per scalar leaf, mapped to a path |
+| **map** | keys vary and are themselves data -- `{'clay': 15, 'quartz': 60}` | detected, **not** derived: in ORM this is `Survey has Percentage for Mineral`, and reading it needs an unnest rather than a path |
+| **bag** | free-form notes, a change log | refused |
+
+Here the classifier is not what runs. LiveSQLBench ships `fields_meaning` -- name and declared
+type per key -- for 212 of its 310 jsonb columns, and that is a field schema somebody wrote
+down, so `jsonshape.from_fields` takes it directly. Running the classifier against the real
+PostgreSQL dumps would exercise the harder half and is the stronger test.
+
+    fact types          17,606 -> 19,289     +1,683 recovered from inside documents
+    columns expanded    209 records, 3 bags refused
+    models valid        18 of 18 against ccm.schema.json
+    queries compiled    1,892 of 1,892 derived fact types, every one emitting a path read
+    paths resolved      1,584 of 1,625 tested against real sample documents (97%)
+
+The query language did not change. A ConQuer query says `Circuit has CircuitLocationCity` and
+never mentions JSON; the path lives in the mapping, next to everything else dialect-specific,
+and `fn.jsonPath` carries the spelling (`json_extract` for SQLite and DuckDB,
+`jsonb_path_query_first` for PostgreSQL). `python3 json_probe.py` compiles a query against
+every derived fact type; `python3 execute_probe.py` runs the emitted extraction against the
+three sample rows each dump carries.
+
+**The 41 paths that did not resolve** are dominated by keys that are plainly optional --
+`address.province`, `phone.extension`, `permits -> conditions.revocation_reason`. Three rows
+cannot tell "absent because optional" from "wrongly declared", which is one more reason to
+want the dumps.
+
+## Files
+
+| | |
+|---|---|
+| `fetch.sh` | pulls the public release into `data/` |
+| `catalogue.py` | LiveSQLBench schema dump -> the fixture `reverse.py --json` reads |
+| `build.py` | all 18 models, and the abstraction ladder over them |
+| `survey.py` | corpus and schema shape |
+| `coverage.py` | what the compiler could attempt; crude, wording-based, labelled as such |
+| `keys.py` | strip-and-infer over 1,122 declared references |
+| `json_probe.py` | compiles a query against every fact type rule 12 derived |
+| `execute_probe.py` | runs the emitted path reads against the dumps' sample rows |
+
+`work/` is generated and is not tracked.

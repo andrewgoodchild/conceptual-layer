@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Reverse engineer all 18 LiveSQLBench databases and measure what the abstraction ladder does.
+
+Finding 69 measured Bird's level-2 summary as a prompt and got nothing -- 68 against the bare
+DDL's 68 on BIRD. The standing objection was that BIRD is too small for a summary to matter:
+7 tables, 54 columns, a 5 KB verbalisation anybody can read whole. These schemas are 54 tables
+and 986 columns, so this is the regime the objection names.
+
+Nothing here needs gold SQL, which is why it can run today. It answers three questions:
+
+    does it build      52 PostgreSQL tables through a reverse engineer that has only ever
+                       seen SQLite, via a catalogue fixture rather than a connection
+    does it compress   fact types at each rung of the ladder, and the verbalisation in bytes
+    what is lost       the worklist -- blockers and refinements -- at this scale
+
+    build.py [--db NAME] [--level N]
+"""
+
+import argparse
+import collections
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+DATA = os.path.join(HERE, "data")
+WORK = os.path.join(HERE, "work")
+sys.path.insert(0, os.path.join(ROOT, "core"))
+
+sys.path.insert(0, os.path.join(ROOT, "reverse"))
+
+import abstract as abstract_mod       # noqa: E402
+import forml as forml_mod             # noqa: E402
+import catalog as catalog_mod         # noqa: E402
+import derive as derive_mod           # noqa: E402
+import jsonshape                      # noqa: E402
+
+
+def databases():
+    return sorted(d for d in os.listdir(DATA) if os.path.isdir(os.path.join(DATA, d)))
+
+
+def build(db, with_json=True):
+    """Catalogue then model. Returns the CCM path, rebuilding only what is missing.
+
+    Rule 12 runs from the shipped `fields_meaning` rather than from a population: the public
+    release has no database, only three sample rows per table, and three rows cannot tell a
+    stable key from a coincidence. What it can do is take a field schema someone wrote down,
+    which is what `jsonshape.from_fields` is for. Running it against the real PostgreSQL
+    dumps would exercise the classifier as well, and would be the stronger test.
+    """
+    suffix = "" if with_json else "-nojson"
+    cat = os.path.join(WORK, "catalogs", "%s.json" % db)
+    ccm = os.path.join(WORK, "models", "%s%s.ccm.json" % (db, suffix))
+    if os.path.exists(ccm):
+        return ccm
+    os.makedirs(os.path.dirname(cat), exist_ok=True)
+    os.makedirs(os.path.dirname(ccm), exist_ok=True)
+    subprocess.run([sys.executable, os.path.join(HERE, "catalogue.py"),
+                    os.path.join(DATA, db), "-o", cat], check=True,
+                   stdout=subprocess.DEVNULL)
+    shapes = {}
+    if with_json:
+        declared = json.load(open(cat.replace(".json", ".jsonfields.json")))
+        shapes = jsonshape.from_fields(
+            {tuple(k.split("|", 1)): v for k, v in declared.items()})
+    model, report = derive_mod.derive(catalog_mod.from_json(cat), json_shapes=shapes)
+    model["name"] = db
+    json.dump(model, open(ccm, "w"), indent=1)
+    json.dump(report.as_dict(), open(ccm.replace(".ccm.json", ".report.json"), "w"), indent=1)
+    return ccm
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--db")
+    p.add_argument("--levels", type=int, default=4)
+    p.add_argument("--no-json", action="store_true",
+                   help="build without rule 12, to measure what it adds")
+    args = p.parse_args(argv)
+
+    dbs = [d for d in databases() if not args.db or args.db in d]
+    print("%-34s %6s %7s %s" % ("database", "facts", "flat KB", "fact types by level"))
+    print("-" * 84)
+    tot = collections.Counter()
+    rows = []
+    for db in dbs:
+        model = json.load(open(build(db, with_json=not args.no_json)))
+        flat = "\n".join(forml_mod.verbalize_model(model))
+        ladder = abstract_mod.levels(model)
+        counts = [len(l.facts) for l in ladder[:args.levels]]
+        print("%-34s %6d %7.1f %s" % (
+            db, counts[0] if counts else 0, len(flat) / 1024.0,
+            "  ".join("L%d %4d" % (i + 1, c) for i, c in enumerate(counts))))
+        rows.append((db, counts, len(flat)))
+        tot["facts"] += counts[0] if counts else 0
+        tot["flat"] += len(flat)
+        for i, c in enumerate(counts):
+            tot["L%d" % (i + 1)] += c
+    print("-" * 84)
+    print("%-34s %6d %7.1f %s" % (
+        "total", tot["facts"], tot["flat"] / 1024.0,
+        "  ".join("L%d %4d" % (i + 1, tot["L%d" % (i + 1)]) for i in range(args.levels)
+                  if tot["L%d" % (i + 1)])))
+    base = tot["L1"] or 1
+    print("\ncompression:     %s" % "  ".join(
+        "L%d %.0f%%" % (i + 1, 100.0 * tot["L%d" % (i + 1)] / base)
+        for i in range(args.levels) if tot["L%d" % (i + 1)]))
+
+    blockers = refinements = 0
+    rule12 = collections.Counter()
+    for db in dbs:
+        rep = os.path.join(WORK, "models", "%s%s.report.json"
+                           % (db, "" if not args.no_json else "-nojson"))
+        if not os.path.exists(rep):
+            continue
+        r = json.load(open(rep))
+        blockers += len(r.get("blockers", []))
+        refinements += len(r.get("refinements", []))
+        for item in r.get("refinements", []):
+            if item.get("rule") == "rule 12":
+                rule12["record" if "read as a record" in item["message"]
+                       else "map" if "keys are data" in item["message"] else "bag"] += 1
+    print("worklist:        %d blockers, %d refinements over %d databases"
+          % (blockers, refinements, len(dbs)))
+    if rule12:
+        print("rule 12:         %s" % ", ".join("%s %d" % kv for kv in rule12.most_common()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

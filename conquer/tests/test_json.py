@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Rule 12 end to end: a document column becomes fact types a query can reach.
+
+A `jsonb` column is a catalogue that stopped short, and every rule in `reverse/` exists to
+recover schema a catalogue failed to declare. These cases check the whole path -- population
+read, shape classified, fact types derived, path carried in the mapping, SQL emitted, answer
+correct -- and they check the two ways it can go quietly wrong:
+
+    the cast       SQLite's json_extract preserves storage class but DuckDB and PostgreSQL
+                   hand back text, so `latitude > 9` must not compare '26.0325' to '9'. The
+                   case that distinguishes them is here, not a number where both agree.
+    the guard      a mapping column carrying a field the emitter does not understand must be
+                   refused. Before this existed, `path` was ignored in silence and the query
+                   returned the whole document as though it were the value -- a plausible
+                   wrong answer, which is the failure this project exists to prevent.
+
+    test_json.py [-v] [--only SUBSTRING]
+"""
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.path.join(HERE, "..", "..", ".work")
+sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "reverse"))
+
+import conquer as driver          # noqa: E402
+import parser as parser_mod       # noqa: E402
+import sql as sql_mod             # noqa: E402
+import catalog as catalog_mod     # noqa: E402
+import derive as derive_mod       # noqa: E402
+import jsonshape                  # noqa: E402
+
+DB = os.path.join(WORK, "json-fixture.sqlite")
+
+# The two awkward cases are here because LiveSQLBench has them and the first build of this
+# rule got both wrong (findings 87-88): keys that are not tidy identifiers, and a document
+# key named like a column the table already has.
+ROWS = [
+    # Three shapes in one table, which is what a real warehouse looks like.
+    ("bahrain", "Bahrain International Circuit",
+     {"location": {"city": "Sakhir", "country": "Bahrain"}, "coordinates": {"latitude": 26.0325},
+      "grip%": 88, "turns/km": 1.4, "Grade": "FIA 1"},
+     {"sand": 70, "limestone": 30}, "resurfaced 2023", "Grade 1"),
+    ("catalunya", "Circuit de Barcelona-Catalunya",
+     {"location": {"city": "Montmelo", "country": "Spain"}, "coordinates": {"latitude": 41.57},
+      "grip%": 91, "turns/km": 3.1, "Grade": "FIA 1"},
+     {"granite": 55, "clay": 45}, None, "Grade 1"),
+    ("istanbul", "Istanbul Park",
+     {"location": {"city": None, "country": "Turkey"}, "coordinates": {"latitude": 40.9517},
+      "grip%": 79, "turns/km": 2.6, "Grade": "FIA 2"},
+     {"basalt": 80, "shale": 15, "mica": 5}, "turn 8 is four-apex", "Grade 2"),
+]
+
+
+def build():
+    os.makedirs(WORK, exist_ok=True)
+    if os.path.exists(DB):
+        os.remove(DB)
+    conn = sqlite3.connect(DB)
+    conn.executescript('''
+        CREATE TABLE circuits (
+          circuit_id TEXT NOT NULL PRIMARY KEY,
+          circuit_name TEXT NOT NULL,
+          location_metadata TEXT,   -- a record: stable keys naming roles
+          surface_mix TEXT,         -- a map: keys are data
+          notes TEXT,               -- a bag: not JSON at all
+          grade TEXT                -- a column the document also carries, under another case
+        );''')
+    conn.executemany("INSERT INTO circuits VALUES (?,?,?,?,?,?)",
+                     [(a, b, json.dumps(c), json.dumps(d), e, f) for a, b, c, d, e, f in ROWS])
+    conn.commit()
+    conn.close()
+
+
+def model_for(infer_json=True):
+    cat = catalog_mod.from_sqlite(DB)
+    shapes = {}
+    if infer_json:
+        conn = sqlite3.connect("file:%s?mode=ro" % DB, uri=True)
+        shapes = jsonshape.read(conn, cat)
+        conn.close()
+    model, report = derive_mod.derive(cat, json_shapes=shapes)
+    return model, report, shapes
+
+
+# -- expectations ----------------------------------------------------------------------------
+
+def rows(expected):
+    return ("rows", expected)
+
+
+def refuses(fragment):
+    return ("refuses", fragment)
+
+
+CASES = [
+    ("a value inside a document is queryable as an ordinary fact type",
+     "LIST n, c FROM Circuit has CircuitName n AND ALSO has CircuitLocationCity c",
+     rows([("Bahrain International Circuit", "Sakhir"),
+           ("Circuit de Barcelona-Catalunya", "Montmelo")])),
+
+    # Istanbul's city is null inside the document. A role read asserts the fact holds, so the
+    # row drops -- the same total semantics as any other optional column (binding-sql92 §6).
+    ("a null inside the document drops the row, as a null column would",
+     "LIST c FROM Circuit has CircuitLocationCity c",
+     rows([("Sakhir",), ("Montmelo",)])),
+
+    ("a second path into the same column is a second fact type",
+     "LIST c, k FROM Circuit has CircuitLocationCity c AND ALSO has CircuitLocationCountry k",
+     rows([("Sakhir", "Bahrain"), ("Montmelo", "Spain")])),
+
+    # The case that separates a cast from no cast: as text, '26.0325' > '9' is false.
+    ("a numeric path is compared as a number, not as text",
+     "LIST n FROM Circuit has CircuitName n AND ALSO has CircuitCoordinatesLatitude lat "
+     "WHERE lat > 9",
+     rows([("Bahrain International Circuit",), ("Circuit de Barcelona-Catalunya",),
+           ("Istanbul Park",)])),
+
+    ("and the comparison still discriminates",
+     "LIST n FROM Circuit has CircuitName n AND ALSO has CircuitCoordinatesLatitude lat "
+     "WHERE lat > 30",
+     rows([("Circuit de Barcelona-Catalunya",), ("Istanbul Park",)])),
+
+    # Finding 87. Real keys are `packetLoss%`, `ISO_27001?`, `tx/hr`. An allowlist of tidy
+    # identifiers refused 17 legitimate columns across LiveSQLBench; bracket-quoting carries
+    # them, and every dialect's JSONPath accepts `$."grip%"`.
+    ("a key that is not a tidy identifier is still readable",
+     "LIST n FROM Circuit has CircuitName n AND ALSO has CircuitGrip g WHERE g > 85",
+     rows([("Bahrain International Circuit",), ("Circuit de Barcelona-Catalunya",)])),
+
+    ("and one with a slash in it",
+     "THE MAXIMUM t IN Circuit has CircuitTurnsKm t",
+     rows([(3.1,)])),
+
+    # Finding 88. `circuits.grade` and the document's `Grade` differ only by case, so both
+    # fact types wanted the name CircuitGrade and a query naming it picked one arbitrarily.
+    # The derived one now carries the column it came out of, and both stay reachable.
+    ("a document key colliding with a real column keeps both addressable",
+     "LIST a, b FROM Circuit has CircuitGrade a AND ALSO has CircuitLocationMetadataGrade b",
+     rows([("Grade 1", "FIA 1"), ("Grade 1", "FIA 1"), ("Grade 2", "FIA 2")])),
+
+    ("a path value aggregates like any other",
+     "THE MAXIMUM lat IN Circuit has CircuitCoordinatesLatitude lat",
+     rows([(41.57,)])),
+
+    ("and groups like any other",
+     "LIST k, t FROM Circuit has CircuitLocationCountry k AND ALSO "
+     "has CircuitCoordinatesLatitude lat AND ALSO THE COUNT OF lat GROUPED BY k AS t",
+     rows([("Bahrain", 1), ("Spain", 1), ("Turkey", 1)])),
+]
+
+# Shape classification, checked directly: the three kinds must not be confused, because
+# deriving fact types from a map invents an unbounded sparse schema out of one sample.
+SHAPES = [
+    ("a record is recognised", "location_metadata", "record"),
+    ("a map is not mistaken for a record", "surface_mix", "map"),
+    # SQLite has no JSON type, so `notes` is TEXT like the other two. It gets no verdict at
+    # all because its values do not even look like documents -- cheaper than classifying, and
+    # the same outcome: left alone.
+    ("prose is never mistaken for a document", "notes", "<absent>"),
+]
+
+
+def run_case(model, conn, lexicon, emitter, query, expect):
+    kind, want = expect
+    try:
+        _, sql, params = driver.transpile(model, query, lexicon, emitter)
+    except Exception as e:                                              # noqa: BLE001
+        if kind == "refuses":
+            return (want in str(e)), str(e)[:110]
+        return False, "%s: %s" % (type(e).__name__, str(e)[:110])
+    if kind == "refuses":
+        return False, "expected a refusal naming %r, got SQL" % want
+    got = conn.execute(sql, params).fetchall()
+    if sorted(got) != sorted(want):
+        return False, "got %r, want %r" % (got, want)
+    return True, "%d row(s)" % len(got)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--only")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    build()
+    model, report, shapes = model_for()
+    conn = sqlite3.connect("file:%s?mode=ro" % DB, uri=True)
+    lexicon, emitter = parser_mod.Lexicon(model), sql_mod.Emitter(model)
+    passed = failed = 0
+
+    for name, col, want in SHAPES:
+        if args.only and args.only.lower() not in name.lower():
+            continue
+        got = shapes.get(("circuits", col), ("<absent>", [], ""))[0]
+        if got == want:
+            passed += 1
+            print("ok    %-64s %s" % (name, got if args.verbose else ""))
+        else:
+            failed += 1
+            print("FAIL  %s\n        classified %r as %r, want %r" % (name, col, got, want))
+
+    # The map and the bag must survive as opaque values rather than vanishing.
+    for name, want in (("a map stays queryable as an opaque value", "CircuitSurfaceMix"),
+                       ("a bag stays queryable as an opaque value", "CircuitNotes")):
+        if args.only and args.only.lower() not in name.lower():
+            continue
+        have = any(c["name"] == want for c in model["concepts"] if c["kind"] == "value")
+        passed, failed = (passed + 1, failed) if have else (passed, failed + 1)
+        print(("ok    %-64s" % name) if have else ("FAIL  %s\n        no value type %r" % (name, want)))
+
+    for name, query, expect in CASES:
+        if args.only and args.only.lower() not in name.lower():
+            continue
+        ok, note = run_case(model, conn, lexicon, emitter, query, expect)
+        if ok:
+            passed += 1
+            print("ok    %-64s %s" % (name, note if args.verbose else ""))
+        else:
+            failed += 1
+            print("FAIL  %s\n        %s\n        %s" % (name, query, note))
+
+    # The guard. A mapping column carrying a field the emitter does not understand is refused,
+    # not approximated -- and rule 12's own `path` is only safe because of it.
+    for name, mutate, fragment in (
+            ("an unknown mapping field is refused, not ignored",
+             lambda c: c.update({"encoding": "base64"}), "does not understand"),
+            ("a path with no fn.jsonPath in the model is refused",
+             None, "no `fn.jsonPath`")):
+        if args.only and args.only.lower() not in name.lower():
+            continue
+        m = json.loads(json.dumps(model))
+        if mutate:
+            mutate(m["mapping"]["columns"][0])
+        else:
+            m["functions"] = [f for f in m["functions"] if f["id"] != "fn.jsonPath"]
+        try:
+            driver.transpile(m, "LIST c FROM Circuit has CircuitLocationCity c",
+                             parser_mod.Lexicon(m), sql_mod.Emitter(m))
+            failed += 1
+            print("FAIL  %s\n        emitted SQL instead of refusing" % name)
+        except Exception as e:                                          # noqa: BLE001
+            if fragment in str(e):
+                passed += 1
+                print("ok    %-64s %s" % (name, str(e)[:60] if args.verbose else ""))
+            else:
+                failed += 1
+                print("FAIL  %s\n        refused with %s" % (name, str(e)[:120]))
+
+    print("\n%d passed, %d failed, %d total" % (passed, failed, passed + failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

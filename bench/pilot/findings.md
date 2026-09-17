@@ -1718,3 +1718,147 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     DuckDB attaches the source kinds a messy estate actually has, and the one portability defect
     found in 344 queries was a single word carried in the model — which is exactly where the
     plan says the dialect seam belongs.
+
+84. **Name-based foreign key inference recovers 3% on realistically named schemas, and the
+    premise is what fails — not the rule.**
+
+    LiveSQLBench Large-v1 is the first corpus this project has found that is both *large* and
+    *honest about its keys*: 18 PostgreSQL databases, 971 tables, **971 declared primary keys
+    and 1,228 declared foreign keys**. Spider 2.0 could never support this measurement — its
+    format has no field for a key, so all 7,860 of its tables declare none and strip-and-infer
+    had nothing to be scored against. BIRD's 81%/100% was over eleven small databases.
+
+    Strip every declared foreign key and run rule 9:
+
+    | | |
+    |---|---|
+    | declared references | 1,122 |
+    | **reachable by rule 9 at all** | **55 (5%)** |
+    | found | 44 |
+    | correct | **37 — recall 3%, precision 84%** |
+
+    Twelve of the eighteen databases score a flat zero.
+
+    **The diagnosis is exact and it exonerates the rule.** Rule 9 matches a column named
+    exactly like the target's single-column primary key. **95% of these references are not
+    spelled that way**: `personnel_skills.VerifiedBySupervisorRef` → `personnel.crewregistry`,
+    `qualitycontrol.arcref` → `projects.arcregistry`, `solar.technicians.Reports_To_Tech` →
+    `TechNum`. Of the 55 it could reach it took 37. BIRD's 81% was measured where columns are
+    named after what they point at; enterprises do not do that, and this corpus was built to
+    look like an enterprise (56% snake_case, 20% camelCase, 12% UPPER_CASE, 12% Mixed_Case,
+    inside one database).
+
+    **What this costs the consolidated plan.** §3 rests on "the reverse engineer supplies the
+    `join_one`/`join_many` that makes Malloy correct," motivated by warehouses where nothing is
+    declared. Where keys *are* declared that still holds. Where they are not — the motivating
+    case — name matching will not rescue it, and a wrong `join_one` is a silently inflated
+    aggregate. Rule 9c scores containment, coverage and distribution instead of names and is
+    the rule that should survive this; it could not run, because the public release ships three
+    sample rows per table. **Testing 9c against these 1,122 references is now the highest-value
+    unrun experiment in the repository**, and it needs the PostgreSQL dumps.
+
+85. **The benchmark now ships the semantic layer we measured the gain from.**
+
+    LiveSQLBench carries a 1,090-entry hierarchical knowledge base — 462 domain, 430
+    calculation, 198 value-illustration entries, **560 of them depending on other entries** —
+    plus a per-column gloss for all 17,694 columns. **55% of its Query tasks name a term
+    defined only there** ("Conservation Priority Index", "Veteran's Podium", "Secure Income
+    Efficiency Score"), and cannot be answered from the schema at all.
+
+    Findings 43, 69 and 73 established that this project's semantic layer was worth +8 on BIRD
+    and that the +8 belonged to the **definitions**, not to ConQuer — the control showed the
+    language at 0. That contribution is now every competitor's baseline, supplied by the
+    benchmark. Whatever case is made here has to be made somewhere else: acquisition, source
+    selection, refusals, or the ladder.
+
+    And the ladder is finally in its regime. The flat verbalisation is **80 KB per database**
+    against BIRD's 5 KB, and level 2 keeps 11% of 17,606 fact types (level 3 6%, level 4 3%).
+    Finding 69's zero was measured where the whole model fits in a prompt. It no longer does.
+
+86. **Scope: 148 of 480 tasks are CRUD, and jsonb is in a quarter of the tables.**
+
+    The compiler emits SELECT, so the honest denominator on LiveSQLBench is **332 Query
+    tasks**, not 480 — and that is before correctness. Within those, the wording probe flags
+    ~2% as needing something absent (median/percentile, recursion, explicit JSON). The real
+    exposure is structural: **253 of 971 tables carry a `jsonb` column** and all 18 databases
+    have some. Any number reported from this corpus must state the denominator it used.
+
+87. **The emitter ignored a mapping field it did not understand, and answered anyway.**
+
+    Before rule 12 could be built, the question was whether ConQuer needed a JSON type at all.
+    Testing it rather than asserting it: a fixture with the real `location_metadata` shape, a
+    model hand-patched into what rule 12 would produce, one query. Everything upstream of
+    emission worked untouched -- parsing, lowering, linking, the join plan, the projection,
+    the mandatory-role guard. The answer came back as
+
+        {"location": {"city": "Sakhir", ...}, "coordinates": {"latitude": 26.0325}}
+
+    The whole document, where the city was asked for. `path` was ignored **in silence**, and
+    the SQL read `circui1."location_metadata"`. Not an error -- a plausible wrong answer, which
+    is the failure class this project exists to prevent.
+
+    Every column reference in the emitted statement goes through one function, which is why
+    the fix was contained: `col_names` became `col_refs` and returns a *template* with `{0}`
+    where the alias goes, so `{0}."city"` and `json_extract({0}."meta", '$.location.city')`
+    are the same kind of thing to the six sites that render one. And `col_ref` now **refuses a
+    mapping column carrying any field it does not know**, which is the guard that should have
+    existed all along: the allowlist is six fields, and a survey of 22,366 mapping columns
+    across 72 models found exactly those six in use.
+
+88. **Two defects the large corpus found that the fixture could not.**
+
+    `conquer/tests/test_json.py` passed on a three-row fixture. Compiling a query against all
+    1,892 fact types rule 12 derived from 18 industrial schemas found two more, and both were
+    invisible at small scale.
+
+    **Tidy identifiers are not what documents contain.** The path guard was an allowlist,
+    `^[A-Za-z_][A-Za-z0-9_ -]*$`, and real keys are `packetLoss%`, `ISO_27001?`, `hipaa??`,
+    `grossAmt$` and `tx/hr`. It refused 17 legitimate columns. Bracket-quoting each step that
+    is not a bare identifier -- `$."grip%"` -- carries all of them, and every dialect's
+    JSONPath accepts it. The guard now refuses only a quote or a backslash, which are what
+    would actually break out of the literal.
+
+    **Column order decided whether a name collision was caught.** `funds.strategytype` and the
+    document key `fundclass -> Strategy_Type` both want the value type `FundStrategyType`,
+    differing by one letter's case. Rule 12 runs before rule 2 inside the column loop, so it
+    could only see collisions with columns that came *earlier*; `exchange_traded_funds` had 13
+    of them and a query naming either fact type picked one arbitrarily. Rule 12 now
+    anticipates the names rule 2 will make from the rest of the table and qualifies its own
+    with the document column -- `CircuitLocationMetadataGrade` beside `CircuitGrade` -- so both
+    stay addressable, and reports that it did.
+
+    Both are regression cases in `test_json.py` now, with the awkward keys and the colliding
+    column in the fixture. 17 cases, and the suite is 1,563.
+
+89. **Rule 12 on LiveSQLBench: 1,683 fact types recovered, 97% of their paths resolve.**
+
+    | | |
+    |---|---|
+    | fact types, 18 databases | 17,606 -> **19,289** |
+    | jsonb columns expanded | 209 records; 3 bags refused |
+    | models valid against `ccm.schema.json` | 18 of 18 |
+    | derived fact types that compile, emitting a path read | **1,892 of 1,892** |
+    | derived paths that reach a value in a real document | **1,584 of 1,625 (97%)** |
+
+    The query language did not change, which was the claim worth testing. A query says
+    `Circuit has CircuitLocationCity`; the path lives in the mapping and `fn.jsonPath` carries
+    the dialect's spelling, the same seam that carries `divide`. The cast is not decoration:
+    SQLite's `json_extract` preserves storage class but DuckDB and PostgreSQL hand back text,
+    so `latitude > 9` would compare `'26.0325'` to `'9'` and drop two rows of three. The test
+    that separates those is in the suite rather than a number where both agree.
+
+    **What this did not test.** The classifier never ran. LiveSQLBench ships `fields_meaning`
+    for 212 of 310 jsonb columns, so the shape came from metadata somebody wrote down rather
+    than from a population, and `jsonshape.classify` -- the part that has to tell a record from
+    a map from a bag -- is exercised only by the fixture. The 41 unresolved paths are dominated
+    by plainly optional keys (`address.province`, `phone.extension`, `revocation_reason`), and
+    three sample rows cannot tell "absent because optional" from "wrongly declared".
+
+    **The map case is detected and deliberately not derived.** `{'clay': 15, 'quartz': 60}`
+    then `{'calcite': 80, 'sandstone': 20}` is not a record: the keys are data. In ORM it is
+    `Survey has Percentage for Mineral`, a fact type whose key plays a role, and deriving one
+    fact type per key would invent an unbounded sparse schema out of one sample. Reading it
+    needs an unnest rather than a path, which the mapping cannot express. Asking "what is the
+    elementary fact here?" is what separates the two, and it is the argument for doing this
+    conceptually rather than by adding a JSON scalar to the query language -- a scalar type
+    flattens that distinction away.
