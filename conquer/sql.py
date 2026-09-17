@@ -1431,6 +1431,8 @@ _COLUMN_FIELDS = {"id", "table", "name", "dataType", "nullable", "path", "isRowI
 # can be escaped without touching the slot. Not a character any SQL identifier may hold.
 _ALIAS = "\x00alias\x00"
 _JSON_BARE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# One step of a JSONPath: a bracket-quoted key, or a bare identifier.
+_JSON_STEP = re.compile(r'\.(?:"((?:[^"]|"")*)"|([A-Za-z_][A-Za-z0-9_]*))')
 # What cannot be carried at all: these would end the SQL string literal or the quoted path.
 _JSON_UNSAFE = re.compile(r"""['"\\]""")
 # Which cast a path read needs. Text needs none; the numeric kinds do, because two of the
@@ -1450,11 +1452,15 @@ def _ref_name(ref: str) -> str:
     `Anchor.columns` holds templates now, not names (finding 87), and a CTE's column names are
     built from them: `Laboratory as (ID, Date)`. Without this the template itself became the
     name -- `Laboratory_{0}."ID"` -- which the recorded corpus caught and the test suite did
-    not. A path read is named by its last step, which is what a reader would call it.
+    not. A path read is named by its last step, which is what a reader would call it, and a
+    step may be bracket-quoted and hold anything: `$."tx/hr"` is named `tx/hr`.
     """
-    path = re.findall(r"\$\.([A-Za-z0-9_. \"]+)", ref)
-    if path:
-        return path[-1].split(".")[-1].strip('"')
+    dollar = ref.rfind("$.")
+    if dollar >= 0:
+        steps = _JSON_STEP.findall(ref[dollar + 1:])
+        if steps:
+            quoted, bare = steps[-1]
+            return quoted.replace('""', '"') if quoted else bare
     quoted = re.findall(r'"((?:[^"]|"")*)"', ref)
     return quoted[-1].replace('""', '"') if quoted else ref
 

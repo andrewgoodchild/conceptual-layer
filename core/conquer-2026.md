@@ -172,6 +172,75 @@ the existing rule machinery, so a definition is emitted as a CTE, verbalised by 
 The join key has to be a type the model has, which is the conceptual model asserting itself:
 an intermediate hangs off the schema rather than floating free.
 
+## 12. What a row is against the other rows of its partition
+
+**Weight: three blind writers needed it, on three schemas, and none could say it.**
+
+A group function reduces a bag to one value. Every aggregate this language had did that, and
+`WITHIN` (item 28) changed only where the answer is *reported* -- beside each row rather than
+instead of them -- not what is being computed. None of that can express what a row is relative
+to its neighbours: its rank, the value in the row before it, the middle value of the bag.
+
+The cost was measured rather than argued. A writer asked for a median, could not say one, and
+reported `THE AVERAGE` instead: **0.4485 where the median is 0.4097**. Not a missing column --
+a different number, in the same shape, with nothing marking it. Another lost the first year of
+a year-over-year comparison because a self-join on `y2 = y - 1` drops the earliest row where a
+`LAG` would keep it with a null. A third wanted a rank column and had the rows in rank order
+with no way to number them.
+
+**Change.** Two functions, each carrying the order its window runs in:
+
+    THE RANK OF x WITHIN g        ->  RANK() OVER (PARTITION BY g ORDER BY x DESC)
+    THE PREVIOUS x BY t WITHIN g  ->  LAG(x)  OVER (PARTITION BY g ORDER BY t ASC)
+
+`THE FIRST n PER` borrows the query's `ORDERED WITH`, and that is right for a top-n: a cut and
+a sort want the same order. A rank and a lag do not. You rank *by* the value and lag *along* a
+key, and both are usually different from how the answer is sorted -- so RANK's argument becomes
+its `ORDER BY`, with rank 1 the largest, which is what the word means outside SQL.
+
+Both are window-only and say so. `GROUPED BY` returns one row per group and leaves nothing to
+be relative to; a previous row without an order is not a previous row. Refusing those is the
+same discipline as §22's aggregate locality: a query that is well formed and meaningless gets
+a reason, not an answer.
+
+`THE MEDIAN` (item 30) belongs here too, and is the one function whose *existence* is a
+dialect question rather than its spelling.
+
+## 13. Reading inside a document
+
+**Weight: a quarter of an industrial corpus was invisible.**
+
+253 of LiveSQLBench's 971 tables carry a `jsonb` column, and a model that stops at the column
+boundary cannot say anything about what is in it. The obvious move -- a JSON type in the query
+language, with a path operator -- is the wrong one twice over. ORM is attribute-free by
+construction, and a document column is an attribute bundle; and a path operator is
+dialect-specific, so a query carrying one stops being portable.
+
+**Change.** None to the language. A `jsonb` column is a catalogue that stopped short: the
+database says "one column of type json" where it means "nine values of known type", and
+recovering schema a catalogue failed to declare is what rules 9, 9b and 9c already do. Rule 12
+does it one level further in, and the *mapping* carries the path -- next to everything else
+dialect-specific -- so a query says `Circuit has CircuitLocationCity` and never learns that a
+document was involved.
+
+Three shapes come out of a document column and only one is a record:
+
+| | |
+|---|---|
+| **record** | keys stable row to row, naming roles -> one fact type per scalar leaf, mapped to a path |
+| **map** | keys vary and are themselves data (`{'clay': 15, 'quartz': 60}`) -> in ORM a fact type whose key *plays* a role; detected, reported, and **not** derived, because reading it needs an unnest rather than a path |
+| **bag** | free-form -> refused; there is no conceptual content to recover |
+
+Asking "what is the elementary fact here?" is what separates them, and it is the whole argument
+for doing this conceptually: a record's keys name roles, a map's keys play one, and a JSON
+scalar type flattens that distinction away.
+
+Two things this cost. A path is not a column: it cannot be indexed, so filtering or joining on
+one is a scan, and rule 12 does not derive *references* from inside documents. And the declared
+type is evidence rather than truth -- `LABOR_COST` is declared `REAL` and holds `"$150.00"`,
+which casts to **0.0** in SQLite and raises in PostgreSQL -- so where a population is available
+it wins over the declaration.
+
 ## A probe into Spider 2.0, and what it says about the ceiling
 
 The weights above come from BIRD, whose gold queries average 31 tokens. Spider 2.0 is the
@@ -408,6 +477,14 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 | 24 a schema may not shadow the language | **done** — an n-ary reading contributed `and` as a verb part and ate the `AND` of every `AND ALSO`. A verb part that is a keyword phrase is no longer registered, and each further role of an n-ary gets a verb part of its own. Found by the Spider 2.0 trial; finding 46 |
 | 25 an undeclared column type is read from the data | **done** — rule 6c. SQLite allows a column with no type; calling it text made every filter on it compare a string with a number and match nothing. Finding 47 |
 | 26 a bracket keeps its disjunction | **done** — `[A] [B OR OTHERWISE C]` meant `(A AND B) OR C`. Finding 48, the half of finding 41 that fix did not reach |
+| 28 `WITHIN`: the partition without the collapse | **done** — `THE SUM OF s WITHIN d` is `GROUPED BY d`'s partition reported *beside* every row rather than instead of them: `OVER (PARTITION BY …)`. A window function in one keyword, and the reason a grouped figure and its rows can sit on one line. Finding 77 |
+| 29 row-relative functions | **done** — `THE RANK OF x WITHIN g` and `THE PREVIOUS x BY t WITHIN g`. What a row is *against the other rows of its partition*, which no aggregate can say. Both window-only: `GROUPED BY` returns one row per group and leaves nothing to be relative to, and a previous row without an order is not a previous row. Finding 104 |
+| 30 `THE MEDIAN`, where the dialect has one | **done** — the middle value, not the mean. DuckDB has `median`, PostgreSQL `percentile_cont(0.5) WITHIN GROUP`, and SQLite has neither a median nor a percentile, so a model built for SQLite leaves `fn.median` out and asking for one is refused by name. The first function whose *existence* is a dialect question rather than its spelling. Finding 103 |
+| 31 roots and powers | **done** — `sqrt`, `power`, `ln`, `exp`. Their absence was not small: a benchmark writer needing an escape velocity implemented Newton-Raphson inline, six iterations, and a longer version overflowed SQLite's parser because every `AS` binding is inlined textually. Finding 100 |
+| 32 a dialect is the function table, not the statement | **done** — `DIALECTS` in `reverse/derive.py`, selected with `--dialect`; twelve entries for PostgreSQL, fewer for DuckDB. Finding 83 measured the *statement* as portable (302 of 344 answers identical between SQLite and DuckDB); the differences live in the function library, where `DOUBLE` is `DOUBLE PRECISION`, `round(double, int)` does not exist, and `INSTR` is `POSITION(… IN …)` with its arguments reversed. Finding 92 |
+| 33 a value inside a document is an ordinary fact type | **done** — rule 12. A `jsonb` column is a catalogue that stopped short; where its keys are stable it becomes one fact type per leaf, mapped to a *path* in the relational mapping rather than to a column. The query language gained nothing: `Circuit has CircuitLocationCity` never mentions JSON. Where the keys are data rather than roles (`{'clay': 15, 'quartz': 60}`) it is a fact type whose key plays a role, is detected, and is deliberately not derived — reading it needs an unnest, not a path. Findings 87–94 |
+| 34 an undeclared function is refused, not spelled | **done** — an aggregate the model's function table does not carry was emitted as a bare SQL call on the strength of its own name, so a SQLite model with no `median` still produced `MEDIAN(...)` and failed at the database rather than at compile time. The rule scalar functions always had, applied where it never was. And aggregates now read `sqlTemplate` at all: half the dialect seam in model.md §3 was dead, because no aggregate had ever needed a spelling other than its name. Finding 103 |
+| 35 a round trip through an entity is a join | **done** — `Employee has Department is of Employee` stands on `employee.dept_code` and re-enters the same fact type by a role that is *also* `employee.dept_code`. Same table, same columns, so it read as absorbed and returned the row already in hand: six rows where the colleague pairs are fourteen, silently. Absorption now requires the value in hand to *identify* the instance being entered. Three blind benchmark writers hit it on three schemas; the suite never did and `corpus.py` did. Finding 101 |
 | 12 §6.11 derivation rules, and the recursion the report parked | **done** — derived fact types and subtypes as rules in the model, walked like readings, emitted as CTEs, `WITH RECURSIVE` when self-referential, verbalised `… IFF …`. The semantic layer proper: a metric is a derived fact type |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect

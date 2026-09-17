@@ -99,6 +99,9 @@ python3 "$root/conquer/tests/test_fanout.py" \
         --model "$work/company.ccm.json" --db "$work/company.sqlite"
 
 echo
+python3 "$root/conquer/tests/test_window.py"
+
+echo
 python3 "$root/conquer/tests/test_json.py"
 
 echo

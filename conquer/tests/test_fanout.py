@@ -203,19 +203,6 @@ CASES = [
      "LIST n, s FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
      same_as("SELECT emp_name, salary FROM employee WHERE salary IS NOT NULL")),
 
-    # Finding 100: without sqrt, a writer needing an escape velocity implemented
-    # Newton-Raphson inline, and a longer version of the same trick overflowed SQLite's parser
-    # because every `AS` binding is inlined textually.
-    ("a root is a function, not six iterations of Newton-Raphson",
-     "LIST r FROM Department has DepartmentBudget b AND ALSO round(sqrt(b), 3) AS r",
-     same_as("SELECT ROUND(sqrt(budget), 3) FROM department")),
-
-    ("an associative operator folds over more than two arguments",
-     "LIST c FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "
-     "AND ALSO concat(n, '-', g) AS c",
-     same_as("SELECT emp_name || '-' || gender FROM employee WHERE gender IS NOT NULL")),
-
-    # -- the trap itself ------------------------------------------------------------------
     # One Department has many Employee. Summing the budget over that path adds each budget
     # once per employee: 2.4M x 3 + 0.3M x 1 + 0.9M x 2 = 9,300,000 against a true 3,600,000.
     ("a summed value is counted once, not once per fan-out row",
