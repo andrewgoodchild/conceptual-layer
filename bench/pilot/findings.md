@@ -1983,3 +1983,39 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     others; reading it alongside the per-table files loaded every row twice, which looks like
     nothing at all while no key is enforced. `museum_artifact` reported 423,976 rows for a
     211,988-row database.
+
+94. **Every query shape works over a path, because a path is a column everywhere it matters.**
+
+    A path is not a column: it cannot be indexed, SQL will not let it be named by its output
+    alias in a `GROUP BY`, it has to be qualified with the right alias inside a correlated
+    subquery, and it has to appear whole in a `PARTITION BY`. `test_json.py` proved the simple
+    cases on three rows; `bench/livesql/query_probe.py` asks the harder ones of a real
+    database — `solar_panel_large`, 28,864 rows, where `inverters.geolocation` holds
+    `{"latitude": 34.0522, "LONGITUDE": -118.2437}` and `Inverter` joins to `Plant` and
+    `InverterModel`. Fourteen shapes, each checked against hand-written SQL over the same
+    data rather than against its own output. **All fourteen agree.**
+
+    | | |
+    |---|---|
+    | join, path on one side and a column on the other | ok |
+    | join across two hops, path at the far end | ok |
+    | `GROUP BY` a path | the expression is repeated in the `GROUP BY`, as SQL requires |
+    | aggregate a path grouped by a column, and the reverse | ok |
+    | correlated bracket filtering on a path | the path is qualified with the outer alias |
+    | `WITHIN` partitioned by a path, and aggregating one | `OVER (PARTITION BY …)` |
+    | scalar aggregate over a path | ok |
+    | two paths in one document, compared | ok |
+
+    The reason this costs nothing is structural rather than lucky: **every column reference in
+    the emitted statement goes through `col_refs`** (finding 87), so a reference is a template
+    and nothing downstream knows whether it resolves to a name or a `json_extract`.
+
+    **And the trap is the language's, not the document's.** A bracket that *binds a name* joins
+    rather than semijoining, and so multiplies the head — 64 rows where the semijoin gives 41.
+    That is documented behaviour (`lower.py`'s fan-out message, finding 80), and it behaves
+    identically whether the bound value is a column or a path. Both are in the probe, so a
+    change to either is caught.
+
+    What a path does **not** get is an index. Filtering or joining on one is a scan, which is
+    fine for a leaf value and bad if a path is ever used as a reference — rule 12 does not
+    derive references from inside documents, and should not start.
