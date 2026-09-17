@@ -172,6 +172,12 @@ def ring_readings(table: str, player: str, labels) -> Optional[List[Tuple[str, T
     return [("{0} has %s with {1}" % text, (0, 1))]                     # friendship
 
 
+# A JSONPath step can be bracket-quoted -- `$."tx/hr"` -- so almost anything is spellable.
+# These are not: a quote or a backslash would end the literal, and an empty key has nothing to
+# quote. `conquer/sql.py` refuses the same set at emission; this stops one being derived.
+_JSON_UNSPELLABLE = re.compile(r"""['"\\]""")
+
+
 # --------------------------------------------------------------------------- functions
 
 # core/model.md §3: the function table is model data, not grammar, so a model that means to
@@ -732,6 +738,29 @@ class Deriver:
                 "the sample did not show it.")
             return False
 
+        # A step the emitter cannot spell must not become a fact type. Deriving one makes the
+        # model assert a fact no query can ever read -- it fails at execution with a JSONPath
+        # error, or is refused at emission, and either way the model lied.
+        spellable, unspellable = [], []
+        for f in fields:
+            steps = [str(k) for k in f["path"]]
+            (unspellable if any(not k or _JSON_UNSPELLABLE.search(k) for k in steps)
+             else spellable).append(f)
+        if unspellable:
+            self.report.refine(
+                "rule 12", "sound", where,
+                "%d key(s) cannot be written as a JSONPath -- empty, or carrying a quote or a "
+                "backslash: %s. No fact type was made for them: one that cannot be read is "
+                "worse than none." % (
+                    len(unspellable),
+                    ", ".join(repr(".".join(str(k) for k in f["path"]))
+                              for f in unspellable[:6])),
+                "Rename the keys in the source, or read them with a hand-written derivation "
+                "rule that quotes them itself.")
+        fields = spellable
+        if not fields:
+            return False
+
         ident = self.identifying_columns(table)
         # A document often repeats a column the table already has -- `funds.strategytype`
         # beside `fundclass -> Strategy_Type`. Two value types then differ only by case, and
@@ -745,11 +774,21 @@ class Deriver:
         taken = {c["name"].casefold() for c in self.concepts}
         taken |= {(ename + pascal(strip_prefix(c.name, table.name))).casefold()
                   for c in table.columns if c.name != col.name}
+        # ...and the labels this table's *other* documents make. `matches.home` and
+        # `matches.away` both carry `score`, and without this whichever is processed first
+        # takes the bare name -- MScore beside MAwayScore, so nothing says which is the home
+        # one. A label two documents share is qualified in both, or in neither.
+        mine = {pascal("_".join(str(k) for k in f["path"])) for f in fields}
+        shared = set()
+        for (t, other), (oshape, ofields, _) in self.json_shapes.items():
+            if t == table.name and other != col.name and oshape == "record":
+                shared |= mine & {pascal("_".join(str(k) for k in f["path"]))
+                                  for f in ofields}
         clash = pascal(strip_prefix(col.name, table.name))
         made, collided = [], []
         for f in fields:
             label = pascal("_".join(str(k) for k in f["path"]))
-            if (ename + label).casefold() in taken:
+            if (ename + label).casefold() in taken or label in shared:
                 collided.append(ename + label)
                 label = clash + label
             vt = self.value_type(ename + label, f["dataType"], source=col.name)

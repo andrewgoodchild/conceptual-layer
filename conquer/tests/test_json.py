@@ -44,15 +44,15 @@ ROWS = [
     # Three shapes in one table, which is what a real warehouse looks like.
     ("bahrain", "Bahrain International Circuit",
      {"location": {"city": "Sakhir", "country": "Bahrain"}, "coordinates": {"latitude": 26.0325},
-      "grip%": 88, "turns/km": 1.4, "Grade": "FIA 1"},
+      "grip%": 88, "turns/km": 1.4, "Grade": "FIA 1", "": 0, 'a"b': 0},
      {"sand": 70, "limestone": 30}, "resurfaced 2023", "Grade 1"),
     ("catalunya", "Circuit de Barcelona-Catalunya",
      {"location": {"city": "Montmelo", "country": "Spain"}, "coordinates": {"latitude": 41.57},
-      "grip%": 91, "turns/km": 3.1, "Grade": "FIA 1"},
+      "grip%": 91, "turns/km": 3.1, "Grade": "FIA 1", "": 0, 'a"b': 0},
      {"granite": 55, "clay": 45}, None, "Grade 1"),
     ("istanbul", "Istanbul Park",
      {"location": {"city": None, "country": "Turkey"}, "coordinates": {"latitude": 40.9517},
-      "grip%": 79, "turns/km": 2.6, "Grade": "FIA 2"},
+      "grip%": 79, "turns/km": 2.6, "Grade": "FIA 2", "": 0, 'a"b': 0},
      {"basalt": 80, "shale": 15, "mica": 5}, "turn 8 is four-apex", "Grade 2"),
 ]
 
@@ -75,6 +75,34 @@ def build():
                      [(a, b, json.dumps(c), json.dumps(d), e, f) for a, b, c, d, e, f in ROWS])
     conn.commit()
     conn.close()
+
+
+TWIN = os.path.join(WORK, "json-twin.sqlite")
+
+
+def build_twin():
+    """Two documents on one table carrying the same keys.
+
+    Finding 91: whichever column was processed first took the bare name, so a model read
+    `MatchScore` beside `MatchAwayScore` and nothing said which was the home one. A label two
+    documents share has to be qualified in both, or in neither.
+    """
+    if os.path.exists(TWIN):
+        os.remove(TWIN)
+    conn = sqlite3.connect(TWIN)
+    conn.executescript(
+        "CREATE TABLE matches (match_id TEXT PRIMARY KEY, home TEXT, away TEXT);")
+    conn.executemany("INSERT INTO matches VALUES (?,?,?)", [
+        ("m%d" % i,
+         json.dumps({"score": i, "team": "Home %d" % i}),
+         json.dumps({"score": i * 2, "team": "Away %d" % i})) for i in range(3)])
+    conn.commit()
+    conn.close()
+    cat = catalog_mod.from_sqlite(TWIN)
+    c = sqlite3.connect("file:%s?mode=ro" % TWIN, uri=True)
+    model, _ = derive_mod.derive(cat, json_shapes=jsonshape.read(c, cat))
+    c.close()
+    return model
 
 
 def model_for(infer_json=True):
@@ -154,6 +182,20 @@ CASES = [
      rows([("Bahrain", 1), ("Spain", 1), ("Turkey", 1)])),
 ]
 
+TWIN_CASES = [
+    ("twin documents both carry their column in the name",
+     "LIST h, a FROM Match has MatchHomeScore h AND ALSO has MatchAwayScore a",
+     rows([(0, 0), (1, 2), (2, 4)])),
+
+    ("and neither claimed the bare name",
+     "LIST v FROM Match has MatchScore v",
+     refuses("MatchScore")),
+
+    ("the values really are the two different documents",
+     "LIST h, a FROM Match has MatchHomeTeam h AND ALSO has MatchAwayTeam a",
+     rows([("Home 0", "Away 0"), ("Home 1", "Away 1"), ("Home 2", "Away 2")])),
+]
+
 # Shape classification, checked directly: the three kinds must not be confused, because
 # deriving fact types from a map invents an unbounded sparse schema out of one sample.
 SHAPES = [
@@ -205,6 +247,23 @@ def main(argv=None):
             failed += 1
             print("FAIL  %s\n        classified %r as %r, want %r" % (name, col, got, want))
 
+    # Finding 90. A key the emitter cannot spell must not become a fact type: `$.""` is a
+    # JSONPath error at execution, and a key carrying a quote ends the literal. Deriving one
+    # makes the model assert a fact no query can read, which is worse than not having it.
+    # Every *other* key in the same document must still come through.
+    name = "a key that cannot be spelled is not derived at all"
+    if not args.only or args.only.lower() in name.lower():
+        paths = [tuple(c["path"]) for c in model["mapping"]["columns"] if c.get("path")]
+        unspellable = [p for p in paths if any(not k or '"' in k for k in p)]
+        alongside = ("grip%",) in paths          # the same document's other keys survive
+        if not unspellable and alongside:
+            passed += 1
+            print("ok    %-64s %s" % (name, "%d path columns" % len(paths) if args.verbose else ""))
+        else:
+            failed += 1
+            print("FAIL  %s\n        derived %r; other keys present: %s"
+                  % (name, unspellable, alongside))
+
     # The map and the bag must survive as opaque values rather than vanishing.
     for name, want in (("a map stays queryable as an opaque value", "CircuitSurfaceMix"),
                        ("a bag stays queryable as an opaque value", "CircuitNotes")):
@@ -213,6 +272,19 @@ def main(argv=None):
         have = any(c["name"] == want for c in model["concepts"] if c["kind"] == "value")
         passed, failed = (passed + 1, failed) if have else (passed, failed + 1)
         print(("ok    %-64s" % name) if have else ("FAIL  %s\n        no value type %r" % (name, want)))
+
+    # Finding 91: twin documents, checked on their own fixture.
+    twin = build_twin()
+    tconn = sqlite3.connect("file:%s?mode=ro" % TWIN, uri=True)
+    tlex, tem = parser_mod.Lexicon(twin), sql_mod.Emitter(twin)
+    for name, query, expect in TWIN_CASES:
+        if args.only and args.only.lower() not in name.lower():
+            continue
+        ok, note = run_case(twin, tconn, tlex, tem, query, expect)
+        passed, failed = (passed + 1, failed) if ok else (passed, failed + 1)
+        print(("ok    %-64s %s" % (name, note if args.verbose else "")) if ok
+              else "FAIL  %s\n        %s\n        %s" % (name, query, note))
+    tconn.close()
 
     for name, query, expect in CASES:
         if args.only and args.only.lower() not in name.lower():

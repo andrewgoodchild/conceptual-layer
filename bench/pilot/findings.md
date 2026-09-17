@@ -1862,3 +1862,43 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     elementary fact here?" is what separates the two, and it is the argument for doing this
     conceptually rather than by adding a JSON scalar to the query language -- a scalar type
     flattens that distinction away.
+
+90. **Rule 12 derived fact types that no query could ever read.**
+
+    Hunting edge cases after the LiveSQLBench build passed: a document key that cannot be
+    written as a JSONPath still became a fact type. An empty key gives `$.""`, which SQLite
+    answers with `OperationalError: JSON path error`; a key carrying a double quote ends the
+    literal and the emitter refuses it. Either way the model **asserted a fact that no query
+    could read** — the failure arrives at execution, or at emission, long after the model
+    said the value was there.
+
+    Almost everything else is spellable, because a step can be bracket-quoted: `$."tx/hr"`,
+    `$."a.b"`, `$."a[0]"`, `$."net worth"` and `$."123"` all resolve, and the probe confirmed
+    each. Only a quote, a backslash and the empty key do not. Rule 12 now drops exactly those,
+    keeps every other key in the same document, and reports what it dropped and why. The
+    emitter's guard stays as the second line.
+
+91. **Twin documents on one table: the first silently took the bare name.**
+
+    `matches.home` and `matches.away` both carry `{"score": …, "team": …}`. Rule 12 produced
+
+        MatchScore   MatchTeam      (from home)
+        MatchAwayScore  MatchAwayTeam   (from away)
+
+    Whichever column the loop reached first claimed the unqualified name, so the model read
+    `MatchScore` beside `MatchAwayScore` and **nothing said which was the home one**. Not a
+    wrong answer — a model that cannot be read correctly, which on a 54-table schema is the
+    same problem one step earlier.
+
+    This is finding 88's collision again, in the third of three directions. Rule 12 avoided
+    names already made, then learned to anticipate the ones rule 2 would make, and was still
+    blind to the ones *another document on the same table* would make. It now qualifies a
+    label two documents share in **both**, giving `MatchHomeScore` and `MatchAwayScore`.
+
+    The lesson is about the shape of the defect rather than the defect: a rule that names
+    things by position in a loop will keep producing asymmetric names until it is made to
+    compute the whole set first. Three fixes, three directions, one cause.
+
+    Suite 1,563 → 1,567. The classifier edges — top-level arrays, empty objects, nesting past
+    the depth limit, 60-key documents, values whose type varies by row, list values, all-null
+    documents — were probed and all behaved; those are the cases that did *not* need fixing.
