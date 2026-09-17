@@ -1937,3 +1937,49 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
     It was found by writing out a worked example to show someone, not by the test suite, and
     not by the 1,892-query LiveSQLBench probe — both of which only ever ran SQLite.
+
+93. **Reading the documents beats the declared field schema — and the declaration fails
+    silently.**
+
+    The dumps are `pg_dump --inserts` output, so they load into SQLite without PostgreSQL
+    running (`bench/livesql/load.py`): 1,987,698 of 1,996,845 rows over 962 of 971 tables.
+    That put a real population under `jsonshape.classify` for the first time — until now it
+    had only ever seen a three-row fixture, because LiveSQLBench ships `fields_meaning` and
+    rule 12 was fed that instead.
+
+    Both are now available over the same 310 jsonb columns, so they can be compared.
+
+    | | |
+    |---|---|
+    | paths the metadata declares | 1,920 |
+    | paths the data actually carries | **2,101** |
+    | **found in the data, never declared** | **232** |
+    | **declared, but no document carries them** | **51** |
+    | types agreeing (or harmlessly differing) | 1,731 |
+    | **type disagreements that change an answer** | **138** |
+
+    **The dangerous ones are numbers that are not numbers.**
+    `work_orders.costing.LABOR_COST` is declared `REAL`; the values are `"$150.00"`,
+    `"€1,069.50"`, `"£82.00"` — three currencies and a thousands separator.
+    `CAST('$150.00' AS REAL)` is **0.0** in SQLite and an error in PostgreSQL, so a model built
+    on the declaration reports every labour cost as zero and says nothing about it.
+    `spare_parts.weight_kg` is the same shape: `"0.05 kg"`, `"2.6 lbs"` — units embedded, and
+    mixed units at that. The classifier reading the data calls both `text`, which is right.
+
+    **And it found the map on its own.** `geological_surveys.mineral_composition` — 29 distinct
+    keys, none stable, every value an integer — is the `{'clay': 15, 'quartz': 60}` case that
+    motivated the three-way split in the first place, and the classifier reached that verdict
+    from 98,640 real rows rather than from the sample I had read by eye. Four maps across the
+    corpus, and **zero bags**: every jsonb column here has structure.
+
+    The conclusion is the one rule 12 was designed around but could not until now demonstrate:
+    a declared schema is evidence, not truth, and where they disagree the population wins.
+
+    **Two traps in the dumps, both silent.** `pg_dump` writes each constraint into the file of
+    *both* tables it touches, so every `PRIMARY KEY` arrives twice, SQLite rejects the table,
+    the fallback creates it without constraints, and **971 declared keys quietly become none** —
+    the exact answer key the rule 9c experiment exists to be scored against. And each directory
+    holds a `<db>_full.sql` repeating the schema, carrying data for some databases and not
+    others; reading it alongside the per-table files loaded every row twice, which looks like
+    nothing at all while no key is enforced. `museum_artifact` reported 423,976 rows for a
+    211,988-row database.
