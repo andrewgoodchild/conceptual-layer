@@ -183,9 +183,58 @@ _JSON_UNSPELLABLE = re.compile(r"""['"\\]""")
 # core/model.md §3: the function table is model data, not grammar, so a model that means to
 # be queried has to carry one. Reverse engineering emits the standard library; a modeller can
 # add to it. `isAggregate` is derived from a parameter being a bag, exactly as §3 says.
-def standard_functions() -> List[dict]:
+# core/model.md section 3: a function's SQL spelling is model data. Everything below is
+# written for SQLite, which is what `--db` speaks; a dialect is a patch over that, and only
+# the entries that actually differ appear. Measured on 344 recorded queries (finding 83), the
+# SQL-92 the emitter produces needs no dialect at all -- these are the functions, not the
+# shape of the statement.
+DIALECTS = {
+    "sqlite": {},
+    "duckdb": {
+        # json_extract returns JSON; the _string form returns the scalar.
+        "jsonPath": "json_extract_string({0}, '{1}')",
+        "list": "list({0})",
+        "instr": "INSTR({0}, {1})",
+        "year": "CAST(EXTRACT(YEAR FROM {0}) AS INTEGER)",
+        "month": "CAST(EXTRACT(MONTH FROM {0}) AS INTEGER)",
+        "day": "CAST(EXTRACT(DAY FROM {0}) AS INTEGER)",
+        "today": "CURRENT_DATE",
+        "days_between": "DATE_DIFF('day', {1}, {0})",
+    },
+    "postgresql": {
+        # No DOUBLE: Postgres spells 64-bit float DOUBLE PRECISION, and `CAST(x AS DOUBLE)`
+        # is a syntax error rather than a wrong answer -- which is the better failure, but
+        # still a failure.
+        "castNumber": "CAST({0} AS DOUBLE PRECISION)",
+        "castInteger": "CAST({0} AS BIGINT)",
+        "divide": "(CAST({0} AS DOUBLE PRECISION) / {1})",
+        "div": "CAST(({0} / {1}) AS BIGINT)",
+        # jsonb_path_query_first returns jsonb; `#>> '{}'` is how it becomes text. The braces
+        # are doubled because the template is applied with str.format.
+        "jsonPath": "(jsonb_path_query_first({0}, '{1}') #>> '{{}}')",
+        "list": "json_agg({0})",
+        # No INSTR. POSITION takes its arguments the other way round.
+        "instr": "POSITION({1} IN {0})",
+        # round(double precision, integer) does not exist; only round(numeric, integer).
+        "round": "ROUND(CAST({0} AS numeric), {1})",
+        "year": "CAST(EXTRACT(YEAR FROM {0}) AS INTEGER)",
+        "month": "CAST(EXTRACT(MONTH FROM {0}) AS INTEGER)",
+        "day": "CAST(EXTRACT(DAY FROM {0}) AS INTEGER)",
+        "today": "CURRENT_DATE",
+        "days_between": "(CAST({0} AS date) - CAST({1} AS date))",
+    },
+}
+
+
+def standard_functions(dialect: str = "sqlite") -> List[dict]:
+    if dialect not in DIALECTS:
+        raise ValueError("unknown dialect %r; known: %s"
+                         % (dialect, ", ".join(sorted(DIALECTS))))
+    patch = DIALECTS[dialect]
+
     def fn(name, symbol=None, boolean=False, params=("a", "b"), bag=(), template=None,
            sqlname=None):
+        template = patch.get(name, template)
         return {"id": "fn." + name, "name": sqlname or name,
                 **({"operatorSymbol": symbol} if symbol else {}),
                 **({"sqlTemplate": template} if template else {}),
@@ -214,6 +263,11 @@ def standard_functions() -> List[dict]:
         #   DuckDB       json_extract({0}, '{1}')
         #   PostgreSQL   (jsonb_path_query_first({0}, '{1}') #>> '{{}}')
         fn("jsonPath", params=("a", "b"), template="json_extract({0}, '{1}')"),
+        # A path read hands back text in DuckDB and PostgreSQL, so a numeric one has to be
+        # cast or `latitude > 9` compares '26.0325' to '9'. The type name is the dialect's,
+        # which is why these are functions rather than a literal in the emitter.
+        fn("castNumber", params=("a",), template="CAST({0} AS DOUBLE)"),
+        fn("castInteger", params=("a",), template="CAST({0} AS INTEGER)"),
         # group functions (section 6.6)
         fn("count", params=("bag",), bag=("bag",)),
         fn("sum", params=("bag",), bag=("bag",)),
@@ -415,12 +469,13 @@ def conceptual_type(sql_type: str) -> dict:
 
 class Deriver:
     def __init__(self, catalog: Catalog, infer_undeclared_fks: bool = False,
-                 json_shapes: Optional[dict] = None):
+                 json_shapes: Optional[dict] = None, dialect: str = "sqlite"):
         self.catalog = catalog
         self.infer = infer_undeclared_fks
         # Rule 12: {(table, column): (shape, fields, why)}, from the population or from a
         # declared field schema. Empty means the rule does not run at all.
         self.json_shapes = json_shapes or {}
+        self.dialect = dialect
         self._path_columns: set = set()
         self.report = Report()
         self.reading_guesses: List[Tuple[str, str]] = []     # (fact type, reading as words)
@@ -990,7 +1045,7 @@ class Deriver:
             ],
             "concepts": self.concepts,
             "constraints": self.constraints,
-            "functions": standard_functions(),
+            "functions": standard_functions(self.dialect),
             "mapping": self.mapping,
         }
         self.report.summary = {
@@ -1536,5 +1591,6 @@ class Deriver:
                     "CompanyName usually are not.")
 
 
-def derive(catalog: Catalog, infer_undeclared_fks: bool = False, json_shapes=None):
-    return Deriver(catalog, infer_undeclared_fks, json_shapes).run()
+def derive(catalog: Catalog, infer_undeclared_fks: bool = False, json_shapes=None,
+           dialect: str = "sqlite"):
+    return Deriver(catalog, infer_undeclared_fks, json_shapes, dialect).run()

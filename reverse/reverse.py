@@ -127,6 +127,11 @@ def main(argv=None):
     p.add_argument("--schema", default="public", help="server schema for --dsn")
     p.add_argument("-o", "--out", default=".", help="output directory")
     p.add_argument("-n", "--name", help="base name for the output files")
+    p.add_argument("--dialect", default="sqlite",
+                   choices=sorted(derive_mod.DIALECTS),
+                   help="which SQL the model's functions should spell (core/model.md "
+                        "section 3). The emitted statement shape is SQL-92 either way; this "
+                        "is the function library, where the differences actually live.")
     p.add_argument("--infer-json", action="store_true",
                    help="read the data and recover the schema inside JSON columns (rule 12): "
                         "a document whose keys are stable becomes one fact type per value, "
@@ -228,7 +233,7 @@ def main(argv=None):
             json_shapes = jsonshape.read(data_conn, cat)
 
     model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks,
-                                      json_shapes=json_shapes)
+                                      json_shapes=json_shapes, dialect=args.dialect)
     for table, cols, target, score, signals in refs:
         report.refine("rule 9c", "population", "%s.%s -> %s" % (table, ", ".join(cols), target),
                       "No foreign key is declared, but every value is present in %s's key "

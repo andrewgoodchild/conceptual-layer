@@ -245,11 +245,16 @@ class Emitter:
                 "the mapping column %r carries %s, which this emitter does not understand. "
                 "Emitting the bare column instead would answer the wrong question silently."
                 % (col.get("id"), ", ".join(repr(u) for u in sorted(unknown))))
-        base = '{0}.%s' % _quote_ident(col["name"])
         path = col.get("path")
         if not path:
-            return base
-        return self.json_path(base, path, col.get("dataType") or {}, col.get("id"))
+            return '{0}.%s' % _quote_ident(col["name"])
+        # Build against a sentinel, then escape every brace the dialect's own SQL contains
+        # before putting the alias slot back. PostgreSQL's path read ends `#>> '{}'`, and an
+        # unescaped `{}` there is automatic field numbering beside the alias's `{0}` --
+        # str.format refuses to mix them, so the dialect would have failed on its first query.
+        expr = self.json_path(_ALIAS + "." + _quote_ident(col["name"]),
+                              path, col.get("dataType") or {}, col.get("id"))
+        return expr.replace("{", "{{").replace("}", "}}").replace(_ALIAS, "{0}")
 
     def json_path(self, base: str, path: List[str], datatype: dict, cid) -> str:
         """`fn.jsonPath` applied to a column, cast to the type the mapping declares.
@@ -274,8 +279,8 @@ class Emitter:
         steps = "".join(("." + k) if _JSON_BARE.match(k) else '."%s"' % k
                         for k in (str(x) for x in path))
         expr = spec["sqlTemplate"].format(base, "$" + steps)
-        cast = _JSON_CAST.get((datatype.get("name") or "").casefold())
-        return "CAST(%s AS %s)" % (expr, cast) if cast else expr
+        cast = self.functions.get(_JSON_CAST.get((datatype.get("name") or "").casefold(), ""))
+        return cast["sqlTemplate"].format(expr) if cast and cast.get("sqlTemplate") else expr
 
     # -- the main entry ----------------------------------------------------
 
@@ -1338,15 +1343,21 @@ _COLUMN_FIELDS = {"id", "table", "name", "dataType", "nullable", "path", "isRowI
 # A key that is a plain identifier goes into the path bare; anything else is bracket-quoted,
 # which every dialect's JSONPath accepts. Real documents have keys like `packetLoss%`,
 # `ISO_27001?` and `tx/hr`, so an allowlist of tidy names refuses legitimate schema.
+# Stands in for the table alias while a reference is assembled, so the dialect's own braces
+# can be escaped without touching the slot. Not a character any SQL identifier may hold.
+_ALIAS = "\x00alias\x00"
 _JSON_BARE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # What cannot be carried at all: these would end the SQL string literal or the quoted path.
 _JSON_UNSAFE = re.compile(r"""['"\\]""")
-# What to cast an extracted value to. Text needs none; the numeric kinds do, because two of
-# the three dialects return text from a path read. DOUBLE not REAL -- finding 83.
-_JSON_CAST = {"real": "DOUBLE", "double": "DOUBLE", "double precision": "DOUBLE",
-              "float": "DOUBLE", "numeric": "DOUBLE", "decimal": "DOUBLE",
-              "integer": "INTEGER", "int": "INTEGER", "bigint": "BIGINT",
-              "smallint": "INTEGER", "boolean": "BOOLEAN", "date": "DATE"}
+# Which cast a path read needs. Text needs none; the numeric kinds do, because two of the
+# three dialects hand back text. The cast itself is `fn.castNumber` / `fn.castInteger` in the
+# model, not a literal here: `DOUBLE` is a syntax error on PostgreSQL, where the type is
+# spelled DOUBLE PRECISION, and a type name is as dialect-specific as a function name.
+_JSON_CAST = {"real": "fn.castNumber", "double": "fn.castNumber",
+              "double precision": "fn.castNumber", "float": "fn.castNumber",
+              "numeric": "fn.castNumber", "decimal": "fn.castNumber",
+              "integer": "fn.castInteger", "int": "fn.castInteger",
+              "bigint": "fn.castInteger", "smallint": "fn.castInteger"}
 
 
 def _quote_ident(name: str) -> str:

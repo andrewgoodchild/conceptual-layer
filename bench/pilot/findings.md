@@ -1902,3 +1902,38 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     Suite 1,563 → 1,567. The classifier edges — top-level arrays, empty objects, nesting past
     the depth limit, 60-key documents, values whose type varies by row, list values, all-null
     documents — were probed and all behaved; those are the cases that did *not* need fixing.
+
+92. **A PostgreSQL dialect is 12 function templates — and it was broken before it ever ran.**
+
+    Finding 83 measured the *statement* as portable: 302 of 344 recorded answers identical
+    between SQLite and DuckDB, no new dialect needed. What it did not measure is the function
+    library, and that is where the differences actually live. Writing one out:
+
+    | | |
+    |---|---|
+    | `divide`, `div` | Postgres has no `DOUBLE`; the type is `DOUBLE PRECISION` |
+    | `round` | Postgres has `round(numeric, int)` and **no** `round(double, int)` |
+    | `instr` | no `INSTR`; `POSITION({1} IN {0})`, arguments the other way round |
+    | `list` | `json_group_array` / `json_agg` / `list` |
+    | `jsonPath` | `json_extract` / `json_extract_string` / `jsonb_path_query_first … #>> '{}'` |
+    | `year`, `month`, `day`, `today`, `days_between` | `strftime` / `EXTRACT` / `CURRENT_DATE` |
+
+    Twelve entries as a patch over the SQLite base (`DIALECTS` in `reverse/derive.py`,
+    `--dialect`). Two of these are the kind that answers rather than fails — `CAST(… AS DOUBLE)`
+    is a *syntax error* on Postgres, which is the good case, but `round` silently not existing
+    for the type in hand is not.
+
+    The cast on a path read moved into the model with them, as `fn.castNumber` /
+    `fn.castInteger`. It had been a literal type name in the emitter, which is exactly the
+    mistake finding 83 caught one layer down: a type name is as dialect-specific as a function
+    name.
+
+    **And the dialect could not have worked at all.** PostgreSQL's path read ends `#>> '{}'`.
+    A column reference is a template with `{0}` for the table alias, so that `{}` sat beside
+    it in one `str.format` call — automatic field numbering mixed with manual, which Python
+    refuses outright. Every PostgreSQL query would have raised `ValueError` on the first
+    column. References are now assembled against a sentinel and every brace the dialect's own
+    SQL contains is escaped before the alias slot goes back.
+
+    It was found by writing out a worked example to show someone, not by the test suite, and
+    not by the 1,892-query LiveSQLBench probe — both of which only ever ran SQLite.
