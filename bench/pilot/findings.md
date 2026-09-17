@@ -2131,3 +2131,56 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
     Suite 1,567 -> 1,573. Both are regression cases in `test_fanout.py`, which is where
     "well-formed query, confidently wrong answer" already lives.
+
+99. **SQL against ConQuer on LiveSQLBench: 40 questions, both arms answered every one, and
+    most disagreements belong to the benchmark rather than to either language.**
+
+    No gold exists, so nothing here is accuracy. Two blind writers answered the same questions
+    against the same database, differing only in the language: SQL got the DDL with three
+    sample rows, ConQuer got `./schema --for <question>` and the primer, and **both got the
+    domain knowledge base**, since 55% of these questions name a term defined only there.
+
+    | | |
+    |---|---|
+    | questions compared | 40 (five databases; the sixth still running) |
+    | **answered by both arms** | **40 of 40** — no refusal, no blank, on either side |
+    | identical result sets | 22 |
+    | differing | 18 |
+
+    Sorting the 18 by *why*:
+
+    | | |
+    |---|---|
+    | the question or schema is genuinely ambiguous, and both writers said so | **11** |
+    | ConQuer could not express something | **4** |
+    | cosmetic — the numbers agree exactly | **2** |
+    | **ConQuer followed the question and SQL did not** | **1** |
+
+    **The eleven are the benchmark's.** `solar_panel_15` differs by exactly 100x because
+    nothing says whether a rate stored as a percentage enters the formula as 1.2 or 0.012 --
+    both arms flagged it, independently, with both numbers. `solar_panel_8` is 1541 against
+    1103: mean-of-ratios against ratio-of-sums, and the question says only "the mean repair
+    cost". `labor_certification_16` asks for the "top 3 most successful jurisdictions" in a
+    database where every jurisdiction scores 100%, so the answer is whatever the tie-break is.
+    `sports_events_6` needs a race-results table the schema does not contain.
+
+    **The four are real gaps, and three are the same gap.** Rank-as-a-column, median, and a
+    previous-row comparison all need a row to be positioned against other rows. ConQuer has
+    `WITHIN` for a partitioned aggregate and `THE FIRST n PER` for a top-n, and neither gives
+    a rank, a percentile, or a `LAG` -- so the median question came back as an *average*
+    (0.4485 where the median is 0.4097) and the year-over-year question lost its first year.
+    `coverage.py` predicted median and got rank wrong. The fourth was **my documentation**: the
+    primer's function list omitted `concat`, so a writer reported string concatenation as
+    impossible when `concat(a, b)` had always worked.
+
+    **The one is the interesting one.** `museum_artifact_5` says "Include all artifacts" --
+    there are 995. The SQL arm inner-joined through a 3-row table, returned 3 rows, and wrote
+    in its note that it had done so. The ConQuer arm wrote `OPTIONALLY` and returned 931. Not
+    because the SQL writer was worse -- it saw the issue and recorded it -- but because the
+    outer join is a structural commitment across a five-table chain in SQL and a word you drop
+    in front of a step in ConQuer. **The cheap thing to write was the right thing**, which is
+    the only mechanism by which a language can change an answer rather than merely express it.
+
+    And two of the "differences" are a label: `Specialists` against `Specialist`, and a group's
+    id against its name. Counting those as agreement, the arms agree on substance on **24 of
+    40**.
