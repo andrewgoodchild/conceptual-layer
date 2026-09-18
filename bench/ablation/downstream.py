@@ -32,6 +32,20 @@ BIRD = os.path.join(ROOT, "bench", "bird", "minidev", "MINIDEV", "dev_databases"
 ANSWERS = os.path.join(ROOT, "bench", "pilot", "work", "conquer")
 
 
+def _name_fit(column, key):
+    """How far a source column's name points at a particular target key. `setCode` against
+    `code` beats `setCode` against `id`; a tie leaves the order the keys came in, which puts
+    the primary key first."""
+    c, k = column.casefold(), key.casefold()
+    if c == k:
+        return 3
+    if k and (k in c or c.endswith(k)):
+        return 2
+    if k and c.replace("_", "") .endswith(k.replace("_", "")):
+        return 1
+    return 0
+
+
 def canon(rows):
     return sorted((tuple(round(c, 6) if isinstance(c, float) else c for c in r) for r in rows),
                   key=lambda r: tuple((c is None, str(c)) for c in r))
@@ -65,8 +79,20 @@ def model_with(cat, refs):
         col = next((c.name for c in t.columns if c.name.casefold() == column), None)
         key = declared_key.get((table, column, target))
         if key is None:
-            key = (list(tgt.primary_key) if len(tgt.primary_key) == 1
-                   else next((list(u) for u in tgt.uniques if len(u) == 1), None))
+            # An inferred reference is a (table, column, target) triple with no target
+            # *column*, and a target with two single-column keys makes that a choice: `sets`
+            # has `id` and `code`, and `cards.setCode` means `code`. Taking the primary key
+            # wired it to `id` and the join matched nothing -- a card_games writer found it
+            # and bridged around it. Chosen by the same name evidence that settles the
+            # assignment itself (finding 120), falling back to the primary key.
+            keys = ([list(tgt.primary_key)] if len(tgt.primary_key) == 1 else []) + \
+                   [list(u) for u in tgt.uniques if len(u) == 1]
+            seen, uniq = set(), []
+            for k in keys:
+                if tuple(x.casefold() for x in k) not in seen:
+                    seen.add(tuple(x.casefold() for x in k))
+                    uniq.append(k)
+            key = max(uniq, key=lambda k: _name_fit(column, k[0]), default=None)
         if col is None or not key:
             continue
         t.foreign_keys.append(catalog_mod.ForeignKey(columns=[col], ref_table=tgt.name,

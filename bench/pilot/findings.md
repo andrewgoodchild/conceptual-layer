@@ -3169,6 +3169,22 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      And the control arm did what a control is for. Six agents were stopped, two answer files
      discarded and the run restarted, which is cheaper than believing the result.
 
+     *And the same bug's other half, found by another writer.* An inferred reference is a
+     (table, column, target) triple with no target *column*, because that is all the ablation
+     records. Where the target has two single-column keys, that is a choice: `sets` has `id`
+     and `code`, and `cards.setCode` means `code`. Taking the primary key wired it to `id`,
+     the join matched nothing, and the card_games writer bridged around it through
+     `SetTranslation` and said so. Now chosen by the same name evidence that settles the
+     assignment itself (finding 120): the key whose name the source column most nearly
+     carries, primary key as the fallback. It affects exactly one reference in one of the
+     three databases -- european_football_2 and codebase_community have no ambiguous target
+     at all -- so six of the nine writers stand and two were re-run.
+
+     The pattern in both halves is worth naming. Neither defect was in the compiler, the
+     inference, or the model. Both were in the harness that builds an experiment's inputs,
+     both made an arm look worse than it is, and both were found by an agent reading its own
+     row counts rather than by any test in the suite.
+
 123. **A DEFINE's computed column was typed `text`, and a number compared against it
      silently returned nothing.**
 
