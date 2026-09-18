@@ -460,23 +460,14 @@ class Context:
         for s in block.get("steps", []):
             self.step(s, union)
 
+        # Unified nodes are one instance. Usually that is one row, and a node reached by
+        # no step borrows the row of one that was (narrowed by its CTE when it is a derived
+        # subtype of it). A subtype with a table of its own keeps its own anchor and is
+        # joined on identity below, so that naming it narrows the instance to that
+        # population.
         for nid in self.concept:
-            root = union.find(nid)
-            if root in self.anchors and nid not in self.anchors:
-                # Unified nodes are one instance. Usually that is one row, and the node
-                # borrows the root's anchor. A node whose concept lives in a table of its
-                # own -- a subtype with its own table, a derived subtype's CTE -- keeps its
-                # own anchor and is joined to the root on identity below, so that naming
-                # the subtype narrows the instance to that population.
-                entry = self.em.concept_map.get(self.concept[nid])
-                if entry is not None and entry["table"] != self.anchors[root].table:
-                    t = self.em.table(entry["table"])
-                    if t.get("base") == self.anchors[root].table:
-                        # a derived subtype of the row in hand: narrow it by the CTE
-                        self.semijoin(entry, self.anchors[root])
-                        self.anchors[nid] = self.anchors[root]
-                    continue
-                self.anchors[nid] = self.anchors[root]
+            if nid not in self.anchors:
+                self.borrow(nid, union, own_table=False)
 
         reached = {s["to"] for s in block.get("steps", [])}
         for nid, c in self.concept.items():
@@ -633,7 +624,6 @@ class Context:
                     if key is not None:
                         self.join_keys[key] = alias
                 self.anchors[s["to"]] = Anchor(alias, identity, target_table)
-            self.anchors[union.find(s["to"])] = self.anchors[s["to"]]
         else:
             fact = self.anchor_for(s["from"], union)
             # An exit is a column read in the row already in hand: never a join.
@@ -649,7 +639,7 @@ class Context:
                     if col is not None and col.get("nullable", True):
                         self.where.append("%s IS NOT NULL"
                                           % self.em.col_ref(col).format(fact.alias))
-            existing = self.anchors.get(s["to"]) or self.anchors.get(union.find(s["to"]))
+            existing = self.anchors.get(s["to"]) or self._peer(s["to"], union)
             if existing is not None and existing.alias is not None:
                 self.equate(existing, anchor)
                 # the node keeps its own column too: when the equality is a correlation
@@ -657,13 +647,12 @@ class Context:
                 self.anchors.setdefault(s["to"], anchor)
             else:
                 self.anchors[s["to"]] = anchor
-                self.anchors[union.find(s["to"])] = anchor
 
     def anchor_for(self, node_id, union) -> Anchor:
         """The anchor for a node, creating one from the mapping if this is where the query
         starts. Steps are processed before the root pass, so either end of a step may be the
         first mention of its node."""
-        existing = self.anchors.get(node_id) or self.anchors.get(union.find(node_id))
+        existing = self.anchors.get(node_id) or self.borrow(node_id, union)
         if existing is not None:
             return existing
         entry = self.em.concept_map.get(self.concept.get(node_id))
@@ -672,8 +661,38 @@ class Context:
                            % node_id)
         anchor = self.anchor_new(entry)
         self.anchors[node_id] = anchor
-        self.anchors[union.find(node_id)] = anchor
         return anchor
+
+    def _peer(self, node_id, union) -> Optional[Anchor]:
+        """The anchor of a node unified with this one, if any is anchored yet."""
+        root = union.find(node_id)
+        found = self.anchors.get(root)
+        if found is None:
+            found = next((a for nid, a in self.anchors.items() if union.find(nid) == root), None)
+        return found
+
+    def borrow(self, node_id, union, own_table: bool = True) -> Optional[Anchor]:
+        """Anchor `node_id` at the row of a node it is unified with: one instance, one row.
+
+        A derived subtype of that row is narrowed by its CTE on the way (item 16). Anchors
+        used to be aliased under the unification's *root* by every step, and when the root
+        was the subtype node -- reached by no step -- it inherited the row unnarrowed:
+        `is of BilirubinWithinNormalRangeLaboratory has LaboratoryDate d` emitted a plain
+        join to Laboratory and answered "any lab that month" (finding 114). With
+        `own_table=False` a subtype that has a table of its own is left for the caller,
+        which ranges over it and equates the two on identity."""
+        peer = self._peer(node_id, union)
+        if peer is None:
+            return None
+        entry = self.em.concept_map.get(self.concept.get(node_id))
+        if entry is not None and entry["table"] != peer.table:
+            t = self.em.table(entry["table"])
+            if t.get("base") == peer.table:
+                self.semijoin(entry, peer)          # a derived subtype of the row in hand
+            elif not own_table:
+                return None
+        self.anchors[node_id] = peer
+        return peer
 
     def anchor_value(self, concept: str) -> Anchor:
         """Range over a value type that was named without a path.
@@ -976,6 +995,13 @@ class Context:
         spec = self.em.functions.get(calc["function"])
         agg = calc.get("aggregation") or {}
         inner = calc.get("_block")
+        # DISTINCT written inside the bag an aggregate ranges over is the aggregate's
+        # DISTINCT (conquer-2026 section 14a: distinct projected rows, and the bag projects
+        # the one value). `THE COUNT OF DISTINCT Employee [... has EmployeeSalary s WHERE
+        # s > 50000]` counted 14 joined rows for 6 employees, because the bag's DISTINCT
+        # lived on the block and the flat aggregate never looked there. Found by the
+        # reference interpreter (finding 114).
+        distinct = bool(agg.get("distinct") or (inner or {}).get("distinct"))
 
         if inner is None and agg:
             # A grouped aggregate over the enclosing block (binding-sql92.md §4): the
@@ -1110,7 +1136,7 @@ class Context:
             # which is what SELECT COUNT(d) ... GROUP BY d HAVING ... returned (finding 37).
             sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
             sql, params = self.em.emit(sub, self.anchors)
-            over = "%s\"v\"" % ("DISTINCT " if agg.get("distinct") else "")
+            over = "%s\"v\"" % ("DISTINCT " if distinct else "")
             if fn == "COUNT" and " AS \"v\"" not in sql:
                 over = "*"                  # an instance of several columns: count rows
             self.calc_sql[calc["id"]] = ("(SELECT %s(%s) FROM (%s))" % (fn, over, sql), params)
@@ -1129,7 +1155,7 @@ class Context:
             sub["projections"] = keys + [{"id": "p", "name": "v", "source": arg}]
             sub["distinct"] = True
             dsql, dparams = self.em.emit(sub, self.anchors)
-            over = "%s\"v\"" % ("DISTINCT " if agg.get("distinct") else "")
+            over = "%s\"v\"" % ("DISTINCT " if distinct else "")
             self.calc_sql[calc["id"]] = ("(SELECT %s(%s) FROM (%s))" % (fn, over, dsql), dparams)
             node = calc.get("_result")
             if node:
@@ -1138,7 +1164,7 @@ class Context:
         sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
         # The function's id travels with its name: the name is what most aggregates render
         # as, and the id is what finds the dialect's template for the few that do not.
-        sub["_aggregate"] = (fn, agg.get("distinct", False), calc["function"])
+        sub["_aggregate"] = (fn, distinct, calc["function"])
         flat = self.em.emit_decorrelated(sub, self.anchors)
         if flat is not None:
             dsql, dparams, corr = flat

@@ -76,6 +76,22 @@ EXTRA = [
      "ProjectPriority p AND ALSO THE SUM OF p GROUPED BY d AS t"),
     ("LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO has Project has "
      "ProjectPriority p AND ALSO THE AVERAGE p GROUPED BY d AS t"),
+    # a verb step from a derived subtype through a ring fact type is a step, not item 16's
+    # narrowing (the reference relabelled the heads instead of walking the ring; finding 114)
+    ("DEFINE Senior ::= LIST e FROM Employee e has EmployeeSalary s WHERE s > 100000 "
+     "THE COUNT OF Senior has manager Employee"),
+    ("DEFINE Senior ::= LIST e FROM Employee e has EmployeeSalary s WHERE s > 100000 "
+     "LIST n FROM Senior has manager Employee has EmployeeName n"),
+    # DISTINCT inside the bag an aggregate ranges over is section 14a's DISTINCT: the normal
+    # form of this query is `THE COUNT OF v1 IN (DISTINCT Employee v1 ...)` and the
+    # normal-form check reads both (finding 114)
+    "THE COUNT OF DISTINCT Employee [has Department is of Employee has EmployeeSalary s WHERE s > 50000]",
+    # a comparison written into a path restricts its tail
+    "THE COUNT OF Employee [has EmployeeSalary > 50000]",
+    "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary >= 100000",
+    "THE COUNT OF DISTINCT Employee [has Department is of Employee has EmployeeSalary > 50000]",
+    "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s AND ALSO has Department "
+    "has DepartmentBudget > s * 10",
 ]
 
 

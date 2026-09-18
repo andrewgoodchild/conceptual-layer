@@ -2664,3 +2664,41 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      dispatch was a dict of expressions, so `a ** b` was evaluated for a plain division and
      overflowed. Suite 1,798 -> 1,801.
 
+114. **The corpus under the reference: two silent compiler defects and two of the reference's own.**
+
+     `reference_check.py --normal-form` over the two BIRD arms, after finding 111's changes,
+     left three disagreements. Ground truth from SQL run by hand settled each.
+
+     *`thrombosis_prediction/1192`* -- `... AND ALSO is of BilirubinWithinNormalRangeLaboratory
+     has LaboratoryDate d WHERE year(d) = 1991 AND month(d) = 10`. The compiler's statement had
+     no trace of the subtype: a plain join to Laboratory, "any lab that month", three extra
+     patients whose October lab has a NULL bilirubin. The lowering was right (a subtype node
+     unified with the Laboratory node the step reached). The emitter aliased every step's
+     anchor under the unification's *root* as well as the node, and when the union-find had
+     settled on the subtype node -- reached by no step -- it inherited the row before the
+     narrowing pass ran, which then saw nothing to do. Anchors are now borrowed from an
+     anchored peer through one `borrow()`, which semijoins the CTE when the borrower is a
+     derived subtype of that row; the root is aliased nowhere. Two cases in `test_derived.py`.
+
+     *`toxicology/215`, normal form* -- `THE COUNT OF DISTINCT Atom [...]` normalises to `THE
+     COUNT OF v1 IN (DISTINCT Atom v1 ...)`. The compiler read both as 97; the reference read
+     the normal form as 2,982, the bag's rows. Section 14a in a nested position: DISTINCT
+     inside the bag an aggregate ranges over is the aggregate's DISTINCT. Fixed in the
+     reference -- and then the same rule turned out to be missing from the *compiler* where
+     the bracket becomes a join rather than EXISTS: `THE COUNT OF DISTINCT Employee [has
+     Department is of Employee has EmployeeSalary s WHERE s > 50000]` counted 14 rows for 6
+     employees, because the bag's DISTINCT sat on the block and the flat aggregate never
+     looked there. 215 only looked right because EXISTS deduplicates. Fixed in the emitter:
+     eleven corpus statements gain COUNT(DISTINCT ...), none of their answers move.
+
+     *`toxicology/239`* -- `THE COUNT OF Atom19 is connected to Atom`, a derived subtype through
+     the ring. Compiler 377, SQL 377, reference 219: the reference's `step` took item 16's
+     narrowing branch whenever head and target were identity-related, before looking at the
+     verb, so `is connected to` became a widening that relabelled the 219 heads. Now the verb
+     is resolved first and narrowing is what remains when no fact type answers.
+
+     Corpus after all four: 1,982 queries, 13 statements changed, 1 answer moved -- 1192, to
+     the six patients SQL gives. Fixture 66 agree, 0 differ; three new queries there (a DEFINE
+     through the ring, twice; the DISTINCT bracket). One scope gap noted on the way: a
+     comparison written into a path (`has EmployeeSalary > 50000`) is outside the reference.
+

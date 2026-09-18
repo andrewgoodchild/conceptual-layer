@@ -161,6 +161,20 @@ CASES = [
  ("and is walked through its supertype's readings",
   "LIST h FROM BigAssignment has AssignmentHours h",
   same_as("SELECT hours FROM assignment WHERE hours > 10")),
+ # A derived subtype named at the end of a step, then walked on from. The lowering
+ # unifies a subtype node with the Assignment node the step reached; the emitter used to
+ # alias every step's anchor under the unification's root, and when the union settled on
+ # the subtype node it inherited the row before anything narrowed it -- the pilot's
+ # `is of BilirubinWithinNormalRangeLaboratory has LaboratoryDate d` joined every lab
+ # (finding 114, found by the reference interpreter).
+ ("a derived subtype named at a reached node narrows the row walked on from",
+  "LIST h FROM Employee has BigAssignment has AssignmentHours h",
+  same_as("SELECT hours FROM assignment WHERE hours > 10")),
+ ("and does so beside other branches of the head",
+  "LIST n, h FROM Employee has EmployeeName n AND ALSO has BigAssignment has AssignmentHours h "
+  "WHERE h < 30",
+  same_as("SELECT e.emp_name, a.hours FROM employee e JOIN assignment a ON a.emp_nr = e.emp_nr "
+          "WHERE a.hours > 10 AND a.hours < 30")),
  ("and narrows a step that names it",
   "THE COUNT OF Employee [has BigAssignment]",
   same_as("SELECT COUNT(*) FROM employee e WHERE EXISTS (SELECT 1 FROM assignment a "

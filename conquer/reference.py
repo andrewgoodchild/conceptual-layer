@@ -254,10 +254,17 @@ class Reference:
         """Concatenation (rule P-concat): join on tl = the fact's from-role."""
         if not isinstance(part.target, (cq.TypeSpec, type(None))):
             raise Unsupported("a step target of kind %s" % type(part.target).__name__)
-        if isinstance(part.target, cq.TypeSpec) and part.target.denotation is None \
-                and self._identity_related(part.target.concept, concept):
-            return self.narrow(rows, concept, part)
-        fact, r_from, r_to = self.resolve(part.verb, concept, part.target)
+        # A verb that names a fact type is a step, whatever the types either side of it:
+        # `Atom19 is connected to Atom` walks the ring from a derived subtype and fans out
+        # (377 rows, not the 219 heads relabelled). Only a verb no fact type answers, between
+        # identity-related types, is item 16's narrowing.
+        try:
+            fact, r_from, r_to = self.resolve(part.verb, concept, part.target)
+        except Unsupported:
+            if isinstance(part.target, cq.TypeSpec) and part.target.denotation is None \
+                    and self._identity_related(part.target.concept, concept):
+                return self.narrow(rows, concept, part)
+            raise
         by_from: Dict[object, List[object]] = {}
         for a, b in self.population(fact, r_from, r_to):
             by_from.setdefault(a, []).append(b)
@@ -401,6 +408,17 @@ class Reference:
                     seen.add(k)
                     out.append(r)
             return out, concept
+        if isinstance(node, cq.Compare):
+            # A comparison written into a path -- `has EmployeeSalary > 50000` -- restricts
+            # the path's tail (section 6.4's value restriction, spelled with an operator).
+            # The right side is a scalar, so it may name something bound earlier.
+            rows, concept = self.eval_any(node.left, start)
+            kept = []
+            for r in rows:
+                other = self.scalar(node.right, r)
+                if r["tl"] is not None and other is not None and _cmp(node.op, r["tl"], other):
+                    kept.append(r)
+            return kept, concept
         if isinstance(node, cq.SubExpr):
             if len(node.parts) != 1:
                 raise Unsupported("a parenthesised expression with several parts")
@@ -523,7 +541,7 @@ class Reference:
                     out[i][name] = prev
                     prev = self._agg_pairs(agg, rows[i], head_concept)[0][1]
             else:
-                figure = self._reduce(agg.func, agg.distinct,
+                figure = self._reduce(agg.func, self._distinct(agg),
                                       [pr for i in members
                                        for pr in self._agg_pairs(agg, rows[i], head_concept)])
                 for i in members:
@@ -551,7 +569,7 @@ class Reference:
                 if len(vals) == 1:
                     g[k] = members[0].get(k)
             for p in pending:
-                g[p["name"]] = self._reduce(p["agg"].func, p["agg"].distinct,
+                g[p["name"]] = self._reduce(p["agg"].func, self._distinct(p["agg"]),
                                             [pr for m in members
                                              for pr in self._agg_pairs(p["agg"], m, p["head"])])
             out.append(g)
@@ -821,7 +839,17 @@ class Reference:
         rows, _ = self.eval_any(agg.path, None)
         pairs = [(r.get("_det:" + agg.over), r.get(agg.over)) if agg.over
                  else (r.get("_det:tl"), r["tl"]) for r in rows]
-        return self._reduce(agg.func, agg.distinct, pairs)
+        return self._reduce(agg.func, self._distinct(agg), pairs)
+
+    def _distinct(self, agg: cq.Aggregate) -> bool:
+        """Is this aggregate over distinct values? Its own DISTINCT, or -- under 2026's
+        section 14a, DISTINCT anywhere in a body meaning distinct projected rows -- a
+        DISTINCT written inside the bag it ranges over: `THE COUNT OF v1 IN (DISTINCT Atom v1
+        ...)` is the normal form of `THE COUNT OF DISTINCT Atom [...]`, and read without
+        this it counted the bag's rows (2,982) where the query it came from counts atoms (97)."""
+        if agg.distinct:
+            return True
+        return self.semantics == "2026" and agg.path is not None and _has_distinct(agg.path)
 
 
 def _has_distinct(node) -> bool:

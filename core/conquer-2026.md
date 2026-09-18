@@ -268,6 +268,13 @@ applied last and `Ds` has to sit somewhere inside. Here it sits on the result. *
 `DISTINCT` anywhere in its body returns distinct projected rows.** The normal form prints it at
 the head, which is where writers put it.
 
+The same rule holds inside a bag. An aggregate over a path projects the one value it
+aggregates, so `DISTINCT` written anywhere in that path is the aggregate's `DISTINCT`: `THE
+COUNT OF DISTINCT Employee [has Department is of Employee has EmployeeSalary s WHERE s > 50000]`
+counts employees (6), not the rows the bracket's join produces (14), and its normal form `THE
+COUNT OF v1 IN (DISTINCT Employee v1 ...)` reads the same. Under P the bracket's bound `s`
+makes the rows distinct already and the count is 14 (finding 114).
+
 **14b. An aggregate over a value the path repeats counts each value once.** Item 22, restated
 as semantics rather than as a refusal. `THE SUM OF b IN Department has DepartmentBudget b AND
 ALSO is of Employee has EmployeeName n` denotes, under P, the sum over a bag with one budget
