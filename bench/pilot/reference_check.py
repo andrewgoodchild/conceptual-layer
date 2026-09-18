@@ -17,6 +17,7 @@ it; the count of those is part of the result, not a thing to hide.
 import argparse
 import collections
 import json
+import signal
 import os
 import sqlite3
 import sys
@@ -44,19 +45,55 @@ KNOWN = [
 ]
 
 
-def known_reason(text):
+def known_reason(text, block=None):
+    if block is not None and locality_applied(block):
+        return "aggregate locality (section 14b): a repeated value counted once"
     for pat, why in KNOWN:
         if pat.search(text):
             return why
     return None
 
+def locality_applied(block) -> bool:
+    """Did the compiler apply aggregate locality (conquer-2026 section 14b) to this query?
+
+    It marks the calculation itself: `dedupe` names what determines a repeated value, and
+    `constant_in_group` says the group keys pin it. Either means the compiler counted a value
+    once where P counts it per row -- a stated departure, detected from the block rather than
+    guessed from the query text.
+    """
+    if not isinstance(block, dict):
+        return False
+    for calc in block.get("calculations", []) or []:
+        agg = calc.get("aggregation") or {}
+        if agg.get("dedupe") or agg.get("constant_in_group"):
+            return True
+        if locality_applied(calc.get("_block")):
+            return True
+    for key in ("operands", "blocks"):
+        for sub in block.get(key, []) or []:
+            if locality_applied(sub):
+                return True
+    return False
+
+
+
+def _cell(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, float):
+        return round(v, 4)
+    if isinstance(v, int):
+        return float(v)
+    if isinstance(v, str) and v.startswith("[") and v.endswith("]"):
+        try:                                   # a gathered bag: order is not promised
+            return tuple(sorted((str(_cell(x)) for x in json.loads(v))))
+        except ValueError:
+            return v
+    return v
+
 
 def canon(rows):
-    out = []
-    for r in rows:
-        out.append(tuple(round(v, 4) if isinstance(v, float) else
-                         (float(v) if isinstance(v, int) and not isinstance(v, bool) else v)
-                         for v in r))
+    out = [tuple(_cell(v) for v in r) for r in rows]
     return sorted(out, key=lambda t: tuple(str(x) for x in t))
 
 
@@ -64,7 +101,17 @@ def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--arm", default="conquer")
     p.add_argument("-v", "--verbose", action="store_true")
+    p.add_argument("--budget", type=int, default=30,
+                   help="seconds the reference may spend on one query before it is counted "
+                        "as too slow -- a check that takes hours is a check nobody runs")
     args = p.parse_args(argv)
+
+    class TooSlow(Exception):
+        pass
+
+    def _alarm(signum, frame):
+        raise TooSlow()
+    signal.signal(signal.SIGALRM, _alarm)
 
     loaded = {}
     tally = collections.Counter()
@@ -73,7 +120,14 @@ def main(argv=None):
     t0 = time.time()
     for arm, db, qid, text in corpus.answers([args.arm]):
         if db not in loaded:
-            model = json.load(open(os.path.join(corpus.MODELS, "%s.ccm.json" % db)))
+            # The semantic-layer arm was written against the semantic model, which carries the
+            # derived fact types, subtypes and macros its queries name. corpus.py selects it
+            # the same way; checking those answers against the plain model refuses half of them.
+            semantic = arm in getattr(corpus, "SEMANTIC", ()) or "sem" in arm
+            path = os.path.join(corpus.MODELS, "%s.%sccm.json" % (db, "semantic." if semantic else ""))
+            if not os.path.exists(path):
+                path = os.path.join(corpus.MODELS, "%s.ccm.json" % db)
+            model = json.load(open(path))
             conn = sqlite3.connect("file:%s?mode=ro"
                                    % os.path.join(corpus.DBS, db, db + ".sqlite"), uri=True)
             lex = parser_mod.Lexicon(model)
@@ -81,26 +135,38 @@ def main(argv=None):
                           ref_mod.Reference(model, conn, lex))
         model, conn, lex, em, ref = loaded[db]
         try:
-            _, sql, params = driver.transpile(model, text, lex, em)
+            block, sql, params = driver.transpile(model, text, lex, em)
             got = canon(conn.execute(sql, params).fetchall())
         except Exception as e:                                          # noqa: BLE001
             tally["compiler refused/failed"] += 1
             continue
         try:
-            want = canon(ref.query(parser_mod.Parser(lex, text).parse_query()))
+            signal.alarm(args.budget)
+            ext, rest, lex2, _ = driver.expand_definitions(model, text, lex)
+            r = ref if ext is model else ref_mod.Reference(ext, conn, lex2)
+            want = canon(r.query(parser_mod.Parser(lex2 or lex, rest).parse_query()))
+            signal.alarm(0)
+        except TooSlow:
+            signal.alarm(0)
+            tally["too slow for the reference (>%ds)" % args.budget] += 1
+            reasons["SLOW: %s/%s" % (db, qid)] += 1
+            continue
         except ref_mod.Unsupported as e:
+            signal.alarm(0)
             tally["outside the reference's scope"] += 1
             reasons[str(e).split(" resolves")[0][:60]] += 1
             continue
         except Exception as e:                                          # noqa: BLE001
+            signal.alarm(0)
             tally["reference crashed"] += 1
             reasons["CRASH %s: %s" % (type(e).__name__, str(e)[:50])] += 1
             continue
         if got == want:
             tally["agree"] += 1
-        elif known_reason(text):
+        elif known_reason(text, block) or r.tied_cut:
             tally["known departure from P"] += 1
-            reasons["KNOWN: " + known_reason(text)[:70]] += 1
+            why = known_reason(text, block) or "an ordered cut on a tie has no defined answer (finding 83)"
+            reasons["KNOWN: " + why[:70]] += 1
         else:
             tally["DIFFER"] += 1
             diffs.append((db, qid, text, got, want))

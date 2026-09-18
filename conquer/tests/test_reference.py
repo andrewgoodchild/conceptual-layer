@@ -68,22 +68,63 @@ KNOWN = [
     ("a summed value is counted once", "aggregate locality: a value the path repeats is "
      "deduplicated on what determines it (finding 79); P sums the bag as it stands"),
     ("and an averaged one", "aggregate locality (finding 79)"),
+    ("a grouped sum whose keys pin the value", "aggregate locality, grouped: the keys pin the "
+     "value so the compiler counts it once (finding 82); P sums it per row"),
+    ("and the refusal's own suggestion works", "aggregate locality, grouped (finding 82)"),
+    ("a bracket that binds a name joins, but a pinned value survives",
+     "aggregate locality, grouped (finding 82)"),
 ]
 
 
-def known_reason(label, query):
+def known_reason(label, query, block=None):
+    if block is not None and locality_applied(block):
+        return "aggregate locality (section 14b): the compiler counted a repeated value once"
     for pat, why in KNOWN:
         if pat in label:
             return why
     return None
 
+def locality_applied(block) -> bool:
+    """Did the compiler apply aggregate locality (conquer-2026 section 14b) to this query?
+
+    It marks the calculation itself: `dedupe` names what determines a repeated value, and
+    `constant_in_group` says the group keys pin it. Either means the compiler counted a value
+    once where P counts it per row -- a stated departure, detected from the block rather than
+    guessed from the query text.
+    """
+    if not isinstance(block, dict):
+        return False
+    for calc in block.get("calculations", []) or []:
+        agg = calc.get("aggregation") or {}
+        if agg.get("dedupe") or agg.get("constant_in_group"):
+            return True
+        if locality_applied(calc.get("_block")):
+            return True
+    for key in ("operands", "blocks"):
+        for sub in block.get(key, []) or []:
+            if locality_applied(sub):
+                return True
+    return False
+
+
+
+def _cell(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, float):
+        return round(v, 4)
+    if isinstance(v, int):
+        return float(v)
+    if isinstance(v, str) and v.startswith("[") and v.endswith("]"):
+        try:                                   # a gathered bag: order is not promised
+            return tuple(sorted((str(_cell(x)) for x in json.loads(v))))
+        except ValueError:
+            return v
+    return v
+
 
 def canon(rows):
-    out = []
-    for r in rows:
-        out.append(tuple(round(v, 4) if isinstance(v, float) else
-                         (float(v) if isinstance(v, int) and not isinstance(v, bool) else v)
-                         for v in r))
+    out = [tuple(_cell(v) for v in r) for r in rows]
     return sorted(out, key=lambda t: tuple(str(x) for x in t))
 
 
@@ -91,7 +132,7 @@ def primer_queries():
     text = open(os.path.join(HERE, "..", "primer.md")).read()
     for block in re.findall(r"```conquer\n(.*?)```", text, re.S):
         q = "\n".join(l for l in block.splitlines() if not l.strip().startswith("--")).strip()
-        if q and "DEFINE" not in q:
+        if q:
             yield q
 
 
@@ -124,7 +165,7 @@ def main(argv=None):
         if args.only and args.only.lower() not in (label + q).lower():
             continue
         try:
-            _, sql, params = driver.transpile(model, q, lex, em)
+            block, sql, params = driver.transpile(model, q, lex, em)
             got = canon(conn.execute(sql, params).fetchall())
         except Exception as e:                                          # noqa: BLE001
             compiler_refused += 1
@@ -132,8 +173,9 @@ def main(argv=None):
                 print("skip  %-50s compiler: %s" % (label[:50], str(e)[:50]))
             continue
         try:
-            ast = parser_mod.Parser(lex, q).parse_query()
-            want = canon(ref.query(ast))
+            ext, rest, lex2, _ = driver.expand_definitions(model, q, lex)
+            r = ref if ext is model else ref_mod.Reference(ext, conn, lex2)
+            want = canon(r.query(parser_mod.Parser(lex2 or lex, rest).parse_query()))
         except ref_mod.Unsupported as e:
             unsupported += 1
             if args.verbose:
@@ -147,9 +189,10 @@ def main(argv=None):
         if got == want:
             agree += 1
             print("ok    %-50s %d row(s)" % (label[:50], len(got)))
-        elif known_reason(label, q):
+        elif known_reason(label, q, block) or r.tied_cut:
             known += 1
-            print("known %-50s %s" % (label[:50], known_reason(label, q)[:60]))
+            why = known_reason(label, q, block) or "an ordered cut on a tie has no defined answer"
+            print("known %-50s %s" % (label[:50], why[:60]))
         else:
             differ += 1
             print("DIFF  %s\n        %s\n        compiler  %s\n        reference %s"

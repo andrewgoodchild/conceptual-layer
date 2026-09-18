@@ -241,6 +241,52 @@ type is evidence rather than truth -- `LABOR_COST` is declared `REAL` and holds 
 which casts to **0.0** in SQLite and raises in PostgreSQL -- so where a population is available
 it wins over the declaration.
 
+## 14. Two stated departures from P
+
+**Weight: a reference interpreter found both in its first hour, and nothing else could have.**
+
+`conquer/reference.py` evaluates Proper's P -- `reference/conquer-92-semantics-s6*.md`, the
+denotational translation of a path expression to relational algebra -- directly from the data.
+Run over ~100 recorded BIRD queries it agreed with the compiler on every one it could reach
+*except* two shapes, and neither is a bug. Both are places where this compiler deliberately
+does not do what the 1992 semantics says, and until the interpreter existed neither had been
+noticed as a departure, because nothing else evaluates P. Unstated is the worst state for a
+semantic change to be in. They are stated here.
+
+**14a. `DISTINCT` applies to the projection, not where it is written.** P's `Ds` is a
+path-expression operator: `DISTINCT P` removes duplicate tuples from the relation P denotes,
+at that point in the path. At a head it removes nothing -- `DISTINCT Race` is already a set of
+races -- so `LIST la, lo FROM DISTINCT Race [has RaceName: 'Australian Grand Prix'] has Circuit
+has CircuitLat la AND ALSO has Circuit has CircuitLng lo` denotes three identical rows under P,
+one per year the race was run. This compiler returns one. `lower.py` lifts any `DISTINCT` in
+the path to a flag on the whole block, which is `SELECT DISTINCT` over the projection.
+
+Seven of the ~100 queries have this shape and every one wants the compiler's answer: a writer
+who says `DISTINCT` at the head of a query means distinct *results*. The 1992 placement is a
+consequence of its relational-algebra framing, where the projection is a separate operator
+applied last and `Ds` has to sit somewhere inside. Here it sits on the result. **A query with
+`DISTINCT` anywhere in its body returns distinct projected rows.** The normal form prints it at
+the head, which is where writers put it.
+
+**14b. An aggregate over a value the path repeats counts each value once.** Item 22, restated
+as semantics rather than as a refusal. `THE SUM OF b IN Department has DepartmentBudget b AND
+ALSO is of Employee has EmployeeName n` denotes, under P, the sum over a bag with one budget
+*per employee* -- 9,300,000 on the fixture, because P sums the relation as it stands and the
+relation has six rows. This compiler returns 3,600,000: the sum over the three budgets, each
+once.
+
+The rule (finding 79): **when the argument of a group function is determined -- by the
+model's uniqueness constraints -- by a node the path reaches, the bag is the distinct values of
+that node, not the rows of the block.** The fan trap is the case where P's answer is the one
+nobody means, and the uniqueness constraints are what let the compiler know which value is
+being repeated. Where the determinant is *not* in the path, the aggregate is refused (item 22)
+rather than computed either way; where the group keys pin it (finding 82) it is computed under
+`GROUPED BY` too. `COUNT` is exempt: counting a fanned head is ambiguous, and `DISTINCT` is how
+the writer says which count they mean.
+
+Both are recorded as `KNOWN` in `tests/test_reference.py` and `bench/pilot/reference_check.py`,
+which report them as departures and fail only on a disagreement that is *not* one of these.
+
 ## A probe into Spider 2.0, and what it says about the ceiling
 
 The weights above come from BIRD, whose gold queries average 31 tokens. Spider 2.0 is the
@@ -485,6 +531,7 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 | 33 a value inside a document is an ordinary fact type | **done** — rule 12. A `jsonb` column is a catalogue that stopped short; where its keys are stable it becomes one fact type per leaf, mapped to a *path* in the relational mapping rather than to a column. The query language gained nothing: `Circuit has CircuitLocationCity` never mentions JSON. Where the keys are data rather than roles (`{'clay': 15, 'quartz': 60}`) it is a fact type whose key plays a role, is detected, and is deliberately not derived — reading it needs an unnest, not a path. Findings 87–94 |
 | 34 an undeclared function is refused, not spelled | **done** — an aggregate the model's function table does not carry was emitted as a bare SQL call on the strength of its own name, so a SQLite model with no `median` still produced `MEDIAN(...)` and failed at the database rather than at compile time. The rule scalar functions always had, applied where it never was. And aggregates now read `sqlTemplate` at all: half the dialect seam in model.md §3 was dead, because no aggregate had ever needed a spelling other than its name. Finding 103 |
 | 35 a round trip through an entity is a join | **done** — `Employee has Department is of Employee` stands on `employee.dept_code` and re-enters the same fact type by a role that is *also* `employee.dept_code`. Same table, same columns, so it read as absorbed and returned the row already in hand: six rows where the colleague pairs are fourteen, silently. Absorption now requires the value in hand to *identify* the instance being entered. Three blind benchmark writers hit it on three schemas; the suite never did and `corpus.py` did. Finding 101 |
+| 36 P, evaluated | **done** — `conquer/reference.py`, a reference interpreter over the 1992 core, and two harnesses that run it beside the compiler. 0 unknown differences on ~100 recorded queries; two stated departures, §14. Finding 106 |
 | 12 §6.11 derivation rules, and the recursion the report parked | **done** — derived fact types and subtypes as rules in the model, walked like readings, emitted as CTEs, `WITH RECURSIVE` when self-referential, verbalised `… IFF …`. The semantic layer proper: a metric is a derived fact type |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect

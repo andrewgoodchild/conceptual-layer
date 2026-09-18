@@ -2437,3 +2437,62 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      **And a cost, measured.** Letting it read 230k-430k-row tables turned one corpus arm from
      19 seconds into 8,419. It reads whole tables into Python dicts, by design; the guard now
      stops at 120k rows. A check that takes hours is a check nobody runs.
+
+107. **P for the 2026 constructs, evaluated: the reference now covers the extensions, and the
+     compiler agrees with it on every recorded query it can reach.**
+
+     The proof of concept (finding 106) covered the 1992 core and found the compiler right on
+     it. Every bug the blind writers found this week was in a 2026 extension the reference could
+     not reach, because no P existed for it. This round writes that P -- as an evaluator, which
+     is the form in which a semantics can be checked rather than believed:
+
+     | construct | P as implemented |
+     |---|---|
+     | `GROUPED BY` (binding-sql92 §4) | pending until the block is complete, then one row per group; two aggregates over one key group once (finding 97) |
+     | `WITHIN` | the group's figure bound on every row; nothing collapses |
+     | `THE RANK OF x WITHIN g` | SQL `RANK` -- gaps on ties -- by x descending within the partition |
+     | `THE PREVIOUS x BY t WITHIN g` | the prior row's x in t's order, null at the start of each partition |
+     | `OPTIONALLY` | the outer read: the row survives with the role unbound |
+     | `THE FIRST n [AFTER m] PER k` | the first n within each partition of k, in the query's order |
+     | item 16, a subtype named at a node | narrows on identity -- *instead of* a step when the type is already in hand, *after* one when the step reaches its supertype (`Patient is of SevereThrombosis` reaches Examination, then keeps the severe ones) |
+     | item 17, `THE SUM OF s IN <path> GROUPED BY d` | the aggregate's explicit head is unified with the block's, not ranged over afresh |
+     | item 27, `DEFINE` | a derived subtype's population is the *heads* of its rule; a derived fact type's is its rule's projection, role i as column i |
+     | rule 12, a path into a document | read in Python from the base column, cast to the mapping's type; a path that reaches nothing is an unfilled role |
+     | `DISTINCT` (§14a) | on the projection under `semantics="2026"`; where it is written under `"1992"` |
+
+     | | covered | unknown differences | known departures |
+     |---|---|---|---|
+     | fixture, 79 queries | **51** (was 36) | **0** | 4 |
+     | BIRD `conquer`, 99 recorded | **54** (was 43) | **0** | 1 |
+     | BIRD `conquer_sem`, 99 recorded -- the `DEFINE`-heavy arm | **56** (was 26) | **0** | 1 |
+
+     **What running it found, in order.** A bracketed operand of `AND ALSO` -- `AND ALSO [is
+     of Employee]` -- was joining where §6.7 says it restricts; the fixture harness had it down
+     as a *known* departure by label, and the mechanical detector (below) exposed that the
+     compiler had applied no locality rule there at all. Three times the budget. `THE DISTINCT
+     LIST OF g` fell through `_reduce` to `float('F')`. `MIN` and `MAX` were arithmetic where
+     they are order functions. An aggregate's explicit `IN Employee …` head was a fresh range
+     over all employees -- 3 x the grand total. And `Patient is of SevereThrombosis` resolved
+     `is of` to an arbitrary inverse reading because the reference had no narrowing at all,
+     which is the one that took two passes: the subtype is of Examination, not of Patient.
+
+     **Two things about the harness worth more than any of those.**
+
+     - *The known departures are now detected from the compiler's own block, not from the
+       query text.* `dedupe` and `constant_in_group` on a lowered calculation are the compiler
+       saying "I applied §14b here"; `tied_cut` is the reference saying "the ordered cut fell on
+       rows that tie, and no engine promises which survives" (toxicology/212: `ca`, `k`, `pb`
+       all at count 1). A label list is a list of things someone noticed once. A flag on the
+       artefact is the artefact saying so.
+     - *The `sem` arm's 50 "compiler refused" were the harness's fault.* Those answers were
+       written against the semantic model -- derived subtypes, macros -- and the harness loaded
+       the plain one. `corpus.py` selects the model per arm; the harness now does the same, and
+       50 became 1.
+
+     **Out of scope, with counts, `conquer` arm:** function calls in scalars (7), tables over
+     120k rows (~13, the card_games family), references to a non-identifier column (4), role
+     references (2), objectified types (2), a computed sort key (2), and two queries the 30-second
+     budget cut off. Each is bounded; none is a semantics question.
+
+     Suite 1,787. `core/conquer-2026.md` §14 states the two departures; item 36 records the
+     evaluator.

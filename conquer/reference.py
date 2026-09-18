@@ -13,15 +13,19 @@ This is the check. It takes the same parsed AST the compiler takes, builds the r
 says it denotes directly from the data, and hands back rows. `tests/test_reference.py` runs
 the compiler's SQL and this side by side; where they differ, one of them is wrong.
 
-**This is a proof of concept over the 1992 core**: a typed head, verb-part steps,
-denotations, brackets, `AND ALSO` / `BUT NOT`, `WHERE`, projection, and the whole-query group
-functions. Everything else raises `Unsupported`, so the harness counts coverage honestly
-rather than guessing. It is written for clarity over speed and reads whole tables into
+**Scope: the 1992 core, plus the 2026 constructs that have a stated semantics** --
+`GROUPED BY` (binding-sql92 section 4), `WITHIN`, `THE RANK OF`, `THE PREVIOUS`,
+`OPTIONALLY`, `THE FIRST n PER`, and a value read from inside a document (rule 12). Where
+this project departs from P on purpose -- `DISTINCT` on the projection, conquer-2026 section
+14a -- `semantics="2026"` evaluates the stated 2026 rule and `semantics="1992"` evaluates P
+as published. Aggregate locality (14b) is not implemented here and remains a known departure.
+Everything else raises `Unsupported`, so the harness counts coverage honestly. It is written for clarity over speed and reads whole tables into
 memory; that is fine for the fixtures and the BIRD corpus, and would not be for LiveSQLBench.
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Dict, List, Optional, Tuple
 
@@ -36,9 +40,16 @@ Row = Dict[str, object]
 
 
 class Reference:
-    def __init__(self, model: dict, conn: sqlite3.Connection, lexicon=None):
+    def __init__(self, model: dict, conn: sqlite3.Connection, lexicon=None,
+                 semantics: str = "2026"):
         self.model = model
         self.conn = conn
+        self.semantics = semantics
+        self._pending: List[dict] = []     # grouped aggregates, collapsed once per query
+        # Set by `query` when an ordered cut fell on rows that tie on the sort key. Which of
+        # them survives is not defined by P or by SQL (finding 83), so a disagreement there is
+        # not a disagreement about meaning.
+        self.tied_cut = False
         self.lex = lexicon or cq.Lexicon(model)
         mp = model["mapping"]
         self.tables = {t["id"]: t["name"] for t in mp["tables"]}
@@ -47,14 +58,46 @@ class Reference:
         self.concept_map = {e["concept"]: e for e in mp["conceptMap"]}
         self._pop: Dict[Tuple[str, str, str], List[Tuple[object, object]]] = {}
         self._instances: Dict[str, List[object]] = {}
+        self._derived: Dict[str, List[tuple]] = {}
+        self.rules = {r["target"]["ref"]: r for r in model.get("derivationRules", [])
+                      if isinstance(r.get("target"), dict)}
 
     # -- the population, read once per fact type -------------------------------------------
 
     def _col_expr(self, cid: str) -> str:
+        return '"%s"' % self.columns[cid]["name"].replace('"', '""')
+
+    def _extract(self, cid: str, raw):
+        """Rule 12: a mapping column with a `path` reads a scalar out of the document the base
+        column holds, cast to the type the mapping declares. Absent, null, or non-scalar is
+        None -- the role is unfilled -- which is what the emitted json_extract returns too."""
         c = self.columns[cid]
-        if c.get("path"):
-            raise Unsupported("a path into a document (rule 12)")
-        return '"%s"' % c["name"].replace('"', '""')
+        path = c.get("path")
+        if not path or raw is None:
+            return raw
+        doc = raw
+        if isinstance(doc, (bytes, bytearray)):
+            doc = doc.decode("utf-8", "replace")
+        if isinstance(doc, str):
+            try:
+                doc = json.loads(doc)
+            except ValueError:
+                return None
+        for step in path:
+            if not isinstance(doc, dict) or step not in doc:
+                return None
+            doc = doc[step]
+        if isinstance(doc, (dict, list)):
+            return None
+        kind = (c.get("dataType") or {}).get("name", "").casefold()
+        try:
+            if kind in ("real", "double", "double precision", "float", "numeric", "decimal"):
+                return float(doc)
+            if kind in ("integer", "int", "bigint", "smallint"):
+                return int(float(doc))
+        except (TypeError, ValueError):
+            return None
+        return doc
 
     def _read(self, table_id: str, col_groups: List[List[str]], require_all=True):
         """Rows of a table as tuples of (possibly composite) values, one per column group."""
@@ -68,7 +111,11 @@ class Reference:
         if n > 120000:
             raise Unsupported("a %d-row table is more than this proof of concept reads" % n)
         out = []
+        flat = [c for g in col_groups for c in g]
         for raw in self.conn.execute(sql):
+            raw = [self._extract(cid, v) for cid, v in zip(flat, raw)]
+            if require_all and any(v is None for v in raw):
+                continue                     # a path that reaches nothing is an unfilled role
             i, vals = 0, []
             for g in col_groups:
                 n = len(g)
@@ -77,9 +124,33 @@ class Reference:
             out.append(tuple(vals))
         return out
 
+    def derived(self, concept: str) -> List[tuple]:
+        """Item 27 / section 6.11: the rows a DEFINE denotes are its query, evaluated."""
+        if concept not in self._derived:
+            rule = self.rules[concept]
+            if not isinstance(rule.get("source"), str):
+                raise Unsupported("a derivation rule that is not ConQuer text")
+            ast = cq.Parser(self.lex, rule["source"]).parse_query()
+            saved, self._pending = self._pending, []
+            try:
+                if (rule.get("target") or {}).get("kind") == "subtype":
+                    rows, _ = self.eval_any(ast.body, None)
+                    rows = self.collapse(rows)
+                    self._derived[concept] = [(r["hd"],) for r in rows]
+                else:
+                    self._derived[concept] = self.query(ast)
+            finally:
+                self._pending = saved
+        return self._derived[concept]
+
     def population(self, fact: str, r_from: str, r_to: str) -> List[Tuple[object, object]]:
         """The fact type as pairs (from-role value, to-role value), both filled."""
         key = (fact, r_from, r_to)
+        if key not in self._pop and fact in self.rules:
+            roles = [r["id"] for r in self.lex.concepts[fact]["roles"]]
+            i, j = roles.index(r_from), roles.index(r_to)
+            self._pop[key] = [(t[i], t[j]) for t in self.derived(fact)
+                              if t[i] is not None and t[j] is not None]
         if key not in self._pop:
             a, b = self.role_map.get(r_from), self.role_map.get(r_to)
             if a is None or b is None:
@@ -93,6 +164,8 @@ class Reference:
 
     def instances(self, concept: str) -> List[object]:
         """Every instance of an entity type, by identifier."""
+        if concept not in self._instances and concept in self.rules:
+            self._instances[concept] = [t[0] for t in self.derived(concept) if t[0] is not None]
         if concept not in self._instances:
             entry = self.concept_map.get(concept)
             if entry is None:
@@ -115,9 +188,10 @@ class Reference:
             raise Unsupported("verb %r from %s resolves to %d fact types"
                               % (verb, head, len(viable)))
         fact, r_from, r_to = viable[0]
-        if self.lex.fact_behind(head) is not None or \
-                len(self.lex.concepts[fact].get("roles", [])) != 2:
-            raise Unsupported("objectified or n-ary fact type")
+        if self.lex.fact_behind(head) is not None:
+            raise Unsupported("objectified fact type")
+        if len(self.lex.concepts[fact].get("roles", [])) != 2 and fact not in self.rules:
+            raise Unsupported("n-ary fact type")
         return fact, r_from, r_to
 
     # -- the semantics --------------------------------------------------------------------
@@ -136,7 +210,14 @@ class Reference:
 
     def eval_seq(self, seq: cq.Seq, start: Optional[Tuple[List[Row], str]]):
         parts = list(seq.parts)
-        if isinstance(parts[0], cq.TypeSpec):
+        if isinstance(parts[0], cq.TypeSpec) and start is not None and parts[0].denotation is None \
+                and self.lex.compatible(parts[0].concept, start[1]):
+            # the head is named again where a start is already in hand: unify, do not re-range
+            rows, concept = [dict(r) for r in start[0]], start[1]
+            if parts[0].var:
+                for r in rows:
+                    r[parts[0].var] = r["tl"]
+        elif isinstance(parts[0], cq.TypeSpec):
             rows, concept = self.head_of(parts[0])
         elif isinstance(parts[0], cq.ImplicitHead):
             if start is None:
@@ -155,10 +236,11 @@ class Reference:
 
     def step(self, rows: List[Row], concept: str, part: cq.Step):
         """Concatenation (rule P-concat): join on tl = the fact's from-role."""
-        if part.optional:
-            raise Unsupported("OPTIONALLY")
         if not isinstance(part.target, (cq.TypeSpec, type(None))):
             raise Unsupported("a step target of kind %s" % type(part.target).__name__)
+        if isinstance(part.target, cq.TypeSpec) and part.target.denotation is None \
+                and self._identity_related(part.target.concept, concept):
+            return self.narrow(rows, concept, part)
         fact, r_from, r_to = self.resolve(part.verb, concept, part.target)
         by_from: Dict[object, List[object]] = {}
         for a, b in self.population(fact, r_from, r_to):
@@ -167,16 +249,78 @@ class Reference:
         if isinstance(part.target, cq.TypeSpec) and part.target.denotation is not None:
             want = self.constant(part.target.denotation)
         out = []
+        var = part.target.var if isinstance(part.target, cq.TypeSpec) else None
         for r in rows:
-            for nxt in by_from.get(r["tl"], ()):
+            matched = False
+            for nxt in by_from.get(r["tl"], ()) if r["tl"] is not None else ():
                 if want is not None and not _eq(nxt, want):
                     continue
                 r2 = dict(r)
                 r2["tl"] = nxt
-                if isinstance(part.target, cq.TypeSpec) and part.target.var:
-                    r2[part.target.var] = nxt
+                if var:
+                    r2[var] = nxt
                 out.append(r2)
-        return out, self.lex.roles[r_to]["player"]
+                matched = True
+            if not matched and part.optional:
+                # 2026 item 2 / section 6.5: OPTIONALLY is the outer read. The row survives
+                # with the role unbound, exactly as a LEFT JOIN leaves it.
+                r2 = dict(r)
+                r2["tl"] = None
+                if var:
+                    r2[var] = None
+                out.append(r2)
+        player = self.lex.roles[r_to]["player"]
+        if isinstance(part.target, cq.TypeSpec) and part.target.denotation is None \
+                and part.target.concept != player and player in self.lex.supertypes(part.target.concept):
+            # Item 16, the other half: the step reached the supertype and the query named a
+            # subtype of it -- `Patient is of SevereThrombosis` reaches Examination and keeps
+            # the severe ones. A node of the subtype, unified on identity with what was reached.
+            keep = {_key(x) for x in self.instances(part.target.concept)}
+            kept = []
+            for r in out:
+                if r["tl"] is not None and _key(r["tl"]) in keep:
+                    kept.append(r)
+                elif part.optional and r["tl"] is None:
+                    kept.append(r)
+            return kept, part.target.concept
+        return out, player
+
+    def _identity_related(self, a: str, b: str) -> bool:
+        """Do a and b share an identity -- one a subtype of the other -- rather than being
+        joined by a fact type? A subtype named at a node narrows it (2026 item 16)."""
+        if a == b:
+            return False
+        ups = getattr(self.lex, "supertypes", None)
+        if ups is None:
+            return False
+        return a in ups(b) or b in ups(a)
+
+    def narrow(self, rows: List[Row], concept: str, part: cq.Step):
+        """Item 16: keep the rows whose tail is an instance of the named type. Widening to a
+        supertype keeps everything and only relabels; narrowing to a subtype filters on the
+        subtype's own population, which for a derived subtype is its rule evaluated."""
+        target = part.target.concept
+        ups = self.lex.supertypes
+        if target in ups(concept):                      # widening: every instance qualifies
+            keep = None
+        else:
+            keep = {_key(x) for x in self.instances(target)}
+        out = []
+        for r in rows:
+            if r["tl"] is None:
+                continue
+            if keep is None or _key(r["tl"]) in keep:
+                r2 = dict(r)
+                if part.target.var:
+                    r2[part.target.var] = r["tl"]
+                out.append(r2)
+            elif part.optional:
+                r2 = dict(r)
+                r2["tl"] = None
+                if part.target.var:
+                    r2[part.target.var] = None
+                out.append(r2)
+        return out, target
 
     def restrict(self, rows: List[Row], concept: str, part: cq.Filter) -> List[Row]:
         """A bracket restricts the position so far. One that binds a name joins (finding 80);
@@ -246,6 +390,9 @@ class Reference:
         Both operands begin at the same head, so the right is evaluated from the left's."""
         left, concept = self.eval_any(node.left, start)
         head_concept = start[1] if start is not None else self._head_concept(node.left)
+        if isinstance(node.right, cq.Named) and isinstance(node.right.path, cq.Aggregate) \
+                and node.right.path.group_by:
+            return self.in_block(left, node.right.path, node.right.name, head_concept), concept
         if isinstance(node.right, cq.Named) and \
                 isinstance(node.right.path, (cq.Arith, cq.Constant, cq.VarRef, cq.Call)):
             # A computed element is evaluated over the left's rows, bindings and all.
@@ -258,6 +405,14 @@ class Reference:
         # the right operand's implicit head is the head the left started from
         right, _ = self.eval_any(node.right, (fronts, head_concept))
         if node.op == "and":
+            bound = [k for k in (right[0].keys() if right else ()) if k not in ("hd", "tl")]
+            if isinstance(node.right, cq.SubExpr) and not bound:
+                # Section 6.7: a bracketed operand is a *restriction* of the head. It keeps the
+                # left rows whose head it admits and multiplies nothing -- the compiler emits
+                # EXISTS for it. A bracket that binds a name joins instead (finding 80), and
+                # falls through to the merge below.
+                keep = {_key(r["hd"]) for r in right}
+                return [l for l in left if _key(l["hd"]) in keep], concept
             by_hd: Dict[object, List[Row]] = {}
             for r in right:
                 by_hd.setdefault(r["hd"], []).append(r)
@@ -272,6 +427,133 @@ class Reference:
             gone = {r["hd"] for r in right}
             return [l for l in left if l["hd"] not in gone], concept
         raise Unsupported("Fr operator %r" % node.op)
+
+    # -- aggregates inside a block (binding-sql92 section 4; 2026 items 28, 29) --------------
+
+    def _group_keys(self, agg: cq.Aggregate, row: Row) -> tuple:
+        keys = []
+        for k in agg.group_by:
+            if isinstance(k, str):
+                if k not in row:
+                    raise Unsupported("GROUPED BY %r, which is not bound here" % k)
+                keys.append(_key(row[k]))
+            else:
+                keys.append(_key(self.scalar(k, row)))
+        return tuple(keys)
+
+    def _agg_values(self, agg: cq.Aggregate, row: Row, head_concept: str) -> List[object]:
+        """The values one row of the block contributes to an in-block aggregate.
+
+        A bound name contributes that row's value. A path (item 17) continues from the row's
+        head -- `THE SUM OF s IN Employee has EmployeeSalary s` sums *those* employees' salaries
+        -- and may contribute several values, or none.
+        """
+        if isinstance(agg.path, cq.VarRef):
+            return [row.get(agg.path.name)]
+        if isinstance(agg.path, cq.TypeSpec) and agg.path.var is None and not agg.over:
+            # `THE COUNT OF Employee GROUPED BY d`: counting the type counts instances reached
+            return [row.get("hd")]
+        cache = self.__dict__.setdefault("_path_cache", {})
+        k = id(agg)
+        if k not in cache:
+            fronts = [{"hd": h, "tl": h} for h in self.instances(head_concept)]
+            rows_all, _ = self.eval_any(agg.path, (fronts, head_concept))
+            by_hd: Dict[object, List[Row]] = {}
+            for r in rows_all:
+                by_hd.setdefault(_key(r["hd"]), []).append(r)
+            cache[k] = by_hd
+        sub = cache[k].get(_key(row["hd"]), [])
+        if agg.over:
+            return [r.get(agg.over) for r in sub]
+        return [r["tl"] for r in sub]
+
+    def in_block(self, rows: List[Row], agg: cq.Aggregate, name: str,
+                 head_concept: str) -> List[Row]:
+        """An aggregate over the rows of the block it sits in.
+
+        `GROUPED BY` collapses the block to one row per group, which cannot happen until every
+        aggregate sharing the keys has been seen -- two of them over one key group once, not
+        twice (finding 97) -- so a grouped aggregate is *pending* until `query` collapses.
+        `WITHIN` reports the group's figure beside every row and changes nothing else. The
+        row-relative pair order the window: RANK by the value, descending; PREVIOUS by its key.
+        """
+        if not agg.windowed:
+            self._pending.append({"name": name, "agg": agg, "head": head_concept})
+            return rows
+        groups: Dict[tuple, List[int]] = {}
+        for i, r in enumerate(rows):
+            groups.setdefault(self._group_keys(agg, r), []).append(i)
+        out = [dict(r) for r in rows]
+        for members in groups.values():
+            if agg.func == "rank":
+                vals = [_sortkey(self._agg_values(agg, rows[i], head_concept)[0]) for i in members]
+                for i, v in zip(members, vals):
+                    out[i][name] = 1 + sum(1 for w in vals if w > v)      # SQL RANK: gaps on ties
+            elif agg.func == "lag":
+                if agg.order_key is None:
+                    raise Unsupported("THE PREVIOUS without a BY key")
+                ordered = sorted(members, key=lambda i: _sortkey(self.scalar(agg.order_key, rows[i])))
+                prev = None
+                for i in ordered:
+                    out[i][name] = prev
+                    prev = self._agg_values(agg, rows[i], head_concept)[0]
+            else:
+                figure = self._reduce(agg.func, agg.distinct,
+                                      [v for i in members
+                                       for v in self._agg_values(agg, rows[i], head_concept)])
+                for i in members:
+                    out[i][name] = figure
+        return out
+
+    def collapse(self, rows: List[Row]) -> List[Row]:
+        """Apply the pending GROUPED BY aggregates: one row per group, the keys and every
+        aggregate bound, and any other binding kept only where the group pins it to one
+        value (finding 82's pinned case, which the compiler computes as MIN)."""
+        pending, self._pending = self._pending, []
+        if not pending:
+            return rows
+        keys0 = pending[0]["agg"].group_by
+        if any(p["agg"].group_by != keys0 for p in pending):
+            raise Unsupported("grouped aggregates over different keys in one block")
+        groups: Dict[tuple, List[Row]] = {}
+        for r in rows:
+            groups.setdefault(self._group_keys(pending[0]["agg"], r), []).append(r)
+        out = []
+        for members in groups.values():
+            g: Row = {}
+            for k in members[0]:
+                vals = {_key(m.get(k)) for m in members}
+                if len(vals) == 1:
+                    g[k] = members[0].get(k)
+            for p in pending:
+                g[p["name"]] = self._reduce(p["agg"].func, p["agg"].distinct,
+                                            [v for m in members
+                                             for v in self._agg_values(p["agg"], m, p["head"])])
+            out.append(g)
+        return out
+
+    def _reduce(self, func: str, distinct: bool, vals):
+        vals = [v for v in vals if v is not None]
+        if distinct:
+            vals = list({_key(v): v for v in vals}.values())
+        if func == "count":
+            return len(vals)
+        if func == "list":
+            return json.dumps(vals)
+        if not vals:
+            return None
+        # MIN and MAX are order functions and take text as happily as numbers -- the least
+        # gender is 'F' -- where SUM and AVERAGE are arithmetic and need numbers.
+        if func == "min":
+            return min(vals, key=_sortkey)
+        if func == "max":
+            return max(vals, key=_sortkey)
+        nums = [float(v) for v in vals]
+        if func == "sum":
+            return sum(nums)
+        if func == "avg":
+            return sum(nums) / len(nums)
+        raise Unsupported("group function %r" % func)
 
     def _head_concept(self, node) -> str:
         while True:
@@ -340,7 +622,10 @@ class Reference:
             return [(self.scalar(q.body, {}),)]
         if q.body is None:
             raise Unsupported("whole-query scalars side by side")
+        self._pending = []
+        self.tied_cut = False
         rows, _ = self.eval_any(q.body, None)
+        rows = self.collapse(rows)
         # Order (B.2's order specification), then cut (2026 item 8). Sorting a multiset does
         # not change it; a cut after a sort is the first n of that order. Ties are left in
         # the order the population came in, which is the same "no defined answer" the corpus
@@ -352,15 +637,43 @@ class Reference:
                 raise Unsupported("sort key %r is not bound on every row" % item.key)
             rows.sort(key=lambda r: _sortkey(r[item.key]), reverse=(item.direction == "desc"))
         if q.limit is not None:
-            if q.limit.per is not None:
-                raise Unsupported("THE FIRST n PER")
-            rows = rows[q.limit.offset:q.limit.offset + q.limit.count]
+            lo, hi = q.limit.offset, q.limit.offset + q.limit.count
+            if q.ordering and q.limit.per is None:
+                keys = [i.key for i in q.ordering]
+                def sk(r):
+                    return tuple(_sortkey(r.get(k)) for k in keys)
+                if 0 < hi < len(rows) and sk(rows[hi - 1]) == sk(rows[hi]):
+                    self.tied_cut = True
+                if 0 < lo < len(rows) and sk(rows[lo - 1]) == sk(rows[lo]):
+                    self.tied_cut = True
+            if q.limit.per is None:
+                rows = rows[lo:hi]
+            else:
+                # 2026 item 8: the first n within each partition, in the query's order.
+                seen: Dict[object, int] = {}
+                kept = []
+                for r in rows:
+                    k = _key(r.get(q.limit.per))
+                    n = seen.get(k, 0)
+                    seen[k] = n + 1
+                    if lo <= n < hi:
+                        kept.append(r)
+                rows = kept
         if not q.projections:
-            return [(r["tl"],) for r in rows]
-        out = []
-        for r in rows:
-            out.append(tuple(self.scalar(expr, r) if expr is not None else r.get(name)
-                             for name, expr in q.projections))
+            out = [(r["tl"],) for r in rows]
+        else:
+            out = [tuple(self.scalar(expr, r) if expr is not None else r.get(name)
+                         for name, expr in q.projections) for r in rows]
+        if self.semantics == "2026" and _has_distinct(q.body):
+            # conquer-2026 section 14a: DISTINCT anywhere in the body means distinct
+            # projected rows. Under P it would already have applied where it was written.
+            seen_rows, dedup = set(), []
+            for t in out:
+                k = tuple(_key(v) for v in t)
+                if k not in seen_rows:
+                    seen_rows.add(k)
+                    dedup.append(t)
+            out = dedup
         return out
 
     def aggregate(self, agg: cq.Aggregate):
@@ -368,21 +681,21 @@ class Reference:
             raise Unsupported("GROUPED BY / WITHIN / an ordered bag")
         rows, _ = self.eval_any(agg.path, None)
         vals = [r[agg.over] if agg.over else r["tl"] for r in rows]
-        vals = [v for v in vals if v is not None]
-        if agg.distinct:
-            vals = list({_key(v): v for v in vals}.values())
-        if agg.func == "count":
-            return len(vals)
-        nums = [float(v) for v in vals]
-        if agg.func == "sum":
-            return sum(nums) if nums else None
-        if agg.func == "avg":
-            return sum(nums) / len(nums) if nums else None
-        if agg.func == "min":
-            return min(nums) if nums else None
-        if agg.func == "max":
-            return max(nums) if nums else None
-        raise Unsupported("group function %r" % agg.func)
+        return self._reduce(agg.func, agg.distinct, vals)
+
+
+def _has_distinct(node) -> bool:
+    if isinstance(node, cq.Distinct):
+        return True
+    for attr in ("path", "left", "right", "expr"):
+        child = getattr(node, attr, None)
+        if child is not None and _has_distinct(child):
+            return True
+    for attr in ("parts",):
+        for child in getattr(node, attr, None) or []:
+            if _has_distinct(child):
+                return True
+    return False
 
 
 def _unsupported(msg):
