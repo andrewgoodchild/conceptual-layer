@@ -3212,3 +3212,38 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      fabricated type. Only running a query and looking at the rows finds this class, which is
      what an author does and what finding 58 said about the one real fan trap that escaped.
 
+124. **OPEN: walking a reference does not check that the referenced instance exists.**
+
+     A third thing an authoring writer found by reading its own row counts, and the one I am
+     recording rather than fixing.
+
+         LIST f FROM Legality has LegalityFormat f AND ALSO has Card c
+                AND ALSO c OPTIONALLY has CardPower p
+
+     returns 427,907 rows. The inner join returns 427,835. The 72 extra are legalities whose
+     `uuid` matches no card. Adding any required use of `c` -- `c has CardId i` -- makes the
+     compiler join `cards` and the count becomes correct, which is how the writer found it
+     and what it worked around.
+
+     The `OPTIONALLY` is a red herring and sits correctly on its own step. The cause is that
+     `Legality has Card c` reaches Card by *reading the reference column*, and `Context.step`
+     says of an exit that it is "a column read in the row already in hand: never a join". So
+     node `c` is anchored on `legalities.uuid` and nothing ever joins `cards`. The emitter
+     does assert the fact exists -- it adds `uuid IS NOT NULL` -- but existence of the
+     *referenced instance* is never checked. Only a later step that needs a column of the
+     target forces the join that incidentally checks it.
+
+     Under ORM the fact type's population is the set of (Legality, Card) pairs, and a uuid
+     naming no card is not a pair, so the inner join is the right reading and this is a silent
+     wrong answer. It is invisible whenever referential integrity holds, which is why no test
+     has ever caught it: SQLite does not enforce declared foreign keys, and both benchmark
+     corpora are full of violations nobody declared broken.
+
+     Why it is open rather than fixed. The fix is to join the target table on any reference
+     traversal, or to add an EXISTS, and that is a join per traversal on every query that
+     walks a reference without reading the far side -- which is a large share of them. The
+     cost is real and the benefit only appears on dirty data. It also interacts with finding
+     34's non-identifier references and with the absorption logic that finding 101 fixed. It
+     wants measuring with `corpus.py --rows` before it is chosen, not a patch at the end of a
+     long session.
+
