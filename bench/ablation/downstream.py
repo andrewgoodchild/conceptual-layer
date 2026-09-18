@@ -39,7 +39,21 @@ def canon(rows):
 
 def model_with(cat, refs):
     """A catalogue with only `refs` declared -- (table, column, target) triples -- and the
-    model derived from it with name inference off: the arm's references, nothing else."""
+    model derived from it with name inference off: the arm's references, nothing else.
+
+    The reference *columns* come from the catalogue wherever it declares that triple, and
+    only fall back to the target's key where it does not. Rebuilding every reference onto
+    the primary key instead looked harmless and was not: european_football_2 declares 28
+    references to `Player.player_api_id` while Player is keyed on `id`, so the rebuilt
+    control joined 119 of 11,060 players and the arm being measured was the builder, not
+    the references. The writer of the declared arm found it by reading its own row counts.
+    """
+    declared_key = {}
+    for t in cat.tables:
+        for fk in t.foreign_keys:
+            if len(fk.columns) == 1 and fk.ref_columns and len(fk.ref_columns) == 1:
+                declared_key[(t.name.casefold(), fk.columns[0].casefold(),
+                              fk.ref_table.casefold())] = list(fk.ref_columns)
     cat = copy.deepcopy(cat)
     by_name = {t.name.casefold(): t for t in cat.tables}
     for t in cat.tables:
@@ -49,10 +63,14 @@ def model_with(cat, refs):
         if t is None or tgt is None:
             continue
         col = next((c.name for c in t.columns if c.name.casefold() == column), None)
-        key = tgt.primary_key if len(tgt.primary_key) == 1 else next((u for u in tgt.uniques if len(u) == 1), None)
+        key = declared_key.get((table, column, target))
+        if key is None:
+            key = (list(tgt.primary_key) if len(tgt.primary_key) == 1
+                   else next((list(u) for u in tgt.uniques if len(u) == 1), None))
         if col is None or not key:
             continue
-        t.foreign_keys.append(catalog_mod.ForeignKey(columns=[col], ref_table=tgt.name, ref_columns=list(key)))
+        t.foreign_keys.append(catalog_mod.ForeignKey(columns=[col], ref_table=tgt.name,
+                                                     ref_columns=list(key)))
     model, _report = derive_mod.derive(cat, infer_undeclared_fks=False, json_shapes={}, dialect="sqlite")
     return model
 

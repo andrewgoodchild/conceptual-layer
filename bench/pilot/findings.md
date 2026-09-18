@@ -2875,8 +2875,12 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      threshold is what had been holding that back.
 
      *BIRD, downstream* (99 recorded answers, 3 of which the declared model itself no longer
-     runs): rules 70 same rows, 26 no longer compile; 1:1 and floors off 78 and 18;
-     threshold off 57 and 39. No answer ever returns *different* rows -- an inferred model
+     runs): rules 71 same rows, 25 no longer compile; 1:1 and floors off 79 and 17;
+     threshold off 57 and 39. (Corrected in finding 122. `model_with` rebuilt every reference
+     onto the target's primary key, discarding the declared reference columns, so
+     european_football_2's 28 references to `Player.player_api_id` were wired to `Player.id`.
+     The baseline was built the same way, so the comparison was internally consistent and the
+     conclusion below is unchanged; the first figures published here were 70, 26, 78 and 18.) No answer ever returns *different* rows -- an inferred model
      either agrees with the declared one or refuses -- and the loss under the relaxed gate is
      not noise but shape: a false reference between two lookup tables' ids (`alignment.id ->
      attribute`, `gender.id -> alignment`) makes them 1:1 subtypes of each other, the
@@ -3060,10 +3064,21 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
      So the assignment now orders by the name the column carries, with the score breaking its
      ties: the highest of the column's similarity to the target table, to its stem, and to the
-     target key's name. Measured end to end on BIRD, where the shipped rules go from 74%
-     recall at 89% precision to **76% at 94%**, and the floors-off arm from 82%/88% to
-     **84%/93%** -- within a point of the blind judge's 85%/95% (finding 118) with no model in
-     the loop. Corpus: 1,982 recorded queries, 0 changed.
+     target key's name. Measured end to end, on both corpora and both axes at once:
+
+         LiveSQLBench, 1,122 references        before          after
+           the shipped rules                   60% / 63%       67% / 81%
+           floors off                          73% / 49%       82% / 67%
+           fully relaxed                       75% / 38%       86% / 44%
+         BIRD, 104 references
+           the shipped rules                   74% / 89%       76% / 94%
+           floors off                          82% / 88%       84% / 93%
+
+     The relaxed arm now recovers 962 of LiveSQL's references where the blind judge recovered
+     840 (finding 118), because the tie-break settles the assignment the judge could only
+     refuse: shown a candidate at the wrong target, a judge says no and the reference is lost
+     either way. BIRD's floors-off arm at 84%/93% is within a point of that judge's 85%/95%
+     with no model in the loop. Corpus: 1,982 recorded queries, 0 changed.
 
      The lesson is the one the judge taught, arrived at twice. Finding 84 measured a *name
      rule* at 3% recall on these schemas and concluded names were worthless here; the data
@@ -3092,4 +3107,65 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      `value_comparison` are section 4's forms, and the dispatcher now passes modality, so a
      promoted constraint reads "It is obligatory that for each Examination, that Examination
      has KCT if and only if that Examination has RVVT." Three cases in `test_forml.py`.
+
+121. **Path-scoped value constraints: the premise does not hold, and the measurement says so
+     before the building starts.**
+
+     The case for conditional value constraints was that value semantics are what BIRD's
+     evidence strings mostly carry, that a value domain is the machine-readable form of one,
+     and that finding 119 had just shown the semantic arm running with none. Three
+     measurements, none of which needed new code.
+
+     *How much of the benchmark could care.* Eighteen of the 100 questions name a quoted
+     literal that some value domain in their database holds. That is the whole population a
+     value constraint could help, conditional or not.
+
+     *Whether having them helped.* Accuracy on those 18 against the other 82: `direct`, which
+     sees no domains at all, 67% against 71%. `conquer`, which sees them, 61% against 73%.
+     `conquer_sem`, which finding 119 showed sees none, 56% against 63%. The arm *with* the
+     domains does worse on the domain questions than the arm without. At n=18 none of these
+     gaps is more than a question or two, which is the point: the effect is not there to find.
+
+     *Whether the failure they prevent ever happens.* A misspelled filter value has a
+     signature: the query runs and returns nothing where the gold returns rows. Across all
+     3,000 scored rows that signature occurs **three times, and not once on the eighteen
+     questions that name a domain value** -- including in `conquer_noev`, the arm given no
+     evidence hint, which is where a writer would have to guess the spelling unaided. BIRD
+     quotes its literals and the quoted string is the stored value.
+
+     So value domains solve a problem this benchmark does not contain, and a *conditional*
+     value constraint would be conditional machinery for a problem whose unconditional form
+     has zero measured incidence. Finding 42 measured domains at zero effect on emitted SQL
+     and concluded the emitter never reads them; the honest completion is that they have no
+     measured effect on authoring either. This is not an argument that ORM's value
+     constraints are worthless -- on a schema of undocumented status codes, with a question
+     that does not quote them, they would be the whole game. It is an argument that we cannot
+     demonstrate it here, and should stop citing the +8 semantic-layer result as evidence for
+     them: finding 119 shows that arm never had them.
+
+     Finding 119's defect stands and is still worth fixing, because a benchmark apparatus
+     that silently drops an input is a measurement bug whatever the input turns out to be
+     worth. It no longer justifies an arm of its own.
+
+122. **The control arm earned its keep on its first run.**
+
+     The authoring experiment builds three models per database differing only in which
+     references they were built from, and the first writer to finish -- the *declared* arm,
+     the control -- reported that six of its ten answers were "correctly shaped but crippled
+     by a broken link": `PlayerAttribute has api Player` was joining `Player.id` to
+     `player_api_id`, so 119 of 11,060 players matched.
+
+     It was right, and the fault was mine rather than the model's. `downstream.model_with`
+     rebuilt each reference as `(column -> the target's primary key)`, discarding the
+     reference columns the catalogue declares. european_football_2 declares 28 references to
+     `Player.player_api_id` while Player is keyed on `id`; card_games declares 4 to
+     `cards.uuid` and `sets.code`. Finding 34 is the same shape, met from the other side.
+     Fixed: the declared reference columns are used wherever the catalogue declares that
+     triple, and the target's key only as a fallback for an inferred one.
+
+     Two things worth keeping from it. The downstream measure survived, because the baseline
+     was built by the same broken function as the arms, so the comparison was consistent even
+     while the models were wrong; the totals moved by one answer (finding 118, corrected).
+     And the control arm did what a control is for. Six agents were stopped, two answer files
+     discarded and the run restarted, which is cheaper than believing the result.
 
