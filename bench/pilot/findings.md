@@ -3041,3 +3041,55 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      deduplicate, so no published number moves; it doubled the EXCEPT queries, which are the
      expensive part of the pass.
 
+120. **The assignment fix: pick the right target, do not keep more of them. And the seven
+     miners finally reach the model.**
+
+     *Where the right target actually sits.* Finding 118 left the question open: 77% of the
+     references the search misses are columns it did propose, at another target, but is the
+     right one second in the ranking or eleventh? `refs.py rank` records every containment per
+     column and `assign.py` answers it offline. Over the 18 LiveSQLBench schemas the declared
+     target is rank 1 for 74% of references, rank 2 for 6%, rank 3 for 4%, and somewhere in
+     the list for 96% in all. Only 26 references are absent from their column's candidates and
+     66 have no candidate for the column at all. **The search is not the problem.**
+
+     *And the shortlist is not the fix.* Keeping the best three targets per column instead of
+     one takes recall from 74% to 84% and precision from 35% to 17%. Ordering the candidates
+     by **name evidence** instead, still keeping one, takes recall to **86% at 41% precision**
+     -- better than a shortlist of three on recall and two and a half times better on
+     precision. Picking better beats keeping more, on both axes at once.
+
+     So the assignment now orders by the name the column carries, with the score breaking its
+     ties: the highest of the column's similarity to the target table, to its stem, and to the
+     target key's name. Measured end to end on BIRD, where the shipped rules go from 74%
+     recall at 89% precision to **76% at 94%**, and the floors-off arm from 82%/88% to
+     **84%/93%** -- within a point of the blind judge's 85%/95% (finding 118) with no model in
+     the loop. Corpus: 1,982 recorded queries, 0 changed.
+
+     The lesson is the one the judge taught, arrived at twice. Finding 84 measured a *name
+     rule* at 3% recall on these schemas and concluded names were worthless here; the data
+     path has ignored them ever since. But that measured names as a way of *finding*
+     references. As a way of *choosing between* containments the data has already proven, the
+     same evidence is worth 134 references. Names are decisive for choosing and useless for
+     finding, and the judge's whole contribution was reading them the way a person does.
+
+     *The seven miners.* `population.apply_constraints`, behind `--infer-constraints`,
+     promotes the exclusion, equality, value-comparison and ring findings from prose into
+     `model["constraints"]` -- slots the CCM has admitted since it was written with nothing
+     ever producing one (finding 119). On BIRD it states two constraints no schema states:
+     `Examination.KCT` and `RVVT` always recorded together, and `District.A12` with `A15`.
+     Both are real: two halves of one measurement, and unemployment for two years missing for
+     the same districts.
+
+     Every promoted constraint is **deontic** (ORM 2 section 1.7), and that is the point
+     rather than a formality. A declared constraint is a law the data cannot break and a
+     compiler may reason from; one recovered from a population says only what today's rows do.
+     The flag is what lets a consumer report one without optimising on it. `modality` is now a
+     field on the CCM constraint, defaulting to alethic.
+
+     And the loop is closed at the reading end, which it was not: `forml.py` had verbalisers
+     for uniqueness, mandatory, frequency and ring only, so exclusion, equality and value
+     comparison would have reached the model and been unreadable. `set_comparison` and
+     `value_comparison` are section 4's forms, and the dispatcher now passes modality, so a
+     promoted constraint reads "It is obligatory that for each Examination, that Examination
+     has KCT if and only if that Examination has RVVT." Three cases in `test_forml.py`.
+

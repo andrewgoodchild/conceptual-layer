@@ -160,6 +160,13 @@ def main(argv=None):
                         "beginning and never applied: the report said the role *may* be "
                         "mandatory and stopped there. Only where the population is "
                         "significant; each one is reported. SQLite only")
+    p.add_argument("--infer-constraints", action="store_true",
+                   help="state the exclusion, equality, value-comparison and ring "
+                        "constraints the data supports, as deontic constraints. The CCM has "
+                        "admitted these since it was written and nothing has ever produced "
+                        "one; the miners have been finding them and printing prose "
+                        "(finding 119). Deontic because a population says what today's rows "
+                        "do, not what the schema forbids.")
     p.add_argument("--infer-domains", action="store_true",
                    help="read the data and put the value domains it supports on the value "
                         "types: a column holding a handful of distinct values over a large "
@@ -201,6 +208,8 @@ def main(argv=None):
         p.error("--analyse-data needs a SQLite file; it reads the data, not just the catalog")
     if args.infer_domains and not args.sqlite:
         p.error("--infer-domains needs a SQLite file; it reads the data, not just the catalog")
+    if args.infer_constraints and not args.sqlite:
+        p.error("--infer-constraints needs a SQLite file; it reads the data")
     if args.infer_keys and not args.sqlite:
         p.error("--infer-keys needs a SQLite file; it reads the data, not just the catalog")
 
@@ -208,7 +217,7 @@ def main(argv=None):
     analysis, keys, refs, mandatory = None, [], [], []
     json_shapes = {}
     reads_data = (args.analyse_data or args.infer_domains or args.infer_keys
-                  or args.infer_mandatory or args.infer_json)
+                  or args.infer_mandatory or args.infer_json or args.infer_constraints)
     if reads_data:
         import sqlite3
         import population as population_mod
@@ -271,6 +280,8 @@ def main(argv=None):
                 # applying it as text is what made `DriveId: '1'` match nothing
                 population_mod.apply_column_types(analysis, model, report)
                 population_mod.apply_domains(analysis, model, report)
+            if args.infer_constraints:
+                population_mod.apply_constraints(analysis, model, report)
             if args.analyse_data:
                 population_mod.report_into(analysis, report)
     model["id"] = name

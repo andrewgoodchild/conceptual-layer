@@ -262,6 +262,39 @@ def cases():
            "Each Employee has manager at least 2 and at most 5 Employee.")
 
 
+    # §4 set constraints and value comparison, and ORM 2 §1.7's modality. These kinds have
+    # been in the CCM since it was written with nothing producing them (finding 119);
+    # `population.apply_constraints` now does, and marks them deontic because a population
+    # says what today's rows do rather than what the schema forbids.
+    m = model(("ExaminationHasKCT", "{0} has {1}", ("Examination", "KCT")),
+              ("ExaminationHasRVVT", "{0} has {1}", ("Examination", "RVVT")))
+    said = forml.verbalize_model(dict(m, constraints=[
+        {"id": "e1", "kind": "equality", "modality": "deontic",
+         "roleSequences": [["r.ExaminationHasKCT.1", "r.ExaminationHasRVVT.1"]]},
+    ]))
+    yield ("a deontic equality constraint reads as an obligation",
+           next((s for s in said if "only if" in s), "(nothing)"),
+           "It is obligatory that for each Examination, that Examination has KCT if and "
+           "only if that Examination has RVVT.")
+
+    said = forml.verbalize_model(dict(m, constraints=[
+        {"id": "x1", "kind": "exclusion",
+         "roleSequences": [["r.ExaminationHasKCT.1", "r.ExaminationHasRVVT.1"]]},
+    ]))
+    yield ("an alethic exclusion constraint states the law flatly",
+           next((s for s in said if "at most one" in s), "(nothing)"),
+           "For each Examination, at most one of these holds: that Examination has KCT; "
+           "that Examination has RVVT.")
+
+    said = forml.verbalize_model(dict(m, constraints=[
+        {"id": "v1", "kind": "valueComparison", "comparisonOperator": "<=",
+         "roleSequences": [["r.ExaminationHasKCT.1", "r.ExaminationHasRVVT.1"]]},
+    ]))
+    yield ("a value comparison names both values and the operator",
+           next((s for s in said if " is at most " in s), "(nothing)"),
+           "For each Examination, its KCT is at most its RVVT.")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--only")

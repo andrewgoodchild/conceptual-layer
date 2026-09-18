@@ -96,7 +96,7 @@
     "+1to1+md1+mr1+t0@3.5": [],
     "+1to1+md1+mr1+t0@4.0": []
    },
-   "secs": 2
+   "secs": 3
   },
   "card_games": {
    "truth": [
@@ -325,7 +325,7 @@
      [
       "sets",
       "tcgplayergroupid",
-      "rulings"
+      "legalities"
      ]
     ],
     "+1to1+md1+mr1+t0@2.0": [
@@ -372,7 +372,7 @@
      [
       "sets",
       "tcgplayergroupid",
-      "rulings"
+      "legalities"
      ]
     ],
     "+1to1+md1+mr1+t0@3.0": [
@@ -402,7 +402,7 @@
      ]
     ]
    },
-   "secs": 93
+   "secs": 90
   },
   "codebase_community": {
    "truth": [
@@ -738,7 +738,7 @@
      [
       "posts",
       "posttypeid",
-      "badges"
+      "posthistory"
      ],
      [
       "tags",
@@ -800,7 +800,7 @@
      [
       "posts",
       "posttypeid",
-      "badges"
+      "posthistory"
      ],
      [
       "tags",
@@ -874,7 +874,7 @@
     ],
     "+1to1+md1+mr1+t0@4.0": []
    },
-   "secs": 237
+   "secs": 179
   },
   "debit_card_specializing": {
    "truth": [
@@ -886,11 +886,6 @@
    ],
    "found": {
     "rules@2.6": [
-     [
-      "gasstations",
-      "chainid",
-      "products"
-     ],
      [
       "transactions_1k",
       "customerid",
@@ -940,11 +935,6 @@
     ],
     "+1to1@2.6": [
      [
-      "gasstations",
-      "chainid",
-      "products"
-     ],
-     [
       "transactions_1k",
       "customerid",
       "customers"
@@ -992,11 +982,6 @@
      ]
     ],
     "+1to1+md1+mr1@2.6": [
-     [
-      "gasstations",
-      "chainid",
-      "products"
-     ],
      [
       "transactions_1k",
       "customerid",
@@ -1048,7 +1033,7 @@
      [
       "gasstations",
       "chainid",
-      "products"
+      "transactions_1k"
      ],
      [
       "products",
@@ -1080,7 +1065,7 @@
      [
       "gasstations",
       "chainid",
-      "products"
+      "transactions_1k"
      ],
      [
       "products",
@@ -1140,7 +1125,7 @@
      ]
     ]
    },
-   "secs": 7
+   "secs": 4
   },
   "european_football_2": {
    "truth": [
@@ -1430,7 +1415,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -1572,7 +1557,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -1704,7 +1689,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -1736,7 +1721,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -1878,7 +1863,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -2020,7 +2005,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -2152,7 +2137,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -2184,7 +2169,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -2341,7 +2326,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -2498,7 +2483,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -2635,7 +2620,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -2672,7 +2657,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -2759,112 +2744,112 @@
      [
       "match",
       "away_player_x1",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_x10",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_x11",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_x2",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_x3",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_x4",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_x5",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_x6",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_x7",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_x8",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_x9",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_y1",
-      "team"
+      "player"
      ],
      [
       "match",
       "away_player_y10",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_y11",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_y2",
-      "team"
+      "player"
      ],
      [
       "match",
       "away_player_y3",
-      "team"
+      "player"
      ],
      [
       "match",
       "away_player_y4",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_y5",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_y6",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_y7",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_y8",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_y9",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
@@ -2934,92 +2919,92 @@
      [
       "match",
       "home_player_x10",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_x11",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_x3",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_x4",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_x5",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_x6",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_x7",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_x8",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_x9",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_y10",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_y11",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_y3",
-      "team"
+      "player"
      ],
      [
       "match",
       "home_player_y4",
-      "team"
+      "player"
      ],
      [
       "match",
       "home_player_y5",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_y6",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_y7",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_y8",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "home_player_y9",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
@@ -3034,17 +3019,17 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "match",
       "stage",
-      "player_attributes"
+      "player"
      ],
      [
       "player",
       "height",
-      "player_attributes"
+      "team_attributes"
      ],
      [
       "player",
@@ -3054,12 +3039,12 @@
      [
       "player",
       "weight",
-      "player_attributes"
+      "team_attributes"
      ],
      [
       "player_attributes",
       "acceleration",
-      "team_attributes"
+      "player"
      ],
      [
       "player_attributes",
@@ -3074,12 +3059,12 @@
      [
       "player_attributes",
       "balance",
-      "team_attributes"
+      "player"
      ],
      [
       "player_attributes",
       "ball_control",
-      "team_attributes"
+      "player"
      ],
      [
       "player_attributes",
@@ -3089,7 +3074,7 @@
      [
       "player_attributes",
       "curve",
-      "team_attributes"
+      "player"
      ],
      [
       "player_attributes",
@@ -3159,7 +3144,7 @@
      [
       "player_attributes",
       "marking",
-      "team_attributes"
+      "match"
      ],
      [
       "player_attributes",
@@ -3199,7 +3184,7 @@
      [
       "player_attributes",
       "shot_power",
-      "team_attributes"
+      "player"
      ],
      [
       "player_attributes",
@@ -3219,7 +3204,7 @@
      [
       "player_attributes",
       "standing_tackle",
-      "team_attributes"
+      "match"
      ],
      [
       "player_attributes",
@@ -3234,7 +3219,7 @@
      [
       "player_attributes",
       "volleys",
-      "team_attributes"
+      "player"
      ],
      [
       "team",
@@ -3254,12 +3239,12 @@
      [
       "team_attributes",
       "buildupplaypassing",
-      "player_attributes"
+      "player"
      ],
      [
       "team_attributes",
       "buildupplayspeed",
-      "player_attributes"
+      "player"
      ],
      [
       "team_attributes",
@@ -3380,113 +3365,18 @@
      ],
      [
       "match",
-      "away_player_x1",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_x10",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_x11",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_x2",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_x3",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_x4",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_x5",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_x6",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_x7",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_x8",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_x9",
-      "player_attributes"
-     ],
-     [
-      "match",
       "away_player_y1",
-      "team"
-     ],
-     [
-      "match",
-      "away_player_y10",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_y11",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
       "away_player_y2",
-      "team"
+      "player"
      ],
      [
       "match",
       "away_player_y3",
-      "team"
-     ],
-     [
-      "match",
-      "away_player_y4",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_y5",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_y6",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_y7",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_y8",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "away_player_y9",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
@@ -3555,93 +3445,13 @@
      ],
      [
       "match",
-      "home_player_x10",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_x11",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_x3",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_x4",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_x5",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_x6",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_x7",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_x8",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_x9",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_y10",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_y11",
-      "player_attributes"
-     ],
-     [
-      "match",
       "home_player_y3",
-      "team"
+      "player"
      ],
      [
       "match",
       "home_player_y4",
-      "team"
-     ],
-     [
-      "match",
-      "home_player_y5",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_y6",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_y7",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_y8",
-      "player_attributes"
-     ],
-     [
-      "match",
-      "home_player_y9",
-      "player_attributes"
+      "player"
      ],
      [
       "match",
@@ -3651,22 +3461,7 @@
      [
       "match",
       "league_id",
-      "country"
-     ],
-     [
-      "match",
-      "stage",
-      "player_attributes"
-     ],
-     [
-      "player",
-      "height",
-      "player_attributes"
-     ],
-     [
-      "player",
-      "weight",
-      "player_attributes"
+      "league"
      ],
      [
       "player_attributes",
@@ -3681,16 +3476,6 @@
      [
       "team_attributes",
       "buildupplaydribbling",
-      "player_attributes"
-     ],
-     [
-      "team_attributes",
-      "buildupplaypassing",
-      "player_attributes"
-     ],
-     [
-      "team_attributes",
-      "buildupplayspeed",
       "player_attributes"
      ],
      [
@@ -3878,7 +3663,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -4015,7 +3800,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -4052,7 +3837,7 @@
      [
       "match",
       "league_id",
-      "country"
+      "league"
      ],
      [
       "player_attributes",
@@ -4066,7 +3851,7 @@
      ]
     ]
    },
-   "secs": 283
+   "secs": 271
   },
   "financial": {
    "truth": [
@@ -4139,11 +3924,6 @@
       "client"
      ],
      [
-      "loan",
-      "duration",
-      "district"
-     ],
-     [
       "order",
       "account_id",
       "account"
@@ -4179,11 +3959,6 @@
       "disp",
       "client_id",
       "client"
-     ],
-     [
-      "loan",
-      "duration",
-      "district"
      ],
      [
       "order",
@@ -4292,11 +4067,6 @@
       "client"
      ],
      [
-      "loan",
-      "duration",
-      "district"
-     ],
-     [
       "order",
       "account_id",
       "account"
@@ -4332,11 +4102,6 @@
       "disp",
       "client_id",
       "client"
-     ],
-     [
-      "loan",
-      "duration",
-      "district"
      ],
      [
       "order",
@@ -4445,11 +4210,6 @@
       "client"
      ],
      [
-      "loan",
-      "duration",
-      "district"
-     ],
-     [
       "order",
       "account_id",
       "account"
@@ -4485,11 +4245,6 @@
       "disp",
       "client_id",
       "client"
-     ],
-     [
-      "loan",
-      "duration",
-      "district"
      ],
      [
       "order",
@@ -4610,7 +4365,7 @@
      [
       "loan",
       "duration",
-      "district"
+      "trans"
      ],
      [
       "order",
@@ -4657,7 +4412,7 @@
      [
       "loan",
       "duration",
-      "district"
+      "trans"
      ],
      [
       "order",
@@ -4695,11 +4450,6 @@
       "disp",
       "client_id",
       "client"
-     ],
-     [
-      "loan",
-      "duration",
-      "district"
      ],
      [
       "order",
@@ -4782,7 +4532,7 @@
      ]
     ]
    },
-   "secs": 39
+   "secs": 36
   },
   "formula_1": {
    "truth": [
@@ -4893,11 +4643,6 @@
       "constructorstandings",
       "constructorid",
       "constructors"
-     ],
-     [
-      "drivers",
-      "number",
-      "status"
      ],
      [
       "driverstandings",
@@ -5123,11 +4868,6 @@
       "constructors"
      ],
      [
-      "drivers",
-      "number",
-      "status"
-     ],
-     [
       "driverstandings",
       "driverid",
       "drivers"
@@ -5349,11 +5089,6 @@
       "constructorstandings",
       "constructorid",
       "constructors"
-     ],
-     [
-      "drivers",
-      "number",
-      "status"
      ],
      [
       "driverstandings",
@@ -5571,7 +5306,7 @@
      [
       "circuits",
       "circuitid",
-      "drivers"
+      "constructorresults"
      ],
      [
       "constructorresults",
@@ -5581,7 +5316,7 @@
      [
       "constructors",
       "constructorid",
-      "drivers"
+      "constructorresults"
      ],
      [
       "constructorstandings",
@@ -5591,7 +5326,7 @@
      [
       "constructorstandings",
       "position",
-      "status"
+      "constructors"
      ],
      [
       "constructorstandings",
@@ -5606,7 +5341,7 @@
      [
       "drivers",
       "number",
-      "status"
+      "constructors"
      ],
      [
       "driverstandings",
@@ -5616,7 +5351,7 @@
      [
       "driverstandings",
       "position",
-      "drivers"
+      "constructorstandings"
      ],
      [
       "driverstandings",
@@ -5631,12 +5366,12 @@
      [
       "laptimes",
       "lap",
-      "drivers"
+      "driverstandings"
      ],
      [
       "laptimes",
       "position",
-      "status"
+      "constructors"
      ],
      [
       "laptimes",
@@ -5651,12 +5386,12 @@
      [
       "pitstops",
       "lap",
-      "drivers"
+      "driverstandings"
      ],
      [
       "pitstops",
       "raceid",
-      "qualifying"
+      "races"
      ],
      [
       "pitstops",
@@ -5676,7 +5411,7 @@
      [
       "qualifying",
       "position",
-      "status"
+      "constructors"
      ],
      [
       "qualifying",
@@ -5716,17 +5451,17 @@
      [
       "results",
       "fastestlap",
-      "drivers"
+      "constructorresults"
      ],
      [
       "results",
       "position",
-      "status"
+      "constructors"
      ],
      [
       "results",
       "positionorder",
-      "status"
+      "constructorresults"
      ],
      [
       "results",
@@ -5741,12 +5476,12 @@
      [
       "seasons",
       "year",
-      "qualifying"
+      "results"
      ],
      [
       "status",
       "statusid",
-      "drivers"
+      "driverstandings"
      ]
     ],
     "+1to1+md1+mr1+t0@2.0": [
@@ -5763,7 +5498,7 @@
      [
       "drivers",
       "number",
-      "status"
+      "constructors"
      ],
      [
       "driverstandings",
@@ -5774,11 +5509,6 @@
       "laptimes",
       "driverid",
       "drivers"
-     ],
-     [
-      "laptimes",
-      "position",
-      "status"
      ],
      [
       "laptimes",
@@ -5799,11 +5529,6 @@
       "qualifying",
       "driverid",
       "drivers"
-     ],
-     [
-      "qualifying",
-      "position",
-      "status"
      ],
      [
       "qualifying",
@@ -5829,16 +5554,6 @@
       "results",
       "driverid",
       "drivers"
-     ],
-     [
-      "results",
-      "position",
-      "status"
-     ],
-     [
-      "results",
-      "positionorder",
-      "status"
      ],
      [
       "results",
@@ -5998,7 +5713,7 @@
      ]
     ]
    },
-   "secs": 18
+   "secs": 17
   },
   "student_club": {
    "truth": [
@@ -6549,7 +6264,7 @@
      [
       "superhero",
       "alignment_id",
-      "gender"
+      "alignment"
      ],
      [
       "superhero",
@@ -6606,7 +6321,7 @@
      [
       "superhero",
       "alignment_id",
-      "gender"
+      "alignment"
      ],
      [
       "superhero",
@@ -6659,11 +6374,6 @@
       "hero_power",
       "power_id",
       "superpower"
-     ],
-     [
-      "superhero",
-      "alignment_id",
-      "gender"
      ],
      [
       "superhero",
@@ -6762,7 +6472,7 @@
      [
       "superhero",
       "alignment_id",
-      "gender"
+      "alignment"
      ],
      [
       "superhero",
@@ -6819,7 +6529,7 @@
      [
       "superhero",
       "alignment_id",
-      "gender"
+      "alignment"
      ],
      [
       "superhero",
@@ -6872,11 +6582,6 @@
       "hero_power",
       "power_id",
       "superpower"
-     ],
-     [
-      "superhero",
-      "alignment_id",
-      "gender"
      ],
      [
       "superhero",
@@ -6975,7 +6680,7 @@
      [
       "superhero",
       "alignment_id",
-      "gender"
+      "alignment"
      ],
      [
       "superhero",
@@ -7032,7 +6737,7 @@
      [
       "superhero",
       "alignment_id",
-      "gender"
+      "alignment"
      ],
      [
       "superhero",
@@ -7085,11 +6790,6 @@
       "hero_power",
       "power_id",
       "superpower"
-     ],
-     [
-      "superhero",
-      "alignment_id",
-      "gender"
      ],
      [
       "superhero",
@@ -7218,7 +6918,7 @@
      [
       "superhero",
       "alignment_id",
-      "gender"
+      "alignment"
      ],
      [
       "superhero",
@@ -7300,7 +7000,7 @@
      [
       "superhero",
       "alignment_id",
-      "gender"
+      "alignment"
      ],
      [
       "superhero",
@@ -7357,7 +7057,7 @@
      [
       "superhero",
       "alignment_id",
-      "gender"
+      "alignment"
      ],
      [
       "superhero",
@@ -7410,11 +7110,6 @@
       "hero_power",
       "power_id",
       "superpower"
-     ],
-     [
-      "superhero",
-      "alignment_id",
-      "gender"
      ],
      [
       "superhero",

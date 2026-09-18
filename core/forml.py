@@ -320,6 +320,64 @@ class Verbalizer:
                 if modality else ""
         return MODAL[(modality, NEGATIVE)] + (body % {"a": a, "r": verb}) + "."
 
+    def _role_clause(self, role_id: str) -> Optional[tuple]:
+        """(the player's name, the reading read from this role) for one role of a set
+        constraint -- the pieces every set-comparison sentence is assembled from."""
+        fact = self.ix.concepts.get(self.ix.role_owner.get(role_id, ""))
+        if fact is None:
+            return None
+        rd = self.reading_from(fact, role_id)
+        if rd is None:
+            return None
+        seq = rd.get("roleSequence", [])
+        if role_id not in seq:
+            return None
+        i = seq.index(role_id)
+        # the constrained role is the one being spoken about; "that" back-references the
+        # subject the sentence opened with, exactly as §3.1's mandatory pattern does
+        other = next((j for j in range(len(seq)) if j != i), i)
+        subject = self.player_name(seq[other]) if other != i else self.player_name(seq[i])
+        return subject, self._render(fact, rd, {other: "that"})
+
+    def set_comparison(self, kind: str, roles: List[str], modality=ALETHIC) -> str:
+        """§4. Exclusion and equality over two roles of the same object type.
+
+        "For each Patient, Patient has KCT if and only if Patient has RVVT" -- the two halves
+        of one measurement, which no schema states and the population does. Exclusion is the
+        mirror: at most one of the two holds.
+        """
+        clauses = [self._role_clause(r) for r in roles]
+        if len(clauses) != 2 or any(c is None for c in clauses):
+            return ""
+        subject = clauses[0][0]
+        if any(c[0] != subject for c in clauses):
+            return ""                      # not two roles of one object type: nothing to say
+        a, b = (c[1] for c in clauses)
+        if kind == "equality":
+            body = "%s if and only if %s" % (a, b)
+        elif kind == "exclusion":
+            body = "at most one of these holds: %s; %s" % (a, b)
+        else:
+            return ""
+        head = MODAL[(modality, POSITIVE)] if modality == DEONTIC else ""
+        return self._sentence(head, "for each %s, %s" % (subject, body))
+
+    def value_comparison(self, roles: List[str], operator: str, modality=ALETHIC) -> str:
+        """A value of one role never greater than a value of another: `start <= end`, which
+        a schema states nowhere and a population shows plainly."""
+        words = {"<": "less than", "<=": "at most", "=": "equal to",
+                 "<>": "different from", ">=": "at least", ">": "greater than"}
+        clauses = [self._role_clause(r) for r in roles]
+        if len(clauses) != 2 or any(c is None for c in clauses) or operator not in words:
+            return ""
+        subject = clauses[0][0]
+        if clauses[1][0] != subject:
+            return ""
+        names = [self.player_name(r) for r in roles]
+        head = MODAL[(modality, POSITIVE)] if modality == DEONTIC else ""
+        return self._sentence(head, "for each %s, its %s is %s its %s"
+                              % (subject, names[0], words[operator], names[1]))
+
     def derivation(self, rule: dict) -> str:
         """Section 6.11's own spelling: the reading with its roles named, IFF the rule.
 
@@ -425,6 +483,10 @@ def verbalize_model(model: dict, index=None, skip_kinds=()) -> List[str]:
         if fact is None:
             continue
         kind = k.get("kind")
+        # ORM 2 section 1.7. A constraint recovered from a population is deontic -- it says
+        # what today's rows do, not what the schema forbids -- and reads "it is obligatory
+        # that" rather than as a flat law (finding 120).
+        modality = DEONTIC if k.get("modality") == "deontic" else ALETHIC
         if kind in skip_kinds:
             # `skip_kinds={"uniqueness"}` is the ablation finding 72 asks for: 82% of these
             # sentences are "each X has at most one Y", and the question is whether that is
@@ -442,7 +504,11 @@ def verbalize_model(model: dict, index=None, skip_kinds=()) -> List[str]:
             # kind yet, which is why it went unseen.
             s = v.frequency(fact, roles, k.get("minFrequency"), k.get("maxFrequency"))
         elif kind == "ring":
-            s = v.ring(fact, k.get("ringKind", ""))
+            s = v.ring(fact, k.get("ringKind", ""), modality=modality)
+        elif kind in ("equality", "exclusion"):
+            s = v.set_comparison(kind, roles, modality=modality)
+        elif kind == "valueComparison":
+            s = v.value_comparison(roles, k.get("comparisonOperator", ""), modality=modality)
         else:
             s = ""
         if s:

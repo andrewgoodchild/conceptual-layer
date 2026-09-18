@@ -79,6 +79,7 @@ class Finding:
     target_table: Optional[str] = None
     target_columns: Optional[List[str]] = None
     score: float = 0.0              # how much the signals of _rank agree, 0..6
+    name_score: float = 0.0         # how far the column's NAME points at this target, 0..1
     signals: List[str] = field(default_factory=list)
     preferred: bool = False         # the best-scoring target for this column
     values: Optional[List[str]] = None   # value-domain: the values the population holds;
@@ -1018,6 +1019,17 @@ def _inclusions(conn, tables, out: Analysis, include_declared: bool = False,
                 parent = _distinct(conn, target, key[0])
                 spread = _spread(conn, t.name, col.name, target.name, key[0], vcache)
                 score, signals = _rank(t, col, target, key[0], found, parent, spread, weights)
+                # The name evidence, kept whatever the weights: under `ignore_names` it is
+                # scored at zero, because finding 84 measured a name *rule* at 3% recall on
+                # schemas that do not name their references after their targets. But as a
+                # tie-break among containments the data has already proven, it is worth
+                # +134 references on the 18 LiveSQLBench schemas -- 74% recall to 86%, at
+                # better precision, with no extra candidates (finding 120). Names are
+                # decisive for choosing between targets and useless for finding them.
+                name_score = max(_similar(col.name, target.name),
+                                 _similar(col.name, _stem(target.name)),
+                                 1.0 if _stem(target.name) in col.name.casefold() else 0.0,
+                                 _similar(col.name, key[0]))
                 # A column that identifies its OWN table is a weaker signal, because two
                 # independent surrogate sequences nest whenever one is shorter: `Album.AlbumId`
                 # is "contained in" `Invoice.InvoiceId` for no reason but that there are fewer
@@ -1030,7 +1042,7 @@ def _inclusions(conn, tables, out: Analysis, include_declared: bool = False,
                     "inclusion-1to1" if own_key else "inclusion",
                     t.name, [col.name], n, found,
                     target_table=target.name, target_columns=list(key),
-                    score=score, signals=signals))
+                    score=score, name_score=name_score, signals=signals))
 
     # Motl & Kordík gain as much from resolving the assignment globally as from any single
     # feature, and the reason is visible in the raw output: one column is "contained in" eight
@@ -1042,7 +1054,12 @@ def _inclusions(conn, tables, out: Analysis, include_declared: bool = False,
             continue
         ranked.setdefault((f.table.casefold(), f.columns[0].casefold()), []).append(f)
     for group in ranked.values():
-        for f in sorted(group, key=lambda f: -f.score)[:TOPK]:
+        # A column references one table, and which one is settled by the name where the name
+        # says anything: the highest name evidence first, the score breaking its ties. This
+        # is the assignment step Motl & Kordik gain as much from as from any single feature,
+        # and finding 120 measured it: the containment search already finds the right target
+        # for 96% of references, and the score alone puts it first for 74%.
+        for f in sorted(group, key=lambda f: (-f.name_score, -f.score))[:TOPK]:
             f.preferred = f.score >= threshold
 
 
@@ -1655,6 +1672,80 @@ def apply_column_types(analysis: Analysis, model: dict, report) -> None:
                       % ", ".join(sorted(applied)[:12]),
                       "Check them. A column with no declared type is a defect in the source "
                       "schema, and the right repair is there, not here.")
+
+
+# Finding-kind -> CCM constraint kind, for the constraints a population supports. The CCM has
+# admitted all of these since it was written; nothing has ever produced one (finding 119),
+# while the miners below have been finding them and reporting them as prose.
+PROMOTABLE = {"exclusion": "exclusion", "equality": "equality",
+              "comparison": "valueComparison", "ring": "ring"}
+
+
+def apply_constraints(analysis: Analysis, model: dict, report) -> None:
+    """Promote the constraints the data supports from prose into the model.
+
+    `_exclusions`, `_equalities`, `_comparisons` and `_rings` each find an ORM constraint the
+    schema states nowhere, and each ended at `report.refine` -- a sentence for a human, which
+    no consumer reads. This puts them in `model["constraints"]`, where FORML verbalises them,
+    `core/abstract.py`'s rules 7-11 can finally weigh them, and a reader of the model sees
+    what the data actually obeys.
+
+    Every one is marked **deontic** (ORM 2 section 1.7). That is not a formality. A declared
+    constraint is a law the data cannot break and a compiler may reason from; one recovered
+    from a population says only what today's rows do, and the next insert may break it.
+    Marking them keeps the distinction a consumer needs in order to report them without
+    optimising on them.
+    """
+    if not model.get("mapping"):
+        return
+    columns = {c["id"]: c for c in model["mapping"]["columns"]}
+    tables = {t["id"]: t["name"] for t in model["mapping"]["tables"]}
+    # (table name, column name) -> the role whose mapping is exactly that column
+    role_of: Dict[Tuple[str, str], str] = {}
+    for rm in model["mapping"]["roleMap"]:
+        cols = rm.get("columns") or []
+        if len(cols) != 1 or cols[0] not in columns:
+            continue
+        c = columns[cols[0]]
+        role_of.setdefault((tables.get(c["table"], ""), c["name"]), rm["role"])
+    owner = {r["id"]: c for c in model.get("concepts", []) for r in c.get("roles", [])}
+
+    made: List[str] = []
+    for f in analysis.findings:
+        kind = PROMOTABLE.get(f.kind)
+        if kind is None or not f.significant:
+            continue
+        roles = [role_of.get((f.table, col)) for col in f.columns]
+        if not roles or any(r is None for r in roles):
+            continue
+        c = {"id": "pc.%s.%s.%s" % (kind, f.table, "-".join(f.columns)),
+             "kind": kind, "modality": "deontic"}
+        if kind == "ring":
+            # the ring is a property of the fact type the column reaches, not of the column:
+            # its role sequence is that fact type's own roles
+            fact = owner.get(roles[0])
+            if fact is None or len(fact.get("roles", [])) != 2 or not f.values:
+                continue
+            c["roleSequences"] = [[r["id"] for r in fact["roles"]]]
+            c["ringKind"] = f.values[0]
+        else:
+            c["roleSequences"] = [roles]
+            if kind == "valueComparison":
+                c["comparisonOperator"] = "<="     # _comparisons records (lesser, greater)
+        if any(x["id"] == c["id"] for x in model.setdefault("constraints", [])):
+            continue
+        model["constraints"].append(c)
+        made.append("%s on %s.%s" % (kind, f.table, ", ".join(f.columns)))
+    if made:
+        report.refine("rule 6e", "population", "%d constraints applied" % len(made),
+                      "The data supports these, and the model now states them: %s. Each is "
+                      "marked deontic, because a population says what today's rows do and "
+                      "not what the schema forbids -- a consumer may report one but must "
+                      "not reason from it the way it reasons from a declared key."
+                      % summarise(made, 8),
+                      "Check each against the domain. A deontic constraint that is really "
+                      "alethic should be declared in the database, where it will be "
+                      "enforced; one that is neither should be deleted.")
 
 
 def apply_domains(analysis: Analysis, model: dict, report) -> None:

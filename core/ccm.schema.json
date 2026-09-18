@@ -410,6 +410,14 @@
     },
     "violation": {
      "type": "string"
+    },
+    "modality": {
+     "enum": [
+      "alethic",
+      "deontic"
+     ],
+     "default": "alethic",
+     "description": "ORM 2 section 1.7. Alethic is a law the data cannot break and a consumer may reason from; deontic is a rule it should keep, which a consumer may report but must not optimise on. A constraint recovered from a population is deontic: it says what today's rows do, not what the schema forbids."
     }
    }
   },
