@@ -37,45 +37,6 @@ import reference as ref_mod        # noqa: E402
 
 import re
 
-# Known departures from P, named so that only a NEW disagreement is reported as one.
-KNOWN = [
-    (re.compile(r"\bDISTINCT\b"),
-     "DISTINCT is lifted to the whole projection (lower.py sets block['distinct']); "
-     "P's Ds applies where it is written, and at the head it removes nothing"),
-]
-
-
-def known_reason(text, block=None):
-    if block is not None and locality_applied(block):
-        return "aggregate locality (section 14b): a repeated value counted once"
-    for pat, why in KNOWN:
-        if pat.search(text):
-            return why
-    return None
-
-def locality_applied(block) -> bool:
-    """Did the compiler apply aggregate locality (conquer-2026 section 14b) to this query?
-
-    It marks the calculation itself: `dedupe` names what determines a repeated value, and
-    `constant_in_group` says the group keys pin it. Either means the compiler counted a value
-    once where P counts it per row -- a stated departure, detected from the block rather than
-    guessed from the query text.
-    """
-    if not isinstance(block, dict):
-        return False
-    for calc in block.get("calculations", []) or []:
-        agg = calc.get("aggregation") or {}
-        if agg.get("dedupe") or agg.get("constant_in_group"):
-            return True
-        if locality_applied(calc.get("_block")):
-            return True
-    for key in ("operands", "blocks"):
-        for sub in block.get(key, []) or []:
-            if locality_applied(sub):
-                return True
-    return False
-
-
 
 def _cell(v):
     if isinstance(v, bool):
@@ -163,10 +124,9 @@ def main(argv=None):
             continue
         if got == want:
             tally["agree"] += 1
-        elif known_reason(text, block) or r.tied_cut:
-            tally["known departure from P"] += 1
-            why = known_reason(text, block) or "an ordered cut on a tie has no defined answer (finding 83)"
-            reasons["KNOWN: " + why[:70]] += 1
+        elif r.tied_cut:
+            tally["tie at an ordered cut"] += 1
+            reasons["TIE: %s/%s -- no defined answer (finding 83)" % (db, qid)] += 1
         else:
             tally["DIFFER"] += 1
             diffs.append((db, qid, text, got, want))

@@ -2496,3 +2496,48 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
      Suite 1,787. `core/conquer-2026.md` §14 states the two departures; item 36 records the
      evaluator.
+
+108. **Section 14b, computed independently: the reference now derives aggregate locality from
+     the model's uniqueness constraints, and every label-based "known departure" is gone.**
+
+     The harness had classified a disagreement as *known* when the compiler's lowered block
+     carried a `dedupe` or `constant_in_group` flag -- the compiler's own account of having
+     applied section 14b. That is a masking mechanism: if the same query also differed for an
+     unrelated reason, the flag would explain the whole difference away. A label list was worse
+     (things someone noticed once), and one of its entries had already hidden a real bug for a
+     day (finding 107's bracket that joined where it should restrict).
+
+     The fix is not a better label. It is for the reference to **compute 14b itself**, from the
+     model and nothing else: a fact type whose from-role a uniqueness constraint spans on its
+     own has at most one to-value per from-instance, so a value bound through that step is
+     *determined* by the instance it came from. Every stepped row now carries that provenance,
+     and a `SUM` or `AVERAGE` deduplicates on it before reducing. `COUNT` is exempt, as 14b says;
+     `MIN` and `MAX` are unchanged by repetition. Nothing in `reference.py` reads the compiler's
+     block, so a disagreement between the two can no longer be explained by the compiler's own
+     description of what it did.
+
+     | | covered | unknown differences | known, of any kind |
+     |---|---|---|---|
+     | fixture, 79 queries | **55** (was 51) | **0** | **0** (was 4) |
+     | BIRD `conquer`, 99 recorded | 54 | **0** | 1 -- a tie at an ordered cut, flagged by the reference |
+     | BIRD `conquer_sem`, 99 recorded | 56 | **0** | 1 -- the same |
+
+     The four fixture cases that had been "known locality" are now simply *agree*: the
+     reference reached 3,600,000 and 2,400,000 from the uniqueness constraints, with no
+     knowledge that the compiler had. That is the test asked for -- not that the flag is set
+     where it should be, but that the two implementations arrive at the same number by
+     different routes, and fail loudly when they do not.
+
+     **What it caught on the way in.** The provenance keys were ordinary row keys, so a bracket
+     whose inner path carried them looked like it *bound a name* and joined where section 6.7
+     says it restricts: `financial/92` counted one per client, 2,009, where the districts number
+     69. Three corpus queries flipped from agree to differ the moment the label was removed --
+     which is the mechanism working: a masked difference became a visible one, and it was mine.
+     Provenance is bookkeeping and is excluded from what counts as a binding.
+
+     What remains classified rather than computed is one thing, and it is the reference's own
+     flag rather than the compiler's: an ordered cut that falls on rows tying on the sort key
+     (`toxicology/212`: `ca`, `k`, `pb` all at count 1). No engine and no semantics promises
+     which survives, so that is not a disagreement about meaning.
+
+     Suite 1,787.

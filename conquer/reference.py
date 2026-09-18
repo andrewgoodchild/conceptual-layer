@@ -13,13 +13,16 @@ This is the check. It takes the same parsed AST the compiler takes, builds the r
 says it denotes directly from the data, and hands back rows. `tests/test_reference.py` runs
 the compiler's SQL and this side by side; where they differ, one of them is wrong.
 
-**Scope: the 1992 core, plus the 2026 constructs that have a stated semantics** --
+**Scope: the 1992 core, plus the 2026 constructs that have a stated semantics** -- and both
+departures in conquer-2026 section 14, computed here independently of the compiler: 14a from
+where `DISTINCT` is written, 14b from the model's uniqueness constraints. Nothing in this file
+reads the compiler's lowered block, so a disagreement between the two is never explained away
+by the compiler's own account of what it did. --
 `GROUPED BY` (binding-sql92 section 4), `WITHIN`, `THE RANK OF`, `THE PREVIOUS`,
 `OPTIONALLY`, `THE FIRST n PER`, and a value read from inside a document (rule 12). Where
 this project departs from P on purpose -- `DISTINCT` on the projection, conquer-2026 section
 14a -- `semantics="2026"` evaluates the stated 2026 rule and `semantics="1992"` evaluates P
-as published. Aggregate locality (14b) is not implemented here and remains a known departure.
-Everything else raises `Unsupported`, so the harness counts coverage honestly. It is written for clarity over speed and reads whole tables into
+as published. Everything else raises `Unsupported`, so the harness counts coverage honestly. It is written for clarity over speed and reads whole tables into
 memory; that is fine for the fixtures and the BIRD corpus, and would not be for LiveSQLBench.
 """
 
@@ -59,6 +62,16 @@ class Reference:
         self._pop: Dict[Tuple[str, str, str], List[Tuple[object, object]]] = {}
         self._instances: Dict[str, List[object]] = {}
         self._derived: Dict[str, List[tuple]] = {}
+        # Section 14b needs one fact from the model: a role a uniqueness constraint spans on its
+        # own. Each instance playing that role plays it in at most one fact, so the fact's
+        # other role is *determined* by it -- one budget per department -- and a value bound
+        # through such a step carries the determining instance as its provenance.
+        self.unique_roles = set()
+        for c in model.get("constraints", []):
+            if c.get("kind") == "uniqueness":
+                for seq in c.get("roleSequences", []):
+                    if len(seq) == 1:
+                        self.unique_roles.add(seq[0])
         self.rules = {r["target"]["ref"]: r for r in model.get("derivationRules", [])
                       if isinstance(r.get("target"), dict)}
 
@@ -250,6 +263,7 @@ class Reference:
             want = self.constant(part.target.denotation)
         out = []
         var = part.target.var if isinstance(part.target, cq.TypeSpec) else None
+        determined = r_from in self.unique_roles     # one to-value per from-instance
         for r in rows:
             matched = False
             for nxt in by_from.get(r["tl"], ()) if r["tl"] is not None else ():
@@ -257,8 +271,12 @@ class Reference:
                     continue
                 r2 = dict(r)
                 r2["tl"] = nxt
+                # 14b: what determines this value, if anything does. The from-instance when
+                # the from-role is unique; otherwise nothing, and the value is its own row's.
+                r2["_det:tl"] = r["tl"] if determined else None
                 if var:
                     r2[var] = nxt
+                    r2["_det:" + var] = r2["_det:tl"]
                 out.append(r2)
                 matched = True
             if not matched and part.optional:
@@ -333,7 +351,8 @@ class Reference:
         for r in rows:
             fronts.setdefault(r["tl"], {"hd": r["tl"], "tl": r["tl"]})
         sub, _ = self.eval_any(parts[0], (list(fronts.values()), concept))
-        bound = [k for k in (sub[0].keys() if sub else ()) if k not in ("hd", "tl")]
+        bound = [k for k in (sub[0].keys() if sub else ())
+                 if k not in ("hd", "tl") and not k.startswith("_det:")]
         if bound:
             by_hd: Dict[object, List[Row]] = {}
             for s in sub:
@@ -405,7 +424,8 @@ class Reference:
         # the right operand's implicit head is the head the left started from
         right, _ = self.eval_any(node.right, (fronts, head_concept))
         if node.op == "and":
-            bound = [k for k in (right[0].keys() if right else ()) if k not in ("hd", "tl")]
+            bound = [k for k in (right[0].keys() if right else ())
+                     if k not in ("hd", "tl") and not k.startswith("_det:")]
             if isinstance(node.right, cq.SubExpr) and not bound:
                 # Section 6.7: a bracketed operand is a *restriction* of the head. It keeps the
                 # left rows whose head it admits and multiplies nothing -- the compiler emits
@@ -420,7 +440,9 @@ class Reference:
             for l in left:
                 for r in by_hd.get(l["hd"], ()):
                     merged = dict(l)
-                    merged.update({k: v for k, v in r.items() if k not in ("hd", "tl")})
+                    merged.update({k: v for k, v in r.items()
+                                   if k not in ("hd", "tl") and (not k.startswith("_det:")
+                                                                 or k not in merged)})
                     out.append(merged)
             return out, concept
         if node.op == "butnot":
@@ -441,18 +463,18 @@ class Reference:
                 keys.append(_key(self.scalar(k, row)))
         return tuple(keys)
 
-    def _agg_values(self, agg: cq.Aggregate, row: Row, head_concept: str) -> List[object]:
-        """The values one row of the block contributes to an in-block aggregate.
+    def _agg_pairs(self, agg: cq.Aggregate, row: Row, head_concept: str) -> List[tuple]:
+        """The (determinant, value) pairs one row of the block contributes to an aggregate.
 
         A bound name contributes that row's value. A path (item 17) continues from the row's
         head -- `THE SUM OF s IN Employee has EmployeeSalary s` sums *those* employees' salaries
         -- and may contribute several values, or none.
         """
         if isinstance(agg.path, cq.VarRef):
-            return [row.get(agg.path.name)]
+            return [(row.get("_det:" + agg.path.name), row.get(agg.path.name))]
         if isinstance(agg.path, cq.TypeSpec) and agg.path.var is None and not agg.over:
             # `THE COUNT OF Employee GROUPED BY d`: counting the type counts instances reached
-            return [row.get("hd")]
+            return [(None, row.get("hd"))]
         cache = self.__dict__.setdefault("_path_cache", {})
         k = id(agg)
         if k not in cache:
@@ -464,8 +486,8 @@ class Reference:
             cache[k] = by_hd
         sub = cache[k].get(_key(row["hd"]), [])
         if agg.over:
-            return [r.get(agg.over) for r in sub]
-        return [r["tl"] for r in sub]
+            return [(r.get("_det:" + agg.over), r.get(agg.over)) for r in sub]
+        return [(r.get("_det:tl"), r["tl"]) for r in sub]
 
     def in_block(self, rows: List[Row], agg: cq.Aggregate, name: str,
                  head_concept: str) -> List[Row]:
@@ -486,7 +508,7 @@ class Reference:
         out = [dict(r) for r in rows]
         for members in groups.values():
             if agg.func == "rank":
-                vals = [_sortkey(self._agg_values(agg, rows[i], head_concept)[0]) for i in members]
+                vals = [_sortkey(self._agg_pairs(agg, rows[i], head_concept)[0][1]) for i in members]
                 for i, v in zip(members, vals):
                     out[i][name] = 1 + sum(1 for w in vals if w > v)      # SQL RANK: gaps on ties
             elif agg.func == "lag":
@@ -496,11 +518,11 @@ class Reference:
                 prev = None
                 for i in ordered:
                     out[i][name] = prev
-                    prev = self._agg_values(agg, rows[i], head_concept)[0]
+                    prev = self._agg_pairs(agg, rows[i], head_concept)[0][1]
             else:
                 figure = self._reduce(agg.func, agg.distinct,
-                                      [v for i in members
-                                       for v in self._agg_values(agg, rows[i], head_concept)])
+                                      [pr for i in members
+                                       for pr in self._agg_pairs(agg, rows[i], head_concept)])
                 for i in members:
                     out[i][name] = figure
         return out
@@ -527,12 +549,28 @@ class Reference:
                     g[k] = members[0].get(k)
             for p in pending:
                 g[p["name"]] = self._reduce(p["agg"].func, p["agg"].distinct,
-                                            [v for m in members
-                                             for v in self._agg_values(p["agg"], m, p["head"])])
+                                            [pr for m in members
+                                             for pr in self._agg_pairs(p["agg"], m, p["head"])])
             out.append(g)
         return out
 
-    def _reduce(self, func: str, distinct: bool, vals):
+    def _reduce(self, func: str, distinct: bool, pairs):
+        """Reduce (determinant, value) pairs. Section 14b: a value aggregate counts each
+        determined value once -- the pairs are deduplicated on their determinant before the
+        bag is summed. COUNT is exempt, and MIN and MAX are unchanged by repetition anyway."""
+        if self.semantics == "2026" and func in ("sum", "avg"):
+            seen, kept = set(), []
+            for det, v in pairs:
+                if det is None:
+                    kept.append(v)
+                    continue
+                k = _key(det)
+                if k not in seen:
+                    seen.add(k)
+                    kept.append(v)
+            vals = kept
+        else:
+            vals = [v for _, v in pairs]
         vals = [v for v in vals if v is not None]
         if distinct:
             vals = list({_key(v): v for v in vals}.values())
@@ -680,8 +718,9 @@ class Reference:
         if agg.group_by or agg.windowed or agg.ordering or agg.limit:
             raise Unsupported("GROUPED BY / WITHIN / an ordered bag")
         rows, _ = self.eval_any(agg.path, None)
-        vals = [r[agg.over] if agg.over else r["tl"] for r in rows]
-        return self._reduce(agg.func, agg.distinct, vals)
+        pairs = [(r.get("_det:" + agg.over), r.get(agg.over)) if agg.over
+                 else (r.get("_det:tl"), r["tl"]) for r in rows]
+        return self._reduce(agg.func, agg.distinct, pairs)
 
 
 def _has_distinct(node) -> bool:

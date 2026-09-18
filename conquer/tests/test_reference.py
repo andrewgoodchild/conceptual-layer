@@ -61,51 +61,12 @@ EXTRA = [
 ]
 
 
-# Where the compiler departs from P on purpose. A match here is reported as `known`, not as
-# a failure; anything else that differs fails, which is what makes this a regression test.
-# Each entry is what the 2026 spec has to say out loud, because P alone does not say it.
-KNOWN = [
-    ("a summed value is counted once", "aggregate locality: a value the path repeats is "
-     "deduplicated on what determines it (finding 79); P sums the bag as it stands"),
-    ("and an averaged one", "aggregate locality (finding 79)"),
-    ("a grouped sum whose keys pin the value", "aggregate locality, grouped: the keys pin the "
-     "value so the compiler counts it once (finding 82); P sums it per row"),
-    ("and the refusal's own suggestion works", "aggregate locality, grouped (finding 82)"),
-    ("a bracket that binds a name joins, but a pinned value survives",
-     "aggregate locality, grouped (finding 82)"),
-]
-
-
-def known_reason(label, query, block=None):
-    if block is not None and locality_applied(block):
-        return "aggregate locality (section 14b): the compiler counted a repeated value once"
-    for pat, why in KNOWN:
-        if pat in label:
-            return why
-    return None
-
-def locality_applied(block) -> bool:
-    """Did the compiler apply aggregate locality (conquer-2026 section 14b) to this query?
-
-    It marks the calculation itself: `dedupe` names what determines a repeated value, and
-    `constant_in_group` says the group keys pin it. Either means the compiler counted a value
-    once where P counts it per row -- a stated departure, detected from the block rather than
-    guessed from the query text.
-    """
-    if not isinstance(block, dict):
-        return False
-    for calc in block.get("calculations", []) or []:
-        agg = calc.get("aggregation") or {}
-        if agg.get("dedupe") or agg.get("constant_in_group"):
-            return True
-        if locality_applied(calc.get("_block")):
-            return True
-    for key in ("operands", "blocks"):
-        for sub in block.get(key, []) or []:
-            if locality_applied(sub):
-                return True
-    return False
-
+# There is no list of known departures here any more. Both of conquer-2026 section 14's
+# departures are computed by the reference itself, so a query where the compiler applied one
+# simply agrees. The one thing still reported as known is mechanical and comes from the
+# reference: an ordered cut that fell on rows tying on the sort key, where no engine promises
+# which survives. A label list was a list of things someone noticed once, and it hid a real
+# bug for a day (finding 108).
 
 
 def _cell(v):
@@ -189,10 +150,9 @@ def main(argv=None):
         if got == want:
             agree += 1
             print("ok    %-50s %d row(s)" % (label[:50], len(got)))
-        elif known_reason(label, q, block) or r.tied_cut:
+        elif r.tied_cut:
             known += 1
-            why = known_reason(label, q, block) or "an ordered cut on a tie has no defined answer"
-            print("known %-50s %s" % (label[:50], why[:60]))
+            print("known %-50s an ordered cut on a tie has no defined answer" % label[:50])
         else:
             differ += 1
             print("DIFF  %s\n        %s\n        compiler  %s\n        reference %s"
