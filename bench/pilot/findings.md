@@ -2971,3 +2971,73 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      run it again. `reverse/population.py` gains one knob, `TOLERANCE`, defaulting to the
      exact test the rules have always used.
 
+119. **How much of ORM we actually use, measured: the flagship is dormant and the semantic
+     arm ran blindfolded.**
+
+     Two surveys, prompted by the question of whether the conceptual model earns its keep.
+
+     *What the model carries.* The CCM admits eight constraint kinds: uniqueness, mandatory,
+     frequency, ring, subset, equality, exclusion, valueComparison. Across the 118 `.ccm.json`
+     models in the repository there are **29,508 uniqueness constraints and zero of the other
+     seven**. We admit eight kinds and populate one. Meanwhile `reverse/population.py` has
+     seven miners -- `_exclusions`, `_equalities`, `_rings`, `_comparisons`, `_dependencies`,
+     `_computed`, `_aggregates` -- that find those very constructs in real data, and every one
+     of them terminates as prose in a report rather than a constraint in the model.
+     `core/abstract.py` implements Bird's abstraction rules 7-11 against subset, equality and
+     exclusion constraints, and says in its own docstring that they never fire. The gap that
+     matters is not ORM against our metamodel; it is our metamodel against what we populate.
+
+     *What the compiler actually uses.* Measured over the 1,982 recorded corpus queries:
+
+         readings / verbalisation      every query (the only interface writers had)
+         objectified fact types        122 queries
+         reference-scheme expansion    100 queries
+         derived subtypes / fact types  45 (all in the semantic arm's 99)
+         subtype narrowing              11 (10 of them derived)
+         section 14b deduplication       6
+         constant_in_group               0
+         the fan-out refusal             0
+         confluence EACH                 0, so the mandatory constraint has never
+                                         once chosen a join in measured use
+
+     The uniqueness machinery is the project's flagship and the argument for the whole
+     approach. It fires on 6 of 1,982 queries and has never moved a recorded answer; findings
+     79, 111, 112 and 117 each fixed real arithmetic on a fixture and each reported zero
+     answers moved. The fan-out refusal has now measured zero three independent ways (findings
+     44, 58, 113), and both attempts to widen it measured as harmful (78: 20 right answers
+     rejected for 5 wrong; 79: net -1). The mandatory constraint's only consumer is
+     `lower.outer_for`, reached only from `EACH`, which appears in no recorded query at all.
+     The one conceptual feature with a measured score movement is derivation rules, +8, and
+     finding 43's control showed the credit belongs to writing the definitions down rather
+     than to the model or the compiler.
+
+     *And a defect in the apparatus that measured it.* Every base model carries value domains,
+     1 to 42 per database, 150 in all. **Every semantic model carries zero, and not one of the
+     11 `schema-sem.txt` materials has a "Value domains" block.** The semantic models were
+     merged from a base built before `bench/run.sh` gained `--infer-domains` and were never
+     rebuilt; replaying the merge against today's base restores 18, 42 and 23 restrictions to
+     thrombosis_prediction, card_games and california_schools. So `conquer_sem`, the best arm
+     we have and the source of the +8, ran without the one thing that tells an author how a
+     filter must be spelled, and without the +2.0 `link.py` scores when a question's literal
+     matches a known domain. Finding 42 measured value domains at zero effect over 1,086
+     queries and concluded the emitter never reads them; that is true, but it was measuring
+     the arm where they were present and the emitter is not where they would help. They have
+     never been tested where they would: in the semantic arm, in the listing the author reads.
+     The models are outputs and rebuilding them in place would re-attribute recorded answers
+     to materials nobody saw, so this wants a new arm beside `conquer_sem`, not a rebuild.
+
+     *Fixed here.* `core/forml.py` read a constraint's `ringType`, `min` and `max` while
+     `ccm.schema.json` defines `ringKind`, `minFrequency` and `maxFrequency` and forbids any
+     other property, so every schema-valid ring and frequency constraint verbalised to the
+     empty string and was dropped without a word. Three of the eight kinds could not have been
+     verbalised even if something produced them. The verbalisers themselves were right; only
+     the dispatcher was wrong. Two regression cases in `test_forml.py` now go through
+     `verbalize_model` rather than calling the verbaliser directly, which is why the existing
+     cases never caught it.
+
+     Also fixed: `population._inclusions` built its target list from the primary key and the
+     unique constraints without deduplicating, so a table declaring both offered the same
+     target twice and every containment against it was tested and recorded twice. Callers
+     deduplicate, so no published number moves; it doubled the EXCEPT queries, which are the
+     expensive part of the pass.
+

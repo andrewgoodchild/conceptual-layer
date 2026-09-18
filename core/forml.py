@@ -435,9 +435,14 @@ def verbalize_model(model: dict, index=None, skip_kinds=()) -> List[str]:
         elif kind == "mandatory":
             s = v.mandatory(fact, roles[0])
         elif kind == "frequency":
-            s = v.frequency(fact, roles, k.get("min"), k.get("max"))
+            # The field names are the schema's (`ccm.schema.json` forbids any other), and
+            # these read `min`/`max`/`ringType` until now -- names no schema-valid constraint
+            # can carry, so every ring and frequency constraint verbalised to the empty
+            # string and was dropped silently. Nothing in the repository produces either
+            # kind yet, which is why it went unseen.
+            s = v.frequency(fact, roles, k.get("minFrequency"), k.get("maxFrequency"))
         elif kind == "ring":
-            s = v.ring(fact, k.get("ringType", ""))
+            s = v.ring(fact, k.get("ringKind", ""))
         else:
             s = ""
         if s:

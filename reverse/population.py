@@ -979,7 +979,11 @@ def _inclusions(conn, tables, out: Analysis, include_declared: bool = False,
     by_name = {t.name: t for t in tables}
     for t in tables:
         for key in ([t.primary_key] if t.primary_key else []) + list(t.uniques):
-            if key:
+            # A table that declares its primary key as a unique constraint too offers the
+            # same target twice, and every containment against it was tested and recorded
+            # twice -- harmless, since callers deduplicate, but it doubles the EXCEPT
+            # queries, which are the expensive part of this pass.
+            if key and (t.name, tuple(key)) not in {(x.name, tuple(k)) for x, k in targets}:
                 targets.append((t, list(key)))
     # A reference points at *a* key, not at the one chosen to be primary. On a schema that
     # declares nothing, rule 9b picks one identifier per table and every other unique column
@@ -1032,15 +1036,14 @@ def _inclusions(conn, tables, out: Analysis, include_declared: bool = False,
     # feature, and the reason is visible in the raw output: one column is "contained in" eight
     # different keys and references at most one of them. Keep the best-scoring target for each
     # column as the proposal; the rest stay in the analysis but are summarised, not listed.
-    best: Dict[Tuple[str, str], Finding] = {}
+    ranked: Dict[Tuple[str, str], List[Finding]] = {}
     for f in out.findings:
         if not f.kind.startswith("inclusion"):
             continue
-        k = (f.table.casefold(), f.columns[0].casefold())
-        if k not in best or f.score > best[k].score:
-            best[k] = f
-    for f in best.values():
-        f.preferred = f.score >= threshold
+        ranked.setdefault((f.table.casefold(), f.columns[0].casefold()), []).append(f)
+    for group in ranked.values():
+        for f in sorted(group, key=lambda f: -f.score)[:TOPK]:
+            f.preferred = f.score >= threshold
 
 
 # Weights and threshold for _rank. Both were fitted on half of a 90-database Spider sample
@@ -1236,6 +1239,14 @@ def _distinct(conn, table, col) -> int:
     except sqlite3.Error:
         return 0
 
+
+# How many targets a column may be proposed at (bench/ablation/refs.py). One is what a rule
+# that applies itself must do: a column references one table. But 77% of the references the
+# search misses are columns it *did* propose, at a different target (finding 118), so a
+# reviewer -- or a judge -- is better served by the best few. Raising it above 1 makes
+# `preferred` a shortlist rather than a decision, which only a caller that chooses between
+# them should do.
+TOPK = 1
 
 # Approximate inclusion (bench/ablation/refs.py): the share of a column's distinct values a
 # containment may miss and still count. 0 is the exact test the rules use; a dirty reference

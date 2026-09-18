@@ -240,6 +240,28 @@ def cases():
            "Each Person was born in at most one Country.")
 
 
+    # The dispatcher, not the verbalizer. `verbalize_model` reads a constraint's fields by
+    # name, and read `min`/`max`/`ringType` while `ccm.schema.json` defines
+    # `minFrequency`/`maxFrequency`/`ringKind` and forbids any other property -- so every
+    # schema-valid ring and frequency constraint verbalized to the empty string and was
+    # dropped without a word. The sentences above were right the whole time; nothing could
+    # reach them. Nothing in the repository produces either kind yet, which is why the
+    # cases above (which call the verbalizer directly) never caught it.
+    m = model(("EmployeeHasManager", "{0} has manager {1}", ("Employee", "Employee")))
+    said = forml.verbalize_model(dict(m, constraints=[
+        {"id": "rc.1", "kind": "ring", "ringKind": "irreflexive",
+         "roleSequences": [["r.EmployeeHasManager.0", "r.EmployeeHasManager.1"]]},
+        {"id": "fc.1", "kind": "frequency", "minFrequency": 2, "maxFrequency": 5,
+         "roleSequences": [["r.EmployeeHasManager.0"]]},
+    ]))
+    yield ("a ring constraint reaches the verbalizer through verbalize_model",
+           next((s for s in said if "impossible" in s), "(nothing)"),
+           "It is impossible that some Employee has manager itself.")
+    yield ("and a frequency constraint does too",
+           next((s for s in said if "at least" in s), "(nothing)"),
+           "Each Employee has manager at least 2 and at most 5 Employee.")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--only")

@@ -95,6 +95,19 @@ ARMS = {
     "modelled_nouniq": ["ddl", "forml_nouniq"],              # flat, cardinality removed
     "modelled_abstract_card": ["ddl", "forml_abstract_card"],  # summary, cardinality added
     "conquer_abstract": ["schema", "primer", "forml_abstract"],
+
+    # Does model QUALITY cost an author anything? The same questions and the same materials
+    # against three models that differ only in which foreign keys they were built from:
+    # every one the catalogue declares, what rule 9c infers from the data, and what a blind
+    # judge kept of a generous proposal (finding 118). `bench/ablation/models.py` builds
+    # them. The recorded-answer measure in `bench/ablation/downstream.py` asks whether an
+    # answer already written still runs; this asks whether it can be written at all.
+    "conquer_refs_declared": {"materials": ["schema_refs_declared", "primer"],
+                              "model": "refs-declared"},
+    "conquer_refs_rules":    {"materials": ["schema_refs_rules", "primer"],
+                              "model": "refs-rules"},
+    "conquer_refs_judged":   {"materials": ["schema_refs_judged", "primer"],
+                              "model": "refs-judged"},
                                                      # a selector over three writers' candidates
 }
 
@@ -222,7 +235,10 @@ def main(argv=None):
                     src = {"ddl": "%s.ddl.sql" % db, "schema": "%s.schema.txt" % db,
                            "forml": "%s.forml.md" % db, "forml_full": "%s.forml-full.md" % db,
                            "schema_sem": "%s.schema-sem.txt" % db,
-                           "forml_sem": "%s.forml-sem.md" % db}[w]
+                           "forml_sem": "%s.forml-sem.md" % db,
+                           "schema_refs_declared": "%s.schema-refs-declared.txt" % db,
+                           "schema_refs_rules": "%s.schema-refs-rules.txt" % db,
+                           "schema_refs_judged": "%s.schema-refs-judged.txt" % db}[w]
                     shutil.copy(os.path.join(MAT, src), os.path.join(d, src))
             dbfile = os.path.join(DBS, db, db + ".sqlite")
             script = TRY_CQ if arm.startswith("conquer") else TRY_SQL
@@ -230,8 +246,11 @@ def main(argv=None):
                 script = TRY_CQ_LOGGED
             env = 'DB="%s"\n' % dbfile
             if arm.startswith("conquer"):
+                # `model` names the variant: "semantic", or any suffix models.py writes
+                # (refs-declared, refs-rules, refs-judged). Absent, the base model.
+                variant = spec.get("model")
                 model = "bench/models/%s.%sccm.json" % (
-                    db, "semantic." if spec.get("model") == "semantic" else "")
+                    db, (variant + ".") if variant else "")
                 env += 'CQ="%s"\nMODEL="%s"\n' % (os.path.join(ROOT, "conquer/conquer.py"),
                                                    os.path.join(ROOT, model))
                 if spec.get("log"):

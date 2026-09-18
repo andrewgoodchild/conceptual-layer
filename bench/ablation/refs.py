@@ -146,6 +146,48 @@ def run_db(db, arm, args):
     return truth, found, secs
 
 
+def rank_db(db, args):
+    """Every containment the search finds, per source column, ranked by score -- not just the
+    one it would propose. `assign.py` reads this to ask where the *correct* target sits in
+    that ranking, which is the question finding 118 left open: the misses are columns the
+    search did propose, at another target, so is the right one second, or nowhere?"""
+    path = dict(databases(args.dbdir))[db]
+    cat = catalog_mod.from_sqlite(path)
+    truth = declared(cat)
+    conn = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+    conn.text_factory = lambda b: b.decode("utf-8", "replace")
+    population_mod.TOLERANCE = args.eps
+    population_mod.THRESHOLD = population_mod.SHAPE_ONLY_THRESHOLD = 0.0
+    population_mod.MIN_ROWS, population_mod.MIN_DISTINCT = 1, 1
+    t0 = time.time()
+    analysis, _, _ = population_mod.recover(conn, stripped_of(cat), ignore_names=True)
+    secs = time.time() - t0
+    by_name = {t.name.casefold(): t for t in cat.tables}
+    columns = {}
+    for kind in ("inclusion", "inclusion-1to1"):
+        for f in analysis.of_kind(kind):
+            src = by_name.get(f.table.casefold())
+            col = next((c for c in src.columns if c.name == f.columns[0]), None) if src else None
+            tgt = by_name.get(f.target_table.casefold())
+            key = f.target_columns[0]
+            # the name features, computed whether or not the data-only weights report them:
+            # this is the evidence a tie-break would use, recorded so it can be tried offline
+            name_table = max(population_mod._similar(f.columns[0], tgt.name),
+                             population_mod._similar(f.columns[0], population_mod._stem(tgt.name)),
+                             1.0 if population_mod._stem(tgt.name) in f.columns[0].casefold() else 0.0) if tgt else 0.0
+            columns.setdefault("%s.%s" % (f.table, f.columns[0]), []).append({
+                "target": f.target_table, "key": key, "score": round(f.score, 3),
+                "signals": f.signals, "kind": kind,
+                "name_pk_table": round(name_table, 3),
+                "name_pk_col": round(population_mod._similar(f.columns[0], key), 3),
+                "rows": f.rows, "distinct": f.distinct,
+            })
+    conn.close()
+    for v in columns.values():
+        v.sort(key=lambda c: -c["score"])
+    return truth, columns, secs
+
+
 SWEEP_GATES = [
     # (label, own_key, min_rows, min_distinct, threshold): the data arms, from one analysis
     ("rules",            False, None, None, None),
@@ -186,7 +228,8 @@ def sweep_db(db, args):
 
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("arm", choices=["names", "data", "approx", "llm-export", "llm-score", "sweep"])
+    p.add_argument("arm", choices=["names", "data", "approx", "llm-export", "llm-score", "sweep",
+                                   "rank"])
     p.add_argument("--db")
     p.add_argument("--dbdir", default=DBDIR, help="where the databases are (default LiveSQL; BIRD: %s)" % BIRD)
     p.add_argument("--eps", type=float, default=0.02, help="approx: share of distinct values that may dangle")
@@ -204,6 +247,28 @@ def main(argv=None):
     if args.db:
         dbs = [d for d in dbs if args.db in d]
     corpus = "bird" if os.path.abspath(args.dbdir) == os.path.abspath(BIRD) else "livesql"
+    if args.arm == "rank":
+        # one pass per database, everything recorded; the arms are computed by assign.py
+        dbs = [name for name, _ in databases(args.dbdir)]
+        if args.db:
+            dbs = [d for d in dbs if args.db in d]
+        corpus = "bird" if os.path.abspath(args.dbdir) == os.path.abspath(BIRD) else "livesql"
+        record = {"arm": "rank", "databases": {}}
+        print("%-34s %8s %10s %8s" % ("database", "truth", "columns", "secs"))
+        for db in dbs:
+            try:
+                truth, columns, secs = rank_db(db, args)
+            except Exception as e:                                      # noqa: BLE001
+                print("%-34s %s: %s" % (db[:34], type(e).__name__, str(e)[:50]), flush=True)
+                continue
+            print("%-34s %8d %10d %8.0f" % (db[:34], len(truth), len(columns), secs), flush=True)
+            record["databases"][db] = {"truth": sorted(truth), "columns": columns}
+        os.makedirs(WORK, exist_ok=True)
+        out = os.path.join(WORK, "%s.rank%s.json" % (corpus, ("." + args.db) if args.db else ""))
+        with open(out, "w") as fh:
+            json.dump(record, fh)
+        print("recorded:", os.path.relpath(out, ROOT))
+        return 0
     label = args.arm + ("@%g" % args.eps if args.arm == "approx" else "") \
         + ("+1to1" if args.own_key else "") \
         + ("+md%d" % args.min_distinct if args.min_distinct is not None else "") \
