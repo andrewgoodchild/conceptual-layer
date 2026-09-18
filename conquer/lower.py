@@ -787,6 +787,11 @@ class Lowering:
         # Once any operand is OR-ed, none of them may be merged into the block: a merged
         # operand is a hard filter that no later alternative could widen.
         disjunctive = any(op == "or" for op, _ in rest)
+        # The operands of a disjunctive fold are tagged with the fold and their position:
+        # the normal form writes them together, in order, as a parenthesised front
+        # expression before the head's steps (finding 117). Which sub-blocks are operands
+        # is not something list order can tell -- a filter lowered later may land earlier.
+        fold = self.fresh("fold") if disjunctive else None
         if disjunctive and head is not None and binds_nothing(base):
             # ... and the leftmost operand is an operand too. `[A OR OTHERWISE B]` merged A
             # into the block and OR-ed B against nothing, so it meant A AND B -- silently,
@@ -796,11 +801,20 @@ class Lowering:
             h = head
             sub = self.new_block()
             sub["_frOp"] = "and"           # the first term of the fold; its operator is unread
+            sub["_frFold"], sub["_frPos"] = fold, 0
             h2, _ = self.lower(sub, base, h)
             self.unify(sub, h, h2)
             block["subBlocks"].append(sub)
         else:
+            before = len(block["subBlocks"])
             h, _ = self.lower(block, base, head)   # the leftmost operand supplies the head
+            if fold is not None:
+                # the base's own filters (`Set [has SetCode: 'C14'] OR OTHERWISE ...`) are
+                # the fold's first alternative, and the normal form writes them inside the
+                # parentheses; outside, they would narrow the whole union
+                for s in block["subBlocks"][before:]:
+                    if "_frFold" not in s:
+                        s["_frFold"], s["_frPos"] = fold, 0
 
         for op, operand in rest:
             # An operand that starts at a bound variable is anchored there, not at the head.
@@ -822,6 +836,8 @@ class Lowering:
             # The operator rides on the sub-block, not a list parallel to subBlocks: filter
             # sub-expressions add blocks of their own, so positions do not line up.
             sub["_frOp"] = "or" if op == "or" else "and"
+            if fold is not None:
+                sub["_frFold"], sub["_frPos"] = fold, 1 + rest.index((op, operand))
             h2, _ = self.lower(sub, operand, None if anchored else h)
             if not anchored:
                 self.unify(sub, h, h2)
@@ -1131,6 +1147,59 @@ class Lowering:
             self.apply_denotation(block, node, head_spec.concept, head_spec.denotation)
         return node
 
+    def mirror_block(self, outer, inner) -> dict:
+        """Copy `outer`'s nodes, steps, unifications, conditions and sub-blocks into `inner`
+        under fresh ids; returns the id map. A condition naming a calculation is skipped:
+        the calculation lives in the enclosing block, and copying it could pull in another
+        aggregate and recurse."""
+        idmap = {}
+        for n in outer["nodes"]:
+            copy = dict(n)
+            copy["id"] = idmap[n["id"]] = self.fresh("n")
+            inner["nodes"].append(copy)
+            self.node_concept[copy["id"]] = copy["concept"]
+        for st in outer["steps"]:
+            copy = dict(st)
+            copy["id"] = self.fresh("s")
+            copy["from"], copy["to"] = idmap.get(st["from"], st["from"]), idmap.get(st["to"], st["to"])
+            inner["steps"].append(copy)
+        for u in outer["unifications"]:
+            inner["unifications"].append({"id": self.fresh("u"),
+                                          "nodes": [idmap.get(n, n) for n in u["nodes"]]})
+        for cond in outer["conditions"]:
+            if not self._names_calculation(cond):
+                inner["conditions"].append(remap_nodes(cond, idmap))
+        for sub in outer["subBlocks"]:
+            inner["subBlocks"].append(remap_nodes(sub, idmap))
+        return idmap
+
+    def regroup_grouped(self, block, calc) -> bool:
+        """Re-lower a grouped aggregate as one over a bag of its own, correlated on its keys
+        (finding 117). The block is mirrored into the inner block, each key's node is
+        unified with the outer one -- so the emitter groups the bag by the outer keys --
+        and the argument now names the copy. `_group` keeps the keys for the outer GROUP BY
+        and the normal form; `_outer_arguments` what was written. False when a key names no
+        node the bag could be correlated on."""
+        context = calc["aggregation"]["context"]
+        keys = context if isinstance(context, list) else []
+        key_nodes = []
+        for key in keys:
+            nodes = [key] if isinstance(key, str) else sorted(self._nodes_named(key))
+            if not nodes:
+                return False
+            key_nodes.extend(nodes)
+        inner = self.new_block()
+        idmap = self.mirror_block(block, inner)
+        for nid in dict.fromkeys(key_nodes):
+            if nid in idmap:
+                inner["unifications"].append({"id": self.fresh("u"), "nodes": [nid, idmap[nid]]})
+        calc["_outer_arguments"] = calc["arguments"]
+        calc["arguments"] = [remap_nodes(a, idmap) for a in calc["arguments"]]
+        calc["_group"] = keys                     # [] for an ungrouped one: no MIN, no GROUP BY
+        calc["aggregation"]["context"] = "universal"
+        calc["_block"] = inner
+        return True
+
     def ground_aggregate(self, inner, outer, it):
         """Give an ungrouped aggregate a bag of its own to range over.
 
@@ -1154,28 +1223,7 @@ class Lowering:
         if not wanted:
             return it
 
-        idmap = {}
-        for n in outer["nodes"]:
-            copy = dict(n)
-            copy["id"] = idmap[n["id"]] = self.fresh("n")
-            inner["nodes"].append(copy)
-            self.node_concept[copy["id"]] = copy["concept"]
-        for st in outer["steps"]:
-            copy = dict(st)
-            copy["id"] = self.fresh("s")
-            copy["from"], copy["to"] = idmap.get(st["from"], st["from"]), idmap.get(st["to"], st["to"])
-            inner["steps"].append(copy)
-        for u in outer["unifications"]:
-            inner["unifications"].append({"id": self.fresh("u"),
-                                          "nodes": [idmap.get(n, n) for n in u["nodes"]]})
-        # A condition naming a calculation is skipped: the calculation lives in the enclosing
-        # block, and copying it could pull in another aggregate and recurse.
-        for cond in outer["conditions"]:
-            if not self._names_calculation(cond):
-                inner["conditions"].append(remap_nodes(cond, idmap))
-        for sub in outer["subBlocks"]:
-            inner["subBlocks"].append(remap_nodes(sub, idmap))
-
+        idmap = self.mirror_block(outer, inner)
         inner["calculations"] = [remap_nodes(c, idmap) for c in inner["calculations"]]
         if isinstance(it, str):
             return idmap.get(it, it)
@@ -1636,7 +1684,7 @@ def _lower_query(self, query, block):
             block["_limit"]["per"] = per_value
     check_rooted(block, refuse=lo.refuse)
     check_projections(block, refuse=lo.refuse)
-    check_aggregate_locality(block, lo.lex, refuse=lo.refuse)
+    check_aggregate_locality(block, lo.lex, refuse=lo.refuse, regroup=lo.regroup_grouped)
     return head, tail
 
 
@@ -1734,7 +1782,7 @@ def check_rooted(block, refuse, ancestry=()):
 FANOUT_SAFE = {"min", "max"}
 
 
-def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
+def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=(), regroup=None):
     """Refuse an aggregate over a value the block repeats. Malloy calls this aggregate
     locality; ORM calls the information it needs a uniqueness constraint.
 
@@ -1872,6 +1920,26 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
             if not grew:
                 return keyed, accepted
 
+    def pins(nid):
+        """What a group key fixes: itself, and -- while the node plays a unique role in the
+        fact above it, as an identifier does -- that fact and the object it belongs to.
+        `settled` then adds what those lead to functionally. Read strictly, so a department
+        code does not pin the employee the path came through (finding 117)."""
+        seen, x = set(), find(nid)
+        while x is not None and x not in seen:
+            seen.add(x)
+            st = up_step.get(x)
+            if st is None or st["kind"] != "exit" or not lex.is_functional(st["role"]):
+                break
+            fact = find(st["from"])
+            seen.add(fact)
+            x = up.get(fact)
+        return seen
+
+    def roots_of():
+        targets = {find(st["to"]) for st in block.get("steps", [])}
+        return [find(n["id"]) for n in block.get("nodes", []) if find(n["id"]) not in targets]
+
     def test(calc, value_only=False):
         """Is this aggregate computed over rows *this* block multiplies?
 
@@ -1934,27 +2002,49 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
             if any(r not in keyed for r in roots):
                 agg["dedupe"] = sorted(keyed)
             return
-        if offender is None:
-            return
         context = agg.get("context")
-        if context and func not in ("count",):
-            # The fan-out repeats the value, but if the *group keys alone* already pin what
-            # determines it, every row of a group carries the same value and the group holds
-            # exactly one instance. Summing it n times is n x the value; what is wanted is the
-            # value. So take one -- MIN of a constant is that constant, exactly, with no
-            # deduplication needed. `Department has DepartmentBudget b ... is of Employee ...
-            # THE SUM OF b GROUPED BY c` is this shape, and it is the common one: a parent's
-            # measure reported beside the parent.
-            pinned = set()
-            for key in context:
-                for nid in ({key} if isinstance(key, str) else Lowering._nodes_named(key)):
-                    pinned |= chain(nid)
-            pinned, _ = settled(pinned)
+        # WITHIN reports the group's figure beside every row and the row-relative functions
+        # order a window; neither is a bag to re-lower. They keep the reading below.
+        windowed = agg.get("window") or func in ("rank", "lag")
+        keys = context if isinstance(context, list) else []
+        if (keys or context == "universal") and func not in ("count",) and not value_only \
+                and not windowed and calc.get("_block") is None:
+            # A grouped value aggregate, read with the keys taken strictly (finding 117):
+            # what a key pins is what it identifies and what that leads to, nothing above it.
+            # An ungrouped aggregate beside the rows is the same with no keys at all.
             first = _first_node(calc.get("arguments", []))
             det = determinants(first)
-            if all(n in pinned for n in (det if len(det) > 1 else chain(first))):
+            det = det if len(det) > 1 else chain(first)
+            pinned = set()
+            for key in keys:
+                for nid in ({key} if isinstance(key, str) else Lowering._nodes_named(key)):
+                    pinned |= pins(nid)
+            pinned, _ = settled(pinned)
+            if all(n in pinned for n in det):
+                # The keys alone pin what determines the value: every row of a group carries
+                # the same one and MIN returns it exactly. `Department has DepartmentBudget b
+                # ... is of Employee ... THE SUM OF b GROUPED BY c` is this shape, and it is
+                # the common one: a parent's measure reported beside the parent.
                 agg["constant_in_group"] = True
                 return
+            strict, accepted_s = settled(det | pinned)
+            repeats = next((st for st in fanout if st["id"] not in accepted_s
+                            and find(st["to"]) not in strict), None)
+            if repeats is None and all(r in strict for r in roots_of()):
+                return                                # nothing repeats within a group
+            # The value repeats within a group and the keys do not pin it: aggregate it in
+            # a bag of its own, correlated on the keys, where section 14b's deduplication
+            # applies -- `THE SUM OF p GROUPED BY d` over a many-to-many adds a priority
+            # shared by two employees of one department once (finding 112, closed in 117).
+            if regroup is not None and regroup(block, calc):
+                check_aggregate_locality(calc["_block"], lex, refuse, tuple(scope),
+                                         ranging=(calc,), regroup=regroup)
+                return
+            if repeats is None and offender is None:
+                return
+            refuse(_fanout_message(lex, func, (offender or repeats)["role"]))
+        if offender is None:
+            return
         if value_only:
             # We know the fan-out, and we know what the value is determined by -- `keyed` is
             # exactly that. So compute it rather than decline: the aggregate ranges over the
@@ -1976,16 +2066,17 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
             # in there while the SUM is out here, so nothing tested one against the other and
             # `THE SUM OF b IN Department has DepartmentBudget b AND ALSO is of Employee has
             # EmployeeName n` returned each budget once per employee, silently.
-            check_aggregate_locality(calc["_block"], lex, refuse, tuple(scope), ranging=(calc,))
+            check_aggregate_locality(calc["_block"], lex, refuse, tuple(scope), ranging=(calc,),
+                                     regroup=regroup)
             continue
-        if fanout:
-            test(calc)
+        if fanout or calc.get("aggregation", {}).get("context") not in (None,):
+            test(calc)                                # grouped or universal: the head may repeat
 
     for calc in ranging:                              # an enclosing block's aggregate over this one
         test(calc, value_only=True)                   # even with no fan-out: the head may repeat
 
     for sub in block.get("subBlocks", []):
-        check_aggregate_locality(sub, lex, refuse, tuple(scope))
+        check_aggregate_locality(sub, lex, refuse, tuple(scope), regroup=regroup)
     for cond in block.get("conditions", []):
         for nested in nested_blocks(cond):
             check_aggregate_locality(nested, lex, refuse, tuple(scope))

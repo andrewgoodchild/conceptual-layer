@@ -208,6 +208,8 @@ class Normaliser:
     @staticmethod
     def is_grouped(calc) -> bool:
         agg = calc.get("aggregation")
+        if "_group" in calc:
+            return True                    # regrouped by the fan-out check: printed as written
         return isinstance(agg, dict) and agg.get("context") not in (None, "universal") \
             and calc.get("_block") is None
 
@@ -411,7 +413,48 @@ class Normaliser:
                             more = self.node_text(ctx, inner, with_type=False)
                             text = ("%s %s" % (text, more)).strip()
         else:
-            text = self.node_text(ctx, head, with_type=True, is_head=True) if head else ""
+            fr = []
+            if head and any(s.get("_frOp") == "or" for s in attached.get(head, [])):
+                # the union's alternatives: BUT NOT and OR OTHERWISE operands, and the AND
+                # ALSO operands before the first OR OTHERWISE (the fold's base); an AND ALSO
+                # after the union is a filter on its result and stays outside the parentheses
+                # the operands of the disjunctive fold, in their written order (lower.py tags
+                # them); a sub-block of any other origin is a filter and stays outside
+                folds = {s["_frFold"] for s in attached[head] if s.get("_frOp") == "or" and "_frFold" in s}
+                fr = sorted((s for s in attached[head] if s.get("_frFold") in folds),
+                            key=lambda s: s.get("_frPos", 0))
+            if fr:
+                # A union at the head -- `(Card BUT NOT [has CardPower] OR OTHERWISE Card
+                # [has CardPower: '*']) has CardId id` -- is a front expression the steps
+                # continue from. Written after the steps it read as `((Card has CardId id
+                # ...) BUT NOT ...) OR OTHERWISE ...`, binding id in one alternative only;
+                # the compiler refused the normal form of card_games/346 (finding 117).
+                # The alternatives leave the head's bucket first, or they print twice.
+                attached[head] = [s for s in attached.get(head, []) if s not in fr]
+                # the bare type (and name) of the head, then the head rendered as usual --
+                # its own filters and steps -- with the alternatives spliced in between
+                bare = dict(ctx, seen=set(), enters={k: v for k, v in enters.items() if k != head},
+                            exits={k: v for k, v in exits.items() if k != head},
+                            attached=dict(attached, **{head: []}))
+                token = self.node_text(bare, head, with_type=True, is_head=True)
+                full = self.node_text(ctx, head, with_type=True, is_head=True)
+                rest = full[len(token):] if full.startswith(token) else full
+                parts = []
+                for i, s in enumerate(fr):
+                    # each alternative is a restriction of the head, so it is bracketed:
+                    # written bare, `(Employee has Department: 'ENG' OR OTHERWISE ...)` moves
+                    # the position to the department and the steps after it read from there
+                    body = self.render(s, head, from_parent=True)
+                    if not body.startswith("["):
+                        body = "[%s]" % body
+                    word = "BUT NOT" if s.get("negated") else FR_WORDS.get(s.get("_frOp"), "AND ALSO")
+                    if s.get("_frPos", 1) == 0:
+                        parts.append(body)                   # the fold's base carries no word
+                    else:
+                        parts.append("%s %s" % (word, body))
+                text = ("(%s %s) %s" % (token, " ".join(parts), rest)).strip()
+            else:
+                text = self.node_text(ctx, head, with_type=True, is_head=True) if head else ""
             if block.get("distinct"):
                 text = "DISTINCT " + text
         for sub, at in anchored_ops:
@@ -740,9 +783,11 @@ class Normaliser:
         fn = calc["function"].split(".")[-1]
         word = (DISTINCT_AGG_WORDS if agg.get("distinct") else AGG_WORDS).get(
             fn, "THE %s OF" % fn.upper())
+        context = calc.get("_group") or agg.get("context", [])
         keys = ", ".join(self.ensure_name(block, c) if isinstance(c, str)
-                         else self.value(block, c) for c in agg.get("context", []))
+                         else self.value(block, c) for c in context)
         name = self.calc_name(block, calc["id"])
+        arguments = calc.get("_outer_arguments", calc["arguments"])
         # The row-relative functions (conquer-2026 section 12) carry their order in the
         # window, not in an argument: RANK ranks by the value it orders by, PREVIOUS keeps
         # its argument and names the key it is previous in with BY. Spelled any other way
@@ -750,7 +795,7 @@ class Normaliser:
         order = agg.get("order") or []
         if fn == "rank" and order:
             return "THE RANK OF %s WITHIN %s AS %s" % (self.value(block, order[0][0]), keys, name)
-        arg = over if over is not None else self.value(block, calc["arguments"][0])
+        arg = over if over is not None else self.value(block, arguments[0])
         if fn == "lag" and order:
             return "THE PREVIOUS %s BY %s WITHIN %s AS %s" % (
                 arg, self.value(block, order[0][0]), keys, name)
@@ -758,6 +803,8 @@ class Normaliser:
         # GROUPED BY changes the answer -- the round-trip test caught exactly that, comparing
         # 6 rows against 3.
         joiner = "WITHIN" if agg.get("window") else "GROUPED BY"
+        if not keys:
+            return "%s %s AS %s" % (word, arg, name)      # regrouped, but written ungrouped
         return "%s %s %s %s AS %s" % (word, arg, joiner, keys, name)
 
     # the parser's own precedence for the connectives, so a condition is bracketed only

@@ -992,6 +992,42 @@ class Context:
     # -- aggregates --------------------------------------------------------
 
     def calculation(self, calc, block):
+        self._calculation(calc, block)
+        group = calc.get("_group")
+        if group and calc.get("_block") is not None:
+            # lower.regroup_grouped: a grouped aggregate re-lowered over a bag of its own,
+            # correlated on the keys, so section 14b's deduplication applies inside it. The
+            # bag yields one figure per group; the enclosing GROUP BY takes it with MIN,
+            # which of a constant is that constant, and the keys group the block as before.
+            text, params = self.calc_sql[calc["id"]]
+            self.calc_sql[calc["id"]] = ("MIN(%s)" % text, params)
+            self.grouped_calcs.add(calc["id"])
+            self._group_terms(group)
+
+    def _group_terms(self, keys):
+        """The GROUP BY terms for these keys, each rendered once."""
+        for key in keys:
+            if isinstance(key, dict):
+                # A computed key: rendered in GROUP BY, its parameters bound there. Two
+                # grouped aggregates over the SAME computed key render it once -- the
+                # GROUP BY list is deduplicated below -- so binding its parameters again
+                # per aggregate left more supplied than the statement uses, and every
+                # query with two grouped aggregates over a parameterised key failed with
+                # "Incorrect number of bindings supplied". Render into a scratch sink and
+                # keep the parameters only when the term is new.
+                scratch: List = []
+                with self.binding(scratch):
+                    term = self.value(key)
+                if term in self.groups:
+                    continue
+                self.p_group.extend(scratch)
+                self.groups.append(term)
+                continue
+            anchor = self.anchors.get(key)
+            if anchor is not None:
+                self.groups.extend(anchor.refs())
+
+    def _calculation(self, calc, block):
         spec = self.em.functions.get(calc["function"])
         agg = calc.get("aggregation") or {}
         inner = calc.get("_block")
@@ -1059,26 +1095,7 @@ class Context:
                 return
             self.calc_sql[calc["id"]] = (text, own_agg)
             self.grouped_calcs.add(calc["id"])
-            for key in agg.get("context") or []:
-                if isinstance(key, dict):
-                    # A computed key: rendered in GROUP BY, its parameters bound there. Two
-                    # grouped aggregates over the SAME computed key render it once -- the
-                    # GROUP BY list is deduplicated below -- so binding its parameters again
-                    # per aggregate left more supplied than the statement uses, and every
-                    # query with two grouped aggregates over a parameterised key failed with
-                    # "Incorrect number of bindings supplied". Render into a scratch sink and
-                    # keep the parameters only when the term is new.
-                    scratch: List = []
-                    with self.binding(scratch):
-                        term = self.value(key)
-                    if term in self.groups:
-                        continue
-                    self.p_group.extend(scratch)
-                    self.groups.append(term)
-                    continue
-                anchor = self.anchors.get(key)
-                if anchor is not None:
-                    self.groups.extend(anchor.refs())
+            self._group_terms(agg.get("context") or [])
             node = calc.get("_result")
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])

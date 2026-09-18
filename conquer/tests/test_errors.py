@@ -110,15 +110,18 @@ QUERY_CASES = [
  # refused -- deduplicating it per-aggregate is what flat SQL cannot express without Looker's
  # key-in-the-high-bits arithmetic. (Where the keys DO pin the value the compiler computes it
  # instead; see test_fanout.py.)
- ("summing a value the query multiplies, which the group keys do not pin",
+ # A summed value in this position is no longer refused: it is re-lowered over a bag of its
+ # own and deduplicated there (finding 117). A COUNT keeps finding 78's reading -- counting
+ # a fanned head is the author's business -- and so keeps the refusal and its message.
+ ("counting a value the query multiplies, which the group keys do not pin",
   "LIST c, t FROM Department has DepartmentCode c AND ALSO is of Employee has EmployeeSalary s "
   "AND ALSO is of Employee has Assignment has AssignmentHours h "
-  "AND ALSO THE SUM OF s GROUPED BY c AS t", Judgement,
+  "AND ALSO THE COUNT OF s GROUPED BY c AS t", Judgement,
   "one Department has many Employee"),
  ("and the message names the bracket that fixes it, and its one condition",
   "LIST c, t FROM Department has DepartmentCode c AND ALSO is of Employee has EmployeeSalary s "
   "AND ALSO is of Employee has Assignment has AssignmentHours h "
-  "AND ALSO THE AVERAGE s GROUPED BY c AS t", Judgement,
+  "AND ALSO THE COUNT OF h GROUPED BY c AS t", Judgement,
   "binds a name and joins"),
  # §11's query-local derivation rules
  ("DEFINE with a name the model already uses",

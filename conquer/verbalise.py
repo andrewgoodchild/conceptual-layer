@@ -206,6 +206,23 @@ class Verbaliser:
             self.out.note(CAUTION, "checks",
                           "Rows tied on %s are in no defined order, so which of them the "
                           "limit keeps is the database's choice, not the query's." % keys)
+            # `LIST id FROM DISTINCT ... ORDERED WITH p ... THE FIRST 4`: the list is distinct
+            # over id and ordered by p, which it drops. Which p stands for an id is
+            # undefined -- the database keeps an arbitrary one -- so the cut has no defined
+            # answer (finding 117; the reference interpreter and SQLite gave different rows).
+            shown = {name for name, _ in (q.projections or [])}
+            if shown and _mentions_distinct(q.body):
+                dropped = [k.key or ("a computed key" if k.expr is not None else k.end or "")
+                           for k in q.ordering if k.expr is not None or k.key not in shown]
+                if dropped:
+                    self.out.note(CAUTION, "checks",
+                                  "The list is DISTINCT over %s but ordered by %s, which it "
+                                  "drops: which %s stands for a listed row is undefined, so "
+                                  "which rows the limit keeps is too. List the ordering key "
+                                  "as well, or order by one figure per row -- THE MINIMUM "
+                                  "or THE MAXIMUM of it GROUPED BY what you list."
+                                  % (", ".join(sorted(shown)), ", ".join(dropped),
+                                     dropped[0]))
 
     def _element_name(self, path):
         spec = path.parts[0] if isinstance(path, cq.Seq) else path
@@ -636,6 +653,20 @@ class Verbaliser:
                 "query only through variables it names.")
         else:
             self.path(cond, here)
+
+
+def _mentions_distinct(node) -> bool:
+    """Does DISTINCT occur anywhere in this body (section 14a: then the result is distinct)?"""
+    if isinstance(node, cq.Distinct):
+        return True
+    for attr in ("path", "left", "right", "expr", "condition"):
+        child = getattr(node, attr, None)
+        if child is not None and not isinstance(child, (str, int, float)) and _mentions_distinct(child):
+            return True
+    for child in getattr(node, "parts", None) or []:
+        if _mentions_distinct(child):
+            return True
+    return False
 
 
 def explain(model: dict, text: str, lexicon=None) -> Interpretation:

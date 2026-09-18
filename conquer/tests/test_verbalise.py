@@ -204,6 +204,20 @@ CASES = [
   expands("come back empty where absent")),
  # What used to read back as "..." -- everything with an AS, every grouped aggregate, every
  # scalar. A reader checking a query before it runs cannot check an ellipsis.
+ # finding 117: an ordered cut under DISTINCT by a key the list drops has no defined answer
+ ("an ordered cut under DISTINCT by a dropped key is cautioned",
+  "LIST n FROM DISTINCT Employee has EmployeeName n AND ALSO has Assignment has AssignmentHours h "
+  "ORDERED WITH h DESCENDING THE FIRST 2",
+  checks("which it drops")),
+ ("but not when the ordering key is listed",
+  "LIST n, h FROM DISTINCT Employee has EmployeeName n AND ALSO has Assignment has AssignmentHours h "
+  "ORDERED WITH h DESCENDING THE FIRST 2",
+  not_checks("which it drops")),
+ ("nor without DISTINCT",
+  "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has AssignmentHours h "
+  "ORDERED WITH h DESCENDING THE FIRST 2",
+  not_checks("which it drops")),
+
  ("a grouped aggregate bound with AS reads back in full",
   "LIST t FROM Bond b has BondType t AND ALSO THE COUNT OF b GROUPED BY t AS n "
   "ORDERED WITH n DESCENDING THE FIRST 1" if False else

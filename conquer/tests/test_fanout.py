@@ -246,6 +246,35 @@ CASES = [
      "THE SUM OF Employee has EmployeeSalary",
      same_as("SELECT SUM(salary) FROM employee")),
 
+    # Under GROUPED BY (finding 112, closed in 117): a department code pins nothing about
+    # the project, so a priority shared by two ENG employees is added once per department.
+    ("a grouped sum whose keys do not pin the value adds each determined value once",
+     "LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO has Project has "
+     "ProjectPriority p AND ALSO THE SUM OF p GROUPED BY d AS t",
+     same_as("SELECT dc, SUM(priority) FROM (SELECT DISTINCT e.dept_code AS dc, p.proj_code, "
+             "p.priority FROM employee e JOIN assignment a ON a.emp_nr = e.emp_nr "
+             "JOIN project p ON p.proj_code = a.proj_code) GROUP BY dc",
+             wrong="SELECT e.dept_code, SUM(p.priority) FROM employee e JOIN assignment a "
+                   "ON a.emp_nr = e.emp_nr JOIN project p ON p.proj_code = a.proj_code "
+                   "GROUP BY e.dept_code")),
+
+    ("and averages it once",
+     "LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO has Project has "
+     "ProjectPriority p AND ALSO THE AVERAGE p GROUPED BY d AS t",
+     same_as("SELECT dc, AVG(priority) FROM (SELECT DISTINCT e.dept_code AS dc, p.proj_code, "
+             "p.priority FROM employee e JOIN assignment a ON a.emp_nr = e.emp_nr "
+             "JOIN project p ON p.proj_code = a.proj_code) GROUP BY dc",
+             wrong="SELECT e.dept_code, AVG(p.priority) FROM employee e JOIN assignment a "
+                   "ON a.emp_nr = e.emp_nr JOIN project p ON p.proj_code = a.proj_code "
+                   "GROUP BY e.dept_code")),
+
+    ("while a key that pins the head keeps the plain sum",
+     "LIST n, t FROM Employee has EmployeeNr n AND ALSO has Project has ProjectPriority p "
+     "AND ALSO THE SUM OF p GROUPED BY n AS t",
+     same_as("SELECT e.emp_nr, SUM(p.priority) FROM employee e JOIN assignment a "
+             "ON a.emp_nr = e.emp_nr JOIN project p ON p.proj_code = a.proj_code "
+             "GROUP BY e.emp_nr")),
+
     ("and the bound form is the same query",
      "THE SUM OF p IN Employee has Project has ProjectPriority p",
      same_as("SELECT SUM(priority) FROM project WHERE proj_code IN (SELECT proj_code FROM assignment)",
@@ -303,14 +332,21 @@ CASES = [
              "(SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code AND e.emp_name IS NOT NULL)")),
 
     # ...but when the keys do NOT pin it -- salary is determined by Employee, and a Department
-    # has many -- the group holds several distinct values, each repeated. There is no single
-    # instance to take, and per-aggregate deduplication is what flat SQL cannot do without
-    # Looker's arithmetic. Refused.
-    ("a grouped sum whose keys do not pin the value is still refused",
+    # has many -- the group holds several distinct values, each repeated by the second
+    # branch. This used to be refused, because per-aggregate deduplication is what one flat
+    # statement cannot do. Now the aggregate is re-lowered over a bag of its own, correlated
+    # on the keys, where the deduplication is ordinary (finding 117): each employee's salary
+    # once per department.
+    ("a grouped sum whose keys do not pin the value adds each employee's salary once",
      "LIST c, t FROM Department has DepartmentCode c AND ALSO is of Employee has EmployeeSalary s "
      "AND ALSO is of Employee has Assignment has AssignmentHours h "
      "AND ALSO THE SUM OF s GROUPED BY c AS t",
-     refuses("one Department has many Employee")),
+     same_as("SELECT d.dept_code, SUM(e.salary) FROM department d JOIN employee e "
+             "ON e.dept_code = d.dept_code WHERE EXISTS (SELECT 1 FROM employee e2 JOIN assignment a "
+             "ON a.emp_nr = e2.emp_nr WHERE e2.dept_code = d.dept_code) GROUP BY d.dept_code",
+             wrong="SELECT d.dept_code, SUM(e.salary) FROM department d JOIN employee e "
+                   "ON e.dept_code = d.dept_code JOIN employee e2 ON e2.dept_code = d.dept_code "
+                   "JOIN assignment a ON a.emp_nr = e2.emp_nr GROUP BY d.dept_code")),
 
     ("and the refusal's own suggestion works",
      "LIST c, t FROM Department has DepartmentCode c AND ALSO has DepartmentBudget b "

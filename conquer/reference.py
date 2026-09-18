@@ -135,7 +135,10 @@ class Reference:
         # A proof of concept that reads whole tables into Python dicts. 200k rows across a
         # few passes is seconds; the card_games tables at 230k-430k rows turned one corpus
         # arm into a 2.3-hour run. A check that takes hours is a check nobody runs.
-        cap = 1500000 if len(col_groups) == 1 and len(col_groups[0]) == 1 else 120000
+        # Pair reads are cached per fact type and steps push their keys down, so a whole
+        # read of a 400k-row table is a second, once; the 120k cap dates from before either.
+        # Only trans, at a million rows, is still read for its keys alone.
+        cap = 1500000 if len(col_groups) == 1 and len(col_groups[0]) == 1 else 500000
         flat = [c for g in col_groups for c in g]
         params: list = []
         pushed = None
@@ -318,6 +321,10 @@ class Reference:
             if start is None:
                 raise Unsupported("an implicit head with nothing to inherit")
             rows, concept = [dict(r) for r in start[0]], start[1]
+        elif isinstance(parts[0], (cq.Binary, cq.SubExpr)):
+            # A front expression as the head -- `(Card BUT NOT [has CardPower] OR OTHERWISE
+            # Card [has CardPower: '*']) has CardId id`: its rows, continued from.
+            rows, concept = self.eval_any(parts[0], start)
         else:
             raise Unsupported("head of kind %s" % type(parts[0]).__name__)
         for part in parts[1:]:
@@ -362,6 +369,21 @@ class Reference:
             if len(enter) != 1:
                 raise Unsupported("a role reference %d roles could enter by" % len(enter))
             return self.enter_role(rows, enter[0], part)
+        if isinstance(part.target, cq.TypeSpec) and part.target.denotation is None \
+                and not self._identity_related(part.target.concept, concept):
+            # The target names a fact type itself -- `Superhero has HeroAttribute`, an
+            # objectified fact type, not a role player: the path stops at the fact
+            # instance (lower.resolve_move's "enter"), entered by the role the head plays.
+            named_fact = self.lex.fact_behind(part.target.concept)
+            if named_fact is not None:
+                enter = [r["id"] for r in self.lex.concepts[named_fact].get("roles", [])
+                         if self.lex.compatible(r["player"], concept)]
+                if len(enter) == 1:
+                    rows, reached = self.enter_role(rows, enter[0], part)
+                    if part.target.var:
+                        for r in rows:
+                            r[part.target.var] = r["tl"]
+                    return rows, reached
         if not isinstance(part.target, (cq.TypeSpec, type(None))):
             raise Unsupported("a step target of kind %s" % type(part.target).__name__)
         else:
@@ -680,8 +702,12 @@ class Reference:
             # Fr-or is the union of the two relations: every row either side admits, once.
             # In a bracket only the heads matter and the compiler's EXISTS ... OR EXISTS
             # is this set; at the top level each row keeps the bindings its own side made.
+            # A front expression's rows stand at the head: an alternative written as a bare
+            # path (`OR OTHERWISE has EmployeeSalary v1 WHERE ...`) had moved the position
+            # to the salary, and the step after the union found nothing there.
             seen, out = set(), []
             for r in left + right:
+                r = dict(r, tl=r["hd"])
                 k = tuple(sorted((k, _key(v)) for k, v in r.items()))
                 if k not in seen:
                     seen.add(k)
@@ -1039,6 +1065,13 @@ class Reference:
             rows.sort(key=lambda r, it=item: sort_value(it, r), reverse=(item.direction == "desc"))
         if q.limit is not None:
             lo, hi = q.limit.offset, q.limit.offset + q.limit.count
+            if q.ordering and self.semantics == "2026" and _has_distinct(q.body) and q.projections:
+                # `LIST id FROM DISTINCT ... ORDERED WITH p ... THE FIRST 4` orders a
+                # projection that drops p: which p stands for an id is undefined, SQL keeps
+                # an arbitrary one, and the cut has no defined answer (finding 83's kind).
+                shown = {name for name, _ in q.projections}
+                if any(it.expr is not None or it.key not in shown for it in q.ordering):
+                    self.tied_cut = True
             if q.ordering and q.limit.per is None:
                 def sk(r):
                     return tuple(sort_value(i, r) for i in q.ordering)

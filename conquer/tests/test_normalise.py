@@ -102,7 +102,7 @@ FORM = [
  ("OR OTHERWISE",
   "LIST n FROM Employee has EmployeeName n AND ALSO has Department: 'ENG' OR OTHERWISE "
   "has Department: 'OPS'",
-  has("OR OTHERWISE has Department has DepartmentCode: 'OPS'")),
+  has("OR OTHERWISE [has Department has DepartmentCode: 'OPS']) has EmployeeName n")),
  ("a step off the line of a set comparison becomes a filter, so the compared node stays last",
   "LIST n FROM Employee has EmployeeName n AND ALSO has Assignment has Project "
   "IS A SUBSET OF Employee: 4 has Assignment has Project",

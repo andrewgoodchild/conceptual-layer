@@ -41,13 +41,7 @@ MODEL = os.path.join(WORK, "company.ccm.json")
 # that says why and what closing it takes. A gap is reported, not failed; a gap that starts
 # agreeing fails, so this table cannot go stale.
 GAPS = {
-    # section 14b under GROUPED BY: the key's ancestry is taken to pin the determinant, so a
-    # priority shared by two employees of one department is added twice. The reference adds
-    # it once. Closing it needs deduplication under GROUP BY in the emitter (finding 112).
-    "LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO has Project has "
-    "ProjectPriority p AND ALSO THE SUM OF p GROUPED BY d AS t": "finding 112: 14b under GROUPED BY",
-    "LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO has Project has "
-    "ProjectPriority p AND ALSO THE AVERAGE p GROUPED BY d AS t": "finding 112: 14b under GROUPED BY",
+    # (none at present; the two GROUPED BY cases of finding 112 closed in finding 117)
 }
 
 EXTRA = [
@@ -100,6 +94,12 @@ EXTRA = [
     # OR OTHERWISE is a union over what the left started from, not over what it admitted
     "THE COUNT OF Employee [has Department: 'ENG'] OR OTHERWISE [has Department: 'HR']",
     "LIST n FROM Employee has EmployeeName n AND ALSO ([has Department: 'HR'] OR OTHERWISE [has EmployeeSalary > 150000])",
+    # a union at the head is a front expression the steps continue from; its normal form
+    # keeps the parentheses (the compiler refused card_games/346's without them)
+    "LIST n FROM (Employee BUT NOT [has Department: 'ENG'] OR OTHERWISE Employee [has EmployeeSalary > 150000]) "
+    "has EmployeeName n",
+    "LIST n, d FROM DISTINCT (Employee [has EmployeeGender: 'F'] OR OTHERWISE Employee [has Department: 'HR']) "
+    "has EmployeeName n AND ALSO has Department has DepartmentCode d",
 ]
 
 

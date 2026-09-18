@@ -7895,7 +7895,7 @@
   "params": [
    "Malaysian Grand Prix"
   ],
-  "sql": "SELECT DISTINCT circui269.\"location\" AS \"loc\", circui269.\"lat\" AS \"la\", circui269.\"lng\" AS \"ln\" FROM \"races\" AS races268 JOIN \"circuits\" AS circui269 ON circui269.\"circuitId\" = races268.\"circuitId\" WHERE circui269.\"location\" IS NOT NULL AND circui269.\"lat\" IS NOT NULL AND circui269.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 WHERE races268.\"name\" = ?)",
+  "sql": "SELECT DISTINCT circui271.\"location\" AS \"loc\", circui271.\"lat\" AS \"la\", circui271.\"lng\" AS \"ln\" FROM \"races\" AS races270 JOIN \"circuits\" AS circui271 ON circui271.\"circuitId\" = races270.\"circuitId\" WHERE circui271.\"location\" IS NOT NULL AND circui271.\"lat\" IS NOT NULL AND circui271.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 WHERE races270.\"name\" = ?)",
   "text": "LIST loc, la, ln FROM DISTINCT Race [has RaceName: 'Malaysian Grand Prix'] has Circuit has CircuitLocation loc AND ALSO has Circuit has CircuitLat la AND ALSO has Circuit has CircuitLng ln"
  },
  "conquer_logged/formula_1/877": {
@@ -7979,18 +7979,20 @@
    "100",
    "2"
   ],
-  "sql": "SELECT (SELECT COUNT(result265.\"resultId\") FROM \"results\" AS result265 JOIN \"races\" AS races266 ON races266.\"raceId\" = result265.\"raceId\" WHERE races266.\"raceId\" IS NOT NULL AND result265.\"time\" IS NOT NULL AND races266.\"raceId\" > ? AND races266.\"raceId\" < ? AND EXISTS (SELECT 1 FROM \"status\" AS status267 WHERE status267.\"statusId\" = result265.\"statusId\" AND status267.\"statusId\" IS NOT NULL AND status267.\"statusId\" = ?)) AS \"count\"",
+  "sql": "SELECT (SELECT COUNT(result267.\"resultId\") FROM \"results\" AS result267 JOIN \"races\" AS races268 ON races268.\"raceId\" = result267.\"raceId\" WHERE races268.\"raceId\" IS NOT NULL AND result267.\"time\" IS NOT NULL AND races268.\"raceId\" > ? AND races268.\"raceId\" < ? AND EXISTS (SELECT 1 FROM \"status\" AS status269 WHERE status269.\"statusId\" = result267.\"statusId\" AND status269.\"statusId\" IS NOT NULL AND status269.\"statusId\" = ?)) AS \"count\"",
   "text": "THE COUNT OF Result [has Race has RaceId r] [has Status: 2] [has ResultTime t] WHERE r > 50 AND r < 100"
  },
  "conquer_logged/formula_1/988": {
   "db": "formula_1",
   "params": [
+   "German",
    "1980",
    "1985",
    "German",
+   "German",
    "3"
   ],
-  "sql": "SELECT driver260.\"forename\" AS \"f\", driver260.\"surname\" AS \"s\", AVG(pitsto261.\"duration\") AS \"a\" FROM \"drivers\" AS driver260 JOIN \"pitStops\" AS pitsto261 ON pitsto261.\"driverId\" = driver260.\"driverId\" WHERE driver260.\"dob\" IS NOT NULL AND pitsto261.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver260.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver260.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 WHERE driver260.\"nationality\" IS NOT NULL AND driver260.\"nationality\" = ?) GROUP BY driver260.\"forename\", driver260.\"surname\" ORDER BY AVG(pitsto261.\"duration\") ASC LIMIT ?",
+  "sql": "SELECT driver260.\"forename\" AS \"f\", driver260.\"surname\" AS \"s\", MIN((SELECT AVG(\"v\") FROM (SELECT DISTINCT pitsto263.\"raceId\" AS \"__k0_raceId\", pitsto263.\"driverId\" AS \"__k0_driverId\", pitsto263.\"stop\" AS \"__k0_stop\", pitsto263.\"raceId\" AS \"__k1_raceId\", pitsto263.\"driverId\" AS \"__k1_driverId\", pitsto263.\"stop\" AS \"__k1_stop\", pitsto263.\"raceId\" AS \"__k2_raceId\", pitsto263.\"driverId\" AS \"__k2_driverId\", pitsto263.\"stop\" AS \"__k2_stop\", pitsto263.\"duration\" AS \"__k3\", pitsto263.\"duration\" AS \"v\" FROM \"drivers\" AS driver262 JOIN \"pitStops\" AS pitsto263 ON pitsto263.\"driverId\" = driver262.\"driverId\" WHERE driver260.\"forename\" = driver262.\"forename\" AND driver260.\"surname\" = driver262.\"surname\" AND driver262.\"dob\" IS NOT NULL AND pitsto263.\"duration\" IS NOT NULL AND driver260.\"forename\" = driver262.\"forename\" AND driver260.\"surname\" = driver262.\"surname\" AND EXISTS (SELECT 1 WHERE driver262.\"nationality\" IS NOT NULL AND driver262.\"nationality\" = ?)))) AS \"a\" FROM \"drivers\" AS driver260 JOIN \"pitStops\" AS pitsto261 ON pitsto261.\"driverId\" = driver260.\"driverId\" WHERE driver260.\"dob\" IS NOT NULL AND pitsto261.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver260.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver260.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 WHERE driver260.\"nationality\" IS NOT NULL AND driver260.\"nationality\" = ?) GROUP BY driver260.\"forename\", driver260.\"surname\" ORDER BY MIN((SELECT AVG(\"v\") FROM (SELECT DISTINCT pitsto263.\"raceId\" AS \"__k0_raceId\", pitsto263.\"driverId\" AS \"__k0_driverId\", pitsto263.\"stop\" AS \"__k0_stop\", pitsto263.\"raceId\" AS \"__k1_raceId\", pitsto263.\"driverId\" AS \"__k1_driverId\", pitsto263.\"stop\" AS \"__k1_stop\", pitsto263.\"raceId\" AS \"__k2_raceId\", pitsto263.\"driverId\" AS \"__k2_driverId\", pitsto263.\"stop\" AS \"__k2_stop\", pitsto263.\"duration\" AS \"__k3\", pitsto263.\"duration\" AS \"v\" FROM \"drivers\" AS driver262 JOIN \"pitStops\" AS pitsto263 ON pitsto263.\"driverId\" = driver262.\"driverId\" WHERE driver260.\"forename\" = driver262.\"forename\" AND driver260.\"surname\" = driver262.\"surname\" AND driver262.\"dob\" IS NOT NULL AND pitsto263.\"duration\" IS NOT NULL AND driver260.\"forename\" = driver262.\"forename\" AND driver260.\"surname\" = driver262.\"surname\" AND EXISTS (SELECT 1 WHERE driver262.\"nationality\" IS NOT NULL AND driver262.\"nationality\" = ?)))) ASC LIMIT ?",
   "text": "LIST f, s, a FROM Driver [has DriverNationality: 'German'] has DriverForename f AND ALSO has DriverSurname s AND ALSO has DriverDob dob AND ALSO THE AVERAGE du IN Driver is of PitStop has PitStopDuration du GROUPED BY f, s AS a WHERE year(dob) >= 1980 AND year(dob) <= 1985 ORDERED WITH a ASCENDING THE FIRST 3"
  },
  "conquer_logged/student_club/1312": {
@@ -8789,7 +8791,7 @@
   "params": [
    "20"
   ],
-  "sql": "SELECT driver274.\"forename\" AS \"fn\", driver274.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim273 JOIN \"drivers\" AS driver274 ON driver274.\"driverId\" = laptim273.\"driverId\" WHERE laptim273.\"milliseconds\" IS NOT NULL ORDER BY laptim273.\"milliseconds\" ASC LIMIT ?",
+  "sql": "SELECT driver276.\"forename\" AS \"fn\", driver276.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim275 JOIN \"drivers\" AS driver276 ON driver276.\"driverId\" = laptim275.\"driverId\" WHERE laptim275.\"milliseconds\" IS NOT NULL ORDER BY laptim275.\"milliseconds\" ASC LIMIT ?",
   "text": "LIST fn, sn FROM LapTime has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has LapTimeMilliseconds ms ORDERED WITH ms ASCENDING THE FIRST 20"
  },
  "conquer_noev/formula_1/854": {
@@ -8815,7 +8817,7 @@
    "Finished",
    "1"
   ],
-  "sql": "SELECT driver278.\"forename\" AS \"fn\", driver278.\"surname\" AS \"sn\" FROM \"results\" AS result277 JOIN \"drivers\" AS driver278 ON driver278.\"driverId\" = result277.\"driverId\" WHERE driver278.\"dob\" IS NOT NULL AND (EXISTS (SELECT 1 FROM \"races\" AS races279 WHERE races279.\"raceId\" = result277.\"raceId\" AND races279.\"raceId\" IS NOT NULL AND races279.\"raceId\" = ?) AND EXISTS (SELECT 1 FROM \"status\" AS status280 WHERE status280.\"statusId\" = result277.\"statusId\" AND status280.\"status\" = ?)) ORDER BY driver278.\"dob\" DESC LIMIT ?",
+  "sql": "SELECT driver280.\"forename\" AS \"fn\", driver280.\"surname\" AS \"sn\" FROM \"results\" AS result279 JOIN \"drivers\" AS driver280 ON driver280.\"driverId\" = result279.\"driverId\" WHERE driver280.\"dob\" IS NOT NULL AND (EXISTS (SELECT 1 FROM \"races\" AS races281 WHERE races281.\"raceId\" = result279.\"raceId\" AND races281.\"raceId\" IS NOT NULL AND races281.\"raceId\" = ?) AND EXISTS (SELECT 1 FROM \"status\" AS status282 WHERE status282.\"statusId\" = result279.\"statusId\" AND status282.\"status\" = ?)) ORDER BY driver280.\"dob\" DESC LIMIT ?",
   "text": "LIST fn, sn FROM Result [has Race: 872] [has Status has StatusStatus: 'Finished'] has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has Driver has DriverDob dob ORDERED WITH dob DESCENDING THE FIRST 1"
  },
  "conquer_noev/formula_1/881": {
@@ -8826,7 +8828,7 @@
    "100",
    "1983-07-16"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(result290.\"resultId\") FROM \"results\" AS result290 WHERE (EXISTS (SELECT 1 FROM \"races\" AS races291 WHERE races291.\"raceId\" = result290.\"raceId\" AND races291.\"date\" = ?) AND EXISTS (SELECT 1 FROM \"status\" AS status292 WHERE status292.\"statusId\" = result290.\"statusId\" AND status292.\"status\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(result295.\"resultId\") FROM \"results\" AS result295 WHERE EXISTS (SELECT 1 FROM \"races\" AS races296 WHERE races296.\"raceId\" = result295.\"raceId\" AND races296.\"date\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(result292.\"resultId\") FROM \"results\" AS result292 WHERE (EXISTS (SELECT 1 FROM \"races\" AS races293 WHERE races293.\"raceId\" = result292.\"raceId\" AND races293.\"date\" = ?) AND EXISTS (SELECT 1 FROM \"status\" AS status294 WHERE status294.\"statusId\" = result292.\"statusId\" AND status294.\"status\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(result297.\"resultId\") FROM \"results\" AS result297 WHERE EXISTS (SELECT 1 FROM \"races\" AS races298 WHERE races298.\"raceId\" = result297.\"raceId\" AND races298.\"date\" = ?))) AS \"head\"",
   "text": "LIST THE COUNT OF Result [has Race has RaceDate: '1983-07-16'] [has Status has StatusStatus: 'Finished'] * 100 / THE COUNT OF Result [has Race has RaceDate: '1983-07-16']"
  },
  "conquer_noev/formula_1/892": {
@@ -8834,7 +8836,7 @@
   "params": [
    "1"
   ],
-  "sql": "SELECT driver276.\"forename\" AS \"fn\", driver276.\"surname\" AS \"sn\", SUM(result275.\"points\") AS \"tot\" FROM \"results\" AS result275 JOIN \"drivers\" AS driver276 ON driver276.\"driverId\" = result275.\"driverId\" GROUP BY result275.\"driverId\" ORDER BY SUM(result275.\"points\") DESC LIMIT ?",
+  "sql": "SELECT driver278.\"forename\" AS \"fn\", driver278.\"surname\" AS \"sn\", SUM(result277.\"points\") AS \"tot\" FROM \"results\" AS result277 JOIN \"drivers\" AS driver278 ON driver278.\"driverId\" = result277.\"driverId\" GROUP BY result277.\"driverId\" ORDER BY SUM(result277.\"points\") DESC LIMIT ?",
   "text": "LIST fn, sn, tot FROM Result has Driver drv has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has ResultPoints p AND ALSO THE SUM OF p GROUPED BY drv AS tot ORDERED WITH tot DESCENDING THE FIRST 1"
  },
  "conquer_noev/formula_1/898": {
@@ -8852,7 +8854,7 @@
    "hamilton",
    "1"
   ],
-  "sql": "SELECT races282.\"name\" AS \"r\", result281.\"points\" AS \"p\" FROM \"results\" AS result281 JOIN \"races\" AS races282 ON races282.\"raceId\" = result281.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver283 WHERE driver283.\"driverId\" = result281.\"driverId\" AND driver283.\"driverRef\" = ?) ORDER BY races282.\"date\" ASC LIMIT ?",
+  "sql": "SELECT races284.\"name\" AS \"r\", result283.\"points\" AS \"p\" FROM \"results\" AS result283 JOIN \"races\" AS races284 ON races284.\"raceId\" = result283.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver285 WHERE driver285.\"driverId\" = result283.\"driverId\" AND driver285.\"driverRef\" = ?) ORDER BY races284.\"date\" ASC LIMIT ?",
   "text": "LIST r, p FROM Result [has Driver has DriverRef: 'hamilton'] has Race has RaceName r AND ALSO has Race has RaceDate d AND ALSO has ResultPoints p ORDERED WITH d ASCENDING THE FIRST 1"
  },
  "conquer_noev/formula_1/909": {
@@ -8880,7 +8882,7 @@
    "hamilton",
    "1"
   ],
-  "sql": "SELECT races271.\"name\" AS \"r\" FROM \"results\" AS result270 JOIN \"races\" AS races271 ON races271.\"raceId\" = result270.\"raceId\" WHERE result270.\"rank\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"drivers\" AS driver272 WHERE driver272.\"driverId\" = result270.\"driverId\" AND driver272.\"driverRef\" = ?) ORDER BY result270.\"rank\" ASC LIMIT ?",
+  "sql": "SELECT races273.\"name\" AS \"r\" FROM \"results\" AS result272 JOIN \"races\" AS races273 ON races273.\"raceId\" = result272.\"raceId\" WHERE result272.\"rank\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"drivers\" AS driver274 WHERE driver274.\"driverId\" = result272.\"driverId\" AND driver274.\"driverRef\" = ?) ORDER BY result272.\"rank\" ASC LIMIT ?",
   "text": "LIST r FROM Result [has Driver has DriverRef: 'hamilton'] has ResultRank rn AND ALSO has Race has RaceName r ORDERED WITH rn ASCENDING THE FIRST 1"
  },
  "conquer_noev/formula_1/977": {
@@ -8890,7 +8892,7 @@
    "100",
    "Disqualified"
   ],
-  "sql": "SELECT (SELECT COUNT(result300.\"resultId\") FROM \"results\" AS result300 JOIN \"races\" AS races301 ON races301.\"raceId\" = result300.\"raceId\" WHERE races301.\"raceId\" IS NOT NULL AND races301.\"raceId\" >= ? AND races301.\"raceId\" <= ? AND EXISTS (SELECT 1 FROM \"status\" AS status302 WHERE status302.\"statusId\" = result300.\"statusId\" AND status302.\"status\" = ?)) AS \"count\"",
+  "sql": "SELECT (SELECT COUNT(result302.\"resultId\") FROM \"results\" AS result302 JOIN \"races\" AS races303 ON races303.\"raceId\" = result302.\"raceId\" WHERE races303.\"raceId\" IS NOT NULL AND races303.\"raceId\" >= ? AND races303.\"raceId\" <= ? AND EXISTS (SELECT 1 FROM \"status\" AS status304 WHERE status304.\"statusId\" = result302.\"statusId\" AND status304.\"status\" = ?)) AS \"count\"",
   "text": "THE COUNT OF Result [has Race has RaceId r WHERE r >= 50 AND r <= 100] [has Status has StatusStatus: 'Disqualified']"
  },
  "conquer_noev/formula_1/988": {
@@ -8901,7 +8903,7 @@
    "German",
    "3"
   ],
-  "sql": "SELECT driver285.\"forename\" AS \"fn\", driver285.\"surname\" AS \"sn\" FROM \"pitStops\" AS pitsto284 JOIN \"drivers\" AS driver285 ON driver285.\"driverId\" = pitsto284.\"driverId\" WHERE driver285.\"dob\" IS NOT NULL AND pitsto284.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver285.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver285.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver286 WHERE driver286.\"driverId\" = pitsto284.\"driverId\" AND driver286.\"nationality\" IS NOT NULL AND driver286.\"nationality\" = ?) GROUP BY pitsto284.\"driverId\" ORDER BY AVG(pitsto284.\"duration\") ASC LIMIT ?",
+  "sql": "SELECT driver287.\"forename\" AS \"fn\", driver287.\"surname\" AS \"sn\" FROM \"pitStops\" AS pitsto286 JOIN \"drivers\" AS driver287 ON driver287.\"driverId\" = pitsto286.\"driverId\" WHERE driver287.\"dob\" IS NOT NULL AND pitsto286.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver287.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver287.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver288 WHERE driver288.\"driverId\" = pitsto286.\"driverId\" AND driver288.\"nationality\" IS NOT NULL AND driver288.\"nationality\" = ?) GROUP BY pitsto286.\"driverId\" ORDER BY AVG(pitsto286.\"duration\") ASC LIMIT ?",
   "text": "LIST fn, sn FROM PitStop [has Driver has DriverNationality: 'German'] has Driver drv has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has Driver has DriverDob dob AND ALSO has PitStopDuration d AND ALSO THE AVERAGE d GROUPED BY drv AS avgd WHERE year(dob) >= 1980 AND year(dob) <= 1985 ORDERED WITH avgd ASCENDING THE FIRST 3"
  },
  "conquer_noev/student_club/1312": {
@@ -9724,7 +9726,7 @@
   "params": [
    "1"
   ],
-  "sql": "SELECT driver307.\"forename\" AS \"fn\", driver307.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim306 JOIN \"drivers\" AS driver307 ON driver307.\"driverId\" = laptim306.\"driverId\" WHERE laptim306.\"milliseconds\" IS NOT NULL ORDER BY laptim306.\"milliseconds\" ASC LIMIT ?",
+  "sql": "SELECT driver309.\"forename\" AS \"fn\", driver309.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim308 JOIN \"drivers\" AS driver309 ON driver309.\"driverId\" = laptim308.\"driverId\" WHERE laptim308.\"milliseconds\" IS NOT NULL ORDER BY laptim308.\"milliseconds\" ASC LIMIT ?",
   "text": "LIST fn, sn FROM LapTime has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has LapTimeMilliseconds m ORDERED WITH m ASCENDING THE FIRST 1"
  },
  "conquer_noev_lookup/formula_1/854": {
@@ -9750,7 +9752,7 @@
    "Finished",
    "1"
   ],
-  "sql": "SELECT driver318.\"forename\" AS \"fn\", driver318.\"surname\" AS \"sn\" FROM \"results\" AS result316 JOIN \"races\" AS races317 ON races317.\"raceId\" = result316.\"raceId\" JOIN \"drivers\" AS driver318 ON driver318.\"driverId\" = result316.\"driverId\" WHERE races317.\"raceId\" IS NOT NULL AND driver318.\"dob\" IS NOT NULL AND races317.\"raceId\" = ? AND EXISTS (SELECT 1 WHERE EXISTS (SELECT 1 FROM \"status\" AS status319 WHERE status319.\"statusId\" = result316.\"statusId\" AND status319.\"status\" = ?)) ORDER BY driver318.\"dob\" DESC LIMIT ?",
+  "sql": "SELECT driver320.\"forename\" AS \"fn\", driver320.\"surname\" AS \"sn\" FROM \"results\" AS result318 JOIN \"races\" AS races319 ON races319.\"raceId\" = result318.\"raceId\" JOIN \"drivers\" AS driver320 ON driver320.\"driverId\" = result318.\"driverId\" WHERE races319.\"raceId\" IS NOT NULL AND driver320.\"dob\" IS NOT NULL AND races319.\"raceId\" = ? AND EXISTS (SELECT 1 WHERE EXISTS (SELECT 1 FROM \"status\" AS status321 WHERE status321.\"statusId\" = result318.\"statusId\" AND status321.\"status\" = ?)) ORDER BY driver320.\"dob\" DESC LIMIT ?",
   "text": "LIST fn, sn FROM Result has Race: 872 AND ALSO has Status [has StatusStatus: 'Finished'] AND ALSO has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has Driver has DriverDob dob ORDERED WITH dob DESCENDING THE FIRST 1"
  },
  "conquer_noev_lookup/formula_1/881": {
@@ -9761,7 +9763,7 @@
    "100",
    "1983-07-16"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(result329.\"resultId\") FROM \"results\" AS result329 WHERE (EXISTS (SELECT 1 FROM \"races\" AS races330 WHERE races330.\"raceId\" = result329.\"raceId\" AND races330.\"date\" = ?) AND EXISTS (SELECT 1 WHERE EXISTS (SELECT 1 FROM \"status\" AS status331 WHERE status331.\"statusId\" = result329.\"statusId\" AND status331.\"status\" = ?)))) * ?) AS DOUBLE) / (SELECT COUNT(result334.\"raceId\") FROM \"results\" AS result334 WHERE EXISTS (SELECT 1 FROM \"races\" AS races335 WHERE races335.\"raceId\" = result334.\"raceId\" AND races335.\"date\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(result331.\"resultId\") FROM \"results\" AS result331 WHERE (EXISTS (SELECT 1 FROM \"races\" AS races332 WHERE races332.\"raceId\" = result331.\"raceId\" AND races332.\"date\" = ?) AND EXISTS (SELECT 1 WHERE EXISTS (SELECT 1 FROM \"status\" AS status333 WHERE status333.\"statusId\" = result331.\"statusId\" AND status333.\"status\" = ?)))) * ?) AS DOUBLE) / (SELECT COUNT(result336.\"raceId\") FROM \"results\" AS result336 WHERE EXISTS (SELECT 1 FROM \"races\" AS races337 WHERE races337.\"raceId\" = result336.\"raceId\" AND races337.\"date\" = ?))) AS \"head\"",
   "text": "LIST THE COUNT OF Result has Race [has RaceDate: '1983-07-16'] AND ALSO has Status [has StatusStatus: 'Finished'] * 100 / THE COUNT OF Result has Race [has RaceDate: '1983-07-16']"
  },
  "conquer_noev_lookup/formula_1/892": {
@@ -9769,7 +9771,7 @@
   "params": [
    "1"
   ],
-  "sql": "SELECT driver315.\"forename\" AS \"fn\", driver315.\"surname\" AS \"sn\", SUM(result314.\"points\") AS \"t\" FROM \"results\" AS result314 JOIN \"drivers\" AS driver315 ON driver315.\"driverId\" = result314.\"driverId\" WHERE driver315.\"driverId\" IS NOT NULL GROUP BY driver315.\"driverId\" ORDER BY SUM(result314.\"points\") DESC LIMIT ?",
+  "sql": "SELECT driver317.\"forename\" AS \"fn\", driver317.\"surname\" AS \"sn\", SUM(result316.\"points\") AS \"t\" FROM \"results\" AS result316 JOIN \"drivers\" AS driver317 ON driver317.\"driverId\" = result316.\"driverId\" WHERE driver317.\"driverId\" IS NOT NULL GROUP BY driver317.\"driverId\" ORDER BY SUM(result316.\"points\") DESC LIMIT ?",
   "text": "LIST fn, sn, t FROM Result has Driver has DriverId did AND ALSO has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO THE SUM OF p IN Result has ResultPoints p GROUPED BY did AS t ORDERED WITH t DESCENDING THE FIRST 1"
  },
  "conquer_noev_lookup/formula_1/898": {
@@ -9787,7 +9789,7 @@
    "hamilton",
    "1"
   ],
-  "sql": "SELECT races321.\"name\" AS \"rn\", result320.\"points\" AS \"p\" FROM \"results\" AS result320 JOIN \"races\" AS races321 ON races321.\"raceId\" = result320.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver322 WHERE driver322.\"driverId\" = result320.\"driverId\" AND driver322.\"driverRef\" = ?) ORDER BY races321.\"date\" ASC LIMIT ?",
+  "sql": "SELECT races323.\"name\" AS \"rn\", result322.\"points\" AS \"p\" FROM \"results\" AS result322 JOIN \"races\" AS races323 ON races323.\"raceId\" = result322.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver324 WHERE driver324.\"driverId\" = result322.\"driverId\" AND driver324.\"driverRef\" = ?) ORDER BY races323.\"date\" ASC LIMIT ?",
   "text": "LIST rn, p FROM Result has Driver [has DriverRef: 'hamilton'] AND ALSO has Race has RaceName rn AND ALSO has Race has RaceDate rd AND ALSO has ResultPoints p ORDERED WITH rd ASCENDING THE FIRST 1"
  },
  "conquer_noev_lookup/formula_1/909": {
@@ -9798,7 +9800,7 @@
    "100",
    "European Grand Prix"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(races310.\"circuitId\") FROM \"races\" AS races310 WHERE (EXISTS (SELECT 1 WHERE races310.\"name\" = ?) AND EXISTS (SELECT 1 FROM \"circuits\" AS circui311 WHERE circui311.\"circuitId\" = races310.\"circuitId\" AND circui311.\"country\" IS NOT NULL AND circui311.\"country\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(races313.\"raceId\") FROM \"races\" AS races313 WHERE EXISTS (SELECT 1 WHERE races313.\"name\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(races312.\"circuitId\") FROM \"races\" AS races312 WHERE (EXISTS (SELECT 1 WHERE races312.\"name\" = ?) AND EXISTS (SELECT 1 FROM \"circuits\" AS circui313 WHERE circui313.\"circuitId\" = races312.\"circuitId\" AND circui313.\"country\" IS NOT NULL AND circui313.\"country\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(races315.\"raceId\") FROM \"races\" AS races315 WHERE EXISTS (SELECT 1 WHERE races315.\"name\" = ?))) AS \"head\"",
   "text": "LIST THE COUNT OF Race [has RaceName: 'European Grand Prix'] has Circuit [has CircuitCountry: 'Germany'] * 100 / THE COUNT OF Race [has RaceName: 'European Grand Prix']"
  },
  "conquer_noev_lookup/formula_1/915": {
@@ -9816,7 +9818,7 @@
    "hamilton",
    "1"
   ],
-  "sql": "SELECT races304.\"name\" AS \"rn\" FROM \"results\" AS result303 JOIN \"races\" AS races304 ON races304.\"raceId\" = result303.\"raceId\" WHERE result303.\"rank\" IS NOT NULL AND result303.\"rank\" > ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver305 WHERE driver305.\"driverId\" = result303.\"driverId\" AND driver305.\"driverRef\" = ?) ORDER BY result303.\"rank\" ASC LIMIT ?",
+  "sql": "SELECT races306.\"name\" AS \"rn\" FROM \"results\" AS result305 JOIN \"races\" AS races306 ON races306.\"raceId\" = result305.\"raceId\" WHERE result305.\"rank\" IS NOT NULL AND result305.\"rank\" > ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver307 WHERE driver307.\"driverId\" = result305.\"driverId\" AND driver307.\"driverRef\" = ?) ORDER BY result305.\"rank\" ASC LIMIT ?",
   "text": "LIST rn FROM Result has Driver [has DriverRef: 'hamilton'] AND ALSO has Race has RaceName rn AND ALSO has ResultRank rk WHERE rk > 0 ORDERED WITH rk ASCENDING THE FIRST 1"
  },
  "conquer_noev_lookup/formula_1/977": {
@@ -9826,7 +9828,7 @@
    "100",
    "Disqualified"
   ],
-  "sql": "SELECT (SELECT COUNT(result339.\"resultId\") FROM \"results\" AS result339 JOIN \"races\" AS races340 ON races340.\"raceId\" = result339.\"raceId\" WHERE races340.\"raceId\" IS NOT NULL AND races340.\"raceId\" >= ? AND races340.\"raceId\" <= ? AND EXISTS (SELECT 1 WHERE EXISTS (SELECT 1 FROM \"status\" AS status341 WHERE status341.\"statusId\" = result339.\"statusId\" AND status341.\"status\" = ?))) AS \"count\"",
+  "sql": "SELECT (SELECT COUNT(result341.\"resultId\") FROM \"results\" AS result341 JOIN \"races\" AS races342 ON races342.\"raceId\" = result341.\"raceId\" WHERE races342.\"raceId\" IS NOT NULL AND races342.\"raceId\" >= ? AND races342.\"raceId\" <= ? AND EXISTS (SELECT 1 WHERE EXISTS (SELECT 1 FROM \"status\" AS status343 WHERE status343.\"statusId\" = result341.\"statusId\" AND status343.\"status\" = ?))) AS \"count\"",
   "text": "THE COUNT OF Result has Race has RaceId r AND ALSO has Status [has StatusStatus: 'Disqualified'] WHERE r >= 50 AND r <= 100"
  },
  "conquer_noev_lookup/formula_1/988": {
@@ -9837,7 +9839,7 @@
    "German",
    "3"
   ],
-  "sql": "SELECT driver324.\"forename\" AS \"fn\", driver324.\"surname\" AS \"sn\", AVG(pitsto323.\"duration\") AS \"avgd\" FROM \"pitStops\" AS pitsto323 JOIN \"drivers\" AS driver324 ON driver324.\"driverId\" = pitsto323.\"driverId\" WHERE driver324.\"driverId\" IS NOT NULL AND driver324.\"dob\" IS NOT NULL AND pitsto323.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver324.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver324.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver325 WHERE driver325.\"driverId\" = pitsto323.\"driverId\" AND driver325.\"nationality\" IS NOT NULL AND driver325.\"nationality\" = ?) GROUP BY driver324.\"driverId\" ORDER BY AVG(pitsto323.\"duration\") ASC LIMIT ?",
+  "sql": "SELECT driver326.\"forename\" AS \"fn\", driver326.\"surname\" AS \"sn\", AVG(pitsto325.\"duration\") AS \"avgd\" FROM \"pitStops\" AS pitsto325 JOIN \"drivers\" AS driver326 ON driver326.\"driverId\" = pitsto325.\"driverId\" WHERE driver326.\"driverId\" IS NOT NULL AND driver326.\"dob\" IS NOT NULL AND pitsto325.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver326.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver326.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver327 WHERE driver327.\"driverId\" = pitsto325.\"driverId\" AND driver327.\"nationality\" IS NOT NULL AND driver327.\"nationality\" = ?) GROUP BY driver326.\"driverId\" ORDER BY AVG(pitsto325.\"duration\") ASC LIMIT ?",
   "text": "LIST fn, sn, avgd FROM PitStop has Driver [has DriverNationality: 'German'] AND ALSO has Driver has DriverId did AND ALSO has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has Driver has DriverDob dob AND ALSO THE AVERAGE d IN PitStop has PitStopDuration d GROUPED BY did AS avgd WHERE year(dob) >= 1980 AND year(dob) <= 1985 ORDERED WITH avgd ASCENDING THE FIRST 3"
  },
  "conquer_noev_lookup/student_club/1312": {
@@ -10677,7 +10679,7 @@
   "params": [
    "Australian Grand Prix"
   ],
-  "sql": "SELECT DISTINCT circui346.\"lat\" AS \"lat\", circui346.\"lng\" AS \"lng\" FROM \"circuits\" AS circui346 WHERE circui346.\"lat\" IS NOT NULL AND circui346.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"races\" AS races347 WHERE races347.\"circuitId\" = circui346.\"circuitId\" AND races347.\"raceId\" IS NOT NULL AND races347.\"name\" = ?)",
+  "sql": "SELECT DISTINCT circui348.\"lat\" AS \"lat\", circui348.\"lng\" AS \"lng\" FROM \"circuits\" AS circui348 WHERE circui348.\"lat\" IS NOT NULL AND circui348.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"races\" AS races349 WHERE races349.\"circuitId\" = circui348.\"circuitId\" AND races349.\"raceId\" IS NOT NULL AND races349.\"name\" = ?)",
   "text": "LIST lat, lng FROM DISTINCT Circuit [is of Race has RaceName: 'Australian Grand Prix'] has CircuitLat lat AND ALSO has CircuitLng lng"
  },
  "conquer_opus/formula_1/868": {
@@ -10685,7 +10687,7 @@
   "params": [
    "Malaysian Grand Prix"
   ],
-  "sql": "SELECT DISTINCT circui363.\"lat\" AS \"lat\", circui363.\"lng\" AS \"lng\" FROM \"circuits\" AS circui363 WHERE circui363.\"lat\" IS NOT NULL AND circui363.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"races\" AS races364 WHERE races364.\"circuitId\" = circui363.\"circuitId\" AND races364.\"raceId\" IS NOT NULL AND races364.\"name\" = ?)",
+  "sql": "SELECT DISTINCT circui365.\"lat\" AS \"lat\", circui365.\"lng\" AS \"lng\" FROM \"circuits\" AS circui365 WHERE circui365.\"lat\" IS NOT NULL AND circui365.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"races\" AS races366 WHERE races366.\"circuitId\" = circui365.\"circuitId\" AND races366.\"raceId\" IS NOT NULL AND races366.\"name\" = ?)",
   "text": "LIST lat, lng FROM DISTINCT Circuit [is of Race has RaceName: 'Malaysian Grand Prix'] has CircuitLat lat AND ALSO has CircuitLng lng"
  },
  "conquer_opus/formula_1/877": {
@@ -10720,7 +10722,7 @@
    "Japanese",
    "1"
   ],
-  "sql": "SELECT (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', driver348.\"dob\") AS INTEGER)) AS \"a\", driver348.\"forename\" AS \"f\", driver348.\"surname\" AS \"s\" FROM \"drivers\" AS driver348 WHERE driver348.\"dob\" IS NOT NULL AND EXISTS (SELECT 1 WHERE driver348.\"nationality\" IS NOT NULL AND driver348.\"nationality\" = ?) ORDER BY driver348.\"dob\" DESC LIMIT ?",
+  "sql": "SELECT (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', driver350.\"dob\") AS INTEGER)) AS \"a\", driver350.\"forename\" AS \"f\", driver350.\"surname\" AS \"s\" FROM \"drivers\" AS driver350 WHERE driver350.\"dob\" IS NOT NULL AND EXISTS (SELECT 1 WHERE driver350.\"nationality\" IS NOT NULL AND driver350.\"nationality\" = ?) ORDER BY driver350.\"dob\" DESC LIMIT ?",
   "text": "LIST a, f, s FROM Driver [has DriverNationality: 'Japanese'] has DriverForename f AND ALSO has DriverSurname s AND ALSO has DriverDob d AND ALSO (year(today()) - year(d)) AS a ORDERED WITH d DESCENDING THE FIRST 1"
  },
  "conquer_opus/formula_1/906": {
@@ -10730,7 +10732,7 @@
    "Lewis",
    "1"
   ],
-  "sql": "SELECT races350.\"name\" AS \"rn\", result349.\"points\" AS \"p\" FROM \"results\" AS result349 JOIN \"races\" AS races350 ON races350.\"raceId\" = result349.\"raceId\" JOIN \"seasons\" AS season351 ON season351.\"year\" = races350.\"year\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver352 WHERE driver352.\"driverId\" = result349.\"driverId\" AND driver352.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver353 WHERE driver353.\"driverId\" = result349.\"driverId\" AND driver353.\"forename\" = ?)) ORDER BY season351.\"year\" ASC LIMIT ?",
+  "sql": "SELECT races352.\"name\" AS \"rn\", result351.\"points\" AS \"p\" FROM \"results\" AS result351 JOIN \"races\" AS races352 ON races352.\"raceId\" = result351.\"raceId\" JOIN \"seasons\" AS season353 ON season353.\"year\" = races352.\"year\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver354 WHERE driver354.\"driverId\" = result351.\"driverId\" AND driver354.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver355 WHERE driver355.\"driverId\" = result351.\"driverId\" AND driver355.\"forename\" = ?)) ORDER BY season353.\"year\" ASC LIMIT ?",
   "text": "LIST rn, p FROM Result [has Driver [has DriverForename: 'Lewis'] has DriverSurname: 'Hamilton'] has Race has RaceName rn AND ALSO has ResultPoints p AND ALSO has Race has Season has SeasonYear y ORDERED WITH y ASCENDING THE FIRST 1"
  },
  "conquer_opus/formula_1/909": {
@@ -10759,7 +10761,7 @@
    "Lewis",
    "1"
   ],
-  "sql": "SELECT races343.\"name\" AS \"rn\" FROM \"results\" AS result342 JOIN \"races\" AS races343 ON races343.\"raceId\" = result342.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver344 WHERE driver344.\"driverId\" = result342.\"driverId\" AND driver344.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver345 WHERE driver345.\"driverId\" = result342.\"driverId\" AND driver345.\"forename\" = ?)) ORDER BY result342.\"rank\" ASC LIMIT ?",
+  "sql": "SELECT races345.\"name\" AS \"rn\" FROM \"results\" AS result344 JOIN \"races\" AS races345 ON races345.\"raceId\" = result344.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver346 WHERE driver346.\"driverId\" = result344.\"driverId\" AND driver346.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver347 WHERE driver347.\"driverId\" = result344.\"driverId\" AND driver347.\"forename\" = ?)) ORDER BY result344.\"rank\" ASC LIMIT ?",
   "text": "LIST rn FROM Result [has Driver [has DriverForename: 'Lewis'] has DriverSurname: 'Hamilton'] has Race has RaceName rn AND ALSO OPTIONALLY has ResultRank r ORDERED WITH r ASCENDING THE FIRST 1"
  },
  "conquer_opus/formula_1/977": {
@@ -10769,7 +10771,7 @@
    "50",
    "100"
   ],
-  "sql": "SELECT (SELECT COUNT(result360.\"resultId\") FROM \"results\" AS result360 JOIN \"status\" AS status361 ON status361.\"statusId\" = result360.\"statusId\" JOIN \"races\" AS races362 ON races362.\"raceId\" = result360.\"raceId\" WHERE status361.\"statusId\" IS NOT NULL AND result360.\"time\" IS NOT NULL AND races362.\"raceId\" IS NOT NULL AND status361.\"statusId\" = ? AND races362.\"raceId\" > ? AND races362.\"raceId\" < ?) AS \"count\"",
+  "sql": "SELECT (SELECT COUNT(result362.\"resultId\") FROM \"results\" AS result362 JOIN \"status\" AS status363 ON status363.\"statusId\" = result362.\"statusId\" JOIN \"races\" AS races364 ON races364.\"raceId\" = result362.\"raceId\" WHERE status363.\"statusId\" IS NOT NULL AND result362.\"time\" IS NOT NULL AND races364.\"raceId\" IS NOT NULL AND status363.\"statusId\" = ? AND races364.\"raceId\" > ? AND races364.\"raceId\" < ?) AS \"count\"",
   "text": "THE COUNT OF Result [has Status has StatusId i] [has ResultTime t] [has Race has RaceId r] WHERE i = 2 AND r > 50 AND r < 100"
  },
  "conquer_opus/formula_1/988": {
@@ -10780,7 +10782,7 @@
    "German",
    "3"
   ],
-  "sql": "SELECT driver355.\"forename\" AS \"f\", driver355.\"surname\" AS \"s\" FROM \"pitStops\" AS pitsto354 JOIN \"drivers\" AS driver355 ON driver355.\"driverId\" = pitsto354.\"driverId\" WHERE driver355.\"dob\" IS NOT NULL AND pitsto354.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver355.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver355.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver356 WHERE driver356.\"driverId\" = pitsto354.\"driverId\" AND driver356.\"nationality\" IS NOT NULL AND driver356.\"nationality\" = ?) GROUP BY driver355.\"forename\", driver355.\"surname\" ORDER BY AVG(pitsto354.\"duration\") ASC LIMIT ?",
+  "sql": "SELECT driver357.\"forename\" AS \"f\", driver357.\"surname\" AS \"s\" FROM \"pitStops\" AS pitsto356 JOIN \"drivers\" AS driver357 ON driver357.\"driverId\" = pitsto356.\"driverId\" WHERE driver357.\"dob\" IS NOT NULL AND pitsto356.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver357.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver357.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver358 WHERE driver358.\"driverId\" = pitsto356.\"driverId\" AND driver358.\"nationality\" IS NOT NULL AND driver358.\"nationality\" = ?) GROUP BY driver357.\"forename\", driver357.\"surname\" ORDER BY AVG(pitsto356.\"duration\") ASC LIMIT ?",
   "text": "LIST f, s FROM PitStop has Driver [has DriverNationality: 'German'] has DriverForename f AND ALSO has Driver has DriverSurname s AND ALSO has Driver has DriverDob dob AND ALSO THE AVERAGE d IN PitStop has PitStopDuration d GROUPED BY f, s AS a WHERE year(dob) >= 1980 AND year(dob) <= 1985 ORDERED WITH a ASCENDING THE FIRST 3"
  },
  "conquer_opus/student_club/1312": {
@@ -11601,7 +11603,7 @@
   "params": [
    "20"
   ],
-  "sql": "SELECT driver370.\"forename\" AS \"f\", driver370.\"surname\" AS \"s\" FROM \"lapTimes\" AS laptim369 JOIN \"drivers\" AS driver370 ON driver370.\"driverId\" = laptim369.\"driverId\" WHERE laptim369.\"time\" IS NOT NULL ORDER BY laptim369.\"time\" ASC LIMIT ?",
+  "sql": "SELECT driver372.\"forename\" AS \"f\", driver372.\"surname\" AS \"s\" FROM \"lapTimes\" AS laptim371 JOIN \"drivers\" AS driver372 ON driver372.\"driverId\" = laptim371.\"driverId\" WHERE laptim371.\"time\" IS NOT NULL ORDER BY laptim371.\"time\" ASC LIMIT ?",
   "text": "LIST f, s FROM LapTime has Driver [has DriverForename f] has DriverSurname s AND ALSO has LapTimeTime t ORDERED WITH t ASCENDING THE FIRST 20"
  },
  "conquer_plan/formula_1/854": {
@@ -11609,7 +11611,7 @@
   "params": [
    "Australian Grand Prix"
   ],
-  "sql": "SELECT DISTINCT circui374.\"lat\" AS \"la\", circui374.\"lng\" AS \"lg\" FROM \"races\" AS races373 JOIN \"circuits\" AS circui374 ON circui374.\"circuitId\" = races373.\"circuitId\" WHERE circui374.\"lat\" IS NOT NULL AND circui374.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 WHERE races373.\"name\" = ?)",
+  "sql": "SELECT DISTINCT circui376.\"lat\" AS \"la\", circui376.\"lng\" AS \"lg\" FROM \"races\" AS races375 JOIN \"circuits\" AS circui376 ON circui376.\"circuitId\" = races375.\"circuitId\" WHERE circui376.\"lat\" IS NOT NULL AND circui376.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 WHERE races375.\"name\" = ?)",
   "text": "LIST la, lg FROM DISTINCT Race [has RaceName: 'Australian Grand Prix'] has Circuit [has CircuitLat la] has CircuitLng lg"
  },
  "conquer_plan/formula_1/868": {
@@ -11617,7 +11619,7 @@
   "params": [
    "Malaysian Grand Prix"
   ],
-  "sql": "SELECT DISTINCT circui394.\"lat\" AS \"la\", circui394.\"lng\" AS \"lg\" FROM \"races\" AS races393 JOIN \"circuits\" AS circui394 ON circui394.\"circuitId\" = races393.\"circuitId\" WHERE circui394.\"lat\" IS NOT NULL AND circui394.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 WHERE races393.\"name\" = ?)",
+  "sql": "SELECT DISTINCT circui396.\"lat\" AS \"la\", circui396.\"lng\" AS \"lg\" FROM \"races\" AS races395 JOIN \"circuits\" AS circui396 ON circui396.\"circuitId\" = races395.\"circuitId\" WHERE circui396.\"lat\" IS NOT NULL AND circui396.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 WHERE races395.\"name\" = ?)",
   "text": "LIST la, lg FROM DISTINCT Race [has RaceName: 'Malaysian Grand Prix'] has Circuit [has CircuitLat la] has CircuitLng lg"
  },
  "conquer_plan/formula_1/877": {
@@ -11626,7 +11628,7 @@
    "872",
    "1"
   ],
-  "sql": "SELECT driver377.\"forename\" AS \"f\", driver377.\"surname\" AS \"s\" FROM \"results\" AS result376 JOIN \"drivers\" AS driver377 ON driver377.\"driverId\" = result376.\"driverId\" WHERE driver377.\"dob\" IS NOT NULL AND (EXISTS (SELECT 1 FROM \"races\" AS races378 WHERE races378.\"raceId\" = result376.\"raceId\" AND races378.\"raceId\" IS NOT NULL AND races378.\"raceId\" = ?) AND EXISTS (SELECT 1 WHERE result376.\"time\" IS NOT NULL)) ORDER BY driver377.\"dob\" DESC LIMIT ?",
+  "sql": "SELECT driver379.\"forename\" AS \"f\", driver379.\"surname\" AS \"s\" FROM \"results\" AS result378 JOIN \"drivers\" AS driver379 ON driver379.\"driverId\" = result378.\"driverId\" WHERE driver379.\"dob\" IS NOT NULL AND (EXISTS (SELECT 1 FROM \"races\" AS races380 WHERE races380.\"raceId\" = result378.\"raceId\" AND races380.\"raceId\" IS NOT NULL AND races380.\"raceId\" = ?) AND EXISTS (SELECT 1 WHERE result378.\"time\" IS NOT NULL)) ORDER BY driver379.\"dob\" DESC LIMIT ?",
   "text": "LIST f, s FROM Result [has Race: '872'] [has ResultTime] has Driver [has DriverForename f] [has DriverSurname s] has DriverDob b ORDERED WITH b DESCENDING THE FIRST 1"
  },
  "conquer_plan/formula_1/881": {
@@ -11643,7 +11645,7 @@
   "params": [
    "1"
   ],
-  "sql": "SELECT driver372.\"forename\" AS \"f\", driver372.\"surname\" AS \"s\", driver371.\"points\" AS \"p\" FROM \"driverStandings\" AS driver371 JOIN \"drivers\" AS driver372 ON driver372.\"driverId\" = driver371.\"driverId\" ORDER BY driver371.\"points\" DESC LIMIT ?",
+  "sql": "SELECT driver374.\"forename\" AS \"f\", driver374.\"surname\" AS \"s\", driver373.\"points\" AS \"p\" FROM \"driverStandings\" AS driver373 JOIN \"drivers\" AS driver374 ON driver374.\"driverId\" = driver373.\"driverId\" ORDER BY driver373.\"points\" DESC LIMIT ?",
   "text": "LIST f, s, p FROM DriverStanding has Driver [has DriverForename f] has DriverSurname s AND ALSO has DriverStandingPoints p ORDERED WITH p DESCENDING THE FIRST 1"
  },
  "conquer_plan/formula_1/898": {
@@ -11652,7 +11654,7 @@
    "Japanese",
    "1"
   ],
-  "sql": "SELECT (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', driver375.\"dob\") AS INTEGER)) AS \"a\", driver375.\"forename\" AS \"f\", driver375.\"surname\" AS \"s\" FROM \"drivers\" AS driver375 WHERE driver375.\"dob\" IS NOT NULL AND EXISTS (SELECT 1 WHERE driver375.\"nationality\" IS NOT NULL AND driver375.\"nationality\" = ?) ORDER BY driver375.\"dob\" DESC LIMIT ?",
+  "sql": "SELECT (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', driver377.\"dob\") AS INTEGER)) AS \"a\", driver377.\"forename\" AS \"f\", driver377.\"surname\" AS \"s\" FROM \"drivers\" AS driver377 WHERE driver377.\"dob\" IS NOT NULL AND EXISTS (SELECT 1 WHERE driver377.\"nationality\" IS NOT NULL AND driver377.\"nationality\" = ?) ORDER BY driver377.\"dob\" DESC LIMIT ?",
   "text": "LIST a, f, s FROM Driver [has DriverNationality: 'Japanese'] [has DriverForename f] [has DriverSurname s] has DriverDob b AND ALSO (year(today()) - year(b)) AS a ORDERED WITH b DESCENDING THE FIRST 1"
  },
  "conquer_plan/formula_1/906": {
@@ -11662,7 +11664,7 @@
    "Lewis",
    "1"
   ],
-  "sql": "SELECT races380.\"name\" AS \"n\", result379.\"points\" AS \"p\" FROM \"results\" AS result379 JOIN \"races\" AS races380 ON races380.\"raceId\" = result379.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver381 WHERE driver381.\"driverId\" = result379.\"driverId\" AND driver381.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver382 WHERE driver382.\"driverId\" = result379.\"driverId\" AND driver382.\"forename\" = ?)) ORDER BY races380.\"date\" ASC LIMIT ?",
+  "sql": "SELECT races382.\"name\" AS \"n\", result381.\"points\" AS \"p\" FROM \"results\" AS result381 JOIN \"races\" AS races382 ON races382.\"raceId\" = result381.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver383 WHERE driver383.\"driverId\" = result381.\"driverId\" AND driver383.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver384 WHERE driver384.\"driverId\" = result381.\"driverId\" AND driver384.\"forename\" = ?)) ORDER BY races382.\"date\" ASC LIMIT ?",
   "text": "LIST n, p FROM Result [has Driver [has DriverForename: 'Lewis'] has DriverSurname: 'Hamilton'] has ResultPoints p AND ALSO has Race [has RaceDate d] has RaceName n ORDERED WITH d ASCENDING THE FIRST 1"
  },
  "conquer_plan/formula_1/909": {
@@ -11681,7 +11683,7 @@
   "params": [
    "1"
   ],
-  "sql": "SELECT driver392.\"nationality\" AS \"nat\" FROM \"drivers\" AS driver392 WHERE driver392.\"nationality\" IS NOT NULL AND driver392.\"dob\" IS NOT NULL ORDER BY driver392.\"dob\" ASC LIMIT ?",
+  "sql": "SELECT driver394.\"nationality\" AS \"nat\" FROM \"drivers\" AS driver394 WHERE driver394.\"nationality\" IS NOT NULL AND driver394.\"dob\" IS NOT NULL ORDER BY driver394.\"dob\" ASC LIMIT ?",
   "text": "LIST nat FROM Driver has DriverNationality nat AND ALSO has DriverDob b ORDERED WITH b ASCENDING THE FIRST 1"
  },
  "conquer_plan/formula_1/930": {
@@ -11691,7 +11693,7 @@
    "Lewis",
    "1"
   ],
-  "sql": "SELECT races366.\"name\" AS \"n\" FROM \"results\" AS result365 JOIN \"races\" AS races366 ON races366.\"raceId\" = result365.\"raceId\" WHERE result365.\"rank\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"drivers\" AS driver367 WHERE driver367.\"driverId\" = result365.\"driverId\" AND driver367.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver368 WHERE driver368.\"driverId\" = result365.\"driverId\" AND driver368.\"forename\" = ?)) ORDER BY result365.\"rank\" ASC LIMIT ?",
+  "sql": "SELECT races368.\"name\" AS \"n\" FROM \"results\" AS result367 JOIN \"races\" AS races368 ON races368.\"raceId\" = result367.\"raceId\" WHERE result367.\"rank\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"drivers\" AS driver369 WHERE driver369.\"driverId\" = result367.\"driverId\" AND driver369.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver370 WHERE driver370.\"driverId\" = result367.\"driverId\" AND driver370.\"forename\" = ?)) ORDER BY result367.\"rank\" ASC LIMIT ?",
   "text": "LIST n FROM Result [has Driver [has DriverForename: 'Lewis'] has DriverSurname: 'Hamilton'] has Race has RaceName n AND ALSO has ResultRank r ORDERED WITH r ASCENDING THE FIRST 1"
  },
  "conquer_plan/formula_1/977": {
@@ -11701,7 +11703,7 @@
    "100",
    "2"
   ],
-  "sql": "SELECT (SELECT COUNT(result389.\"resultId\") FROM \"results\" AS result389 JOIN \"races\" AS races390 ON races390.\"raceId\" = result389.\"raceId\" WHERE races390.\"raceId\" IS NOT NULL AND races390.\"raceId\" > ? AND races390.\"raceId\" < ? AND (EXISTS (SELECT 1 FROM \"status\" AS status391 WHERE status391.\"statusId\" = result389.\"statusId\" AND status391.\"statusId\" IS NOT NULL AND status391.\"statusId\" = ?) AND EXISTS (SELECT 1 WHERE result389.\"time\" IS NOT NULL))) AS \"count\"",
+  "sql": "SELECT (SELECT COUNT(result391.\"resultId\") FROM \"results\" AS result391 JOIN \"races\" AS races392 ON races392.\"raceId\" = result391.\"raceId\" WHERE races392.\"raceId\" IS NOT NULL AND races392.\"raceId\" > ? AND races392.\"raceId\" < ? AND (EXISTS (SELECT 1 FROM \"status\" AS status393 WHERE status393.\"statusId\" = result391.\"statusId\" AND status393.\"statusId\" IS NOT NULL AND status393.\"statusId\" = ?) AND EXISTS (SELECT 1 WHERE result391.\"time\" IS NOT NULL))) AS \"count\"",
   "text": "THE COUNT OF Result [has Status: '2'] [has ResultTime] [has Race has RaceId ri] WHERE ri > 50 AND ri < 100"
  },
  "conquer_plan/formula_1/988": {
@@ -11712,7 +11714,7 @@
    "German",
    "3"
   ],
-  "sql": "SELECT driver384.\"forename\" AS \"f\", driver384.\"surname\" AS \"s\" FROM \"pitStops\" AS pitsto383 JOIN \"drivers\" AS driver384 ON driver384.\"driverId\" = pitsto383.\"driverId\" WHERE driver384.\"dob\" IS NOT NULL AND pitsto383.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver384.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver384.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver385 WHERE driver385.\"driverId\" = pitsto383.\"driverId\" AND driver385.\"nationality\" IS NOT NULL AND driver385.\"nationality\" = ?) GROUP BY driver384.\"forename\", driver384.\"surname\" ORDER BY AVG(pitsto383.\"duration\") ASC LIMIT ?",
+  "sql": "SELECT driver386.\"forename\" AS \"f\", driver386.\"surname\" AS \"s\" FROM \"pitStops\" AS pitsto385 JOIN \"drivers\" AS driver386 ON driver386.\"driverId\" = pitsto385.\"driverId\" WHERE driver386.\"dob\" IS NOT NULL AND pitsto385.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver386.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver386.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver387 WHERE driver387.\"driverId\" = pitsto385.\"driverId\" AND driver387.\"nationality\" IS NOT NULL AND driver387.\"nationality\" = ?) GROUP BY driver386.\"forename\", driver386.\"surname\" ORDER BY AVG(pitsto385.\"duration\") ASC LIMIT ?",
   "text": "LIST f, s FROM PitStop has Driver [has DriverNationality: 'German'] [has DriverForename f] [has DriverSurname s] has DriverDob b AND ALSO has PitStopDuration du AND ALSO THE AVERAGE du GROUPED BY f, s AS a WHERE year(b) >= 1980 AND year(b) <= 1985 ORDERED WITH a ASCENDING THE FIRST 3"
  },
  "conquer_plan/student_club/1312": {
@@ -12466,7 +12468,7 @@
   "params": [
    "20"
   ],
-  "sql": "SELECT driver400.\"forename\" AS \"fn\", driver400.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim399 JOIN \"drivers\" AS driver400 ON driver400.\"driverId\" = laptim399.\"driverId\" WHERE laptim399.\"milliseconds\" IS NOT NULL ORDER BY laptim399.\"milliseconds\" ASC LIMIT ?",
+  "sql": "SELECT driver402.\"forename\" AS \"fn\", driver402.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim401 JOIN \"drivers\" AS driver402 ON driver402.\"driverId\" = laptim401.\"driverId\" WHERE laptim401.\"milliseconds\" IS NOT NULL ORDER BY laptim401.\"milliseconds\" ASC LIMIT ?",
   "text": "LIST fn, sn FROM LapTime has LapTimeMilliseconds m AND ALSO has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn ORDERED WITH m ASCENDING THE FIRST 20"
  },
  "conquer_run2/formula_1/854": {
@@ -12501,7 +12503,7 @@
    "100",
    "1983-07-16"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(result415.\"resultId\") FROM \"results\" AS result415 WHERE EXISTS (SELECT 1 FROM \"races\" AS races416 WHERE races416.\"raceId\" = result415.\"raceId\" AND races416.\"date\" = ? AND EXISTS (SELECT 1 WHERE result415.\"time\" IS NOT NULL))) * ?) AS DOUBLE) / (SELECT COUNT(result419.\"resultId\") FROM \"results\" AS result419 WHERE EXISTS (SELECT 1 FROM \"races\" AS races420 WHERE races420.\"raceId\" = result419.\"raceId\" AND races420.\"date\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(result417.\"resultId\") FROM \"results\" AS result417 WHERE EXISTS (SELECT 1 FROM \"races\" AS races418 WHERE races418.\"raceId\" = result417.\"raceId\" AND races418.\"date\" = ? AND EXISTS (SELECT 1 WHERE result417.\"time\" IS NOT NULL))) * ?) AS DOUBLE) / (SELECT COUNT(result421.\"resultId\") FROM \"results\" AS result421 WHERE EXISTS (SELECT 1 FROM \"races\" AS races422 WHERE races422.\"raceId\" = result421.\"raceId\" AND races422.\"date\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Result [has Race has RaceDate: '1983-07-16' AND ALSO has ResultTime] * 100 / THE COUNT OF Result [has Race has RaceDate: '1983-07-16']"
  },
  "conquer_run2/formula_1/892": {
@@ -12528,7 +12530,7 @@
    "Hamilton",
    "1"
   ],
-  "sql": "SELECT races408.\"name\" AS \"rn\", result407.\"points\" AS \"p\" FROM \"results\" AS result407 JOIN \"races\" AS races408 ON races408.\"raceId\" = result407.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver409 WHERE driver409.\"driverId\" = result407.\"driverId\" AND driver409.\"forename\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver410 WHERE driver410.\"driverId\" = result407.\"driverId\" AND driver410.\"surname\" = ?)) ORDER BY races408.\"date\" ASC LIMIT ?",
+  "sql": "SELECT races410.\"name\" AS \"rn\", result409.\"points\" AS \"p\" FROM \"results\" AS result409 JOIN \"races\" AS races410 ON races410.\"raceId\" = result409.\"raceId\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver411 WHERE driver411.\"driverId\" = result409.\"driverId\" AND driver411.\"forename\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver412 WHERE driver412.\"driverId\" = result409.\"driverId\" AND driver412.\"surname\" = ?)) ORDER BY races410.\"date\" ASC LIMIT ?",
   "text": "LIST rn, p FROM Result res has Driver [has DriverForename: 'Lewis' AND ALSO has DriverSurname: 'Hamilton'] AND ALSO res has Race has RaceName rn AND ALSO res has Race has RaceDate rd AND ALSO res has ResultPoints p ORDERED WITH rd ASCENDING THE FIRST 1"
  },
  "conquer_run2/formula_1/909": {
@@ -12539,7 +12541,7 @@
    "100",
    "European Grand Prix"
   ],
-  "sql": "SELECT (CAST(((SELECT COUNT(races403.\"raceId\") FROM \"races\" AS races403 WHERE EXISTS (SELECT 1 WHERE races403.\"name\" = ? AND EXISTS (SELECT 1 FROM \"circuits\" AS circui404 WHERE circui404.\"circuitId\" = races403.\"circuitId\" AND circui404.\"country\" IS NOT NULL AND circui404.\"country\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(races406.\"raceId\") FROM \"races\" AS races406 WHERE EXISTS (SELECT 1 WHERE races406.\"name\" = ?))) AS \"head\"",
+  "sql": "SELECT (CAST(((SELECT COUNT(races405.\"raceId\") FROM \"races\" AS races405 WHERE EXISTS (SELECT 1 WHERE races405.\"name\" = ? AND EXISTS (SELECT 1 FROM \"circuits\" AS circui406 WHERE circui406.\"circuitId\" = races405.\"circuitId\" AND circui406.\"country\" IS NOT NULL AND circui406.\"country\" = ?))) * ?) AS DOUBLE) / (SELECT COUNT(races408.\"raceId\") FROM \"races\" AS races408 WHERE EXISTS (SELECT 1 WHERE races408.\"name\" = ?))) AS \"head\"",
   "text": "THE COUNT OF Race [has RaceName: 'European Grand Prix' AND ALSO has Circuit has CircuitCountry: 'Germany'] * 100 / THE COUNT OF Race [has RaceName: 'European Grand Prix']"
  },
  "conquer_run2/formula_1/915": {
@@ -12557,7 +12559,7 @@
    "Hamilton",
    "1"
   ],
-  "sql": "SELECT races396.\"name\" AS \"n\" FROM \"results\" AS result395 JOIN \"races\" AS races396 ON races396.\"raceId\" = result395.\"raceId\" WHERE result395.\"rank\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"drivers\" AS driver397 WHERE driver397.\"driverId\" = result395.\"driverId\" AND driver397.\"forename\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver398 WHERE driver398.\"driverId\" = result395.\"driverId\" AND driver398.\"surname\" = ?)) ORDER BY result395.\"rank\" ASC LIMIT ?",
+  "sql": "SELECT races398.\"name\" AS \"n\" FROM \"results\" AS result397 JOIN \"races\" AS races398 ON races398.\"raceId\" = result397.\"raceId\" WHERE result397.\"rank\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"drivers\" AS driver399 WHERE driver399.\"driverId\" = result397.\"driverId\" AND driver399.\"forename\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver400 WHERE driver400.\"driverId\" = result397.\"driverId\" AND driver400.\"surname\" = ?)) ORDER BY result397.\"rank\" ASC LIMIT ?",
   "text": "LIST n FROM Result res has Driver [has DriverForename: 'Lewis' AND ALSO has DriverSurname: 'Hamilton'] AND ALSO res has Race has RaceName n AND ALSO res has ResultRank rk ORDERED WITH rk ASCENDING THE FIRST 1"
  },
  "conquer_run2/formula_1/977": {
@@ -12567,7 +12569,7 @@
    "100",
    "2"
   ],
-  "sql": "SELECT (SELECT COUNT(result424.\"resultId\") FROM \"results\" AS result424 JOIN \"races\" AS races425 ON races425.\"raceId\" = result424.\"raceId\" WHERE result424.\"time\" IS NOT NULL AND races425.\"raceId\" IS NOT NULL AND races425.\"raceId\" > ? AND races425.\"raceId\" < ? AND EXISTS (SELECT 1 FROM \"status\" AS status426 WHERE status426.\"statusId\" = result424.\"statusId\" AND status426.\"statusId\" IS NOT NULL AND status426.\"statusId\" = ?)) AS \"count\"",
+  "sql": "SELECT (SELECT COUNT(result426.\"resultId\") FROM \"results\" AS result426 JOIN \"races\" AS races427 ON races427.\"raceId\" = result426.\"raceId\" WHERE result426.\"time\" IS NOT NULL AND races427.\"raceId\" IS NOT NULL AND races427.\"raceId\" > ? AND races427.\"raceId\" < ? AND EXISTS (SELECT 1 FROM \"status\" AS status428 WHERE status428.\"statusId\" = result426.\"statusId\" AND status428.\"statusId\" IS NOT NULL AND status428.\"statusId\" = ?)) AS \"count\"",
   "text": "THE COUNT OF Result [has ResultTime AND ALSO has Status: 2 AND ALSO has Race has RaceId rid] WHERE rid > 50 AND rid < 100"
  },
  "conquer_run2/formula_1/988": {
@@ -12578,7 +12580,7 @@
    "German",
    "3"
   ],
-  "sql": "SELECT driver411.\"forename\" AS \"fn\", driver411.\"surname\" AS \"sn\", AVG(pitsto412.\"duration\") AS \"avgd\" FROM \"drivers\" AS driver411, \"pitStops\" AS pitsto412 WHERE driver411.\"dob\" IS NOT NULL AND driver411.\"driverId\" = pitsto412.\"driverId\" AND pitsto412.\"duration\" IS NOT NULL AND driver411.\"driverId\" = pitsto412.\"driverId\" AND CAST(strftime('%Y', driver411.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver411.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 WHERE driver411.\"nationality\" IS NOT NULL AND driver411.\"nationality\" = ?) GROUP BY driver411.\"driverId\" ORDER BY AVG(pitsto412.\"duration\") ASC LIMIT ?",
+  "sql": "SELECT driver413.\"forename\" AS \"fn\", driver413.\"surname\" AS \"sn\", AVG(pitsto414.\"duration\") AS \"avgd\" FROM \"drivers\" AS driver413, \"pitStops\" AS pitsto414 WHERE driver413.\"dob\" IS NOT NULL AND driver413.\"driverId\" = pitsto414.\"driverId\" AND pitsto414.\"duration\" IS NOT NULL AND driver413.\"driverId\" = pitsto414.\"driverId\" AND CAST(strftime('%Y', driver413.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver413.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 WHERE driver413.\"nationality\" IS NOT NULL AND driver413.\"nationality\" = ?) GROUP BY driver413.\"driverId\" ORDER BY AVG(pitsto414.\"duration\") ASC LIMIT ?",
   "text": "LIST fn, sn, avgd FROM Driver drv [has DriverNationality: 'German'] has DriverForename fn AND ALSO drv has DriverSurname sn AND ALSO drv has DriverDob dob AND ALSO THE AVERAGE dur IN PitStop [has Driver: !drv] has PitStopDuration dur GROUPED BY drv AS avgd WHERE year(dob) >= 1980 AND year(dob) <= 1985 ORDERED WITH avgd ASCENDING THE FIRST 3"
  },
  "conquer_run2/student_club/1312": {
@@ -13399,7 +13401,7 @@
   "params": [
    "1"
   ],
-  "sql": "SELECT driver432.\"forename\" AS \"fn\", driver432.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim431 JOIN \"drivers\" AS driver432 ON driver432.\"driverId\" = laptim431.\"driverId\" WHERE laptim431.\"milliseconds\" IS NOT NULL ORDER BY laptim431.\"milliseconds\" ASC LIMIT ?",
+  "sql": "SELECT driver434.\"forename\" AS \"fn\", driver434.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim433 JOIN \"drivers\" AS driver434 ON driver434.\"driverId\" = laptim433.\"driverId\" WHERE laptim433.\"milliseconds\" IS NOT NULL ORDER BY laptim433.\"milliseconds\" ASC LIMIT ?",
   "text": "LIST fn, sn FROM LapTime has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has LapTimeMilliseconds ms ORDERED WITH ms ASCENDING THE FIRST 1"
  },
  "conquer_run3/formula_1/854": {
@@ -13441,7 +13443,7 @@
   "params": [
    "1"
   ],
-  "sql": "SELECT driver434.\"forename\" AS \"fn\", driver434.\"surname\" AS \"sn\", result433.\"points\" AS \"p\" FROM \"results\" AS result433 JOIN \"drivers\" AS driver434 ON driver434.\"driverId\" = result433.\"driverId\" ORDER BY result433.\"points\" DESC LIMIT ?",
+  "sql": "SELECT driver436.\"forename\" AS \"fn\", driver436.\"surname\" AS \"sn\", result435.\"points\" AS \"p\" FROM \"results\" AS result435 JOIN \"drivers\" AS driver436 ON driver436.\"driverId\" = result435.\"driverId\" ORDER BY result435.\"points\" DESC LIMIT ?",
   "text": "LIST fn, sn, p FROM Result has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has ResultPoints p ORDERED WITH p DESCENDING THE FIRST 1"
  },
  "conquer_run3/formula_1/898": {
@@ -13450,7 +13452,7 @@
    "Japanese",
    "1"
   ],
-  "sql": "SELECT driver435.\"forename\" AS \"fn\", driver435.\"surname\" AS \"sn\", (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', driver435.\"dob\") AS INTEGER)) AS \"age\" FROM \"drivers\" AS driver435 WHERE driver435.\"dob\" IS NOT NULL AND EXISTS (SELECT 1 WHERE driver435.\"nationality\" IS NOT NULL AND driver435.\"nationality\" = ?) ORDER BY driver435.\"dob\" DESC LIMIT ?",
+  "sql": "SELECT driver437.\"forename\" AS \"fn\", driver437.\"surname\" AS \"sn\", (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', driver437.\"dob\") AS INTEGER)) AS \"age\" FROM \"drivers\" AS driver437 WHERE driver437.\"dob\" IS NOT NULL AND EXISTS (SELECT 1 WHERE driver437.\"nationality\" IS NOT NULL AND driver437.\"nationality\" = ?) ORDER BY driver437.\"dob\" DESC LIMIT ?",
   "text": "LIST fn, sn, age FROM Driver [has DriverNationality: 'Japanese'] has DriverForename fn AND ALSO has DriverSurname sn AND ALSO has DriverDob dob AND ALSO (year(today()) - year(dob)) AS age ORDERED WITH dob DESCENDING THE FIRST 1"
  },
  "conquer_run3/formula_1/906": {
@@ -13460,7 +13462,7 @@
    "Hamilton",
    "1"
   ],
-  "sql": "SELECT races437.\"name\" AS \"rn\", result436.\"points\" AS \"p\" FROM \"results\" AS result436 JOIN \"races\" AS races437 ON races437.\"raceId\" = result436.\"raceId\" WHERE (EXISTS (SELECT 1 FROM \"drivers\" AS driver438 WHERE driver438.\"driverId\" = result436.\"driverId\" AND driver438.\"forename\" = ?) AND EXISTS (SELECT 1 FROM \"drivers\" AS driver439 WHERE driver439.\"driverId\" = result436.\"driverId\" AND driver439.\"surname\" = ?)) ORDER BY races437.\"date\" ASC LIMIT ?",
+  "sql": "SELECT races439.\"name\" AS \"rn\", result438.\"points\" AS \"p\" FROM \"results\" AS result438 JOIN \"races\" AS races439 ON races439.\"raceId\" = result438.\"raceId\" WHERE (EXISTS (SELECT 1 FROM \"drivers\" AS driver440 WHERE driver440.\"driverId\" = result438.\"driverId\" AND driver440.\"forename\" = ?) AND EXISTS (SELECT 1 FROM \"drivers\" AS driver441 WHERE driver441.\"driverId\" = result438.\"driverId\" AND driver441.\"surname\" = ?)) ORDER BY races439.\"date\" ASC LIMIT ?",
   "text": "LIST rn, p FROM Result has Driver [has DriverForename: 'Lewis'] [has DriverSurname: 'Hamilton'] AND ALSO has Race has RaceName rn AND ALSO has Race has RaceDate rd AND ALSO has ResultPoints p ORDERED WITH rd ASCENDING THE FIRST 1"
  },
  "conquer_run3/formula_1/909": {
@@ -13489,7 +13491,7 @@
    "Hamilton",
    "1"
   ],
-  "sql": "SELECT races428.\"name\" AS \"rn\" FROM \"results\" AS result427 JOIN \"races\" AS races428 ON races428.\"raceId\" = result427.\"raceId\" WHERE result427.\"rank\" IS NOT NULL AND (EXISTS (SELECT 1 FROM \"drivers\" AS driver429 WHERE driver429.\"driverId\" = result427.\"driverId\" AND driver429.\"forename\" = ?) AND EXISTS (SELECT 1 FROM \"drivers\" AS driver430 WHERE driver430.\"driverId\" = result427.\"driverId\" AND driver430.\"surname\" = ?)) ORDER BY result427.\"rank\" ASC LIMIT ?",
+  "sql": "SELECT races430.\"name\" AS \"rn\" FROM \"results\" AS result429 JOIN \"races\" AS races430 ON races430.\"raceId\" = result429.\"raceId\" WHERE result429.\"rank\" IS NOT NULL AND (EXISTS (SELECT 1 FROM \"drivers\" AS driver431 WHERE driver431.\"driverId\" = result429.\"driverId\" AND driver431.\"forename\" = ?) AND EXISTS (SELECT 1 FROM \"drivers\" AS driver432 WHERE driver432.\"driverId\" = result429.\"driverId\" AND driver432.\"surname\" = ?)) ORDER BY result429.\"rank\" ASC LIMIT ?",
   "text": "LIST rn FROM Result has Driver [has DriverForename: 'Lewis'] [has DriverSurname: 'Hamilton'] AND ALSO has Race has RaceName rn AND ALSO has ResultRank rk ORDERED WITH rk ASCENDING THE FIRST 1"
  },
  "conquer_run3/formula_1/977": {
@@ -13499,7 +13501,7 @@
    "100",
    "2"
   ],
-  "sql": "SELECT (SELECT COUNT(result446.\"resultId\") FROM \"results\" AS result446 JOIN \"races\" AS races447 ON races447.\"raceId\" = result446.\"raceId\" JOIN \"status\" AS status448 ON status448.\"statusId\" = result446.\"statusId\" WHERE races447.\"raceId\" IS NOT NULL AND status448.\"statusId\" IS NOT NULL AND result446.\"time\" IS NOT NULL AND races447.\"raceId\" > ? AND races447.\"raceId\" < ? AND status448.\"statusId\" = ?) AS \"count\"",
+  "sql": "SELECT (SELECT COUNT(result448.\"resultId\") FROM \"results\" AS result448 JOIN \"races\" AS races449 ON races449.\"raceId\" = result448.\"raceId\" JOIN \"status\" AS status450 ON status450.\"statusId\" = result448.\"statusId\" WHERE races449.\"raceId\" IS NOT NULL AND status450.\"statusId\" IS NOT NULL AND result448.\"time\" IS NOT NULL AND races449.\"raceId\" > ? AND races449.\"raceId\" < ? AND status450.\"statusId\" = ?) AS \"count\"",
   "text": "THE COUNT OF Result [has Race has RaceId r] [has Status has StatusId sid] [has ResultTime t] WHERE r > 50 AND r < 100 AND sid = 2"
  },
  "conquer_run3/formula_1/988": {
@@ -13510,7 +13512,7 @@
    "German",
    "3"
   ],
-  "sql": "SELECT driver441.\"forename\" AS \"fn\", driver441.\"surname\" AS \"sn\", AVG(pitsto440.\"duration\") AS \"ad\" FROM \"pitStops\" AS pitsto440 JOIN \"drivers\" AS driver441 ON driver441.\"driverId\" = pitsto440.\"driverId\" WHERE driver441.\"dob\" IS NOT NULL AND pitsto440.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver441.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver441.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver442 WHERE driver442.\"driverId\" = pitsto440.\"driverId\" AND driver442.\"nationality\" IS NOT NULL AND driver442.\"nationality\" = ?) GROUP BY driver441.\"driverRef\" ORDER BY AVG(pitsto440.\"duration\") ASC LIMIT ?",
+  "sql": "SELECT driver443.\"forename\" AS \"fn\", driver443.\"surname\" AS \"sn\", AVG(pitsto442.\"duration\") AS \"ad\" FROM \"pitStops\" AS pitsto442 JOIN \"drivers\" AS driver443 ON driver443.\"driverId\" = pitsto442.\"driverId\" WHERE driver443.\"dob\" IS NOT NULL AND pitsto442.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver443.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver443.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver444 WHERE driver444.\"driverId\" = pitsto442.\"driverId\" AND driver444.\"nationality\" IS NOT NULL AND driver444.\"nationality\" = ?) GROUP BY driver443.\"driverRef\" ORDER BY AVG(pitsto442.\"duration\") ASC LIMIT ?",
   "text": "LIST fn, sn, ad FROM PitStop has Driver [has DriverNationality: 'German'] has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has Driver has DriverDob dob AND ALSO has Driver has DriverRef rf AND ALSO has PitStopDuration dur AND ALSO THE AVERAGE dur GROUPED BY rf AS ad WHERE year(dob) >= 1980 AND year(dob) <= 1985 ORDERED WITH ad ASCENDING THE FIRST 3"
  },
  "conquer_run3/student_club/1312": {
@@ -14333,7 +14335,7 @@
   "params": [
    "20"
   ],
-  "sql": "SELECT driver400.\"forename\" AS \"fn\", driver400.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim399 JOIN \"drivers\" AS driver400 ON driver400.\"driverId\" = laptim399.\"driverId\" WHERE laptim399.\"milliseconds\" IS NOT NULL ORDER BY laptim399.\"milliseconds\" ASC LIMIT ?",
+  "sql": "SELECT driver402.\"forename\" AS \"fn\", driver402.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim401 JOIN \"drivers\" AS driver402 ON driver402.\"driverId\" = laptim401.\"driverId\" WHERE laptim401.\"milliseconds\" IS NOT NULL ORDER BY laptim401.\"milliseconds\" ASC LIMIT ?",
   "text": "LIST fn, sn FROM LapTime has LapTimeMilliseconds m AND ALSO has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn ORDERED WITH m ASCENDING THE FIRST 20"
  },
  "conquer_select/formula_1/854": {
@@ -16202,7 +16204,7 @@
   "params": [
    "Australian Grand Prix"
   ],
-  "sql": "SELECT circui455.\"lat\" AS \"lat\", circui455.\"lng\" AS \"lng\" FROM \"circuits\" AS circui455 WHERE circui455.\"lat\" IS NOT NULL AND circui455.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"races\" AS races456 WHERE races456.\"circuitId\" = circui455.\"circuitId\" AND races456.\"raceId\" IS NOT NULL AND races456.\"name\" = ?)",
+  "sql": "SELECT circui457.\"lat\" AS \"lat\", circui457.\"lng\" AS \"lng\" FROM \"circuits\" AS circui457 WHERE circui457.\"lat\" IS NOT NULL AND circui457.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"races\" AS races458 WHERE races458.\"circuitId\" = circui457.\"circuitId\" AND races458.\"raceId\" IS NOT NULL AND races458.\"name\" = ?)",
   "text": "LIST lat, lng FROM Circuit [is of Race has RaceName: 'Australian Grand Prix'] has CircuitLat lat AND ALSO has CircuitLng lng"
  },
  "conquer_shots/formula_1/868": {
@@ -16210,7 +16212,7 @@
   "params": [
    "Malaysian Grand Prix"
   ],
-  "sql": "SELECT circui470.\"lat\" AS \"lat\", circui470.\"lng\" AS \"lng\" FROM \"circuits\" AS circui470 WHERE circui470.\"lat\" IS NOT NULL AND circui470.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"races\" AS races471 WHERE races471.\"circuitId\" = circui470.\"circuitId\" AND races471.\"raceId\" IS NOT NULL AND races471.\"name\" = ?)",
+  "sql": "SELECT circui474.\"lat\" AS \"lat\", circui474.\"lng\" AS \"lng\" FROM \"circuits\" AS circui474 WHERE circui474.\"lat\" IS NOT NULL AND circui474.\"lng\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"races\" AS races475 WHERE races475.\"circuitId\" = circui474.\"circuitId\" AND races475.\"raceId\" IS NOT NULL AND races475.\"name\" = ?)",
   "text": "LIST lat, lng FROM Circuit [is of Race has RaceName: 'Malaysian Grand Prix'] has CircuitLat lat AND ALSO has CircuitLng lng"
  },
  "conquer_shots/formula_1/877": {
@@ -16236,7 +16238,7 @@
   "params": [
    "1"
   ],
-  "sql": "SELECT driver454.\"forename\" AS \"f\", driver454.\"surname\" AS \"s\", result453.\"points\" AS \"p\" FROM \"results\" AS result453 JOIN \"drivers\" AS driver454 ON driver454.\"driverId\" = result453.\"driverId\" ORDER BY result453.\"points\" DESC LIMIT ?",
+  "sql": "SELECT driver456.\"forename\" AS \"f\", driver456.\"surname\" AS \"s\", result455.\"points\" AS \"p\" FROM \"results\" AS result455 JOIN \"drivers\" AS driver456 ON driver456.\"driverId\" = result455.\"driverId\" ORDER BY result455.\"points\" DESC LIMIT ?",
   "text": "LIST f, s, p FROM Result has ResultPoints p AND ALSO has Driver has DriverForename f AND ALSO has Driver has DriverSurname s ORDERED WITH p DESCENDING THE FIRST 1"
  },
  "conquer_shots/formula_1/898": {
@@ -16245,7 +16247,7 @@
    "Japanese",
    "1"
   ],
-  "sql": "SELECT (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', driver348.\"dob\") AS INTEGER)) AS \"a\", driver348.\"forename\" AS \"f\", driver348.\"surname\" AS \"s\" FROM \"drivers\" AS driver348 WHERE driver348.\"dob\" IS NOT NULL AND EXISTS (SELECT 1 WHERE driver348.\"nationality\" IS NOT NULL AND driver348.\"nationality\" = ?) ORDER BY driver348.\"dob\" DESC LIMIT ?",
+  "sql": "SELECT (CAST(strftime('%Y', date('now')) AS INTEGER) - CAST(strftime('%Y', driver350.\"dob\") AS INTEGER)) AS \"a\", driver350.\"forename\" AS \"f\", driver350.\"surname\" AS \"s\" FROM \"drivers\" AS driver350 WHERE driver350.\"dob\" IS NOT NULL AND EXISTS (SELECT 1 WHERE driver350.\"nationality\" IS NOT NULL AND driver350.\"nationality\" = ?) ORDER BY driver350.\"dob\" DESC LIMIT ?",
   "text": "LIST a, f, s FROM Driver [has DriverNationality: 'Japanese'] has DriverForename f AND ALSO has DriverSurname s AND ALSO has DriverDob d AND ALSO (year(today()) - year(d)) AS a ORDERED WITH d DESCENDING THE FIRST 1"
  },
  "conquer_shots/formula_1/906": {
@@ -16255,7 +16257,7 @@
    "Lewis",
    "1"
   ],
-  "sql": "SELECT races458.\"name\" AS \"rn\", result457.\"points\" AS \"p\" FROM \"results\" AS result457 JOIN \"races\" AS races458 ON races458.\"raceId\" = result457.\"raceId\" JOIN \"seasons\" AS season459 ON season459.\"year\" = races458.\"year\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver460 WHERE driver460.\"driverId\" = result457.\"driverId\" AND driver460.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver461 WHERE driver461.\"driverId\" = result457.\"driverId\" AND driver461.\"forename\" = ?)) ORDER BY season459.\"year\" ASC LIMIT ?",
+  "sql": "SELECT races460.\"name\" AS \"rn\", result459.\"points\" AS \"p\" FROM \"results\" AS result459 JOIN \"races\" AS races460 ON races460.\"raceId\" = result459.\"raceId\" JOIN \"seasons\" AS season461 ON season461.\"year\" = races460.\"year\" WHERE EXISTS (SELECT 1 FROM \"drivers\" AS driver462 WHERE driver462.\"driverId\" = result459.\"driverId\" AND driver462.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver463 WHERE driver463.\"driverId\" = result459.\"driverId\" AND driver463.\"forename\" = ?)) ORDER BY season461.\"year\" ASC LIMIT ?",
   "text": "LIST rn, p FROM Result [has Driver [has DriverForename: 'Lewis'] has DriverSurname: 'Hamilton'] has ResultPoints p AND ALSO has Race has RaceName rn AND ALSO has Race has Season has SeasonYear y ORDERED WITH y ASCENDING THE FIRST 1"
  },
  "conquer_shots/formula_1/909": {
@@ -16284,7 +16286,7 @@
    "Lewis",
    "1"
   ],
-  "sql": "SELECT races450.\"name\" AS \"rn\" FROM \"results\" AS result449 JOIN \"races\" AS races450 ON races450.\"raceId\" = result449.\"raceId\" WHERE result449.\"rank\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"drivers\" AS driver451 WHERE driver451.\"driverId\" = result449.\"driverId\" AND driver451.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver452 WHERE driver452.\"driverId\" = result449.\"driverId\" AND driver452.\"forename\" = ?)) ORDER BY result449.\"rank\" ASC LIMIT ?",
+  "sql": "SELECT races452.\"name\" AS \"rn\" FROM \"results\" AS result451 JOIN \"races\" AS races452 ON races452.\"raceId\" = result451.\"raceId\" WHERE result451.\"rank\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"drivers\" AS driver453 WHERE driver453.\"driverId\" = result451.\"driverId\" AND driver453.\"surname\" = ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver454 WHERE driver454.\"driverId\" = result451.\"driverId\" AND driver454.\"forename\" = ?)) ORDER BY result451.\"rank\" ASC LIMIT ?",
   "text": "LIST rn FROM Result [has Driver [has DriverForename: 'Lewis'] has DriverSurname: 'Hamilton'] has ResultRank r AND ALSO has Race has RaceName rn ORDERED WITH r ASCENDING THE FIRST 1"
  },
  "conquer_shots/formula_1/977": {
@@ -16294,7 +16296,7 @@
    "100",
    "2"
   ],
-  "sql": "SELECT (SELECT COUNT(result467.\"resultId\") FROM \"results\" AS result467 JOIN \"races\" AS races468 ON races468.\"raceId\" = result467.\"raceId\" WHERE result467.\"time\" IS NOT NULL AND races468.\"raceId\" IS NOT NULL AND races468.\"raceId\" > ? AND races468.\"raceId\" < ? AND EXISTS (SELECT 1 FROM \"status\" AS status469 WHERE status469.\"statusId\" = result467.\"statusId\" AND status469.\"statusId\" IS NOT NULL AND status469.\"statusId\" = ?)) AS \"count\"",
+  "sql": "SELECT (SELECT COUNT(result471.\"resultId\") FROM \"results\" AS result471 JOIN \"races\" AS races472 ON races472.\"raceId\" = result471.\"raceId\" WHERE result471.\"time\" IS NOT NULL AND races472.\"raceId\" IS NOT NULL AND races472.\"raceId\" > ? AND races472.\"raceId\" < ? AND EXISTS (SELECT 1 FROM \"status\" AS status473 WHERE status473.\"statusId\" = result471.\"statusId\" AND status473.\"statusId\" IS NOT NULL AND status473.\"statusId\" = ?)) AS \"count\"",
   "text": "THE COUNT OF Result [has Status: 2] [has ResultTime t] [has Race has RaceId ri] WHERE ri > 50 AND ri < 100"
  },
  "conquer_shots/formula_1/988": {
@@ -16303,9 +16305,10 @@
    "1980",
    "1985",
    "German",
+   "German",
    "3"
   ],
-  "sql": "SELECT driver462.\"forename\" AS \"f\", driver462.\"surname\" AS \"s\" FROM \"drivers\" AS driver462 JOIN \"pitStops\" AS pitsto463 ON pitsto463.\"driverId\" = driver462.\"driverId\" WHERE driver462.\"dob\" IS NOT NULL AND pitsto463.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver462.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver462.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 WHERE driver462.\"nationality\" IS NOT NULL AND driver462.\"nationality\" = ?) GROUP BY driver462.\"forename\", driver462.\"surname\" ORDER BY AVG(pitsto463.\"duration\") ASC LIMIT ?",
+  "sql": "SELECT driver464.\"forename\" AS \"f\", driver464.\"surname\" AS \"s\" FROM \"drivers\" AS driver464 JOIN \"pitStops\" AS pitsto465 ON pitsto465.\"driverId\" = driver464.\"driverId\" WHERE driver464.\"dob\" IS NOT NULL AND pitsto465.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver464.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver464.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 WHERE driver464.\"nationality\" IS NOT NULL AND driver464.\"nationality\" = ?) GROUP BY driver464.\"forename\", driver464.\"surname\" ORDER BY MIN((SELECT AVG(\"v\") FROM (SELECT DISTINCT pitsto467.\"raceId\" AS \"__k0_raceId\", pitsto467.\"driverId\" AS \"__k0_driverId\", pitsto467.\"stop\" AS \"__k0_stop\", pitsto467.\"raceId\" AS \"__k1_raceId\", pitsto467.\"driverId\" AS \"__k1_driverId\", pitsto467.\"stop\" AS \"__k1_stop\", pitsto467.\"raceId\" AS \"__k2_raceId\", pitsto467.\"driverId\" AS \"__k2_driverId\", pitsto467.\"stop\" AS \"__k2_stop\", pitsto467.\"duration\" AS \"__k3\", pitsto467.\"duration\" AS \"v\" FROM \"drivers\" AS driver466 JOIN \"pitStops\" AS pitsto467 ON pitsto467.\"driverId\" = driver466.\"driverId\" WHERE driver464.\"forename\" = driver466.\"forename\" AND driver464.\"surname\" = driver466.\"surname\" AND driver466.\"dob\" IS NOT NULL AND pitsto467.\"duration\" IS NOT NULL AND driver464.\"forename\" = driver466.\"forename\" AND driver464.\"surname\" = driver466.\"surname\" AND EXISTS (SELECT 1 WHERE driver466.\"nationality\" IS NOT NULL AND driver466.\"nationality\" = ?)))) ASC LIMIT ?",
   "text": "LIST f, s FROM Driver [has DriverNationality: 'German'] has DriverForename f AND ALSO has DriverSurname s AND ALSO has DriverDob b AND ALSO is of PitStop has PitStopDuration dur AND ALSO THE AVERAGE dur GROUPED BY f, s AS a WHERE year(b) >= 1980 AND year(b) <= 1985 ORDERED WITH a ASCENDING THE FIRST 3"
  },
  "conquer_shots/student_club/1312": {
@@ -17150,7 +17153,7 @@
   "params": [
    "1"
   ],
-  "sql": "SELECT driver432.\"forename\" AS \"fn\", driver432.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim431 JOIN \"drivers\" AS driver432 ON driver432.\"driverId\" = laptim431.\"driverId\" WHERE laptim431.\"milliseconds\" IS NOT NULL ORDER BY laptim431.\"milliseconds\" ASC LIMIT ?",
+  "sql": "SELECT driver434.\"forename\" AS \"fn\", driver434.\"surname\" AS \"sn\" FROM \"lapTimes\" AS laptim433 JOIN \"drivers\" AS driver434 ON driver434.\"driverId\" = laptim433.\"driverId\" WHERE laptim433.\"milliseconds\" IS NOT NULL ORDER BY laptim433.\"milliseconds\" ASC LIMIT ?",
   "text": "LIST fn, sn FROM LapTime has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has LapTimeMilliseconds ms ORDERED WITH ms ASCENDING THE FIRST 1"
  },
  "conquer_verified/formula_1/854": {
@@ -17261,7 +17264,7 @@
    "German",
    "3"
   ],
-  "sql": "SELECT driver473.\"forename\" AS \"fn\", driver473.\"surname\" AS \"sn\" FROM \"pitStops\" AS pitsto472 JOIN \"drivers\" AS driver473 ON driver473.\"driverId\" = pitsto472.\"driverId\" WHERE driver473.\"driverId\" IS NOT NULL AND driver473.\"dob\" IS NOT NULL AND pitsto472.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver473.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver473.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver474 WHERE driver474.\"driverId\" = pitsto472.\"driverId\" AND driver474.\"nationality\" IS NOT NULL AND driver474.\"nationality\" = ?) GROUP BY driver473.\"driverId\" ORDER BY AVG(pitsto472.\"duration\") ASC LIMIT ?",
+  "sql": "SELECT driver477.\"forename\" AS \"fn\", driver477.\"surname\" AS \"sn\" FROM \"pitStops\" AS pitsto476 JOIN \"drivers\" AS driver477 ON driver477.\"driverId\" = pitsto476.\"driverId\" WHERE driver477.\"driverId\" IS NOT NULL AND driver477.\"dob\" IS NOT NULL AND pitsto476.\"duration\" IS NOT NULL AND CAST(strftime('%Y', driver477.\"dob\") AS INTEGER) >= ? AND CAST(strftime('%Y', driver477.\"dob\") AS INTEGER) <= ? AND EXISTS (SELECT 1 FROM \"drivers\" AS driver478 WHERE driver478.\"driverId\" = pitsto476.\"driverId\" AND driver478.\"nationality\" IS NOT NULL AND driver478.\"nationality\" = ?) GROUP BY driver477.\"driverId\" ORDER BY AVG(pitsto476.\"duration\") ASC LIMIT ?",
   "text": "LIST fn, sn FROM PitStop [has Driver has DriverNationality: 'German'] has Driver has DriverId di AND ALSO has Driver has DriverForename fn AND ALSO has Driver has DriverSurname sn AND ALSO has Driver has DriverDob dob AND ALSO has PitStopDuration dur AND ALSO THE AVERAGE dur GROUPED BY di AS a WHERE year(dob) >= 1980 AND year(dob) <= 1985 ORDERED WITH a ASCENDING THE FIRST 3"
  },
  "conquer_verified/student_club/1312": {

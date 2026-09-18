@@ -314,11 +314,13 @@ and no further up. Employee fixes its department's budget too -- one department 
 DepartmentBudget`, two many-to-one steps and no fan-out anywhere, is 3,600,000: the same
 relation as the example above, walked from the other end, and the same sum (finding 115).
 
-Under `GROUPED BY` the compiler still reads a key as pinning everything on the chain it was
-reached by, so `THE SUM OF p GROUPED BY d` over that many-to-many adds a priority once per row
-of the group where this section says once per project. The reference computes the section's
-answer; the two are recorded as tracked gaps in `tests/test_reference.py`, and closing them
-needs deduplication under GROUP BY in the emitter (finding 112).
+Under `GROUPED BY` the same rule holds, and a key is read strictly: it pins what it identifies
+and what that leads to functionally, nothing above it on the path. When the keys pin the
+value's determinant every row of a group carries one instance and the group takes it; when
+they do not, the aggregate is re-lowered over a bag of its own, correlated on the keys, where
+the deduplication above is ordinary -- `THE SUM OF p GROUPED BY d` over a many-to-many adds a
+priority shared by two employees of one department once (finding 117, closing 112). `COUNT`
+keeps its exemption under `GROUPED BY` too.
 
 Both are recorded as `KNOWN` in `tests/test_reference.py` and `bench/pilot/reference_check.py`,
 which report them as departures and fail only on a disagreement that is *not* one of these.

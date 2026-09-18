@@ -2795,3 +2795,54 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      `--progress` (a line per query, so a stall is visible) and `--db`, and the compiler's
      own SQL now runs under the same budget.
 
+117. **14b under GROUPED BY, closed: the aggregate gets a bag of its own.**
+
+     Finding 112 left `THE SUM OF p GROUPED BY d` over a many-to-many computing P's answer
+     (ENG 11) where section 14b says 9, because a grouped aggregate renders as `SUM(col)` in
+     the SELECT list and nothing in that position can deduplicate. The strict reading of the
+     keys refused the query instead, which was measured to be no better. What was missing
+     was a place to deduplicate, and the compiler already had one: an aggregate over a bag
+     of its own is emitted as a subquery, and section 14b's `DISTINCT (determinant, value)`
+     already lives there.
+
+     So the locality check now reads the keys strictly -- a key pins what it identifies and
+     what that leads to, nothing above it -- and decides one of three things for a grouped
+     value aggregate. The keys pin the value's determinant: every row of a group carries one
+     instance, MIN takes it (as before). Nothing repeats within a group, by the fan-out steps
+     and the head alike: the plain SUM stands. Otherwise `lower.regroup_grouped` re-lowers
+     the aggregate over a mirror of the block, unifies each key's node with the outer one --
+     so the bag is correlated on the keys and the emitter groups it by them -- and the
+     deduplication that finding 111 built applies inside; the enclosing GROUP BY takes the
+     one figure per group with MIN, exactly, and the keys still group the block. The normal
+     form prints what was written. COUNT keeps finding 78's exemption; WITHIN and the
+     row-relative functions are windows, not bags, and keep the reading they had.
+
+     The fixture case that asserted the refusal now asserts the answer -- each employee's
+     salary once per department, which the compiler, the reference and SQL by hand agree on
+     -- and the two GAPS queries of finding 112 are ordinary fixture cases (ENG 9, SALES 3;
+     the averages 3.0). Corpus: 1,982 queries, 2 statements changed, 0 answers moved -- the
+     shape is as rare in recorded answers as it is important when it occurs. Laws 565/0.
+
+     Also in this batch, from the reference's remaining scope: a step may enter an objectified
+     fact type named as its target (`Superhero has HeroAttribute`, `Employee has Assignment`
+     -- eight more fixture queries in scope at a stroke), pair reads of tables up to 500k rows
+     (cached, so a second once), a front expression as a head, and a classification for an
+     ordered cut under DISTINCT by a key the list drops (`LIST id FROM DISTINCT ... ORDERED
+     WITH p ... THE FIRST 4`, european_football_2/1135): which p stands for an id is
+     undefined, SQLite keeps an arbitrary one, the reference cut before deduplicating, and
+     neither is an answer -- it is finding 83's kind, and `--explain` now says so.
+
+     And one more normaliser defect, found because the normal-form check now reaches the
+     union shape: `(Card BUT NOT [has CardPower] OR OTHERWISE Card [has CardPower: '*']) has
+     CardId id AND ALSO has CardArtist artist` was printed with the union *after* the steps,
+     which reads as `((Card has CardId id ...) BUT NOT ...) OR OTHERWISE ...` -- and the
+     compiler refused its own normal form, "artist is bound inside one alternative". The
+     lowering now tags each operand of a disjunctive fold with the fold and its position
+     (the merged base's own filters as position 0), and the normal form writes them together
+     as a parenthesised front expression before the head's steps, each alternative bracketed
+     -- written bare, `(Employee has Department: 'ENG' OR OTHERWISE ...)` moves the position
+     to the department. The reference had the matching defect: an alternative written as a
+     bare path left its rows standing at the path's end, and the step after the union found
+     nothing there; a front expression's rows stand at the head. Corpus under the reference:
+     `conquer` 95 agree, 0 differ, 2 outside, 2 ties at a cut, normal forms 95 of 95; `conquer_sem` 93 agree, 0 differ, 2 outside, 2 ties, normal forms 93 of 93.
+
