@@ -102,6 +102,9 @@ echo
 python3 "$root/conquer/tests/test_spec.py"
 
 echo
+python3 "$root/conquer/tests/test_reference.py"
+
+echo
 python3 "$root/conquer/tests/test_window.py"
 
 echo

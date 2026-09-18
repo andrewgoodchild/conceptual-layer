@@ -2390,3 +2390,50 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      it is not a grammar of what this compiler accepts, and should not be edited to become one.
      The 2026 additions are a separate layer with their own document, which is the honest
      arrangement: someone reading Proper's paper can still check the compiler against it.
+
+106. **A reference interpreter for the 1992 core, as a proof of concept: it found two
+     departures from P in its first hour, and none of them was a bug.**
+
+     `conquer/reference.py` evaluates Proper's P directly from the data -- typed heads,
+     verb-part steps, denotations, brackets, `AND ALSO` / `BUT NOT`, `WHERE`, projection,
+     ordering and cuts, computed `AS` elements, and the whole-query group functions with
+     arithmetic over them. `tests/test_reference.py` and `bench/pilot/reference_check.py`
+     run the compiler's SQL and the reference side by side and compare multisets.
+
+     | | covered | unknown differences | known departures |
+     |---|---|---|---|
+     | fixture, 79 queries | 36 | **0** | 2 |
+     | BIRD `conquer` arm, 99 recorded | **57** | **0** | 3 |
+     | BIRD `conquer_opus` arm, 100 recorded | 44 (before the last extension) | **0** | 4 |
+
+     **Zero unknown differences on ~100 real queries is the headline, and it cuts both
+     ways.** The compiler is right on the 1992 core. Every bug the blind writers found this
+     week -- the self-join collapse aside, which the reference confirms fixed at 14 rows --
+     was in a 2026 extension: `WITHIN`, `GROUPED BY` over a computed key, a path into a
+     document, `concat`. A reference over the 1992 core cannot reach those, because there is
+     no P for them yet. That is the case for writing one, not against it.
+
+     **Two departures from P, both undocumented, both now named as `KNOWN` so that only a
+     new disagreement fails:**
+
+     - **`DISTINCT` is lifted to the whole projection.** `lower.py:612` sets
+       `block["distinct"] = True` wherever `DISTINCT` appears in the path. P's `Ds` applies
+       where it is written, and at the head of `DISTINCT Race [...] has CircuitLat la` it
+       removes nothing -- the races *are* distinct -- so P returns three identical rows where
+       the compiler returns one. Seven corpus queries across two arms, every one this shape.
+       The compiler's reading is what the questions want; it is not what the 1992 semantics
+       says, and nothing had written down the difference.
+     - **Aggregate locality** (finding 79) sums each fanned value once; P sums the bag as it
+       stands.
+
+     Both belong in `conquer-2026.md` as stated changes to P. The interpreter is what forced
+     the question -- neither had been noticed as a departure because nothing else evaluates P.
+
+     **What it does not cover, concretely:** references to a non-identifier column (10 of the
+     `conquer` arm's 99), a grouped aggregate inside a block (7), function calls (6), tables
+     over 120k rows (3), computed sort keys (2), role references (2), objectified fact types
+     (2). Each is bounded.
+
+     **And a cost, measured.** Letting it read 230k-430k-row tables turned one corpus arm from
+     19 seconds into 8,419. It reads whole tables into Python dicts, by design; the guard now
+     stops at 120k rows. A check that takes hours is a check nobody runs.
