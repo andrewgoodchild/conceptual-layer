@@ -1503,7 +1503,7 @@ class Context:
         else:
             if ordering and not agg:
                 with self.binding(self.p_order):
-                    terms = ["%s %s" % (ref, direction.upper())
+                    terms = ["%s %s%s" % (ref, direction.upper(), _nulls(direction))
                              for v, direction in ordering for ref in self.refs_of(v)]
                 sql += " ORDER BY " + ", ".join(terms)
 
@@ -1599,6 +1599,19 @@ def _ref_name(ref: str) -> str:
             return quoted.replace('""', '"') if quoted else bare
     quoted = re.findall(r'"((?:[^"]|"")*)"', ref)
     return quoted[-1].replace('""', '"') if quoted else ref
+
+
+def _nulls(direction: str) -> str:
+    """Where an absent value sorts, said explicitly rather than left to the dialect.
+
+    ConQuer's semantics are total: reading a role asserts the fact holds, so a null reaches
+    an ordering key only through `OPTIONALLY`. When one does, a bare ORDER BY means whatever
+    the backend says -- SQLite puts nulls first ascending, PostgreSQL puts them last -- and
+    the same query returns different rows on different databases, silently. Pinned to
+    SQLite's order, which is what every recorded answer was written against and what
+    `reference._sortkey` computes, so nothing moves and the two backends now agree.
+    """
+    return " NULLS FIRST" if direction.lower() != "desc" else " NULLS LAST"
 
 
 def _quote_ident(name: str) -> str:

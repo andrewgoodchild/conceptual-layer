@@ -3408,3 +3408,41 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      right answers for every 5 wrong -- and it names the fix: reach the fact type once and
      continue from it. Two cases in `test_verbalise.py`. Suite 1,825 -> 1,827.
 
+129. **Where an absent value sorts was the backend's decision, not ours.**
+
+     Diagnosing q37 turned this up. Its gold answers "the school with the lowest excellence
+     rate" with a school whose rate is **NULL** -- `NumGE1500` is null and `NumTstTakr` is 0 --
+     because SQLite sorts nulls first ascending and the gold's `LIMIT 1` takes whatever comes
+     first. Our answer, the lowest *defined* rate, is the defensible one; the gold is a
+     benchmark defect, and q37 joins q234, q349 and q1404 in that category. But it exposed
+     something of ours.
+
+     We emitted a bare `ORDER BY`. Null position is not standardised: SQLite sorts nulls
+     first ascending, PostgreSQL sorts them last. So the same ConQuer query returned
+     different rows on different backends, silently, and this compiler has had a PostgreSQL
+     dialect since the LiveSQLBench work. ConQuer's semantics are total -- reading a role
+     asserts the fact holds -- so a null reaches an ordering key only through `OPTIONALLY`,
+     which is why nothing caught it: rare, and invisible on the one backend we test.
+
+     Now said explicitly, `ASC NULLS FIRST` and `DESC NULLS LAST`, pinned to the order every
+     recorded answer was written against and that `reference._sortkey` already computes.
+     440 of the 2,075 recorded statements change and **0 answers move**: identical where it
+     was defined, pinned where it was not, and the two backends now agree. Two cases in
+     `test_operators.py`.
+
+     *And three semantics changes measured and rejected.* The pattern is worth stating
+     because it recurs. Asked whether ConQuer could choose better for the writer, I tested
+     the two obvious defaults over every recorded answer:
+
+         proposed default                      fixes   breaks
+         THE COUNT OF means distinct             0        1
+         a cut keeps every row tied at the cut   0       16
+         check the referent exists (126)         1        0
+
+     Only the correctness fix wins. The others lose, and the reason is structural: gold is
+     written in SQL, so it encodes SQL's defaults, and any default we move away from SQL's
+     moves away from gold. A different default can only win where the *question's* intent
+     differs from SQL's -- and the question's intent is what the gold author wrote in SQL.
+     Changing defaults is not a lever on this benchmark, whatever it might be worth to a
+     human writer.
+

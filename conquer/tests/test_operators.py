@@ -497,6 +497,20 @@ CASES = [
   same_as("SELECT m.car_space, e.emp_name FROM manager m JOIN employee e ON e.emp_nr = m.emp_nr")),
 
  # -- section 6.13 ordering, and fact existence (binding-sql92 section 6.1a) ----
+ # Where an absent value sorts is ConQuer's to say, not the backend's. A bare ORDER BY means
+ # nulls first ascending in SQLite and nulls last ascending in PostgreSQL, so the same query
+ # returned different rows on different databases -- silently, and only when `OPTIONALLY` let
+ # a null into the key at all. Pinned to SQLite's order, which every recorded answer was
+ # written against and which `reference._sortkey` computes (finding 129).
+ ("ORDER  an ascending sort says where nulls go",
+  "LIST n, s FROM Employee has EmployeeName n AND ALSO OPTIONALLY has EmployeeSalary s "
+  "ORDERED WITH s ASCENDING",
+  sql_has("ASC NULLS FIRST")),
+ ("ORDER  and a descending one says the opposite",
+  "LIST n, s FROM Employee has EmployeeName n AND ALSO OPTIONALLY has EmployeeSalary s "
+  "ORDERED WITH s DESCENDING",
+  sql_has("DESC NULLS LAST")),
+
  # Ω is the one operator whose whole effect is row order, so these use `ordered_as`:
  # `same_as` sorts both sides and would pass no matter what the ORDER BY said.
  ("ORDER  ORDERED WITH ... DESCENDING",
