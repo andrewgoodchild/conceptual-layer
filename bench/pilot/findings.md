@@ -3247,3 +3247,37 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      wants measuring with `corpus.py --rows` before it is chosen, not a patch at the end of a
      long session.
 
+125. **Model quality costs an author, and it costs them quietly.**
+
+     The question the project never measured: a semantic layer is worth +8 (finding 43) and
+     the language itself is worth roughly nothing against SQL (the head-to-head), but what is
+     *model quality* worth? Three arms, the same 31 questions over three databases, the same
+     primer and the same writer, against three models differing in one thing only -- which
+     foreign keys they were built from. Declared, what rule 9c infers, and what a blind judge
+     kept of a generous proposal (finding 118).
+
+         arm                 answered   correct   wrong rows   failed loudly
+         declared               31        25           6             0
+         judged                 31        20          11             0
+
+     Sixteen points, and the direction is clean: the declared model wins five questions and
+     the judged model wins none. Per database it tracks the references each model has --
+     card_games 7 against 5 with 4 references against 3, codebase_community 9 against 7 with
+     13 against 8, european_football_2 9 against 8 with 31 against 28.
+
+     **Not one query failed to compile, in either arm.** The entire cost of a worse model is
+     paid in wrong rows. That is the project's own thesis arriving from an unexpected
+     direction: a missing relationship does not stop an author, it makes them write something
+     else that runs. The writers said so themselves without being asked -- one reported that
+     `postLinks.PostId` was unreachable and it had correlated through a different column
+     instead; another that there was no Card-to-Legality reference and it had written a
+     correlated subquery on the uuid. Both produced a query. Both produced the wrong rows.
+
+     What this does and does not license. It says reference inference is worth roughly a
+     point of execution accuracy per three references recovered, on this sample, which makes
+     the assignment fix of finding 120 -- worth 134 references on LiveSQLBench and 12 points
+     of recall -- the most valuable thing measured in this stretch. It does not say the
+     judged model is bad: five questions at n=31 is a wide interval, and the judged model is
+     the *best* inferred one we have. The honest reading is that the gap between inferred and
+     declared is real and material, and that closing it is where the effort belongs.
+

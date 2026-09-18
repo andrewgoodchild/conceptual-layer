@@ -30,6 +30,9 @@ ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
         "conquer_run2", "conquer_run3", "conquer_opus", "direct_opus",
         "conquer_noev_lookup", "conquer_verified", "conquer_select", "conquer_vote",
         "conquer_logged",                     # finding 57: `conquer` again, attempts logged
+        # Model quality, not prompt or strategy: the same questions and materials against
+        # three models differing only in which references they were built from (finding 125).
+        "conquer_refs_declared", "conquer_refs_rules", "conquer_refs_judged",
         # 14 Sep: candidates that differ in *strategy* rather than in sampling, which is what
         # CHASE-SQL's claim actually rests on. The earlier trio was one prompt three times.
         "conquer_dc", "conquer_plan", "conquer_shots", "conquer_chase", "conquer_chase_vote",
@@ -44,6 +47,14 @@ ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
         # finding 74's last shot at the ceiling: the method and the stronger writer together
         "conquer_dc_v2", "conquer_dc_opus", "conquer_dc_old"]
 SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
+
+# Arms whose model is a variant of the base one, as `bench/ablation/models.py` writes them:
+# arm -> the infix in `bench/models/<db>.<infix>.ccm.json`. `SEMANTIC` is the original case
+# of this and is kept as it is; without the general form the three reference arms would each
+# have been scored against the *declared* model, which is the one thing the experiment varies.
+VARIANT = {"conquer_refs_declared": "refs-declared",
+           "conquer_refs_rules": "refs-rules",
+           "conquer_refs_judged": "refs-judged"}
 
 
 TIMEOUT = 120
@@ -135,10 +146,11 @@ def main():
                     out.append(row); continue
                 try:
                     if arm.startswith("conquer"):
-                        key = (db, arm in SEMANTIC)
+                        infix = "semantic" if arm in SEMANTIC else VARIANT.get(arm)
+                        key = (db, infix)
                         if key not in models:
                             path = os.path.join(ROOT, "bench/models/%s.%sccm.json"
-                                                % (db, "semantic." if arm in SEMANTIC else ""))
+                                                % (db, (infix + ".") if infix else ""))
                             models[key] = json.load(open(path))
                             lexicons[key] = parser_mod.Lexicon(models[key])
                             emitters[key] = sql_mod.Emitter(models[key])
