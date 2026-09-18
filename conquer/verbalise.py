@@ -301,6 +301,8 @@ class Verbaliser:
                                    "in both", "except": "the left's rows that are not in "
                                    "the right"}[ast.op]))
                 return None
+            if ast.op == "and":
+                self.sibling_fanout(ast, head_concept)
             tail = self.path(ast.left, head_concept)
             self.out.sentence.append(words.get(ast.op, ast.op))
             # AND ALSO / OR OTHERWISE / BUT NOT are Fr: the right operand continues from the
@@ -355,7 +357,12 @@ class Verbaliser:
             if ast.over:
                 # B.2's `<variable> IN`: what is aggregated, then where it comes from
                 self.out.sentence.append("%s in" % ast.over)
-            here = self.path(ast.path, head_concept)
+            was_in_aggregate = getattr(self, "_in_aggregate", False)
+            self._in_aggregate = True           # the aggregate's own caution covers fan-out
+            try:
+                here = self.path(ast.path, head_concept)
+            finally:
+                self._in_aggregate = was_in_aggregate
             if ast.group_by:
                 self.out.sentence.append(", grouped by " + ", ".join(ast.group_by))
             grain = self.cname(here) if here else "the last thing reached"
@@ -446,6 +453,74 @@ class Verbaliser:
         if isinstance(ast, cq.Where):
             return self.starts_at(ast.path, fallback)
         return fallback
+
+    def sibling_fanout(self, ast, head_concept):
+        """Finding 58: the one genuine fan trap in a hundred authoring attempts compiled
+        cleanly, because `check_aggregate_locality` guards aggregates and this multiplied a
+        *projection* -- two branches from one head, each reaching many per head, listed side
+        by side. Every name was paired with every value of the same hero, six-fold, and the
+        compiler said nothing. The author caught it by reading the row count.
+
+        A single fanning branch is often the point (the employees of each department). Two
+        or more *independent* ones from the same head almost never are: the writer meant one
+        value beside another and got their cross product. So this is a caution, at two.
+        """
+        if getattr(self, "_in_aggregate", False):
+            return
+        done = self.__dict__.setdefault("_fanout_done", set())
+        if id(ast) in done or not getattr(self.lex, "uniqueness_known", False):
+            return
+        operands, node = [], ast
+        while isinstance(node, cq.Binary) and node.op == "and":
+            done.add(id(node))
+            operands.append(node.right)
+            node = node.left
+        operands.append(node)
+        operands.reverse()
+        resume = self.starts_at(node, head_concept)
+        if resume is None:
+            return
+        fanning = []
+        for op in operands:
+            inner = op.path if isinstance(op, cq.Where) else op
+            if not isinstance(inner, cq.Seq):
+                continue                             # a bracket, an aggregate, a computed value
+            step, last = None, None
+            for part in inner.parts:
+                if isinstance(part, cq.Step):
+                    if step is None:
+                        step = part
+                    if isinstance(part.target, cq.TypeSpec):
+                        last = part.target
+                elif step is None and not isinstance(part, (cq.TypeSpec, cq.ImplicitHead)):
+                    break                            # starts from a bound name, or a bracket
+            if step is None:
+                continue
+            try:
+                kind, from_role, _ = self.resolver.resolve_move(step.verb, resume, step.target)
+            except (cq.ParseError, cq.Ambiguous):
+                continue
+            entered = from_role if kind in ("enter", "enter_exit") else None
+            if entered and not self.lex.is_functional(entered):
+                # Name the branch by what it reaches, not by its first step: two branches
+                # that both begin `has Assignment` are told apart by AssignmentHours and
+                # ProjectName, which is also what gets multiplied.
+                target = last if last is not None else step.target
+                label = self.cname(target.concept) if isinstance(target, cq.TypeSpec) \
+                    else step.verb
+                if isinstance(step.target, cq.TypeSpec) and target is not step.target:
+                    label = "%s (via %s)" % (label, self.cname(step.target.concept))
+                fanning.append(label)
+        if len(fanning) >= 2:
+            head = self.cname(resume)
+            self.out.note(CAUTION, "checks",
+                "%d branches from %s each reach many per %s: %s. Their rows multiply -- every "
+                "%s is paired with every %s of the same %s -- so a LIST here has one row per "
+                "combination, not one per %s. If one value belongs beside the other, continue "
+                "the second branch from the first (`... has T t AND ALSO t has ...`), or gather "
+                "one with THE LIST OF."
+                % (len(fanning), head, head, ", ".join("`%s`" % f for f in fanning),
+                   fanning[0], fanning[1], head, head))
 
     def step(self, verb, here, target, optional=False):
         """Resolve one verb by asking the lowering, so the explanation cannot disagree

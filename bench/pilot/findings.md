@@ -2541,3 +2541,35 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      which survives, so that is not a disagreement about meaning.
 
      Suite 1,787.
+
+109. **The projection fan-out caution: the case finding 58 said the checker did not cover.**
+
+     Finding 58's conclusion was that the refusals which are the architectural argument for
+     the language never fired on meaning in 143 real authoring attempts -- and that the *one*
+     genuine fan trap that occurred compiled cleanly and returned 3,738 rows where the right
+     shape returns 623, because `check_aggregate_locality` guards aggregates and this
+     multiplied a projection. The author caught it by reading the row count. The benchmark
+     review (finding 99's writers, and the BIRD record) put this first among the things
+     actually holding the language back: not a missing feature, but the check we claimed to
+     have not covering the case that happens.
+
+     `--explain` now cautions when **two or more `AND ALSO` branches from one head each reach
+     many per head**, using the same predicate `fans_out` uses -- `uniqueness_known` and the
+     entered role not functional -- and resolving each branch's first step through the
+     lowering's own resolver, so the caution cannot disagree with what compiles. It names each
+     branch by what it *reaches*, since two that both begin `has Assignment` are told apart by
+     `AssignmentHours` and `ProjectName`, which is also what gets multiplied; and it says the
+     fix, which is the idiom the primer now teaches: continue the second branch from the first
+     (`has Assignment a AND ALSO a has ...`), or gather one side with `THE LIST OF`.
+
+     Three things it deliberately does not do. A single fanning branch stays silent -- the
+     employees of each department is usually the point, not a trap. Under an aggregate it
+     stays silent, because the aggregate's own caution already speaks. And it is a caution,
+     not a refusal: listing pairs is sometimes exactly what was asked, and finding 58's own
+     evidence is that what helps the author is being told, then looking at the rows.
+
+     Six cases in `test_verbalise.py`: the finding-58 shape cautions and names both branches;
+     one branch, two functional branches, the bound-continuation fix, and the aggregate form
+     all stay silent. Spec item 37; primer trap list.
+
+     Suite 1,791 -> 1,798.

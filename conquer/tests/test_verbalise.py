@@ -33,6 +33,7 @@ def resolved(a, b):     return ("resolved", (a, b))
 def expands(s):         return ("expanded", s)
 def requires(s):        return ("requires", s)
 def checks(s):          return ("checks", s)
+def not_checks(s):      return ("not_checks", s)
 def silent(section):    return ("silent", section)
 def lacks(s):           return ("lacks", s)         # the sentence must NOT contain s
 def risks(n):           return ("risks", n)
@@ -161,6 +162,35 @@ CASES = [
   "IS DISJOINT FROM Employee: 2 has Assignment has Project",
   says("which share none of")),
  ("an aggregate reads as words", "THE COUNT OF Employee", says("the number of")),
+ # Finding 58: the one real fan trap in 143 authoring attempts multiplied a *projection* and
+ # nothing said so. Two independent branches from one head that each reach many per head are
+ # a cross product per head, and that is almost never what a LIST meant.
+ ("two fanning branches from one head are a caution",
+  "LIST n, h, p FROM Employee has EmployeeName n AND ALSO has Assignment has AssignmentHours h "
+  "AND ALSO has Assignment has Project has ProjectName p",
+  checks("each reach many")),
+ ("and the caution names what each branch reaches, since both begin the same way",
+  "LIST n, h, p FROM Employee has EmployeeName n AND ALSO has Assignment has AssignmentHours h "
+  "AND ALSO has Assignment has Project has ProjectName p",
+  checks("AssignmentHours")),
+ ("and the other",
+  "LIST n, h, p FROM Employee has EmployeeName n AND ALSO has Assignment has AssignmentHours h "
+  "AND ALSO has Assignment has Project has ProjectName p",
+  checks("ProjectName")),
+ ("one fanning branch is often the point, and is not a caution",
+  "LIST n, h FROM Employee has EmployeeName n AND ALSO has Assignment has AssignmentHours h",
+  not_checks("each reach many")),
+ ("two functional branches do not multiply",
+  "LIST n, s FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  not_checks("each reach many")),
+ ("continuing the second branch from the first is the fix, and is not a caution",
+  "LIST n, h, p FROM Employee has EmployeeName n AND ALSO has Assignment a "
+  "AND ALSO a has AssignmentHours h AND ALSO a has Project has ProjectName p",
+  not_checks("each reach many")),
+ ("under an aggregate the aggregate's own caution speaks, not this one",
+  "THE COUNT OF Employee has Assignment has AssignmentHours h AND ALSO has Assignment has Project",
+  not_checks("each reach many")),
+
  # conquer-2026.md §9: BIRD Q12 took THE MAXIMUM of an entity type and got a CDS code back.
  # Well-formed, so nothing could refuse it; --explain can at least say what it means.
  ("an aggregate over an entity type is a caution",
@@ -244,6 +274,10 @@ def check(interp, expect):
         text = " ".join(interp.sentence)
         return (arg not in text), ("%r absent, as it must be" % arg if arg not in text
                                    else "sentence still contains %r: %s" % (arg, text))
+    if kind == "not_checks":
+        hit = any(arg.lower() in g.lower() for g in interp.checks)
+        return (not hit), ("absent, as it must be" if not hit
+                           else "checks mention it: " + "; ".join(interp.checks))
     if kind == "silent":
         got = {"requires": interp.requires, "checks": interp.checks,
                "expanded": interp.expanded}[arg]

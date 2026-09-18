@@ -211,6 +211,13 @@ LIST n FROM Employee has manager Employee has EmployeeName n
 
 ## Traps that produce silently wrong answers
 
+- **Two branches that each reach many.** `Employee has Assignment has AssignmentHours h AND ALSO
+  has Assignment has Project has ProjectName p` is two independent ranges from each Employee, and
+  the rows are every hours value paired with every project: a cross product per employee, not one
+  row per assignment. `--explain` cautions. Continue the second branch from the first --
+  `has Assignment a AND ALSO a has AssignmentHours h AND ALSO a has Project ...` -- or gather one
+  side with `THE LIST OF`.
+
 These cost real answers. They compile, they run, and the number is wrong.
 
 **Counting counts the END of the path.** The bracket form counts the head:
