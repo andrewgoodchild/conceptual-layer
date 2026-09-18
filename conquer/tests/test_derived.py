@@ -170,6 +170,29 @@ CASES = [
   "LIST x FROM Employee has EmployeeName x AND ALSO has Initial InitialI v WHERE v = 'A'",
   same_as("SELECT emp_name FROM employee WHERE substr(emp_name, 1, 1) = 'A'")),
 
+ # A DEFINE keyed on a VALUE type, which is the natural way to write "the busiest
+ # department, and who is in it": the definition lists the code and the count, and the
+ # question then asks for the maximum count over those codes. A value type has no table, so
+ # heading a path with one used to refuse outright -- "cannot anchor node: its concept has
+ # no table in the mapping" -- and two benchmark writers concluded the shape was
+ # inexpressible (finding 127). The step says which population is meant: the value is the
+ # role it is about to enter by, so the head ranges over that role's own table.
+ ("a value type heads a path by the role it enters",
+  "DEFINE Busy ::= LIST d, n FROM Employee has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF d GROUPED BY d AS n "
+  "THE MAXIMUM DepartmentCode has Busy BusyN",
+  same_as("SELECT MAX(n) FROM (SELECT COUNT(*) n FROM employee WHERE dept_code IS NOT NULL "
+          "GROUP BY dept_code)")),
+
+ ("and the whole shape it was blocking: the top group, and its members",
+  "DEFINE Busy ::= LIST d, n FROM Employee has Department has DepartmentCode d "
+  "AND ALSO THE COUNT OF d GROUPED BY d AS n "
+  "LIST c, nm FROM Employee has Department has DepartmentCode c AND ALSO has EmployeeName nm "
+  "AND ALSO c has Busy BusyN n WHERE n = THE MAXIMUM DepartmentCode has Busy BusyN",
+  same_as("SELECT d.dept_code, e.emp_name FROM department d JOIN employee e "
+          "ON e.dept_code = d.dept_code WHERE d.dept_code = "
+          "(SELECT dept_code FROM employee GROUP BY dept_code ORDER BY COUNT(*) DESC LIMIT 1)")),
+
  # -- a derived subtype of a composite-identified type ---------------------------------
  ("a derived subtype inherits a two-column identifier",
   "THE COUNT OF BigAssignment",

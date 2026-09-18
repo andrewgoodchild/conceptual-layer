@@ -241,6 +241,33 @@ LIST n, m FROM Employee has EmployeeName n AND ALSO OPTIONALLY has manager Emplo
 -- 6 rows
 ```
 
+**"Absent, or equal to this" is `BUT NOT` beside `OR OTHERWISE`.** SQL writes `power IS NULL OR
+power = '*'`; here absence is the missing fact and the two alternatives sit side by side:
+```conquer
+THE COUNT OF Employee BUT NOT [has EmployeeSalary] OR OTHERWISE [has EmployeeSalary > 150000]
+-- 1 row: 3
+```
+That is the employees with no salary recorded plus those over 150000.
+The same thing reads as one filter if you prefer -- `BUT NOT [has EmployeeSalary s WHERE NOT
+s > 150000]` -- which is worth knowing because the alternatives cannot be bracketed together:
+`[BUT NOT ... OR OTHERWISE ...]` does not parse. Two writers concluded this shape was
+inexpressible; it is not.
+
+**The top group, and its members, is a `DEFINE` plus a comparison against the maximum.** One
+query cannot both group and list what is in each group, so name the grouped result and ask
+the question against it:
+```conquer
+DEFINE Busy ::= LIST d, n FROM Employee has Department has DepartmentCode d
+                AND ALSO THE COUNT OF d GROUPED BY d AS n
+LIST c, nm FROM Employee has Department has DepartmentCode c AND ALSO has EmployeeName nm
+     AND ALSO c has Busy BusyN n WHERE n = THE MAXIMUM DepartmentCode has Busy BusyN
+-- 3 rows
+```
+Each row is the busiest department's code beside one of its employees.
+A definition's reading is its name (`has Busy`) and its value type is the definition's name
+followed by the projected name (`BusyN`). Key it on whatever the answer lists -- an entity or
+a value type will both do.
+
 **A denotation on an entity compares against its identifier**, which is often a surrogate id.
 `has Superpower: 'Death Touch'` matches nothing if Superpower is identified by a number. Check
 the listing: denote by the identifier it shows, otherwise step to the named value —
@@ -284,4 +311,5 @@ say which by walking a path — `THE AVERAGE v IN Employee has EmployeeSalary v`
 - **A table or a column.** If the type is not in the schema listing, the model does not have
   it, and the question may be unanswerable — say so rather than inventing a name.
 - **`IS NULL`, `IN (subquery)`, `EXISTS`.** Absence is `BUT NOT`, membership is just a step,
-  existence is a `[...]` filter.
+  existence is a `[...]` filter. "Absent **or** equal to this" is the two side by side:
+  `BUT NOT [has X] OR OTHERWISE [has X: 'v']`.

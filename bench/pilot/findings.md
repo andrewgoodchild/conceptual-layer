@@ -3338,3 +3338,37 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      checking them all is one pre-existing timeout and 386 statements that answer the same.
      It would trade correctness-by-construction for an optimisation nothing asked for.
 
+127. **The feature gaps the writers reported were not gaps. One was, and it is why they
+     thought so.**
+
+     Nine authoring writers (finding 125) reported two shapes as inexpressible. Both are
+     expressible, and testing them is how the real defect surfaced.
+
+     *"No `IS NULL`, and `BUT NOT` cannot sit inside `OR OTHERWISE`."* SQL's `power IS NULL OR
+     power = '*'` is `BUT NOT [has X] OR OTHERWISE [has X: '*']`, which parses and answers
+     correctly; so does `BUT NOT [has X p WHERE NOT p = '*']`, which one writer found for
+     itself. Only the *bracketed* form, `[BUT NOT ... OR OTHERWISE ...]`, is refused. Three
+     working idioms, none of them in the primer.
+
+     *"The top group plus its members needs a correlated subquery to project, which it
+     cannot."* It needs a `DEFINE` and a comparison against the maximum, and then it is three
+     rows matching SQL exactly.
+
+     *And the real defect underneath.* The natural way to write that definition keys it on a
+     **value type** -- list the department *code* and the count -- and heading a path with a
+     value type refused outright: "cannot anchor node: its concept has no table in the
+     mapping". A value type has no table, and `anchor_value` cannot help either, because the
+     type is carried by its own fact type *and* by the derived one, which it reports as two
+     populations and declines to choose between. But the step says which is meant: the value
+     is the role it is about to enter by. `Context.value_head` now ranges over that role's
+     own table and stands on its column. `THE MAXIMUM DepartmentCode has Busy BusyN` answers;
+     so does the whole shape it was blocking. Two cases in `test_derived.py`, corpus
+     unchanged at 2,075 queries.
+
+     Both writers wrote the value-keyed version first, because it is the obvious one, and
+     both concluded the language could not express the question. That is the shape of every
+     gap found today: not missing expressiveness, but a refusal that does not lead to the
+     form that works. The two idioms are now in the primer, where the suite executes them.
+
+     Suite 1,821 -> 1,825.
+

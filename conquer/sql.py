@@ -547,7 +547,7 @@ class Context:
         cols = self.em.col_refs(rmap["columns"])
 
         if s["kind"] == "enter":
-            src = self.anchor_for(s["from"], union)
+            src = self.value_head(s, union) or self.anchor_for(s["from"], union)
 
             fact_entry = self.em.concept_map.get(self.em.role_owner[s["role"]])
             identity = self.em.col_refs(fact_entry["identifyingColumns"]) \
@@ -709,6 +709,37 @@ class Context:
             self.joins.append(("JOIN", "%s AS %s" % (self.em.table_name(entry["table"]), alias),
                                cond))
             self.join_keys[key] = alias
+
+    def value_head(self, s, union) -> Optional[Anchor]:
+        """A value type standing where a path starts, entering a fact type directly.
+
+        `THE MAXIMUM DepartmentCode has Busy BusyN` -- the shape a DEFINE keyed on a value
+        type forces, and the natural way to write "the busiest department's count". A value
+        type has no table, so `anchor_for` refused it outright; `anchor_value` cannot help
+        either, because the type is carried by its own fact type *and* by the derived one,
+        which it reports as two populations. But the step says which is meant: the value is
+        the role it is about to enter by, so range over that role's own table and stand on
+        its column. Two writers hit this and both concluded the query was inexpressible
+        (finding 127).
+        """
+        nid = s["from"]
+        if nid in self.anchors or self._peer(nid, union) is not None:
+            return None
+        cid = self.concept.get(nid)
+        kind = next((c.get("kind") for c in self.em.model.get("concepts", []) if c["id"] == cid), None)
+        if kind != "value":
+            return None
+        if self.em.concept_map.get(cid) is not None:
+            return None                       # a value type that does have a table of its own
+        rmap = self.em.role_map.get(s["role"])
+        if rmap is None or self.em.roles.get(s["role"], {}).get("player") != cid:
+            return None                       # the value does not play the role being entered
+        tid = rmap["table"]
+        alias = self.em.alias(self.em.table(tid)["name"])
+        self.froms.append("%s AS %s" % (self.em.table_name(tid), alias))
+        anchor = Anchor(alias, self.em.col_refs(rmap["columns"]), tid)
+        self.anchors[nid] = anchor
+        return anchor
 
     def anchor_for(self, node_id, union) -> Anchor:
         """The anchor for a node, creating one from the mapping if this is where the query
