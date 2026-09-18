@@ -303,7 +303,9 @@ class Normaliser:
         # root itself the path *is* the argument and needs no name.
         absorbed: Dict[str, dict] = {}
         for calc in block.get("calculations", []):
-            nid = node_source(calc["arguments"][0]) if self.is_grouped(calc) else None
+            # THE RANK OF has no argument: the ranked value is the window's order
+            nid = (node_source(calc["arguments"][0])
+                   if self.is_grouped(calc) and calc.get("arguments") else None)
             if nid in nodes:
                 root = nid
                 while root in parent:
@@ -738,15 +740,25 @@ class Normaliser:
         fn = calc["function"].split(".")[-1]
         word = (DISTINCT_AGG_WORDS if agg.get("distinct") else AGG_WORDS).get(
             fn, "THE %s OF" % fn.upper())
-        arg = over if over is not None else self.value(block, calc["arguments"][0])
         keys = ", ".join(self.ensure_name(block, c) if isinstance(c, str)
                          else self.value(block, c) for c in agg.get("context", []))
+        name = self.calc_name(block, calc["id"])
+        # The row-relative functions (conquer-2026 section 12) carry their order in the
+        # window, not in an argument: RANK ranks by the value it orders by, PREVIOUS keeps
+        # its argument and names the key it is previous in with BY. Spelled any other way
+        # they do not parse -- the reference found `THE LAG OF` here, which nothing reads.
+        order = agg.get("order") or []
+        if fn == "rank" and order:
+            return "THE RANK OF %s WITHIN %s AS %s" % (self.value(block, order[0][0]), keys, name)
+        arg = over if over is not None else self.value(block, calc["arguments"][0])
+        if fn == "lag" and order:
+            return "THE PREVIOUS %s BY %s WITHIN %s AS %s" % (
+                arg, self.value(block, order[0][0]), keys, name)
         # `WITHIN` is the same partition without the collapse, and reading it back as
         # GROUPED BY changes the answer -- the round-trip test caught exactly that, comparing
         # 6 rows against 3.
         joiner = "WITHIN" if agg.get("window") else "GROUPED BY"
-        return "%s %s %s %s AS %s" % (word, arg, joiner, keys,
-                                      self.calc_name(block, calc["id"]))
+        return "%s %s %s %s AS %s" % (word, arg, joiner, keys, name)
 
     # the parser's own precedence for the connectives, so a condition is bracketed only
     # where it has to be and `WHERE a AND b` is the same text however it was lowered

@@ -212,6 +212,27 @@ CASES = [
              wrong="SELECT SUM(d.budget) FROM department d "
                    "JOIN employee e ON e.dept_code = d.dept_code")),
 
+    # The same trap the other way round: the fan is *before* the value. Three employees are
+    # assigned to one project, so the project's priority is on three rows; its determinant
+    # (Project, by the uniqueness constraint on `Project has ProjectPriority`) is in the path,
+    # and section 14b says the bag is that node's distinct values -- 9, not 17. The locality
+    # check keyed the value by its whole ancestry, which included Employee, and so saw no
+    # repetition. Found by the reference interpreter on a query the laws suite generated.
+    ("a value reached through a fan-in is summed once per determinant",
+     "THE SUM OF Employee has Project has ProjectPriority",
+     same_as("SELECT SUM(priority) FROM project WHERE proj_code IN (SELECT proj_code FROM assignment)",
+             wrong="SELECT SUM(p.priority) FROM assignment a JOIN project p ON p.proj_code = a.proj_code")),
+
+    ("and averaged once per determinant",
+     "THE AVERAGE Employee has Project has ProjectPriority",
+     same_as("SELECT AVG(priority) FROM project WHERE proj_code IN (SELECT proj_code FROM assignment)",
+             wrong="SELECT AVG(p.priority) FROM assignment a JOIN project p ON p.proj_code = a.proj_code")),
+
+    ("and the bound form is the same query",
+     "THE SUM OF p IN Employee has Project has ProjectPriority p",
+     same_as("SELECT SUM(priority) FROM project WHERE proj_code IN (SELECT proj_code FROM assignment)",
+             wrong="SELECT SUM(p.priority) FROM assignment a JOIN project p ON p.proj_code = a.proj_code")),
+
     ("and an averaged one",
      "THE AVERAGE b IN Department has DepartmentBudget b AND ALSO is of Employee has EmployeeName n",
      same_as("SELECT AVG(d.budget) FROM department d WHERE EXISTS "

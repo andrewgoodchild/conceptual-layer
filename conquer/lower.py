@@ -1724,9 +1724,11 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
     # How each node was reached, over the whole enclosing scope: a sub-block's path starts at
     # one of its parent's nodes, so a chain that stops at the block boundary is not a chain.
     up: Dict[str, str] = {}
+    up_step: Dict[str, dict] = {}
     for b in scope:
         for st in b.get("steps", []):
             up.setdefault(find(st["to"]), find(st["from"]))
+            up_step.setdefault(find(st["to"]), st)
 
     # ...but only this block's own steps multiply this block's own rows. A fan-out inside a
     # sub-block is under an EXISTS, which matches without joining.
@@ -1751,6 +1753,36 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
         while x is not None and x not in seen:
             seen.add(x)
             x = up.get(x)
+        return seen
+
+    def determinants(nid):
+        """What the model says fixes this value: the chain back from it through steps that
+        are functional -- leaving a fact node, or entering one on a unique role -- and no
+        further. `chain` walks to the head regardless, and that put the fanning source in
+        the set: `THE SUM OF Employee has Project has ProjectPriority` counted a priority
+        once per employee (17, not 9), because Employee was "keyed" by ancestry alone. The
+        reference interpreter found it on a generated query (conquer-2026 section 14b)."""
+        seen, x = set(), find(nid)
+        while x is not None and x not in seen:
+            seen.add(x)
+            st = up_step.get(x)
+            if st is None:
+                break
+            if st["kind"] == "exit":
+                # x plays a role of the fact node above it. That node fixes x, but it is
+                # only itself fixed -- and so part of the determinant -- when the path
+                # entered it on a unique role. Assignment, entered from Employee on a
+                # non-unique role, is not: one project has many assignments.
+                fact = find(st["from"])
+                into = up_step.get(fact)
+                if into is None or into["kind"] != "enter" or not lex.is_functional(into["role"]):
+                    break
+                seen.add(fact)
+                x = find(into["from"])
+            elif lex.is_functional(st["role"]):
+                x = find(st["from"])
+            else:
+                break
         return seen
 
     def settled(keyed):
@@ -1807,8 +1839,21 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
         # what one row of the answer holds fixed: the value aggregated, and the group keys
         keyed = set()
         context = agg.get("context")
-        for thing in list(calc.get("arguments", [])) + (context if isinstance(context, list)
-                                                        else []):
+        for thing in calc.get("arguments", []):
+            for nid in ({thing} if isinstance(thing, str) else Lowering._nodes_named(thing)):
+                det = determinants(nid)
+                # Nothing the model knows fixes this value (a fact type with no uniqueness
+                # constraint, a derived one the lexicon cannot rate): then it is P's bag, one
+                # instance per row, and the row is what keys it. Deduplicating on the value
+                # alone would be DISTINCT SUM, which nobody asked for.
+                keyed |= det if len(det) > 1 else chain(nid)
+        # The keys keep the whole chain they were reached by. That over-states what a group
+        # fixes -- a department code does not pin the employee the path came through -- and
+        # the reference interpreter shows the consequence on `THE SUM OF p GROUPED BY d`
+        # over a many-to-many (tests/test_reference.py GAPS, finding 112). Reading the keys
+        # strictly refuses that query instead, which is no better until the emitter can
+        # deduplicate under GROUP BY; until then this is the recorded behaviour.
+        for thing in (context if isinstance(context, list) else []):
             for nid in ({thing} if isinstance(thing, str) else Lowering._nodes_named(thing)):
                 keyed |= chain(nid)
         if not keyed:
@@ -1832,7 +1877,9 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
                 for nid in ({key} if isinstance(key, str) else Lowering._nodes_named(key)):
                     pinned |= chain(nid)
             pinned, _ = settled(pinned)
-            if all(n in pinned for n in chain(_first_node(calc.get("arguments", [])))):
+            first = _first_node(calc.get("arguments", []))
+            det = determinants(first)
+            if all(n in pinned for n in (det if len(det) > 1 else chain(first))):
                 agg["constant_in_group"] = True
                 return
         if value_only:

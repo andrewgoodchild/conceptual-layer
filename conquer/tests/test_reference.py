@@ -37,6 +37,19 @@ import reference as ref_mod       # noqa: E402
 DB = os.path.join(WORK, "company.sqlite")
 MODEL = os.path.join(WORK, "company.ccm.json")
 
+# Queries where the compiler is known to disagree with the reference, each with the finding
+# that says why and what closing it takes. A gap is reported, not failed; a gap that starts
+# agreeing fails, so this table cannot go stale.
+GAPS = {
+    # section 14b under GROUPED BY: the key's ancestry is taken to pin the determinant, so a
+    # priority shared by two employees of one department is added twice. The reference adds
+    # it once. Closing it needs deduplication under GROUP BY in the emitter (finding 112).
+    "LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO has Project has "
+    "ProjectPriority p AND ALSO THE SUM OF p GROUPED BY d AS t": "finding 112: 14b under GROUPED BY",
+    "LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO has Project has "
+    "ProjectPriority p AND ALSO THE AVERAGE p GROUPED BY d AS t": "finding 112: 14b under GROUPED BY",
+}
+
 EXTRA = [
     "LIST n FROM Employee has EmployeeName n",
     "LIST n, d FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d",
@@ -58,6 +71,11 @@ EXTRA = [
     "LIST c FROM Department [is of Employee has EmployeeSalary s WHERE s > 150000] has DepartmentCode c",
     # projection arithmetic
     "LIST n, s / 1000 FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+    # section 14b under GROUPED BY -- tracked in GAPS above
+    ("LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO has Project has "
+     "ProjectPriority p AND ALSO THE SUM OF p GROUPED BY d AS t"),
+    ("LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO has Project has "
+     "ProjectPriority p AND ALSO THE AVERAGE p GROUPED BY d AS t"),
 ]
 
 
@@ -121,7 +139,9 @@ def main(argv=None):
     except ImportError:
         pass
 
-    agree = differ = unsupported = compiler_refused = known = 0
+    agree = differ = unsupported = compiler_refused = known = gaps = 0
+    nf_agree = nf_differ = nf_skipped = 0
+    perm_agree = perm_differ = perm_skipped = 0
     for label, q, truth in sources:
         if args.only and args.only.lower() not in (label + q).lower():
             continue
@@ -132,6 +152,31 @@ def main(argv=None):
             compiler_refused += 1
             if args.verbose:
                 print("skip  %-50s compiler: %s" % (label[:50], str(e)[:50]))
+            # Refusal soundness. A judgement refusal sits on top of an emission: under
+            # --permissive the judgements become notes and the SQL comes out. That SQL is a
+            # claim about P as published, so it is checked against the reference under the
+            # 1992 semantics -- if it differs, a real emission defect is hiding behind the
+            # refusal, where nothing else would ever look at it.
+            try:
+                _, psql, pparams = driver.transpile(model, q, lex, em, permissive=True)
+                pgot = canon(conn.execute(psql, pparams).fetchall())
+                ref92 = ref_mod.Reference(model, conn, lex, semantics="1992")
+                pwant = canon(ref92.query(parser_mod.Parser(lex, q).parse_query()))
+            except ref_mod.Unsupported:
+                perm_skipped += 1
+                continue
+            except Exception as e:                                      # noqa: BLE001
+                perm_skipped += 1
+                if args.verbose:
+                    print("      permissive not checkable: %s: %s" % (type(e).__name__, str(e)[:90]))
+                continue
+            if pgot == pwant:
+                perm_agree += 1
+                print("ok    %-50s permissive SQL is what P says" % label[:50])
+            else:
+                perm_differ += 1
+                print("DIFF  %s\n        (permissive) %s\n        compiler  %s\n        P (1992)  %s"
+                      % (label, q[:100], str(pgot[:3])[:110], str(pwant[:3])[:110]))
             continue
         try:
             ext, rest, lex2, _ = driver.expand_definitions(model, q, lex)
@@ -147,9 +192,42 @@ def main(argv=None):
             print("FAIL  %-50s reference crashed: %s: %s" % (label[:50], type(e).__name__,
                                                              str(e)[:60]))
             continue
+        if got == want and q in GAPS:
+            differ += 1
+            print("CLOSED %s\n        agrees with the reference now: remove it from GAPS (%s)"
+                  % (label, GAPS[q]))
+            continue
+        if got != want and q in GAPS:
+            gaps += 1
+            print("gap   %-50s %s" % (label[:50], GAPS[q]))
+            continue
         if got == want:
             agree += 1
             print("ok    %-50s %d row(s)" % (label[:50], len(got)))
+            # The normal form (section 8). Two queries with the same normal form must mean
+            # the same thing; the cheapest half of that claim is that a query and its own
+            # normal form do. Round-trip tested until now; checked against P here.
+            try:
+                nf = driver.normalise(model, q, lex)
+                ext2, rest2, lex3, _ = driver.expand_definitions(model, nf, lex)
+                r2 = ref if ext2 is model else ref_mod.Reference(ext2, conn, lex3)
+                nf_want = canon(r2.query(parser_mod.Parser(lex3 or lex, rest2).parse_query()))
+            except ref_mod.Unsupported:
+                nf_skipped += 1
+            except Exception as e:                                      # noqa: BLE001
+                nf_differ += 1
+                print("DIFF  %s\n        normal form does not parse or evaluate: %s\n        %s"
+                      % (label, str(e)[:100], q[:140]))
+                if args.verbose:
+                    import traceback; traceback.print_exc()
+            else:
+                if nf_want == want:
+                    nf_agree += 1
+                else:
+                    nf_differ += 1
+                    print("DIFF  %s\n        normal form means something else\n        %s\n"
+                          "        query     %s\n        normal    %s"
+                          % (label, nf[:140], str(want[:3])[:110], str(nf_want[:3])[:110]))
         elif r.tied_cut:
             known += 1
             print("known %-50s an ordered cut on a tie has no defined answer" % label[:50])
@@ -163,11 +241,15 @@ def main(argv=None):
                       % (str(t[:3])[:110], "compiler" if t == got else
                          "reference" if t == want else "neither"))
 
-    total = agree + differ + unsupported + compiler_refused + known
-    print("\n%d queries: %d agree, %d known departures from P, %d DIFFER, %d outside the "
-          "reference's scope, %d refused by the compiler"
-          % (total, agree, known, differ, unsupported, compiler_refused))
-    return 1 if differ else 0
+    total = agree + differ + unsupported + compiler_refused + known + gaps
+    print("\n%d queries: %d agree, %d known departures from P, %d tracked gaps, %d DIFFER, "
+          "%d outside the reference's scope, %d refused by the compiler"
+          % (total, agree, known, gaps, differ, unsupported, compiler_refused))
+    print("normal form: %d of %d agreeing queries mean the same as their normal form, "
+          "%d DIFFER, %d outside scope" % (nf_agree, agree, nf_differ, nf_skipped))
+    print("refusals: %d permissive emissions match P as published, %d DIFFER, %d not checkable"
+          % (perm_agree, perm_differ, perm_skipped))
+    return 1 if (differ or nf_differ or perm_differ) else 0
 
 
 if __name__ == "__main__":

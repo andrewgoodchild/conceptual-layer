@@ -284,6 +284,20 @@ rather than computed either way; where the group keys pin it (finding 82) it is 
 `GROUPED BY` too. `COUNT` is exempt: counting a fanned head is ambiguous, and `DISTINCT` is how
 the writer says which count they mean.
 
+The rule has no direction. The fan may come *before* the value as well as after it: in `THE SUM
+OF Employee has Project has ProjectPriority` three employees are assigned to one project, so its
+priority is on three rows, and the sum is 9 -- each project's priority once -- not P's 17. The
+determinant is what the uniqueness constraints say fixes the value (Project, here), not what
+the path happened to pass through on the way; a value nothing fixes (a fact type with no
+uniqueness constraint) is P's bag, one instance per row. The reference interpreter found the
+fan-in case on a query the metamorphic suite generated (finding 111).
+
+Under `GROUPED BY` the compiler still reads a key as pinning everything on the chain it was
+reached by, so `THE SUM OF p GROUPED BY d` over that many-to-many adds a priority once per row
+of the group where this section says once per project. The reference computes the section's
+answer; the two are recorded as tracked gaps in `tests/test_reference.py`, and closing them
+needs deduplication under GROUP BY in the emitter (finding 112).
+
 Both are recorded as `KNOWN` in `tests/test_reference.py` and `bench/pilot/reference_check.py`,
 which report them as departures and fail only on a disagreement that is *not* one of these.
 

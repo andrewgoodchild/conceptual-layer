@@ -28,7 +28,10 @@ memory; that is fine for the fixtures and the BIRD corpus, and would not be for 
 
 from __future__ import annotations
 
+import datetime
 import json
+import math
+import re
 import sqlite3
 from typing import Dict, List, Optional, Tuple
 
@@ -632,12 +635,110 @@ class Reference:
                 return None
             a, b = float(a), float(b)
             # The parser names the operation, not the symbol; and division is real
-            # (conquer-2026 item 1), which float division already is.
-            return {"add": a + b, "subtract": a - b, "multiply": a * b,
-                    "divide": (a / b if b else None)}[node.op]
+            # (conquer-2026 item 1), which float division already is. Dispatch by branch,
+            # not by a dict of expressions: that evaluated every operation for every node,
+            # and 185000 ** 1000 overflowed on a query that only divided.
+            try:
+                if node.op == "add":
+                    return a + b
+                if node.op == "subtract":
+                    return a - b
+                if node.op == "multiply":
+                    return a * b
+                if node.op == "divide":
+                    return a / b if b else None
+                if node.op == "power":
+                    return a ** b
+            except (OverflowError, ZeroDivisionError, ValueError):
+                return None
+            raise Unsupported("arithmetic %r" % node.op)
+        if isinstance(node, cq.Call):
+            return self.call(node, row)
+        if isinstance(node, cq.Conditional):
+            return (self.scalar(node.then, row) if self.truth(node.condition, row)
+                    else (self.scalar(node.otherwise, row) if node.otherwise is not None
+                          else None))
         raise Unsupported("scalar of kind %s" % type(node).__name__)
 
+    # -- the function library, as SQLite computes it ----------------------------------------
+
+    def call(self, node: cq.Call, row: Row):
+        """A scalar function, with SQLite's answers: 1-based substr and instr, round half away
+        from zero, integer division truncating toward zero, and NULL in gives NULL out."""
+        name = node.name.casefold()
+        args = [self.scalar(a, row) for a in node.args]
+        if name == "if":
+            return args[1] if self.truth(node.args[0], row) else (args[2] if len(args) > 2 else None)
+        if any(a is None for a in args):
+            return None
+        try:
+            if name == "round":
+                x, d = float(args[0]), int(args[1]) if len(args) > 1 else 0
+                q = 10.0 ** d
+                return math.floor(abs(x) * q + 0.5) / q * (1 if x >= 0 else -1)
+            if name == "abs":
+                return abs(float(args[0]))
+            if name == "length":
+                return len(str(args[0]))
+            if name == "upper":
+                return str(args[0]).upper()
+            if name == "lower":
+                return str(args[0]).lower()
+            if name == "substr":
+                s, start = str(args[0]), int(args[1])
+                count = int(args[2]) if len(args) > 2 else None
+                i = start - 1 if start > 0 else len(s) + start
+                return s[i:] if count is None else s[i:i + count]
+            if name == "instr":
+                return str(args[0]).find(str(args[1])) + 1
+            if name == "concat":
+                return "".join(str(a) for a in args)
+            if name == "replace":
+                return str(args[0]).replace(str(args[1]), str(args[2]))
+            if name == "sqrt":
+                return math.sqrt(float(args[0]))
+            if name in ("power", "pow"):
+                return float(args[0]) ** float(args[1])
+            if name == "ln":
+                return math.log(float(args[0]))
+            if name == "exp":
+                return math.exp(float(args[0]))
+            if name == "div":
+                a, b = float(args[0]), float(args[1])
+                return float(int(a / b)) if b else None
+            if name in ("year", "month", "day"):
+                d = _iso(str(args[0]))
+                if d is None:
+                    return None
+                return float({"year": d[0], "month": d[1], "day": d[2]}[name])
+            if name == "days_between":
+                a, b = _iso(str(args[0])), _iso(str(args[1]))
+                if a is None or b is None:
+                    return None
+                return float((datetime.date(*a) - datetime.date(*b)).days)
+            if name == "today":
+                return datetime.date.today().isoformat()
+        except (ValueError, OverflowError, ZeroDivisionError):
+            return None
+        raise Unsupported("function %r" % node.name)
+
     def truth(self, cond, row: Row) -> bool:
+        if isinstance(cond, cq.Call):
+            # a boolean function stands alone as a condition (2026 item 5)
+            name = cond.name.casefold()
+            args = [self.scalar(a, row) for a in cond.args]
+            if any(a is None for a in args):
+                return False
+            a, b = str(args[0]), str(args[1]) if len(args) > 1 else ""
+            if name == "starts_with":
+                return a.startswith(b)
+            if name == "ends_with":
+                return a.endswith(b)
+            if name == "contains":
+                return b in a
+            if name == "like":
+                return _like(a, b)
+            raise Unsupported("boolean function %r" % cond.name)
         if isinstance(cond, cq.Compare):
             a, b = self.scalar(cond.left, row), self.scalar(cond.right, row)
             if a is None or b is None:
@@ -735,6 +836,33 @@ def _has_distinct(node) -> bool:
             if _has_distinct(child):
                 return True
     return False
+
+
+_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
+_SLASH_ISO = re.compile(r"^(\d{4})/(\d{2})/(\d{2})")
+_DAY_FIRST = re.compile(r"^(\d{1,2})/(\d{2})/(\d{4})")
+
+
+def _iso(text: str):
+    """(year, month, day) from ISO text, or from the slashed shapes the lenient date
+    functions accept -- the same three as reverse/derive.py's LENIENT, day-first."""
+    for pat, order in ((_ISO, (1, 2, 3)), (_SLASH_ISO, (1, 2, 3)), (_DAY_FIRST, (3, 2, 1))):
+        m = pat.match(text.strip())
+        if m:
+            try:
+                y, mo, d = (int(m.group(i)) for i in order)
+                datetime.date(y, mo, d)
+                return (y, mo, d)
+            except ValueError:
+                return None
+    return None
+
+
+def _like(text: str, pattern: str) -> bool:
+    """SQL LIKE: % any run, _ one character, case-insensitive as SQLite has it."""
+    rx = "^" + "".join(".*" if c == "%" else "." if c == "_" else re.escape(c)
+                       for c in pattern) + "$"
+    return re.match(rx, text, re.I | re.S) is not None
 
 
 def _unsupported(msg):

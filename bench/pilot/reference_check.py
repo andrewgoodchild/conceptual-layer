@@ -62,6 +62,8 @@ def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--arm", default="conquer")
     p.add_argument("-v", "--verbose", action="store_true")
+    p.add_argument("--normal-form", action="store_true",
+                   help="also evaluate each agreeing query's --normalise text and compare")
     p.add_argument("--budget", type=int, default=30,
                    help="seconds the reference may spend on one query before it is counted "
                         "as too slow -- a check that takes hours is a check nobody runs")
@@ -124,6 +126,27 @@ def main(argv=None):
             continue
         if got == want:
             tally["agree"] += 1
+            if args.normal_form:
+                try:
+                    signal.alarm(args.budget)
+                    nf = driver.normalise(model, text, lex)
+                    ext2, rest2, lex3, _ = driver.expand_definitions(model, nf, lex)
+                    r2 = ref if ext2 is model else ref_mod.Reference(ext2, conn, lex3)
+                    nf_want = canon(r2.query(parser_mod.Parser(lex3 or lex, rest2).parse_query()))
+                    signal.alarm(0)
+                except (TooSlow, ref_mod.Unsupported):
+                    signal.alarm(0)
+                    tally["normal form: outside scope"] += 1
+                except Exception as e:                                  # noqa: BLE001
+                    signal.alarm(0)
+                    tally["normal form: DIFFER"] += 1
+                    diffs.append((db, qid, "NORMAL FORM FAILS: " + str(e)[:80], got, []))
+                else:
+                    if nf_want == want:
+                        tally["normal form: agree"] += 1
+                    else:
+                        tally["normal form: DIFFER"] += 1
+                        diffs.append((db, qid, "NORMAL FORM: " + nf[:100], want, nf_want))
         elif r.tied_cut:
             tally["tie at an ordered cut"] += 1
             reasons["TIE: %s/%s -- no defined answer (finding 83)" % (db, qid)] += 1

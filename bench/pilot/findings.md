@@ -2573,3 +2573,94 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      all stay silent. Spec item 37; primer trap list.
 
      Suite 1,791 -> 1,798.
+
+110. **The normal form, checked against P: two ways the normaliser lied.**
+
+     Section 8's claim is that two queries with the same normal form mean the same thing.
+     The cheapest half of that claim is that a query and its own normal form do, and until
+     now the only check was a round trip: normalise, re-parse, compare the lowered blocks.
+     `test_reference.py` now evaluates the normal form with the reference interpreter and
+     compares the rows; `reference_check.py --normal-form` does the same over the corpus.
+
+     The first run found two defects the round trip could not see, because both were in
+     text the round trip never re-parsed. `THE RANK OF` crashed the renderer (`IndexError`:
+     the lowering moves a rank's argument into the window order, and the renderer read
+     `arguments[0]`). `THE PREVIOUS` came out as `THE LAG OF`, from a fallback that spells
+     any function it does not know as `THE <NAME> OF` -- text nothing parses. Both fixed:
+     the renderer knows the two row-relative shapes (`THE RANK OF x WITHIN g`, `THE PREVIOUS
+     x BY t WITHIN g`). Fixture: 63 of 63 agreeing queries mean the same as their normal form.
+
+111. **The generated differential, and the fan-in case of 14b it found in half a second.**
+
+     `test_metamorphic.py --reference` puts every generated query the laws suite runs to the
+     reference interpreter as well. The laws are compiler-against-compiler and cannot see a
+     defect both sides share; this can. On the fixture: 621 laws, 473 generated queries
+     agree, and one did not: `THE SUM OF Employee has Project has ProjectPriority`, compiler
+     17, reference 9.
+
+     Section 14b as written -- the argument is determined by a node the path reaches, so the
+     bag is that node's distinct values -- gives 9. The compiler's locality check keyed the
+     value by its whole ancestry (`chain` walks to the head), which put Employee in the set,
+     so the fan-out step landed "inside" what was keyed and nothing looked repeated. The
+     spec's own example is the fan *after* the value; this is the fan *before* it, and the
+     rule has no direction. Fix: the argument's keyed set is its determinant chain by the
+     uniqueness constraints -- Project, and no further; Assignment is not in it, because the
+     path entered Assignment on a non-unique role. The emitted SQL is the existing DISTINCT
+     (determinant, value) subquery, so a value fixed by Project is added once per project.
+
+     Two guards the corpus insisted on. A value nothing fixes (no uniqueness constraint on
+     the fact type; the derived `EnrollmentDifference` in the california_schools semantic
+     model is one) falls back to the row chain -- P's bag -- because deduplicating on the
+     value alone is DISTINCT SUM, and the first cut did exactly that to `conquer_sem/
+     california_schools/28` (49 rows became 9). With the fallback: 1,982 recorded queries,
+     1 SQL rewrite, 0 answers moved. And the same ancestry mistake for *group keys* was
+     tried strictly -- a key pins what it identifies and what that leads to, nothing above
+     it -- and rejected: it refuses the fixture's spanning-uniqueness case and the by-name
+     sum the reference computes, and the corpus has no query it would change either way.
+     That is finding 112.
+
+     Three fixture cases (`test_fanout.py`), the `listed` law rewritten to know 14b (when a
+     step before the last fans and the last is functional, SUM must equal the listed
+     (determinant, value) pairs added once), spec section 14b extended with the direction.
+
+     The same run over two BIRD databases, whose models came from the reverse engineer
+     rather than by hand: financial, 512 generated queries agree and 0 differ (73 outside
+     the reference's scope); toxicology, 357 agree, 0 differ (70 outside). Random walks over
+     ring fact types and composite identifiers, and the compiler and the interpreter written
+     from the algebra do not disagree once.
+
+112. **Tracked gap: 14b under GROUPED BY.**
+
+     `LIST d, t FROM Employee has Department has DepartmentCode d AND ALSO has Project has
+     ProjectPriority p AND ALSO THE SUM OF p GROUPED BY d AS t`: compiler ENG 11, SALES 6;
+     reference ENG 9, SALES 3; likewise the average (2.2 against 3.0). The compiler reads
+     the key `d` as pinning the whole chain it was reached by, Employee included, so
+     Assignment's spanning uniqueness constraint looks satisfied and the sum runs over every
+     row of the group. Section 14b says a priority shared by two employees of one department
+     is added once.
+
+     Refusing it instead is measured to be no better (finding 111), and computing it right
+     needs the emitter to deduplicate under GROUP BY: `SUM(v)` over `DISTINCT (keys,
+     determinant, v)` rows, either as a derived table (exact; conflicts with a COUNT in the
+     same block that wants the rows) or as a correlated scalar per group. Until then the two
+     queries sit in `test_reference.py`'s `GAPS` table: reported, not failed, and a gap that
+     starts agreeing fails so the table cannot go stale. Spec section 14b names it.
+
+113. **Refusal soundness has no data; the reference's function library bought eight queries.**
+
+     The check as planned: a judgement refusal sits on an emission, so compile the refused
+     query under `--permissive` and compare its rows with the reference under the 1992
+     semantics. The mechanism is in `test_reference.py`. What it found is that there is
+     nothing to feed it: the only arm that logged attempts (`conquer_logged`, 143) refused 7,
+     all at the parser (finding 58), and the fixture's 5 refusals are the window functions
+     without WITHIN or BY. Zero judgement refusals anywhere. Recorded here so nobody builds
+     it twice; the harness reports "0 permissive emissions match P, 5 not checkable".
+
+     The scalar function library in the reference (`round`, `substr`, `instr`, `concat`,
+     `replace`, `sqrt`, `power`, `ln`, `exp`, the date parts, `if`, and the boolean
+     `starts_with`/`ends_with`/`contains`/`like` conditions, all with SQLite's semantics --
+     `round` half away from zero, 1-based `substr`) took the fixture from 55 to 63 agreeing
+     queries with 0 unknown differences. One bug of its own on the way: the arithmetic
+     dispatch was a dict of expressions, so `a ** b` was evaluated for a plain division and
+     overflowed. Suite 1,798 -> 1,801.
+

@@ -43,6 +43,7 @@ import collections
 import json
 import os
 import random
+import signal
 import sqlite3
 import sys
 import time
@@ -58,6 +59,7 @@ import ccm                          # noqa: E402
 import conquer as driver            # noqa: E402
 import parser as parser_mod         # noqa: E402
 import sql as sql_mod               # noqa: E402
+import reference as ref_mod         # noqa: E402
 
 REFUSALS = (parser_mod.ParseError, parser_mod.Ambiguous, sql_mod.SqlError)
 # How long one generated query may run before it is abandoned and counted as refused rather
@@ -70,6 +72,25 @@ TIMEOUT = 30
 
 class Refused(Exception):
     """The compiler declined a generated query. Not a finding."""
+
+
+def _cell(v):
+    if isinstance(v, float):
+        return round(v, 6)
+    if isinstance(v, str):
+        try:
+            arr = json.loads(v)
+            if isinstance(arr, list):
+                return json.dumps(sorted(arr, key=lambda x: (x is None, str(x))))
+        except ValueError:
+            pass
+    return v
+
+
+def _canon(rows):
+    """Rows as a sorted multiset, cells normalised the way `test_reference.py` does."""
+    return sorted((tuple(_cell(c) for c in r) for r in rows),
+                  key=lambda r: tuple((c is None, str(c)) for c in r))
 
 
 class Schema:
@@ -88,6 +109,7 @@ class Schema:
         # concept -> [(verb, target concept, the target's role)] for readings in role order.
         # Only forward readings: the inverse needs a verb the model does not always carry.
         self.steps = collections.defaultdict(list)
+        self.source_role = {}            # a step's target role -> the role it was entered on
         for c in model["concepts"]:
             if c.get("kind") != "fact" or len(c.get("roles", [])) != 2:
                 continue
@@ -104,6 +126,7 @@ class Schema:
                 if len(seq) != 2:
                     continue
                 self.steps[self.player[seq[0]]].append((verb, self.player[seq[1]], seq[1]))
+                self.source_role[seq[1]] = seq[0]
         self.entities = sorted(cid for cid, c in self.concepts.items()
                                if c.get("kind") == "entity" and self.steps.get(cid))
         self._values = {}
@@ -178,6 +201,13 @@ class Runner:
         self.cache = {}
         self.refusals = 0
         self.refused = []            # a sample, so a degraded generator is visible with -v
+        # --reference: every generated query the compiler answers is also put to the
+        # reference interpreter, so the laws double as a differential test over queries
+        # nobody wrote. Compiler-with-compiler laws cannot see a defect both sides share;
+        # this can.
+        self.ref = None
+        self.ref_agree = self.ref_differ = self.ref_outside = 0
+        self.ref_diffs = []
 
     def rows(self, text):
         if text in self.cache:
@@ -204,7 +234,29 @@ class Runner:
         finally:
             self.conn.set_progress_handler(None, 0)
         self.cache[text] = out
+        if self.ref is not None:
+            self.check_reference(text, out)
         return out
+
+    def check_reference(self, text, out):
+        def bell(*_):
+            raise TimeoutError()
+        signal.signal(signal.SIGALRM, bell)
+        signal.alarm(max(1, int(self.timeout)))
+        try:
+            want = self.ref.query(parser_mod.Parser(self.lex, text).parse_query())
+        except (ref_mod.Unsupported, TimeoutError):
+            self.ref_outside += 1
+            return
+        finally:
+            signal.alarm(0)
+        got, want = _canon(out), _canon(want)
+        if got == want:
+            self.ref_agree += 1
+        else:
+            self.ref_differ += 1
+            if len(self.ref_diffs) < 12:
+                self.ref_diffs.append((text, got[:3], want[:3]))
 
     def count(self, text):
         out = self.rows(text)
@@ -391,6 +443,21 @@ def law_listed(s, run, rng):
                 "%s %s: %d rows" % (t, path, n))
     total = run.count("THE SUM OF %s %s" % (t, path))
     added = sum(r[0] for r in listed if isinstance(r[0], (int, float)))
+    # Section 14b: a value fixed by a node the path reaches is added once per instance of
+    # that node, not once per row. When a step before the last fans out and the last is
+    # functional, the walk can put one value on many rows, and what SUM must equal is the
+    # listed (determinant, value) pairs added with the duplicates removed. Listing the
+    # determinant beside the value is the query language's own way to say that.
+    fans_before = any(not run.lex.is_functional(s.source_role[role]) for _, _, role in chain[:-1])
+    if fans_before and run.lex.is_functional(s.source_role[chain[-1][2]]):
+        verb, to, _ = chain[-1]
+        pairs = run.rows("LIST k, v FROM %s %s k %s %s v"
+                         % (t, s.chain_text(chain[:-1]), verb, s.name(to)))
+        once = sum(v for _, v in set(pairs) if isinstance(v, (int, float)))
+        return ("an aggregate adds each determined value once (14b)",
+                abs((total or 0) - once) <= max(1e-6, abs(once) * 1e-9),
+                "%s %s: sum %r, listed adds to %r, once per determinant %r"
+                % (t, path, total, added, once))
     return ("an aggregate counts and adds what listing returns",
             abs((total or 0) - added) <= max(1e-6, abs(added) * 1e-9),
             "%s %s: sum %r, listed adds to %r" % (t, path, total, added))
@@ -604,6 +671,8 @@ def main(argv=None):
                    help="seconds one generated query may run before it is abandoned")
     p.add_argument("--seed", type=int, default=20260912)
     p.add_argument("--only")
+    p.add_argument("--reference", action="store_true",
+                   help="also evaluate every generated query with the reference interpreter")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
@@ -612,6 +681,8 @@ def main(argv=None):
     conn.text_factory = lambda b: b.decode("utf-8", "replace")
     s = Schema(model, conn)
     run = Runner(model, conn, args.timeout)
+    if args.reference:
+        run.ref = ref_mod.Reference(model, conn, run.lex)
 
     passed = failed = drawn = 0
     for law in LAWS:
@@ -640,6 +711,13 @@ def main(argv=None):
 
     print("\n%d passed, %d failed, %d total (%d generated queries the compiler refused)"
           % (passed, failed, drawn, run.refusals))
+    if args.reference:
+        print("reference: %d generated queries agree, %d DIFFER, %d outside its scope"
+              % (run.ref_agree, run.ref_differ, run.ref_outside))
+        for text, got, want in run.ref_diffs:
+            print("DIFF  %s\n        compiler  %s\n        reference %s"
+                  % (text[:120], str(got)[:110], str(want)[:110]))
+        failed += run.ref_differ
     if args.verbose and run.refused:
         print("refused, a sample:")
         for r in run.refused:
