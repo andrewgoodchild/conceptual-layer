@@ -3169,3 +3169,30 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      And the control arm did what a control is for. Six agents were stopped, two answer files
      discarded and the run restarted, which is cheaper than believing the result.
 
+123. **A DEFINE's computed column was typed `text`, and a number compared against it
+     silently returned nothing.**
+
+     The second defect the authoring experiment found, and the second found by a writer
+     reading its own row counts rather than by any test. `DEFINE Taxed ::= LIST e, t FROM
+     Employee e has EmployeeSalary s AND ALSO (s * 2) AS t`, then `... has Taxed TaxedT v
+     WHERE v > 200000`: four rows are right, zero came back.
+
+     `lower.define` mints a value type for a computed column, because nothing in the model is
+     its type, and declared it `{"dataType": {"name": "text"}}`. That is not a neutral
+     default. `lower.constant_value` takes a literal's SQL type from the value type it is
+     compared with, so 200000 was bound as the string `'200000'`, and SQLite orders every
+     number below every string -- the comparison is not an error, it is simply always false.
+
+     The fix is to declare no type at all. `constant_value` already falls back to the
+     literal's own kind when the concept has none, and its comment records this same bug
+     being fixed once before for an aggregate's result: "Falling back to text bound
+     `COUNT(..) > 1` as the string '1'". The same mistake, made twice, in the two places the
+     compiler invents a value it cannot type. Two cases in `test_derived.py`, one numeric and
+     one textual, so the fallback is pinned in both directions.
+
+     Worth noting what found it. The corpus differential cannot: every recorded answer
+     compiles to the same SQL as before, because no recorded query uses a DEFINE this way.
+     The reference interpreter cannot: it agrees with the compiler, both reading the same
+     fabricated type. Only running a query and looking at the rows finds this class, which is
+     what an author does and what finding 58 said about the one real fan trap that escaped.
+

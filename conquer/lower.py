@@ -1411,8 +1411,15 @@ def define(model: dict, name: str, source: str, lexicon) -> dict:
         if cid is None:
             # a computed column: nothing in the model is its type, so give it one
             cid = "vt.%s.%s" % (name, p["name"])
+            # No dataType: we do not know one. It was declared `text`, and `constant_value`
+            # takes a literal's SQL type from the value type it is compared with, so
+            # `... has Taxed TaxedT v WHERE v > 200000` bound 200000 as the string '200000'
+            # and SQLite, which orders every number below every string, returned nothing --
+            # a silent wrong answer, found by a benchmark writer reading its own row counts
+            # (finding 123). Absent, the same function falls back to the literal's own kind,
+            # which is the fix already made for an aggregate's result.
             new_value_types.append({"id": cid, "name": "%s%s" % (name, p["name"].capitalize()),
-                                    "kind": "value", "dataType": {"name": "text"}})
+                                    "kind": "value"})
         players.append((p["name"], cid))
 
     rid = "rule." + name

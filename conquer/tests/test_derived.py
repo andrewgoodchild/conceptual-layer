@@ -154,6 +154,22 @@ CASES = [
  ("a path macro stands at the head of a path",
   "LIST n FROM Engineers() has EmployeeName n",
   same_as("SELECT emp_name FROM employee WHERE dept_code = 'ENG'")),
+ # A DEFINE's computed column has no type the model can know, and saying "text" is not a
+ # neutral default: `constant_value` takes a literal's SQL type from the value type it is
+ # compared with, so `v > 200000` bound the string '200000', and SQLite orders every number
+ # below every string -- zero rows where four are right. Found by a benchmark writer reading
+ # its own row counts (finding 123). The same bug was fixed once for an aggregate's result;
+ # the fix is the same, to declare no type and let the literal keep its own.
+ ("a computed column compares against a number as a number",
+  "DEFINE Taxed ::= LIST e, t FROM Employee e has EmployeeSalary s AND ALSO (s * 2) AS t "
+  "LIST x FROM Employee has EmployeeName x AND ALSO has Taxed TaxedT v WHERE v > 200000",
+  same_as("SELECT emp_name FROM employee WHERE salary * 2 > 200000")),
+
+ ("and against a string as a string",
+  "DEFINE Initial ::= LIST e, i FROM Employee e has EmployeeName n AND ALSO substr(n, 1, 1) AS i "
+  "LIST x FROM Employee has EmployeeName x AND ALSO has Initial InitialI v WHERE v = 'A'",
+  same_as("SELECT emp_name FROM employee WHERE substr(emp_name, 1, 1) = 'A'")),
+
  # -- a derived subtype of a composite-identified type ---------------------------------
  ("a derived subtype inherits a two-column identifier",
   "THE COUNT OF BigAssignment",
