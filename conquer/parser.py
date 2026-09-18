@@ -489,6 +489,14 @@ class Lexicon(Index):
             if r.get("name"):
                 self.role_names.setdefault(r["name"].casefold(), []).append(rid)
 
+        # Derived fact types carry the keys their rules imply. A rule that lists one row
+        # per head is functional whether or not the model wrote the constraint down, and
+        # the fan-out check and section 14b both need to know. Costs nothing for a model
+        # without rules; for one with them, a parse of each rule once per lexicon.
+        if model.get("derivationRules") and model.get("constraints"):
+            import lower                                   # lazily: lower imports this module
+            lower.declare_derived_keys(model, self)
+
     def _add_verb(self, verb: str, entry: tuple):
         # A schema may not shadow the language. Reverse engineering reads an n-ary table as
         # `{0} has {1} and {2}`, which contributes "and" as the verb part between slots 1 and

@@ -112,6 +112,21 @@ class Index:
 
     # -- model.md §2.3 -----------------------------------------------------
 
+    def declare_uniqueness(self, seq) -> None:
+        """A uniqueness constraint learned after construction: the key a derivation rule
+        implies (lower.declare_derived_keys). The model has the constraint appended as well,
+        so a consumer built later from the same model sees it too."""
+        seq = list(seq)
+        if not seq:
+            return
+        self.uniqueness_known = True
+        if len(seq) == 1:
+            self._functional.add(seq[0])
+        owner = self.role_owner.get(seq[0])
+        if owner is not None:
+            self.uniqueness_of.setdefault(owner, []).append(seq)
+        self._closure.clear()
+
     def is_functional(self, role_id: str) -> bool:
         """Does entering this role's fact type through it reach at most one fact?
 

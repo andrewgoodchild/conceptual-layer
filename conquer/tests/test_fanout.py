@@ -228,6 +228,24 @@ CASES = [
      same_as("SELECT AVG(priority) FROM project WHERE proj_code IN (SELECT proj_code FROM assignment)",
              wrong="SELECT AVG(p.priority) FROM assignment a JOIN project p ON p.proj_code = a.proj_code")),
 
+    # And with no fan-out step at all: two many-to-one steps put each department's budget
+    # on a row per employee. The relation is the one the first case in this group walks from
+    # the other end, and the sum is the same 3,600,000 -- the compiler said 9,300,000 for
+    # this spelling and 3,600,000 for that one until the reference interpreter compared them.
+    ("a value reached through many-to-one steps from a repeating head is summed once",
+     "THE SUM OF Employee has Department has DepartmentBudget",
+     same_as("SELECT SUM(budget) FROM department WHERE dept_code IN (SELECT dept_code FROM employee)",
+             wrong="SELECT SUM(d.budget) FROM employee e JOIN department d ON d.dept_code = e.dept_code")),
+
+    ("and averaged once",
+     "THE AVERAGE Employee has Department has DepartmentBudget",
+     same_as("SELECT AVG(budget) FROM department WHERE dept_code IN (SELECT dept_code FROM employee)",
+             wrong="SELECT AVG(d.budget) FROM employee e JOIN department d ON d.dept_code = e.dept_code")),
+
+    ("but a value the head itself determines is summed once per head",
+     "THE SUM OF Employee has EmployeeSalary",
+     same_as("SELECT SUM(salary) FROM employee")),
+
     ("and the bound form is the same query",
      "THE SUM OF p IN Employee has Project has ProjectPriority p",
      same_as("SELECT SUM(priority) FROM project WHERE proj_code IN (SELECT proj_code FROM assignment)",

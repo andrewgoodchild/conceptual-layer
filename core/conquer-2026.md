@@ -172,6 +172,15 @@ the existing rule machinery, so a definition is emitted as a CTE, verbalised by 
 The join key has to be a type the model has, which is the conceptual model asserting itself:
 an intermediate hangs off the schema rather than floating free.
 
+**The keys a rule implies.** A derived fact type has whatever uniqueness constraints its rule
+implies, whether the DEFINE is scoped to a query or the rule is the model's own. A rule whose
+block is one row per something -- a grouping, `THE FIRST 1 PER d`, or a path none of whose
+steps multiplies its head -- keys the fact type by that something, and the constraint is
+added to the model when the lexicon is built (`lower.declare_derived_keys`, finding 115). So
+`Frpm has EnrollmentDifference`, derived by `LIST f, d FROM Frpm f ... k - a AS d`, is
+functional whether or not the model wrote that down, and a step into it is not a fan-out.
+Only a fact type with no constraint at all is touched.
+
 ## 12. What a row is against the other rows of its partition
 
 **Weight: three blind writers needed it, on three schemas, and none could say it.**
@@ -298,6 +307,12 @@ determinant is what the uniqueness constraints say fixes the value (Project, her
 the path happened to pass through on the way; a value nothing fixes (a fact type with no
 uniqueness constraint) is P's bag, one instance per row. The reference interpreter found the
 fan-in case on a query the metamorphic suite generated (finding 111).
+
+"That node" is the *nearest* owner: the object whose uniqueness constraint fixes the value,
+and no further up. Employee fixes its department's budget too -- one department each -- but
+"each budget once" means once per department, so `THE SUM OF Employee has Department has
+DepartmentBudget`, two many-to-one steps and no fan-out anywhere, is 3,600,000: the same
+relation as the example above, walked from the other end, and the same sum (finding 115).
 
 Under `GROUPED BY` the compiler still reads a key as pinning everything on the chain it was
 reached by, so `THE SUM OF p GROUPED BY d` over that many-to-many adds a priority once per row

@@ -1405,7 +1405,7 @@ def define(model: dict, name: str, source: str, lexicon) -> dict:
         # suspicious of.
         roles = [r["id"] for r in concept["roles"]]
         keys = [roles]
-        for by in block_key(blocks[0]) if len(blocks) == 1 else []:
+        for by in block_key(blocks[0], lexicon) if len(blocks) == 1 else []:
             reached = [r for r, p in zip(roles, listed)
                        if p["source"].get("kind") == "node" and p["source"]["node"] in by]
             if len(reached) == len(by) and reached != roles and reached not in keys:
@@ -1416,13 +1416,19 @@ def define(model: dict, name: str, source: str, lexicon) -> dict:
     return model
 
 
-def block_key(block) -> list:
+def block_key(block, lexicon=None) -> list:
     """The node sets that determine one row of `block`, narrowest first.
 
     Two constructs narrow a result to one row per something, and both were being read only
     where they happened to be needed. A grouped aggregate is one row per group; `THE FIRST 1
     PER d` is one row per d -- and only at 1, since `THE FIRST 3 PER d` is three. Returns
     node-id sets, so a caller can map them onto whatever it names those nodes.
+
+    With a lexicon that knows the uniqueness constraints, a third: a block none of whose own
+    steps multiplies its rows -- every fact type entered on a unique role -- has one row per
+    head. `LIST f, d FROM Frpm f has FrpmEnrollmentK12 k AND ALSO ... k - a AS d` is one row
+    per Frpm, and until this was said nothing keyed the fact type it defines, so the value it
+    computes had no determinant and the fan-out check could not rate the step into it.
     """
     keys = []
     limit = block.get("_limit") or {}
@@ -1438,7 +1444,64 @@ def block_key(block) -> list:
     contexts = {tuple(sorted(map(str, ctx))) for ctx in grouped}
     if len(contexts) == 1 and all(isinstance(x, str) for ctx in grouped for x in ctx):
         keys.append(set(contexts.pop()))
+    if lexicon is not None and getattr(lexicon, "uniqueness_known", False):
+        steps = block.get("steps", [])
+        if all(st["kind"] == "exit" or lexicon.is_functional(st["role"]) for st in steps):
+            targets = {st["to"] for st in steps}
+            roots = [n["id"] for n in block.get("nodes", []) if n["id"] not in targets]
+            if len(roots) == 1 and {roots[0]} not in keys:
+                keys.append({roots[0]})
     return keys
+
+
+def declare_derived_keys(model: dict, lexicon=None) -> int:
+    """The uniqueness constraints the model's own derivation rules imply, appended to the
+    model and declared to `lexicon`. What `define` does for a query-scoped DEFINE, for the
+    rules a model was written with.
+
+    The california_schools semantic model derives `Frpm has EnrollmentDifference` from a rule
+    that lists one row per Frpm, and declares no constraint on it; so the lexicon rated the
+    step into it as a fan-out, and the value had no determinant for section 14b to use. Only
+    fact types with no uniqueness constraint at all are touched, so this is idempotent and a
+    model that said what it meant is left alone. A rule that does not parse is skipped here
+    and reported by `lower_rules`, which names it.
+    """
+    lexicon = lexicon or cq.Lexicon(model)
+    if not getattr(lexicon, "uniqueness_known", False):
+        return 0
+    concepts = {c["id"]: c for c in model.get("concepts", [])}
+    declared = set(lexicon.uniqueness_of)
+    added = 0
+    for rule in model.get("derivationRules", []):
+        target = rule.get("target") or {}
+        if target.get("kind") != "factType" or not isinstance(rule.get("source"), str):
+            continue
+        fid = target.get("ref")
+        fact = concepts.get(fid)
+        if fact is None or fid in declared:
+            continue
+        try:
+            ast = cq.Parser(lexicon, rule["source"]).parse_query()
+            expr = lower(model, ast, lexicon, prefix=rule["id"] + ".key.")
+        except (ParseError, Ambiguous, Judgement):
+            continue
+        blocks = expr["operands"] if expr.get("nodeType") == "setExpr" else [expr]
+        if len(blocks) != 1:
+            continue
+        listed = blocks[0].get("projections", [])
+        roles = [r["id"] for r in fact.get("roles", [])]
+        if len(listed) != len(roles):
+            continue
+        for i, by in enumerate(block_key(blocks[0], lexicon)):
+            reached = [r for r, p in zip(roles, listed)
+                       if p["source"].get("kind") == "node" and p["source"]["node"] in by]
+            if len(reached) == len(by) and reached != roles:
+                model.setdefault("constraints", []).append(
+                    {"id": "uc.%s.%d" % (rule["id"], i), "kind": "uniqueness",
+                     "roleSequences": [reached]})
+                lexicon.declare_uniqueness(reached)
+                added += 1
+    return added
 
 
 def lower_rules(model: dict, lexicon=None) -> list:
@@ -1763,26 +1826,25 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
         once per employee (17, not 9), because Employee was "keyed" by ancestry alone. The
         reference interpreter found it on a generated query (conquer-2026 section 14b)."""
         seen, x = set(), find(nid)
-        while x is not None and x not in seen:
-            seen.add(x)
-            st = up_step.get(x)
-            if st is None:
-                break
-            if st["kind"] == "exit":
-                # x plays a role of the fact node above it. That node fixes x, but it is
-                # only itself fixed -- and so part of the determinant -- when the path
-                # entered it on a unique role. Assignment, entered from Employee on a
-                # non-unique role, is not: one project has many assignments.
-                fact = find(st["from"])
-                into = up_step.get(fact)
-                if into is None or into["kind"] != "enter" or not lex.is_functional(into["role"]):
-                    break
+        st = up_step.get(x)
+        seen.add(x)
+        if st is not None and st["kind"] == "exit":
+            # x plays a role of the fact node above it. That node fixes x, and the object
+            # that entered it on a unique role owns the value: Department for a budget,
+            # Project for a priority. Assignment, entered from Employee on a non-unique
+            # role, owns nothing -- one project has many assignments -- so nothing is keyed
+            # and the value stays P's bag. The owner is the *nearest* such node, on purpose:
+            # Employee determines its department's budget too (one department each), but
+            # "each budget once" means once per department, which is where the reference
+            # interpreter and section 14b put it and where `THE SUM OF Employee has
+            # Department has DepartmentBudget` = 3,600,000 comes from.
+            fact = find(st["from"])
+            into = up_step.get(fact)
+            if into is not None and into["kind"] == "enter" and lex.is_functional(into["role"]):
                 seen.add(fact)
-                x = find(into["from"])
-            elif lex.is_functional(st["role"]):
-                x = find(st["from"])
-            else:
-                break
+                seen.add(find(into["from"]))
+        elif st is not None and lex.is_functional(st["role"]):
+            seen.add(find(st["from"]))          # a fact node entered on a unique role
         return seen
 
     def settled(keyed):
@@ -1861,6 +1923,17 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
         keyed, accepted = settled(keyed)
         offender = next((st for st in fanout if st["id"] not in accepted
                          and find(st["to"]) not in keyed), None)
+        if offender is None and value_only:
+            # No step fans out, but the head itself may: `THE SUM OF Employee has Department
+            # has DepartmentBudget` walks many-to-one twice and puts each budget on a row
+            # per employee -- the same relation as the fan-out case below, entered from the
+            # other end, and section 14b has no direction. The head repeats the value
+            # whenever what determines the value does not determine the head.
+            roots = [find(n["id"]) for n in block.get("nodes", [])
+                     if find(n["id"]) not in {find(st["to"]) for st in block.get("steps", [])}]
+            if any(r not in keyed for r in roots):
+                agg["dedupe"] = sorted(keyed)
+            return
         if offender is None:
             return
         context = agg.get("context")
@@ -1909,8 +1982,7 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=()):
             test(calc)
 
     for calc in ranging:                              # an enclosing block's aggregate over this one
-        if fanout:
-            test(calc, value_only=True)
+        test(calc, value_only=True)                   # even with no fan-out: the head may repeat
 
     for sub in block.get("subBlocks", []):
         check_aggregate_locality(sub, lex, refuse, tuple(scope))

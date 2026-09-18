@@ -2702,3 +2702,40 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      through the ring, twice; the DISTINCT bracket). One scope gap noted on the way: a
      comparison written into a path (`has EmployeeSalary > 50000`) is outside the reference.
 
+115. **What determines a value: the nearest owner, and the keys a derivation rule implies.**
+
+     Two loose ends from finding 111, both about the same word.
+
+     *The keys a rule implies.* The california_schools semantic model derives `Frpm has
+     EnrollmentDifference` from `LIST f, d FROM Frpm f has FrpmEnrollmentK12 k AND ALSO ...
+     k - a AS d` and declares no uniqueness constraint on it, so the lexicon rated the step
+     into it a fan-out and the value had no determinant. Two gaps. `block_key` knew a
+     grouping and `THE FIRST 1 PER d` as the constructs that narrow a block to one row per
+     something, and not the plainest: a block none of whose own steps multiplies its rows is
+     one row per head. And `define()` inferred keys for a query-scoped DEFINE while the
+     model's own rules got none. Now `lower.declare_derived_keys` does for the model's rules
+     what `define` does for a DEFINE, appending the constraints to the model (so the
+     reference reads them too) and declaring them to the index; the lexicon runs it on
+     construction for a model that has rules. Only fact types with no constraint at all are
+     touched. Corpus: 1 statement changed, 0 answers moved -- the rating was wrong and
+     nothing recorded had leaned on it.
+
+     *The nearest owner.* With the derived fact type functional, `THE SUM OF Employee has
+     Department has DepartmentBudget` -- two many-to-one steps, no fan-out step anywhere --
+     was the next thing the fixture and the reference disagreed on: 9,300,000 against
+     3,600,000. That relation is the one finding 79's canonical case walks from the other
+     end, and the compiler gave the two spellings different sums. Two causes. The locality
+     check only ran when some step fanned out, and here none does: the repetition is the
+     head's, which nothing on the path determines. And `determinants` walked every
+     functional step upward, so Employee -- which does fix its department's budget, one
+     department each -- was "keyed" and the head looked determined. Section 14b's "that
+     node" is the node whose uniqueness constraint owns the value: Department for a budget,
+     Project for a priority, and no further. The compiler now keys the argument by that
+     owner alone and treats a head outside the keyed set as an offender for an aggregate
+     over its own bag. Three fixture cases; laws 473 agree, 0 differ; corpus 0 answers moved
+     -- in 1,982 recorded queries the shape does not occur, which says something about how
+     writers actually phrase sums and nothing about whether the compiler was right.
+
+     Under GROUPED BY the keys still pin by ancestry (finding 112); the head-as-offender rule
+     is not applied there, where the emitter cannot yet deduplicate.
+

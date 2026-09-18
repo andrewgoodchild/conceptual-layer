@@ -276,6 +276,20 @@ def main(argv=None):
     print(("ok    %-70s" % "FORML: a derived subtype reads as A Super is a Sub IFF its rule") if ok
           else "FAIL  FORML derived subtype\n        got: %s" % [s for s in sentences if "IFF" in s])
 
+    # The keys a rule implies (lower.declare_derived_keys, finding 115): `dr.taxed` lists one
+    # row per Employee and declares no constraint, so the lexicon infers one on construction
+    # and the step into TaxedSalary is functional; `dr.reports` is a set expression over a
+    # ring and implies nothing.
+    total += 2
+    ok = lexicon.is_functional("r.EmployeeHasTaxedSalary.employee")
+    passed += ok
+    print(("ok    %-70s" % "a rule listing one row per head makes its fact type functional") if ok
+          else "FAIL  the Employee role of the derived TaxedSalary is not functional")
+    ok = not lexicon.is_functional("r.EmployeeReportsUpTo.employee")
+    passed += ok
+    print(("ok    %-70s" % "and a rule over a ring, united, implies no key") if ok
+          else "FAIL  the derived closure was rated functional")
+
     # a macro is an abbreviation: the normal form has it expanded, --explain says so
     total += 2
     import normalise as norm_mod
