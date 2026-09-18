@@ -200,6 +200,10 @@ DIALECTS = {
         "jsonPath": "json_extract_string({0}, '{1}')",
         "list": "list({0})",
         "instr": "INSTR({0}, {1})",
+        "like": "({0} ILIKE {1})",
+        "starts_with": "({0} ILIKE {1} || '%')",
+        "contains": "({0} ILIKE '%' || {1} || '%')",
+        "ends_with": "({0} ILIKE '%' || {1})",
         "year": "CAST(EXTRACT(YEAR FROM {0}) AS INTEGER)",
         "month": "CAST(EXTRACT(MONTH FROM {0}) AS INTEGER)",
         "day": "CAST(EXTRACT(DAY FROM {0}) AS INTEGER)",
@@ -221,6 +225,12 @@ DIALECTS = {
         "list": "json_agg({0})",
         # No INSTR. POSITION takes its arguments the other way round.
         "instr": "POSITION({1} IN {0})",
+        # ILIKE is PostgreSQL's case-insensitive LIKE, which is what ConQuer's four string
+        # predicates mean on every backend (finding 130).
+        "like": "({0} ILIKE {1})",
+        "starts_with": "({0} ILIKE {1} || '%')",
+        "contains": "({0} ILIKE '%' || {1} || '%')",
+        "ends_with": "({0} ILIKE '%' || {1})",
         # round(double precision, integer) does not exist; only round(numeric, integer).
         "round": "ROUND(CAST({0} AS numeric), {1})",
         "year": "CAST(EXTRACT(YEAR FROM {0}) AS INTEGER)",
@@ -321,7 +331,13 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         # patterns (conquer-2026.md §5). `like` is SQL's; the other three are what a question
         # actually says -- "District Name starts with 'Riverside'".
         fn("like", boolean=True, template="({0} LIKE {1})"),
-        fn("starts_with", boolean=True, template="({0} LIKE {1} || '%')"),
+        # Case is ConQuer's to define, not the backend's. SQLite's LIKE ignores ASCII case and
+        # PostgreSQL's does not, so these answered differently per backend; and the reference
+        # interpreter implemented them with Python's case-sensitive `startswith`, so the
+        # compiler and its own oracle disagreed wherever case differed (finding 130). Pinned
+        # to case-insensitive, which is what SQLite and `reference._like` already do and what
+        # ILIKE gives the others; `=` remains the exact test.
+                fn("starts_with", boolean=True, template="({0} LIKE {1} || '%')"),
         fn("contains", boolean=True, template="({0} LIKE '%' || {1} || '%')"),
         fn("ends_with", boolean=True, template="({0} LIKE '%' || {1})"),
         # dates (conquer-2026.md §6). SQLite has no YEAR(); it has strftime.

@@ -1006,12 +1006,16 @@ class Reference:
             if any(a is None for a in args):
                 return False
             a, b = str(args[0]), str(args[1]) if len(args) > 1 else ""
+            # Case-folded, because ConQuer's string predicates ignore case on every backend
+            # (finding 130). These compared case-sensitively while the SQL they are checked
+            # against went through SQLite's LIKE, which does not -- so the compiler and its
+            # own oracle disagreed, and no corpus query happened to differ in case.
             if name == "starts_with":
-                return a.startswith(b)
+                return a.casefold().startswith(b.casefold())
             if name == "ends_with":
-                return a.endswith(b)
+                return a.casefold().endswith(b.casefold())
             if name == "contains":
-                return b in a
+                return b.casefold() in a.casefold()
             if name == "like":
                 return _like(a, b)
             raise Unsupported("boolean function %r" % cond.name)

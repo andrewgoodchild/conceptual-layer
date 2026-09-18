@@ -497,6 +497,25 @@ CASES = [
   same_as("SELECT m.car_space, e.emp_name FROM manager m JOIN employee e ON e.emp_nr = m.emp_nr")),
 
  # -- section 6.13 ordering, and fact existence (binding-sql92 section 6.1a) ----
+ # Case is ConQuer's to define too. SQLite's LIKE ignores ASCII case and PostgreSQL's does
+ # not, so the same query answered differently per backend; and the reference interpreter
+ # implemented starts_with/ends_with/contains with Python's case-sensitive methods, so the
+ # compiler and its own oracle disagreed wherever case differed. All four are insensitive
+ # everywhere now, ILIKE on the dialects that need it, and `=` remains the exact test
+ # (finding 130).
+ ("STRING  like ignores case",
+  "THE COUNT OF Employee [has EmployeeName n] WHERE like(n, 'ADA%')",
+  same_as("SELECT COUNT(*) FROM employee WHERE emp_name LIKE 'ADA%'")),
+ ("STRING  and so does starts_with",
+  "THE COUNT OF Employee [has EmployeeName n] WHERE starts_with(n, 'ada')",
+  same_as("SELECT COUNT(*) FROM employee WHERE emp_name LIKE 'ada' || '%'")),
+ ("STRING  and contains",
+  "THE COUNT OF Employee [has EmployeeName n] WHERE contains(n, 'LOVELACE')",
+  same_as("SELECT COUNT(*) FROM employee WHERE emp_name LIKE '%' || 'LOVELACE' || '%'")),
+ ("STRING  but = is still exact",
+  "THE COUNT OF Employee [has EmployeeName n] WHERE n = 'ada lovelace'",
+  same_as("SELECT COUNT(*) FROM employee WHERE emp_name = 'ada lovelace'")),
+
  # Where an absent value sorts is ConQuer's to say, not the backend's. A bare ORDER BY means
  # nulls first ascending in SQLite and nulls last ascending in PostgreSQL, so the same query
  # returned different rows on different databases -- silently, and only when `OPTIONALLY` let

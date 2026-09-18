@@ -3446,3 +3446,39 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      Changing defaults is not a lever on this benchmark, whatever it might be worth to a
      human writer.
 
+130. **Case was the backend's decision too, and the reference disagreed with the compiler
+     about it.**
+
+     Finding 129 asked where nulls sort; the same question applied to string matching found
+     something worse. `LIKE` ignores ASCII case in SQLite and respects it in PostgreSQL and
+     DuckDB, so `like(name, 'ada%')` found Ada Lovelace on one backend and nothing on
+     another. And `starts_with`, `contains` and `ends_with` were built on `LIKE` in SQL while
+     the reference interpreter implemented them with Python's `startswith`, `in` and
+     `endswith` -- case-sensitive. **The compiler and its own oracle gave different answers**,
+     and the reference check never caught it because no corpus query differed in case.
+
+     Measured first: of the 42 distinct recorded answers using one of the four predicates,
+     **0 change** under case-sensitive matching. The corpus is compatible with either
+     convention, so the choice is free and should be made on merit rather than on cost.
+
+     Pinned to **case-insensitive on every backend**, which is what SQLite and
+     `reference._like` already did, spelled `ILIKE` on PostgreSQL and DuckDB. `=` remains the
+     exact test, so nothing is lost: a writer who wants case to matter has an operator for it.
+     The reference's three predicates now casefold, and compiler and oracle agree on all four.
+     0 of 2,075 recorded statements change on SQLite. Four cases in `test_operators.py`.
+
+     *An implementation note worth keeping.* The first attempt made the three predicates
+     case-**sensitive** with `substr`/`length`/`=`, which is the other defensible choice. It
+     failed on binding counts: those templates use `{1}` twice, and the emitter binds one
+     parameter per argument, so the placeholders outran the bindings -- the same shape as
+     finding 97. A template may not repeat a placeholder that carries a parameter until
+     `render_call` renders each occurrence separately. That constraint is undocumented and
+     cost an hour; it is written here so the next template does not rediscover it.
+
+     *The audit that prompted this.* Everything else the dialects disagree about is already
+     handled: `DIALECTS` patches `castNumber`, `divide`, `div`, `round`, `instr`, the date
+     parts, `median`, `list` and the JSON path per backend, and the lenient date normaliser's
+     SQLite-only `GLOB` never reaches PostgreSQL because that dialect overrides the date
+     templates outright. Null position and case were the two that had escaped, and both were
+     invisible for the same reason: we test on SQLite, and SQLite is the one that differs.
+
