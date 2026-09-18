@@ -3258,12 +3258,20 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
          arm                 answered   correct   wrong rows   failed loudly
          declared               31        25           6             0
+         rules                  31        21           8             2
          judged                 31        20          11             0
 
-     Sixteen points, and the direction is clean: the declared model wins five questions and
-     the judged model wins none. Per database it tracks the references each model has --
-     card_games 7 against 5 with 4 references against 3, codebase_community 9 against 7 with
-     13 against 8, european_football_2 9 against 8 with 31 against 28.
+     Thirteen to sixteen points, and the ordering is the one the reference measurements
+     predict: declared above both inferred models, and the two inferred models within one
+     answer of each other. Per database it tracks the references each model has --
+     card_games 7 against 5 and 5, codebase_community 9 against 7 and 7,
+     european_football_2 9 against 9 and 8.
+
+     The two arms that differ on paper barely differ in practice. The judge recovers more
+     references than the rules do and scores one answer lower, which at n=31 is nothing. What
+     separates both of them from the declared model is not how many references they have but
+     *which*: card_games loses the same two questions under either, because neither inferred
+     model carries the Card-to-Legality reference that both writers reported working around.
 
      **Not one query failed to compile, in either arm.** The entire cost of a worse model is
      paid in wrong rows. That is the project's own thesis arriving from an unexpected
@@ -3276,8 +3284,14 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      What this does and does not license. It says reference inference is worth roughly a
      point of execution accuracy per three references recovered, on this sample, which makes
      the assignment fix of finding 120 -- worth 134 references on LiveSQLBench and 12 points
-     of recall -- the most valuable thing measured in this stretch. It does not say the
-     judged model is bad: five questions at n=31 is a wide interval, and the judged model is
-     the *best* inferred one we have. The honest reading is that the gap between inferred and
-     declared is real and material, and that closing it is where the effort belongs.
+     of recall -- the most valuable thing measured in this stretch. It does not say either
+     inferred model is bad: four or five questions at n=31 is a wide interval, and these are
+     the best inferred models we have. And it does not rank the judge against the rules;
+     those two are a single answer apart and this sample cannot separate them.
+
+     The honest reading is that the gap between inferred and declared is real, material, and
+     paid in silence, and that closing it is where the effort belongs. Note also what the
+     inferred arms cost in *time*: a card_games writer spent 3 to 10 minutes per query on uuid
+     correlations because its model had no index-backed reference to correlate through. A
+     missing relationship is not only a wrong answer, it is a slow one.
 
