@@ -639,6 +639,7 @@ class Context:
                     if col is not None and col.get("nullable", True):
                         self.where.append("%s IS NOT NULL"
                                           % self.em.col_ref(col).format(fact.alias))
+                self.referent_exists(s, anchor)
             existing = self.anchors.get(s["to"]) or self._peer(s["to"], union)
             if existing is not None and existing.alias is not None:
                 self.equate(existing, anchor)
@@ -647,6 +648,67 @@ class Context:
                 self.anchors.setdefault(s["to"], anchor)
             else:
                 self.anchors[s["to"]] = anchor
+
+    # Finding 124. Reading a role that reaches an ENTITY gives an instance identified by the
+    # values in hand -- and nothing checks that instance is in its own table. Where a
+    # database enforces the foreign key the two agree; where it does not, a dangling value
+    # passes as though the instance existed. 11% of BIRD's declared single-column foreign
+    # keys have dangling values, formula_1's three worst at 200-350 rows apiece.
+    #
+    # `REFERENT` selects what to do about it, so the options can be measured against each
+    # other rather than argued:
+    #   "join"    (the default) an inner join to the target on its identifying columns,
+    #             which are unique, so it filters without multiplying and the planner uses
+    #             the key's index. Reused through `join_keys`, so where a later step already
+    #             joins that target the check collapses into it and costs nothing.
+    #   "exists"  a semijoin. Measured strictly worse: the same correctness, but a
+    #             correlated subquery per traversal timed out 13 recorded queries that ran
+    #             before, against 1 for the join -- and that 1 times out with the check off
+    #             too. Kept so the comparison in finding 126 can be re-run.
+    #   "off"     what the compiler did until finding 124: trust the declared key.
+    #
+    # Measured over the 1,982 recorded queries: 386 statements change, 1 answer moves, and
+    # that move is a correction -- card_games/416 goes from 12.976095 to 12.975290, which is
+    # what the gold query returns, because the gold inner-joins the uuid exactly as this does.
+    REFERENT = os.environ.get("CONQUER_REFERENT", "join")
+
+    def referent_exists(self, s, anchor) -> None:
+        """Assert that the instance an exit reaches is in its own table."""
+        if self.REFERENT == "off" or self.decorrelate:
+            return
+        entry = self.em.concept_map.get(self.concept.get(s["to"]))
+        if entry is None or entry["table"] == anchor.table:
+            return                      # a value, or an instance already standing on its row
+        t = self.em.table(entry["table"])
+        if t.get("derived") or t.get("base"):
+            return                      # a derived subtype is narrowed by its own CTE already
+        cols = self.em.col_refs(anchor.references or entry["identifyingColumns"])
+        refs = anchor.refs()
+        if len(cols) != len(refs):
+            return
+        if self.REFERENT == "exists":
+            alias = self.em.alias(t["name"])
+            cond = " AND ".join("%s = %s" % (c.format(alias), r) for c, r in zip(cols, refs))
+            self.where.append("EXISTS (SELECT 1 FROM %s AS %s WHERE %s)"
+                              % (self.em.table_name(entry["table"]), alias, cond))
+            return
+        # A join to the target's *identifying* columns is functional -- at most one row
+        # matches -- so it filters without multiplying, and the planner uses the key's index
+        # where a correlated EXISTS would not. Reused through `join_keys` like any other
+        # functional join: two attributes of one entity asked for the same referent check
+        # twice and emitted three joins to a table that should be joined once (finding 101's
+        # invariant, caught by test_operators).
+        # The same key shape the enter branch uses, so the two collapse: a later step that
+        # joins this target on its identity IS the existence check, and emitting a second
+        # join for it is the duplicate `test_operators` catches.
+        key = ("JOIN", entry["table"], tuple(cols), tuple(refs))
+        alias = self.join_keys.get(key)
+        if alias is None:
+            alias = self.em.alias(t["name"])
+            cond = " AND ".join("%s = %s" % (c.format(alias), r) for c, r in zip(cols, refs))
+            self.joins.append(("JOIN", "%s AS %s" % (self.em.table_name(entry["table"]), alias),
+                               cond))
+            self.join_keys[key] = alias
 
     def anchor_for(self, node_id, union) -> Anchor:
         """The anchor for a node, creating one from the mapping if this is where the query

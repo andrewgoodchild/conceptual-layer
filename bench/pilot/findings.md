@@ -3239,7 +3239,9 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      has ever caught it: SQLite does not enforce declared foreign keys, and both benchmark
      corpora are full of violations nobody declared broken.
 
-     Why it is open rather than fixed. The fix is to join the target table on any reference
+     **Closed in finding 126.**
+
+     Why it was left open at first. The fix is to join the target table on any reference
      traversal, or to add an EXISTS, and that is a join per traversal on every query that
      walks a reference without reading the far side -- which is a large share of them. The
      cost is real and the benefit only appears on dirty data. It also interacts with finding
@@ -3294,4 +3296,45 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      inferred arms cost in *time*: a card_games writer spent 3 to 10 minutes per query on uuid
      correlations because its model had no index-backed reference to correlate through. A
      missing relationship is not only a wrong answer, it is a slow one.
+
+126. **Finding 124 closed: the referent check, chosen by measuring three options rather than
+     arguing them.**
+
+     The defect: reading a role that reaches an entity gives an instance identified by the
+     values in hand, and nothing checks that instance is in its own table. It is invisible
+     wherever referential integrity holds -- and it does not hold. **11% of BIRD's declared
+     single-column foreign keys have dangling values**, 1% of LiveSQLBench's; formula_1's
+     three worst carry 342, 239 and 198 rows.
+
+     Three options, all implemented behind one switch and measured over the 1,982 recorded
+     queries rather than reasoned about:
+
+         option                     SQL changed   answers moved   timed out   suites
+         EXISTS semijoin               1192            1             13        pass
+         inner join, first cut         1192            6              1        FAIL
+         inner join, reusing joins      386            1              1        pass
+
+     `EXISTS` was the one I expected to win: a true semijoin, and on a single microbenchmark
+     the fastest of the three. Over the corpus it is the expensive one -- a correlated
+     subquery per traversal, on columns that are usually unindexed, timing out thirteen
+     queries that ran before. The join is cheaper and just as safe, because it joins on the
+     target's *identifying* columns, which are unique, so it filters without multiplying.
+
+     Its first cut failed `test_operators` by emitting a join the query already had. Giving
+     it the same `join_keys` shape the enter branch uses collapses the two -- a later step
+     that joins the target on its identity *is* the existence check -- and that alone cut the
+     statements touched from 1,192 to 386. The one remaining timeout is not the check's:
+     `codebase_community/584` aborts at 120 seconds with the check off as well.
+
+     And the one answer that moves is a correction. `card_games/416` asks what percentage of
+     cards without power are in French; it returned 12.976095 and now returns
+     **12.975290**, which is exactly what the gold query returns, because the gold
+     inner-joins `cards.uuid` to `foreign_data.uuid` -- the very check this adds. A silent
+     wrong answer, in the recorded corpus, fixed by the fix.
+
+     `CONQUER_REFERENT` keeps all three so the comparison can be re-run; the default is the
+     join. A fourth option -- check only the references the data shows to be violated, which
+     `population.py` could already detect -- stays unbuilt, because the measured cost of
+     checking them all is one pre-existing timeout and 386 statements that answer the same.
+     It would trade correctness-by-construction for an optimisation nothing asked for.
 
