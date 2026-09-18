@@ -2846,3 +2846,128 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      nothing there; a front expression's rows stand at the head. Corpus under the reference:
      `conquer` 95 agree, 0 differ, 2 outside, 2 ties at a cut, normal forms 95 of 95; `conquer_sem` 93 agree, 0 differ, 2 outside, 2 ties, normal forms 93 of 93.
 
+118. **Ablations of reference inference: what each step of the published pipeline is worth.**
+
+     The pipeline in "Scalable Join Inference for Large Context Graphs" (arXiv 2603.04176)
+     is the one this reverse engineer already has two thirds of: statistics propose keys
+     and inclusion dependencies, a score thresholds them, an LLM judges what is left. The
+     harness in `bench/ablation/` switches the steps and the floors on one at a time,
+     strips every declared reference before an arm runs, and compares with them after:
+     1,112 references over the 18 LiveSQLBench schemas, 104 over BIRD's 11. And BIRD has a
+     second, sharper measure: the 99 recorded answers of the `conquer` pilot arm, recompiled
+     against a model built from an arm's references alone.
+
+     *What was hiding in the floors.* On organ_transplant the shipped rules found 23 of 70
+     references at 100% precision, and the diagnostic said why the other 47 were missed:
+     30 were *found* and filed apart -- the referencing column is the table's own key
+     (`inclusion-1to1`), because these schemas split an entity across tables that share its
+     registry id -- and 17 sat under the significance floors (3 distinct values, 50 rows)
+     or the proposal threshold (2.6), which the rules' Spider fitting had set for data of
+     another shape. Counting the 1:1 shape: 34. Floors off: 66 found, 62 right. Threshold
+     off too: 70 found, 65 right -- 93% recall at 93% precision. The five left are ties: a
+     column contained in two tables' keys that are the *same* key domain, where data alone
+     cannot say which table is meant and the declared schema chose one.
+
+     *BIRD, sweep* (104 references): rules 77 right of 87 found (74% recall, 89%
+     precision); with the 1:1 shape and the floors off, 85 of 97 (82%, 88%); threshold off
+     too, 88 of 235 -- 85% recall at 37% precision. On BIRD's small integer surrogates, a
+     shorter sequence nests in a longer one for no reason but that it is shorter, and the
+     threshold is what had been holding that back.
+
+     *BIRD, downstream* (99 recorded answers, 3 of which the declared model itself no longer
+     runs): rules 70 same rows, 26 no longer compile; 1:1 and floors off 78 and 18;
+     threshold off 57 and 39. No answer ever returns *different* rows -- an inferred model
+     either agrees with the declared one or refuses -- and the loss under the relaxed gate is
+     not noise but shape: a false reference between two lookup tables' ids (`alignment.id ->
+     attribute`, `gender.id -> alignment`) makes them 1:1 subtypes of each other, the
+     concepts merge, and `Superhero has SuperheroName` becomes ambiguous between five fact
+     types. Superhero and european_football_2 lose nine answers of ten. Precision is not a
+     nicety for a model the language reads; a false reference is a false type.
+
+     *LiveSQL, all arms* (1,122 references, 18 schemas). The shipped rules: 669 right of
+     1,063 found, 60% recall at 63% precision. The 1:1 shape: 695 of 1,337 (62%, 52%).
+     Floors off: 822 of 1,662 (73%, 49%). Threshold off: 840 of 2,206 (75%, 38%). So
+     organ_transplant's clean picture does not generalise: across the eighteen, every floor
+     removed buys recall at a steeper price in precision, and the relaxed band is the
+     judge's to sort. Approximate inclusion is a loss at every setting -- 1% tolerance
+     takes the rules to 665 of 1,113 (59%, 60%), 5% to 647 of 1,175 (58%, 55%) -- because
+     these references are clean and slack only admits coincidences. And the surprise:
+     name evidence, which finding 84 measured at 3% recall *as a rule of its own*, is worth
+     a great deal *as a gate on the data's candidates*: gated as `apply_references` gates
+     it, 557 of 602 (50% recall at 93% precision); as a feature at threshold 2.0, 752 of
+     927 (67%, 81%) -- better than the data alone at any threshold. On BIRD the same arm
+     runs the other way (80 of 120, 77% at 67%; downstream 69 same rows and 27 not
+     compiled, slightly worse than the rules), so it is not a free win either.
+
+     *The judge.* The relaxed candidates -- every best-scoring containment, no floors, no
+     threshold -- were handed to blind judges: one candidate file each, carrying names,
+     row and distinct counts, the score and its signals, and five sample values a side, with
+     the brief in `JUDGE.md`. No database, no model, no repository, no web. On BIRD they
+     kept 93 of 235 candidates and 88 of those are declared references: **85% recall at 95%
+     precision**, against the best statistical gate's 82% at 88% and the shipped rules' 74%
+     at 89%. Downstream, the model built from the judged set runs **81** of the 99 recorded
+     answers to the same rows with 15 no longer compiling -- the best of every arm (rules
+     70/26, floors off 78/18, threshold off 57/39, names 69/27). Precision is what the
+     downstream measure rewards, and the judge is the only step that buys recall without
+     paying for it in precision.
+
+     The verdicts read as diagnosis rather than taste, and three judges independently
+     reported the same defect: a true reference proposed at the *wrong target*, which a
+     judge can only refuse. `museum_artifact` has seven 1,000-row tables sharing a 1..1000
+     key domain and the assignment offered one table for all of them; `organ_transplant`'s
+     five rejections are a small table's `patient_ref` aimed at an extension table rather
+     than the master, because the pass keeps the smallest containing key;
+     `residential_data`'s judge counted 27 by hand and noted that no candidate offered the
+     right parent for any of them.
+
+     **So the misses were counted.** Of the 282 LiveSQL references the fully relaxed arm
+     does not find, **216 -- 77% -- are columns it did propose, at a different target**;
+     only 66 were never proposed at all. (BIRD: 6 of 16.) `compliance_detail.compliance_code`
+     is declared at `compliance` and proposed at `vendor_contract_detail`; `consentrecord
+     .dsr_ref` is declared at `datasubjectrequest` and proposed at a stakeholder table. The
+     containment search is not the bottleneck and neither is the threshold: **the
+     one-target-per-column assignment is**, and it is decided by a score that ranks a
+     coincidence above the parent whose name the column repeats. Motl & Kordík gain as much
+     from resolving the assignment globally as from any single feature and `_inclusions`
+     already gestures at it with `preferred`; keeping the best *few* targets per column and
+     letting a name-aware tie-break or the judge choose between them is the experiment this
+     finding points at. It is not a change made on this evidence.
+
+     *LiveSQL, judged.* 931 candidates kept of 2,206, and 840 of them are declared
+     references: **75% recall at 90% precision**, against the shipped rules' 60% at 63% and
+     the name gate's 50% at 93%. The number to look at twice is 840. The fully relaxed
+     statistical arm found **the same 840** true references -- among 2,206 candidates, at
+     38% precision. The judge discarded 1,275 of those candidates and lost *not one* true
+     reference. Precision rose by 52 points at zero cost in recall, which is not a trade
+     along the curve the thresholds sweep; it is a signal the score does not have.
+
+     Per database the judged arm runs from 100% recall at 100% precision (archeology, 77 of
+     77) to 23% at 84% (cross_border, where the schema's references are largely between
+     columns that share a value domain and the assignment problem below dominates). Eight of
+     the eighteen are at 100% precision.
+
+     What the judge sees that the score does not is the *name*, read as a human reads it:
+     not "does this column's name contain the target table's name" -- rule 9's test, which
+     finding 84 measured at 3% recall here -- but whether `hospital_ref` beside a table of
+     hospitals, `V#####` values beside a vendor registry, or `Shelf_Life_Days` against a
+     1..10000 surrogate reads as a reference someone meant. The false positives it names are
+     always one of four families: measurements and counts nesting in a short surrogate
+     sequence, enum codes whose lookup table is not in the schema, two unrelated
+     autoincrement sequences one of which is shorter, and the reverse direction of a
+     reference that is also in the file.
+
+     **What this says for the reverse engineer.** Three things, in the order they are worth
+     doing. (1) The assignment, not the search or the threshold: 77% of the misses are
+     columns already proposed at the wrong target. Keeping the best few targets per column
+     instead of one would put the right answer in front of whatever chooses. (2) The judge
+     earns its place -- but as a *filter on a generous proposal*, not as a way to find
+     references, and the generous proposal is what rule 9c's floors and threshold currently
+     prevent. (3) The floors (50 rows, 3 distinct values) and the threshold (2.6 / 4.25)
+     were fitted on Spider and cost recall on both of these corpora; they are the right
+     default for a silent rule and the wrong one for feeding a reviewer.
+
+     Nothing here is fed back into the rules yet; the harness records what each arm finds
+     (`bench/ablation/work/`), the judge's brief is `JUDGE.md`, and the README says how to
+     run it again. `reverse/population.py` gains one knob, `TOLERANCE`, defaulting to the
+     exact test the rules have always used.
+

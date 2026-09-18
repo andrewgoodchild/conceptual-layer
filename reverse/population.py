@@ -1237,12 +1237,20 @@ def _distinct(conn, table, col) -> int:
         return 0
 
 
+# Approximate inclusion (bench/ablation/refs.py): the share of a column's distinct values a
+# containment may miss and still count. 0 is the exact test the rules use; a dirty reference
+# -- a few dangling values in a schema that declared nothing -- needs a little slack, and how
+# much is an empirical question the ablation asks.
+TOLERANCE = 0.0
+
+
 def _contained(conn, table, cols, target, key) -> Optional[int]:
     """Is every non-null value of `table.cols` present in `target.key`?
 
     Returns the number of distinct values behind the claim, or None when it does not hold.
     A column that is entirely null proves nothing and is rejected rather than counted as a
-    vacuous subset.
+    vacuous subset. With TOLERANCE above zero, a containment missing no more than that
+    share of the distinct values holds too.
     """
     where = " AND ".join("%s IS NOT NULL" % _q([c]) for c in cols)
     try:
@@ -1257,7 +1265,7 @@ def _contained(conn, table, cols, target, key) -> Optional[int]:
             % (_q(cols), _t(table.name), where, _q(key), _t(target.name))).fetchone()[0]
     except sqlite3.Error:
         return None
-    return distinct if missing == 0 else None
+    return distinct if missing <= TOLERANCE * distinct else None
 
 
 # -- reporting --------------------------------------------------------------------------
