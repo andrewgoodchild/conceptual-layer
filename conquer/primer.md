@@ -112,6 +112,23 @@ LIST d, l FROM Employee has Department has DepartmentCode d AND ALSO has Employe
 -- 3 rows
 ```
 
+**9e — two levels of aggregation** are a `DEFINE`: name the first level, then aggregate
+over it. The listed thing must be an entity so the definition can be walked from it.
+```conquer
+DEFINE DeptTotal ::= LIST dept, t FROM Employee has Department dept AND ALSO has EmployeeSalary s
+   AND ALSO THE SUM OF s GROUPED BY dept AS t
+THE AVERAGE t IN Department has DeptTotal DeptTotalT t
+-- 1 rows
+```
+
+**9f — `AND ALSO` starts again from the head.** `Employee has Assignment AND ALSO has Project`
+is two paths from Employee, not one through Assignment, and reads a second independent range.
+To continue from where a path got to, bind it and start the next operand there:
+```conquer
+LIST n, p FROM Employee has EmployeeName n AND ALSO has Assignment a AND ALSO a has Project has ProjectName p
+-- 7 rows
+```
+
 **10 — arithmetic over aggregates.** `/` is REAL division; `div(a,b)` is integer division.
 ```conquer
 THE COUNT OF Employee [has EmployeeGender: 'F'] * 100 / THE COUNT OF Employee
@@ -126,10 +143,11 @@ LIST n, s FROM Employee has EmployeeName n AND ALSO OPTIONALLY has EmployeeSalar
 ```
 
 **12 — functions**: starts_with, ends_with, contains, like, instr, substr, length, upper,
-lower, concat, abs, round, sqrt, power, ln, exp, year, month, day, today, days_between,
-if(c,a,b), div. A boolean
+lower, concat, replace, abs, round, sqrt, power, ln, exp, year, month, day, today,
+days_between, if(c,a,b), div. A boolean
 function stands alone as a condition. Call them by name: `concat(a, b)` joins two strings,
-and there is no infix `||`.
+and there is no infix `||`. `a ^ b` is `power(a, b)`; a number may be written `1.5e6`; the
+date functions read ISO text and also `2023/12/21`, `21/12/2023`, `1/12/2023` (day first).
 ```conquer
 LIST n FROM Employee has EmployeeName n WHERE starts_with(n, 'A')
 -- 2 rows

@@ -422,8 +422,8 @@ class Token:
 
 _TOKEN_RE = re.compile(r"""
     (?P<string>'(?:[^']|'')*'|"(?:[^"]|"")*")
-  | (?P<number>\d+(?:\.\d+)?)
-  | (?P<punct><=>|<=|>=|<>|!=|\|\||=>|[()\[\],:!<>=&|+\-*/.])
+  | (?P<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)
+  | (?P<punct><=>|<=|>=|<>|!=|\|\||=>|[()\[\],:!<>=&|+\-*/.^])
   | (?P<word>[A-Za-z_][A-Za-z0-9_]*)
   | (?P<space>\s+)
 """, re.VERBOSE)
@@ -1206,7 +1206,7 @@ class Parser:
         self.i = save
         return ok
 
-    ARITH = {"add": "+", "subtract": "-", "multiply": "*", "divide": "/"}
+    ARITH = {"add": "+", "subtract": "-", "multiply": "*", "divide": "/", "power": "^"}
 
     def parse_scalar(self):
         """<scalar expression> ::= ... | <scalar> <bin operator> <scalar> | '(' <scalar> ')'"""
@@ -1220,14 +1220,26 @@ class Parser:
                          self.parse_scalar_term())
 
     def parse_scalar_term(self):
-        left = self.parse_scalar_factor()
+        left = self.parse_scalar_power()
         while True:
             t = self.peek()
             if t is None or t.kind != "punct" or t.text not in ("*", "/"):
                 return left
             self.i += 1
             left = Arith("multiply" if t.text == "*" else "divide", left,
-                         self.parse_scalar_factor())
+                         self.parse_scalar_power())
+
+    def parse_scalar_power(self):
+        """`a ^ b`, binding tighter than `*`. A benchmark writer with (RH-50)^2 to compute
+        wrote (rh-50)*(rh-50) because there was no exponent operator; `power(a, b)` existed
+        and `^` did not. Left-associative, like the rest of this grammar."""
+        left = self.parse_scalar_factor()
+        while True:
+            t = self.peek()
+            if t is None or t.kind != "punct" or t.text != "^":
+                return left
+            self.i += 1
+            left = Arith("power", left, self.parse_scalar_factor())
 
     def parse_scalar_factor(self):
         macro = self._try_macro()

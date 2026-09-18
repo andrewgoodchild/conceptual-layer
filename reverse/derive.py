@@ -232,6 +232,21 @@ DIALECTS = {
 }
 
 
+LENIENT = ("CASE WHEN {N} GLOB '[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]*' "
+           "THEN replace(substr({N}, 1, 10), '/', '-') "
+           "WHEN {N} GLOB '[0-9][0-9]/[0-9][0-9]/[0-9][0-9][0-9][0-9]*' "
+           "THEN substr({N}, 7, 4) || '-' || substr({N}, 4, 2) || '-' || substr({N}, 1, 2) "
+           "WHEN {N} GLOB '[0-9]/[0-9][0-9]/[0-9][0-9][0-9][0-9]*' "
+           "THEN substr({N}, 6, 4) || '-' || substr({N}, 3, 2) || '-0' || substr({N}, 1, 1) "
+           "ELSE {N} END")
+
+
+def lenient(n: int) -> str:
+    """The date text at placeholder n, normalised to ISO for SQLite's date functions. Handles
+    `2023/12/21`, `21/12/2023` and `1/12/2023`; anything else passes through untouched."""
+    return LENIENT.replace("{N}", "{%d}" % n)
+
+
 def standard_functions(dialect: str = "sqlite") -> List[dict]:
     if dialect not in DIALECTS:
         raise ValueError("unknown dialect %r; known: %s"
@@ -302,6 +317,7 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         fn("substr", params=("a", "start", "count")),
         fn("concat", "||"),
         fn("instr", template="INSTR({0}, {1})"),
+        fn("replace", params=("a", "b", "c")),
         # patterns (conquer-2026.md §5). `like` is SQL's; the other three are what a question
         # actually says -- "District Name starts with 'Riverside'".
         fn("like", boolean=True, template="({0} LIKE {1})"),
@@ -309,11 +325,16 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         fn("contains", boolean=True, template="({0} LIKE '%' || {1} || '%')"),
         fn("ends_with", boolean=True, template="({0} LIKE '%' || {1})"),
         # dates (conquer-2026.md §6). SQLite has no YEAR(); it has strftime.
-        fn("year", params=("a",), template="CAST(strftime('%Y', {0}) AS INTEGER)"),
-        fn("month", params=("a",), template="CAST(strftime('%m', {0}) AS INTEGER)"),
-        fn("day", params=("a",), template="CAST(strftime('%d', {0}) AS INTEGER)"),
+        # Lenient on the shape of the text: see LENIENT above. A date that is already ISO
+        # passes through the ELSE untouched, so nothing that worked before changes.
+        fn("year", params=("a",),
+           template="CAST(strftime('%%Y', %s) AS INTEGER)" % lenient(0)),
+        fn("month", params=("a",),
+           template="CAST(strftime('%%m', %s) AS INTEGER)" % lenient(0)),
+        fn("day", params=("a",),
+           template="CAST(strftime('%%d', %s) AS INTEGER)" % lenient(0)),
         fn("today", params=(), template="date('now')"),
-        fn("days_between", template="(julianday({0}) - julianday({1}))"),
+        fn("days_between", template="(julianday(%s) - julianday(%s))" % (lenient(0), lenient(1))),
         # The median. A benchmark writer asked for one, could not say it, and reported the
         # AVERAGE instead -- 0.4485 where the median is 0.4097 (finding 99). DuckDB and
         # PostgreSQL both have it; SQLite has no median and no percentile, and the LIMIT/OFFSET
