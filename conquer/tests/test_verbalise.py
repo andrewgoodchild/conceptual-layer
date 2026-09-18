@@ -204,6 +204,19 @@ CASES = [
   expands("come back empty where absent")),
  # What used to read back as "..." -- everything with an AS, every grouped aggregate, every
  # scalar. A reader checking a query before it runs cannot check an ellipsis.
+ # finding 128: a path that enters one fact type twice, by different roles, is talking about
+ # two different instances of it and pairs every one with every other. No existing check
+ # speaks -- the finding-109 caution wants two fanning branches from one head, and this is
+ # one branch folding back on itself. It fires on 2 of 2,075 recorded answers, both wrong,
+ # against a 70% base rate.
+ ("entering one fact type twice by different roles is cautioned",
+  "LIST n, h FROM Employee has EmployeeName n AND ALSO has Assignment a "
+  "AND ALSO a has Project p AND ALSO p is of Assignment has AssignmentHours h",
+  checks("enters Assignment twice")),
+ ("but entering it once is not",
+  "LIST n, h FROM Employee has EmployeeName n AND ALSO has Assignment has AssignmentHours h",
+  not_checks("twice, by different roles")),
+
  # finding 117: an ordered cut under DISTINCT by a key the list drops has no defined answer
  ("an ordered cut under DISTINCT by a dropped key is cautioned",
   "LIST n FROM DISTINCT Employee has EmployeeName n AND ALSO has Assignment has AssignmentHours h "

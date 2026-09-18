@@ -669,6 +669,52 @@ def _mentions_distinct(node) -> bool:
     return False
 
 
+def reentered_fact_types(model, text, lex) -> list:
+    """Fact types a path enters twice, by different roles.
+
+    `Superhero [...] has Attribute a AND ALSO a is of HeroAttribute has ...` enters
+    HeroAttribute once from the hero and once from the attribute, and nothing says the two
+    are the same row -- so it pairs this hero's attributes with *every* hero's rows for
+    those attributes. 3,738 rows where 6 are right, and no existing check speaks: the
+    finding-109 caution looks for two fanning branches from one head, and this is one branch
+    folding back on itself.
+
+    Measured over the 1,992 recorded corpus answers: it occurs in 2, and both are wrong,
+    against a 70% base rate. Rare enough to be worth reading, which the mandatory RISK at
+    79% is not (finding 128).
+    """
+    import collections
+    import lower as lower_mod
+    try:
+        ext, rest, lx, _ = _expand(model, text, lex)
+        block = lower_mod.lower(ext, cq.Parser(lx, rest).parse_query(), lx)
+    except Exception:                                                # noqa: BLE001
+        return []
+    found, blocks = [], [block]
+    while blocks:
+        blk = blocks.pop()
+        if not isinstance(blk, dict):
+            continue
+        by = collections.defaultdict(set)
+        for s in blk.get("steps", []):
+            if s["kind"] == "enter":
+                by[lx.role_owner[s["role"]]].add(s["role"])
+        for fact, roles in by.items():
+            if len(roles) > 1:
+                found.append(lx.concepts.get(fact, {}).get("name", fact))
+        blocks.extend(blk.get("subBlocks", []) or [])
+        for c in blk.get("calculations", []) or []:
+            if c.get("_block"):
+                blocks.append(c["_block"])
+    return sorted(set(found))
+
+
+def _expand(model, text, lex):
+    import conquer as driver
+    ext, rest, lx, _ = driver.expand_definitions(model, text, lex)
+    return ext, rest, (lx or lex), None
+
+
 def explain(model: dict, text: str, lexicon=None) -> Interpretation:
     lex = lexicon or cq.Lexicon(model)
     parser = cq.Parser(lex, text)
@@ -676,6 +722,13 @@ def explain(model: dict, text: str, lexicon=None) -> Interpretation:
     v = Verbaliser(lex)
     v.out.query = text
     out = v.query(ast)
+    for name in reentered_fact_types(model, text, lex):
+        out.note(CAUTION, "checks",
+                 "This query enters %s twice, by different roles, so it is talking about two "
+                 "different %s -- one reached one way and one the other -- and nothing says "
+                 "they are the same. Every one of the first is paired with every one of the "
+                 "second. If you meant one %s, reach it once and continue from it."
+                 % (name, name, name))
     for invocation, expansion in parser.expanded_macros:
         out.note(NOTE, "expanded", "Macro (§6.9): %s stands for %s" % (invocation, expansion))
     return out

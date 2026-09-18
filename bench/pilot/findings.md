@@ -3372,3 +3372,39 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
      Suite 1,821 -> 1,825.
 
+128. **Re-scoring the whole benchmark, and the caution it turned up: a path that folds back
+     on itself.**
+
+     The first full re-score in a while, 30 arms and 3,000 recorded answers recompiled
+     through the current compiler. Six questions changed and the net is +3.
+
+         conquer_dc_opus  card_games/416          wrong -> ok    the referent check (126)
+         conquer_sem      thrombosis/1192         wrong -> ok    the anchoring fix (114)
+         conquer_noev     codebase/604            timeout -> ok  the referent join prunes
+         conquer_run2     card_games/344          timeout -> ok  likewise
+         conquer_noev     codebase/672            timeout -> wrong
+         conquer_abstract superhero/796           ok -> wrong
+
+     The last is not a regression, and finding out why was the useful part. Every compiler
+     state produces the same 3,738 rows for it, including the pre-session one: the recorded
+     "6 rows, correct" came from a compiler older than any of today's work. **The score file
+     was stale and had been hiding a broken question.** The corpus differential could not
+     catch it either, because a baseline re-recorded after each change makes that change
+     invisible to the next comparison, and today's baseline was re-recorded five times. The
+     lesson is that the differential guards against *drift* and the scorer against *rot*, and
+     only the scorer was overdue.
+
+     *What 796 exposes.* `Superhero [...] has Attribute a AND ALSO a is of HeroAttribute has
+     HeroAttributeAttributeValue v` enters HeroAttribute twice -- once from the hero, once
+     from the attribute -- and nothing says the two rows are the same. So this hero's
+     attributes are paired with every hero's rows for those attributes: 3,738 where 6 are
+     right. `--explain` said nothing at all. The finding-109 caution looks for two fanning
+     branches from one head; this is one branch folding back on itself, which no check saw.
+
+     Measured before building it, which is the point: the signature occurs in **2 of the
+     2,075 recorded answers and both are wrong**, against a 70% base rate. A caution firing
+     at 0.1% is worth reading, where the mandatory RISK at 79% is wallpaper (finding 119). So
+     it is a caution and not a refusal -- finding 78 measured that refusing more costs 20
+     right answers for every 5 wrong -- and it names the fix: reach the fact type once and
+     continue from it. Two cases in `test_verbalise.py`. Suite 1,825 -> 1,827.
+
