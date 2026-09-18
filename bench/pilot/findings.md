@@ -2739,3 +2739,59 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      Under GROUPED BY the keys still pin by ancestry (finding 112); the head-as-offender rule
      is not applied there, where the emitter cannot yet deduplicate.
 
+116. **The reference's reach: from 61 to 87 corpus queries in scope, and what it found on the way.**
+
+     Finding 109's reference interpreter covered 61 of the `conquer` arm's queries and 68 of
+     `conquer_sem`'s. The rest fell outside its scope for reasons the harness tallied, and
+     this finding is the work of taking the tallies down one at a time. After it: `conquer`
+     87 agree, 0 differ, 10 outside; `conquer_sem` 82 agree, 0 differ,
+     14 outside; fixture 78 agree, 0 differ; the generated differential 565 queries,
+     0 differ (from 473). Every query brought into scope agreed with the compiler except the
+     ones below, each of which was a defect.
+
+     *Large tables* (16 and 12 queries). Whole-table reads keep the 120k-row cap; a step now
+     reads a table too large to load for the keys it holds (an IN list in chunks), a
+     restriction with a constant pushes the constant down as one WHERE, and a single-column
+     identifier read -- the head of a path -- is allowed whole up to 1.5M rows. Legality at
+     427k rows is walked in two seconds.
+
+     *Non-identifier references* (4 and 4): legalities.uuid -> cards.uuid while a Card is
+     identified by cards.id (finding 34). The pairs go through a map read from the
+     referenced table, and pushed-down keys go through it the other way.
+
+     *Role references and objectified fact types* (4 and 4): `Connected has ConnectedAtom`
+     leaves a fact instance by a named role; `Atom has ConnectedAtom has Bond` enters one
+     by role and lands on the instance, as the compiler has it; a verb from an objectified
+     head resolves through its entity twin.
+
+     *B.2's `!x`* -- a correlated bag reading what the enclosing row bound -- and ungrouped
+     aggregates beside the rows. Naively this is the bag re-evaluated per row: 40k users by
+     90k posts burned every budget it was given, and the first corpus run with it sat for
+     eighty minutes at full CPU. So it is decorrelated the way a planner does it: the bag is
+     evaluated once with each `!x` turned into a binding, grouped by those bindings, and
+     each enclosing row looks its group up; a bag reading nothing of the row is memoised.
+     card_games/346 went from over ten minutes to nine seconds. Two things the memo taught:
+     a `!x` inside a *nested* aggregate is that aggregate's correlation and must be left
+     alone, and a memo keyed by a node's identity lives exactly one query -- one entry left
+     behind by a whole-query scalar was inherited by the next query's node at the same
+     address, and `THE SUM OF Employee has Project has ProjectPriority` answered 3,600,000
+     once in twenty runs. Cleared before any branch now, and saved around a derived rule's
+     own query.
+
+     *Smaller*: `OR OTHERWISE` as the union of fronts; a comparison written into a path;
+     computed sort keys; whole-query scalars side by side; SQLite's reading of text as a
+     number ('18:56.516' is 18.0 to SUM, and text sorts above numbers), which was a crash.
+
+     Two of the new constructs were wrong on first contact and the corpus said so. The
+     union evaluated its right side from the left's *survivors*, so `[has SM: 'negative']
+     OR OTHERWISE [has SM: '0']` could only re-admit the negatives -- thrombosis/1267, 5
+     against SQL's 6. And the normal form spells the second alternative as a bare step, so
+     the union's fronts must carry the left head's variable or the bag counting it sees
+     only one side. Both fixed; both in the fixture.
+
+     Still outside: heads over the largest tables with no constant to push (8 and 8), a
+     set-operation head, one superhero verb the compiler resolves by a rule the reference
+     does not have, two ties at an ordered cut (finding 83). `reference_check.py` gained
+     `--progress` (a line per query, so a stall is visible) and `--db`, and the compiler's
+     own SQL now runs under the same budget.
+

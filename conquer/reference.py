@@ -28,6 +28,7 @@ memory; that is fine for the fixtures and the BIRD corpus, and would not be for 
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import json
 import math
@@ -63,6 +64,7 @@ class Reference:
         self.role_map = {e["role"]: e for e in mp["roleMap"]}
         self.concept_map = {e["concept"]: e for e in mp["conceptMap"]}
         self._pop: Dict[Tuple[str, str, str], List[Tuple[object, object]]] = {}
+        self._corr: Dict[int, tuple] = {}              # correlated bags, evaluated once
         self._instances: Dict[str, List[object]] = {}
         self._derived: Dict[str, List[tuple]] = {}
         # Section 14b needs one fact from the model: a role a uniqueness constraint spans on its
@@ -115,8 +117,17 @@ class Reference:
             return None
         return doc
 
-    def _read(self, table_id: str, col_groups: List[List[str]], require_all=True):
-        """Rows of a table as tuples of (possibly composite) values, one per column group."""
+    def _read(self, table_id: str, col_groups: List[List[str]], require_all=True, only=None,
+              equals=None):
+        """Rows of a table as tuples of (possibly composite) values, one per column group.
+
+        Two ways a table too large to read whole is read for part of itself, which is how a
+        walk through a 400k-row table stays a walk and not a load. `equals`: the last column
+        group is a single plain column and must equal this value -- a restriction's constant
+        (`[has LegalityFormat: 'commander']`), pushed down as one WHERE. `only`: the values
+        the first column group may take -- the keys a step holds in hand -- read in chunks
+        of an IN list. A single-column read (an identifier, for the head of a path) is
+        allowed whole up to a larger cap: 400k ids is a second. Pair reads keep the cap."""
         exprs = [self._col_expr(c) for g in col_groups for c in g]
         where = " AND ".join("%s IS NOT NULL" % e for e in exprs) if require_all else "1=1"
         sql = 'SELECT %s FROM "%s" WHERE %s' % (", ".join(exprs), self.tables[table_id], where)
@@ -124,11 +135,32 @@ class Reference:
         # A proof of concept that reads whole tables into Python dicts. 200k rows across a
         # few passes is seconds; the card_games tables at 230k-430k rows turned one corpus
         # arm into a 2.3-hour run. A check that takes hours is a check nobody runs.
-        if n > 120000:
-            raise Unsupported("a %d-row table is more than this proof of concept reads" % n)
-        out = []
+        cap = 1500000 if len(col_groups) == 1 and len(col_groups[0]) == 1 else 120000
         flat = [c for g in col_groups for c in g]
-        for raw in self.conn.execute(sql):
+        params: list = []
+        pushed = None
+        if n > cap:
+            last = col_groups[-1]
+            if equals is not None and len(last) == 1 and not self.columns[last[0]].get("path") \
+                    and not isinstance(equals, tuple):
+                sql += " AND %s = ?" % exprs[-1]
+                params.append(equals)
+            elif only is not None and len(col_groups[0]) == 1:
+                pushed = [v for v in only if v is not None and not isinstance(v, tuple)]
+                if len(pushed) > 120000:
+                    raise Unsupported("a %d-row table is more than this proof of concept reads" % n)
+            else:
+                raise Unsupported("a %d-row table is more than this proof of concept reads" % n)
+        out = []
+        if pushed is not None:
+            raws = []
+            for i in range(0, len(pushed), 500):
+                chunk = pushed[i:i + 500]
+                raws.extend(self.conn.execute(
+                    "%s AND %s IN (%s)" % (sql, exprs[0], ", ".join("?" * len(chunk))), chunk))
+        else:
+            raws = self.conn.execute(sql, params)
+        for raw in raws:
             raw = [self._extract(cid, v) for cid, v in zip(flat, raw)]
             if require_all and any(v is None for v in raw):
                 continue                     # a path that reaches nothing is an unfilled role
@@ -148,6 +180,7 @@ class Reference:
                 raise Unsupported("a derivation rule that is not ConQuer text")
             ast = cq.Parser(self.lex, rule["source"]).parse_query()
             saved, self._pending = self._pending, []
+            saved_corr, self._corr = self._corr, {}          # a query of its own: its own memo
             try:
                 if (rule.get("target") or {}).get("kind") == "subtype":
                     rows, _ = self.eval_any(ast.body, None)
@@ -157,10 +190,13 @@ class Reference:
                     self._derived[concept] = self.query(ast)
             finally:
                 self._pending = saved
+                self._corr = saved_corr
         return self._derived[concept]
 
-    def population(self, fact: str, r_from: str, r_to: str) -> List[Tuple[object, object]]:
-        """The fact type as pairs (from-role value, to-role value), both filled."""
+    def population(self, fact: str, r_from: str, r_to: str,
+                   only=None, equals=None) -> List[Tuple[object, object]]:
+        """The fact type as pairs (from-role value, to-role value), both filled. With `only`,
+        the from-values a step holds, a table too large to read whole is read for those."""
         key = (fact, r_from, r_to)
         if key not in self._pop and fact in self.rules:
             roles = [r["id"] for r in self.lex.concepts[fact]["roles"]]
@@ -173,10 +209,52 @@ class Reference:
                 raise Unsupported("role %s or %s has no relational mapping" % (r_from, r_to))
             if a["table"] != b["table"]:
                 raise Unsupported("a fact type whose roles are mapped to different tables")
-            if a.get("references") or b.get("references"):
-                raise Unsupported("a reference to a non-identifier column")
-            self._pop[key] = self._read(a["table"], [a["columns"], b["columns"]])
+            # A foreign key that references a column other than the identifier (finding 34:
+            # legalities.uuid -> cards.uuid, while a Card is identified by cards.id): the
+            # column holds the referenced value, and the instance it names is found by
+            # translating through the referenced table.
+            xa, xb = self._translation(a), self._translation(b)
+            if xa is not None and only is not None:
+                inverse = {v: k for k, v in xa.items()}
+                only = {inverse[v] for v in only if v in inverse}
+            try:
+                raw = self._read(a["table"], [a["columns"], b["columns"]])
+            except Unsupported:
+                if only is None and equals is None:
+                    raise
+                if xb is not None:
+                    equals = None                    # the constant names an instance, not the column
+                raw = self._read(a["table"], [a["columns"], b["columns"]], only=only, equals=equals)
+                return self._via(raw, xa, xb)
+            self._pop[key] = self._via(raw, xa, xb)
         return self._pop[key]
+
+    def _translation(self, entry) -> Optional[Dict[object, object]]:
+        """referenced value -> identifier of the instance it names, for a role mapped to a
+        column that references a non-identifier column; None when the column is the
+        identifier itself (the ordinary case)."""
+        refs = entry.get("references")
+        if not refs:
+            return None
+        table = self.columns[refs[0]]["table"]
+        target = next((e for e in self.concept_map.values() if e["table"] == table), None)
+        if target is None or target["identifyingColumns"] == list(refs):
+            return None
+        return dict(self._read(table, [list(refs), target["identifyingColumns"]]))
+
+    @staticmethod
+    def _via(pairs, xa, xb):
+        if xa is None and xb is None:
+            return pairs
+        out = []
+        for a, b in pairs:
+            if xa is not None:
+                a = xa.get(a)
+            if xb is not None:
+                b = xb.get(b)
+            if a is not None and b is not None:
+                out.append((a, b))
+        return out
 
     def instances(self, concept: str) -> List[object]:
         """Every instance of an entity type, by identifier."""
@@ -194,6 +272,9 @@ class Reference:
 
     def resolve(self, verb: str, head: str, target) -> Tuple[str, str, str]:
         cands = self.lex.verbs.get(verb.casefold(), [])
+        # a fact instance in hand plays roles as the entity that objectifies it
+        if self.lex.concepts.get(head, {}).get("kind") == "fact" and head in self.lex.twin:
+            head = self.lex.twin[head]
         viable = [c for c in cands if self.lex.compatible(self.lex.roles[c[1]]["player"], head)]
         if isinstance(target, cq.TypeSpec):
             narrowed = [c for c in viable
@@ -204,8 +285,6 @@ class Reference:
             raise Unsupported("verb %r from %s resolves to %d fact types"
                               % (verb, head, len(viable)))
         fact, r_from, r_to = viable[0]
-        if self.lex.fact_behind(head) is not None:
-            raise Unsupported("objectified fact type")
         if len(self.lex.concepts[fact].get("roles", [])) != 2 and fact not in self.rules:
             raise Unsupported("n-ary fact type")
         return fact, r_from, r_to
@@ -252,30 +331,69 @@ class Reference:
 
     def step(self, rows: List[Row], concept: str, part: cq.Step):
         """Concatenation (rule P-concat): join on tl = the fact's from-role."""
+        head_fact = self.lex.fact_behind(concept)
+        if head_fact is not None:
+            # The position is a fact instance (an objectified fact type, or a fact type
+            # named as a head). A role of its own is left by naming it -- B.2's role
+            # reference `Connected has ConnectedAtom`, or the type that plays it -- and the
+            # instance in hand is the identity tuple, so the exit is a read of that row.
+            own = self.lex.concepts[head_fact].get("roles", [])
+            if isinstance(part.target, cq.RoleSpec):
+                named = [r for r in own if r["id"] in part.target.roles]
+            elif isinstance(part.target, cq.TypeSpec) and part.target.denotation is None:
+                named = [r for r in own if self.lex.compatible(r["player"], part.target.concept)]
+                if len(named) > 1:
+                    typed = self.lex.concepts[part.target.concept]["name"].casefold()
+                    exact = [r for r in named if (r.get("name") or "").casefold() == typed]
+                    named = exact or named
+            else:
+                named = []
+            if len(named) == 1:
+                return self.exit_role(rows, head_fact, named[0], part)
+            if len(named) > 1:
+                raise Unsupported("several roles of %s could be left by" % head_fact)
+        if isinstance(part.target, cq.RoleSpec):
+            # Appendix B.2 <role reference>: the name says which role to enter by, which is
+            # the only way into a ring fact type (`Atom has ConnectedAtom`). The verb part
+            # before it is nominal. The position reached is the fact instance itself, as
+            # the compiler has it, so `has Bond` can leave it by another role.
+            enter = [rid for rid in part.target.roles
+                     if self.lex.compatible(self.lex.roles[rid]["player"], concept)]
+            if len(enter) != 1:
+                raise Unsupported("a role reference %d roles could enter by" % len(enter))
+            return self.enter_role(rows, enter[0], part)
         if not isinstance(part.target, (cq.TypeSpec, type(None))):
             raise Unsupported("a step target of kind %s" % type(part.target).__name__)
-        # A verb that names a fact type is a step, whatever the types either side of it:
-        # `Atom19 is connected to Atom` walks the ring from a derived subtype and fans out
-        # (377 rows, not the 219 heads relabelled). Only a verb no fact type answers, between
-        # identity-related types, is item 16's narrowing.
-        try:
-            fact, r_from, r_to = self.resolve(part.verb, concept, part.target)
-        except Unsupported:
-            if isinstance(part.target, cq.TypeSpec) and part.target.denotation is None \
-                    and self._identity_related(part.target.concept, concept):
-                return self.narrow(rows, concept, part)
-            raise
-        by_from: Dict[object, List[object]] = {}
-        for a, b in self.population(fact, r_from, r_to):
-            by_from.setdefault(a, []).append(b)
-        want = None
+        else:
+            # A verb that names a fact type is a step, whatever the types either side of
+            # it: `Atom19 is connected to Atom` walks the ring from a derived subtype and
+            # fans out (377 rows, not the 219 heads relabelled). Only a verb no fact type
+            # answers, between identity-related types, is item 16's narrowing.
+            try:
+                fact, r_from, r_to = self.resolve(part.verb, concept, part.target)
+            except Unsupported:
+                if isinstance(part.target, cq.TypeSpec) and part.target.denotation is None \
+                        and self._identity_related(part.target.concept, concept):
+                    return self.narrow(rows, concept, part)
+                raise
+        want, bang = None, None
         if isinstance(part.target, cq.TypeSpec) and part.target.denotation is not None:
-            want = self.constant(part.target.denotation)
+            d = part.target.denotation
+            if isinstance(d, tuple) and len(d) == 2 and d[0] == "!":
+                bang = d                              # per row: what the enclosing row bound
+            else:
+                want = self.constant(d)
+        by_from: Dict[object, List[object]] = {}
+        in_hand = {r["tl"] for r in rows if r["tl"] is not None}
+        for a, b in self.population(fact, r_from, r_to, only=in_hand, equals=want):
+            by_from.setdefault(a, []).append(b)
         out = []
         var = part.target.var if isinstance(part.target, cq.TypeSpec) else None
         determined = r_from in self.unique_roles     # one to-value per from-instance
         for r in rows:
             matched = False
+            if bang is not None:
+                want = self.constant(bang, r)
             for nxt in by_from.get(r["tl"], ()) if r["tl"] is not None else ():
                 if want is not None and not _eq(nxt, want):
                     continue
@@ -312,6 +430,73 @@ class Reference:
                     kept.append(r)
             return kept, part.target.concept
         return out, player
+
+    def _fact_row(self, fact: str, rid: str, reverse: bool = False):
+        """(identity, role value) pairs of a fact type's own table -- or (role value,
+        identity) with `reverse` -- from the mapping of the objectified fact's identity."""
+        key = ("row", fact, rid, reverse)
+        if key not in self._pop:
+            cm = self.concept_map.get(fact) or self.concept_map.get(self.lex.twin.get(fact, ""))
+            rm = self.role_map.get(rid)
+            if cm is None or rm is None or rm["table"] != cm["table"]:
+                raise Unsupported("a fact type whose identity and role are not one row")
+            groups = [rm["columns"], cm["identifyingColumns"]] if reverse \
+                else [cm["identifyingColumns"], rm["columns"]]
+            self._pop[key] = self._read(cm["table"], groups)
+        return self._pop[key]
+
+    def exit_role(self, rows: List[Row], fact: str, role: dict, part: cq.Step):
+        """Leave a fact instance by one of its roles: the value that fills it."""
+        by_id: Dict[object, object] = {}
+        for ident, value in self._fact_row(fact, role["id"]):
+            by_id[ident] = value
+        var = part.target.var if isinstance(part.target, cq.TypeSpec) else None
+        out = []
+        for r in rows:
+            nxt = by_id.get(r["tl"]) if r["tl"] is not None else None
+            if nxt is None:
+                if part.optional:
+                    r2 = dict(r, tl=None)
+                    if var:
+                        r2[var] = None
+                    out.append(r2)
+                continue
+            r2 = dict(r, tl=nxt)
+            r2["_det:tl"] = r["tl"]                  # one value per fact instance
+            if var:
+                r2[var] = nxt
+                r2["_det:" + var] = r["tl"]
+            out.append(r2)
+        return out, role["player"]
+
+    def enter_role(self, rows: List[Row], rid: str, part: cq.Step):
+        """Enter a fact type by a named role: the position reached is the fact instance."""
+        fact = self.lex.role_owner[rid]
+        by_value: Dict[object, List[object]] = {}
+        for value, ident in self._fact_row(fact, rid, reverse=True):
+            by_value.setdefault(value, []).append(ident)
+        out = []
+        for r in rows:
+            for ident in by_value.get(r["tl"], ()) if r["tl"] is not None else ():
+                r2 = dict(r, tl=ident)
+                r2["_det:tl"] = r["tl"] if rid in self.unique_roles else None
+                out.append(r2)
+        return out, fact
+
+    def _head_spec(self, node) -> cq.TypeSpec:
+        """The TypeSpec a path starts from, or a bare one for its head concept."""
+        while isinstance(node, (cq.Seq, cq.Binary, cq.Where, cq.Named, cq.Distinct, cq.SubExpr)):
+            if isinstance(node, cq.Seq):
+                node = node.parts[0] if node.parts else None
+            elif isinstance(node, cq.Binary):
+                node = node.left
+            elif isinstance(node, cq.SubExpr):
+                node = node.parts[0] if len(node.parts) == 1 else None
+            else:
+                node = node.path
+        if isinstance(node, cq.TypeSpec):
+            return node
+        raise Unsupported("a union whose left side starts from no type")
 
     def _identity_related(self, a: str, b: str) -> bool:
         """Do a and b share an identity -- one a subtype of the other -- rather than being
@@ -433,10 +618,32 @@ class Reference:
         if isinstance(node.right, cq.Named) and isinstance(node.right.path, cq.Aggregate) \
                 and node.right.path.group_by:
             return self.in_block(left, node.right.path, node.right.name, head_concept), concept
+        if isinstance(node.right, cq.Named) and isinstance(node.right.path, cq.Aggregate):
+            # An ungrouped aggregate beside the rows: over the block's own rows when it
+            # aggregates a name the block bound (one figure, on every row), otherwise a bag
+            # of its own evaluated under each row, which is what a `!x` inside it reads.
+            agg = node.right.path
+            if agg.windowed or agg.ordering or agg.limit:
+                raise Unsupported("WITHIN / an ordered bag beside the rows")
+            if isinstance(agg.path, cq.VarRef) or agg.over:
+                pairs = [pr for r in left for pr in self._agg_pairs(agg, r, head_concept)]
+                figure = self._reduce(agg.func, self._distinct(agg), pairs)
+                return [dict(r, **{node.right.name: figure}) for r in left], concept
+            return [dict(r, **{node.right.name: self.scalar(agg, r)}) for r in left], concept
         if isinstance(node.right, cq.Named) and \
                 isinstance(node.right.path, (cq.Arith, cq.Constant, cq.VarRef, cq.Call)):
             # A computed element is evaluated over the left's rows, bindings and all.
             fronts = [dict(r, tl=r["hd"]) for r in left]
+        elif node.op == "or":
+            # A union's right side ranges over what the *left started from*, not over what
+            # the left admitted -- from the left's survivors, `[has SM: 'negative'] OR
+            # OTHERWISE [has SM: '0']` could only re-admit the negatives (finding 116).
+            if start is not None:
+                fronts = [dict(r, tl=r["hd"]) for r in start[0]]
+            else:
+                # the left's own head, variable and all: `Employee v1 [...] OR OTHERWISE
+                # has ...` binds v1 on both sides, and a bag may count it
+                fronts, _ = self.head_of(self._head_spec(node.left))
         else:
             heads = {}
             for r in left:
@@ -469,6 +676,17 @@ class Reference:
         if node.op == "butnot":
             gone = {r["hd"] for r in right}
             return [l for l in left if l["hd"] not in gone], concept
+        if node.op == "or":
+            # Fr-or is the union of the two relations: every row either side admits, once.
+            # In a bracket only the heads matter and the compiler's EXISTS ... OR EXISTS
+            # is this set; at the top level each row keeps the bindings its own side made.
+            seen, out = set(), []
+            for r in left + right:
+                k = tuple(sorted((k, _key(v)) for k, v in r.items()))
+                if k not in seen:
+                    seen.add(k)
+                    out.append(r)
+            return out, concept
         raise Unsupported("Fr operator %r" % node.op)
 
     # -- aggregates inside a block (binding-sql92 section 4; 2026 items 28, 29) --------------
@@ -607,7 +825,7 @@ class Reference:
             return min(vals, key=_sortkey)
         if func == "max":
             return max(vals, key=_sortkey)
-        nums = [float(v) for v in vals]
+        nums = [_num(v) for v in vals]
         if func == "sum":
             return sum(nums)
         if func == "avg":
@@ -631,16 +849,30 @@ class Reference:
 
     # -- scalars and conditions -------------------------------------------------------------
 
-    def constant(self, c):
+    def constant(self, c, row: Optional[Row] = None):
         if isinstance(c, cq.Constant):
             return float(c.lexical) if c.numeric else c.lexical
+        if isinstance(c, tuple) and len(c) == 2 and c[0] == "!":
+            # B.2's `!x`: the value x is bound to in the enclosing block. A bag's head rows
+            # carry the enclosing row's bindings as `!x` (see aggregate); a bracket's rows
+            # are the enclosing rows themselves and carry x.
+            if row is None:
+                raise Unsupported("!%s with no enclosing row" % c[1])
+            key = "!" + c[1]
+            if key in row:
+                return row[key]
+            if c[1] in row:
+                return row[c[1]]
+            raise Unsupported("!%s is not bound in the enclosing block" % c[1])
+        if isinstance(c, (list, tuple)):
+            return tuple(self.constant(x, row) for x in c)
         raise Unsupported("a denotation of kind %s" % type(c).__name__)
 
     def scalar(self, node, row: Row):
         if isinstance(node, cq.Constant):
             return self.constant(node)
         if isinstance(node, cq.Aggregate):
-            return self.aggregate(node)          # a whole-query scalar, item 10
+            return self.aggregate(node, row)     # a whole-query scalar, item 10; or correlated
         if isinstance(node, cq.SubExpr) and len(node.parts) == 1:
             return self.scalar(node.parts[0], row)
         if isinstance(node, cq.VarRef):
@@ -773,12 +1005,20 @@ class Reference:
     # -- a whole query ----------------------------------------------------------------------
 
     def query(self, q: cq.Query) -> List[tuple]:
+        # The memo of bags evaluated under a row is keyed by the AST node's identity, which
+        # is only stable within one query: a later query's node can land on a freed address.
+        # Cleared before *any* branch -- a whole-query scalar goes through the memo too, and
+        # clearing it after that branch left one entry behind for the next query to inherit.
+        self._corr = {}
         if isinstance(q.body, (cq.Aggregate, cq.Arith)):
             if q.ordering or q.limit:
                 raise Unsupported("an ordered or cut scalar")
             return [(self.scalar(q.body, {}),)]
         if q.body is None:
-            raise Unsupported("whole-query scalars side by side")
+            # `LIST <scalar>, <scalar>`: each a whole-query figure, on one row (item 10)
+            if not q.projections or any(expr is None for _, expr in q.projections):
+                raise Unsupported("a projection with no path and nothing computed")
+            return [tuple(self.scalar(expr, {}) for _, expr in q.projections)]
         self._pending = []
         self.tied_cut = False
         rows, _ = self.eval_any(q.body, None)
@@ -787,18 +1027,21 @@ class Reference:
         # not change it; a cut after a sort is the first n of that order. Ties are left in
         # the order the population came in, which is the same "no defined answer" the corpus
         # notes for ORDER BY ... LIMIT 1 (finding 83).
+        def sort_value(item, r):
+            if item.expr is not None:
+                return _sortkey(self.scalar(item.expr, r))        # `ORDERED WITH abs(lon)`
+            return _sortkey(r.get(item.key))
         for item in reversed(q.ordering):
-            if item.expr is not None or item.end is not None or item.key is None:
+            if item.end is not None or (item.key is None and item.expr is None):
                 raise Unsupported("a computed or unnamed sort key")
-            if any(item.key not in r for r in rows):
+            if item.expr is None and any(item.key not in r for r in rows):
                 raise Unsupported("sort key %r is not bound on every row" % item.key)
-            rows.sort(key=lambda r: _sortkey(r[item.key]), reverse=(item.direction == "desc"))
+            rows.sort(key=lambda r, it=item: sort_value(it, r), reverse=(item.direction == "desc"))
         if q.limit is not None:
             lo, hi = q.limit.offset, q.limit.offset + q.limit.count
             if q.ordering and q.limit.per is None:
-                keys = [i.key for i in q.ordering]
                 def sk(r):
-                    return tuple(_sortkey(r.get(k)) for k in keys)
+                    return tuple(sort_value(i, r) for i in q.ordering)
                 if 0 < hi < len(rows) and sk(rows[hi - 1]) == sk(rows[hi]):
                     self.tied_cut = True
                 if 0 < lo < len(rows) and sk(rows[lo - 1]) == sk(rows[lo]):
@@ -833,13 +1076,49 @@ class Reference:
             out = dedup
         return out
 
-    def aggregate(self, agg: cq.Aggregate):
+    def aggregate(self, agg: cq.Aggregate, row: Optional[Row] = None):
         if agg.group_by or agg.windowed or agg.ordering or agg.limit:
             raise Unsupported("GROUPED BY / WITHIN / an ordered bag")
+        if row is not None and _has_bang(agg.path):
+            return self._correlated(agg, row)
+        if row is not None:
+            # A bag that reads nothing of the enclosing row is the same figure on every row:
+            # `WHERE r = (THE MAXIMUM User has UserReputation)` under 90k posts is one
+            # evaluation, not 90k.
+            key = ("plain", id(agg))
+            if key not in self._corr:
+                self._corr[key] = self.aggregate(agg)
+            return self._corr[key]
         rows, _ = self.eval_any(agg.path, None)
         pairs = [(r.get("_det:" + agg.over), r.get(agg.over)) if agg.over
                  else (r.get("_det:tl"), r["tl"]) for r in rows]
         return self._reduce(agg.func, self._distinct(agg), pairs)
+
+    def _correlated(self, agg: cq.Aggregate, row: Row):
+        """A bag that reads `!x` under an enclosing row. Evaluating it once per row is the
+        whole bag times the rows -- 40k users by 90k posts -- and burned every budget it
+        was given. So it is evaluated once, with each `!x` turned into a binding named !x,
+        its rows grouped by those bindings, and each enclosing row looks its group up: the
+        decorrelation a SQL planner does, and the same relation."""
+        key = id(agg)
+        if key not in self._corr:
+            names: List[Tuple[str, str]] = []
+            rows, _ = self.eval_any(_debang(agg.path, names), None)
+            groups: Dict[tuple, list] = {}
+            for r in rows:
+                if any(r.get(rk) is None for _, rk in names):
+                    continue                          # a restriction on nothing admits nothing
+                k = tuple(_key(r.get(rk)) for _, rk in names)
+                pair = (r.get("_det:" + agg.over), r.get(agg.over)) if agg.over \
+                    else (r.get("_det:tl"), r["tl"])
+                groups.setdefault(k, []).append(pair)
+            self._corr[key] = (names, groups)
+        names, groups = self._corr[key]
+        for x, _ in names:
+            if x not in row:
+                raise Unsupported("!%s is not bound in the enclosing block" % x)
+        k = tuple(_key(row[x]) for x, _ in names)
+        return self._reduce(agg.func, self._distinct(agg), groups.get(k, []))
 
     def _distinct(self, agg: cq.Aggregate) -> bool:
         """Is this aggregate over distinct values? Its own DISTINCT, or -- under 2026's
@@ -850,6 +1129,55 @@ class Reference:
         if agg.distinct:
             return True
         return self.semantics == "2026" and agg.path is not None and _has_distinct(agg.path)
+
+
+def _debang(node, names: list):
+    """A copy of `node` in which every `!x` denotation is a binding named `!x` (or the
+    variable already there); `names` collects (x, the row key it is bound under). A nested
+    aggregate is left alone: a `!x` inside it is *its* correlation, to the row this bag
+    makes, and is decorrelated when that row is in hand."""
+    if isinstance(node, cq.Aggregate):
+        return node
+    if isinstance(node, cq.TypeSpec):
+        d = node.denotation
+        if isinstance(d, tuple) and len(d) == 2 and d[0] == "!":
+            rk = node.var or "!" + d[1]
+            if (d[1], rk) not in names:
+                names.append((d[1], rk))
+            return dataclasses.replace(node, denotation=None, var=rk)
+        return node
+    if dataclasses.is_dataclass(node) and not isinstance(node, type):
+        changes = {}
+        for f in dataclasses.fields(node):
+            v = getattr(node, f.name)
+            if isinstance(v, list):
+                nv = [_debang(x, names) if dataclasses.is_dataclass(x) else x for x in v]
+                if any(a is not b for a, b in zip(nv, v)):
+                    changes[f.name] = nv
+            elif dataclasses.is_dataclass(v) and not isinstance(v, type):
+                nv = _debang(v, names)
+                if nv is not v:
+                    changes[f.name] = nv
+        return dataclasses.replace(node, **changes) if changes else node
+    return node
+
+
+def _has_bang(node) -> bool:
+    """Does a `!x` denotation occur in this path, outside any nested aggregate?"""
+    if isinstance(node, cq.Aggregate):
+        return False
+    if isinstance(node, cq.TypeSpec):
+        d = node.denotation
+        return isinstance(d, tuple) and len(d) == 2 and d[0] == "!"
+    for attr in ("path", "left", "right", "expr", "target", "condition"):
+        child = getattr(node, attr, None)
+        if child is not None and not isinstance(child, (str, int, float)) and _has_bang(child):
+            return True
+    for attr in ("parts",):
+        for child in getattr(node, attr, None) or []:
+            if _has_bang(child):
+                return True
+    return False
 
 
 def _has_distinct(node) -> bool:
@@ -866,6 +1194,7 @@ def _has_distinct(node) -> bool:
     return False
 
 
+_NUM_PREFIX = re.compile(r"^\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
 _SLASH_ISO = re.compile(r"^(\d{4})/(\d{2})/(\d{2})")
 _DAY_FIRST = re.compile(r"^(\d{1,2})/(\d{2})/(\d{4})")
@@ -918,10 +1247,22 @@ def _eq(a, b) -> bool:
         return a == b
 
 
+def _num(v) -> float:
+    """SQLite's arithmetic reading of a value: a number, the numeric prefix of text
+    ('18:56.516' is 18.0, as SUM and AVG take it), and 0 for text with none."""
+    if isinstance(v, (int, float)):
+        return float(v)
+    m = _NUM_PREFIX.match(str(v))
+    return float(m.group(0)) if m else 0.0
+
+
 def _cmp(op, a, b) -> bool:
     try:
         a, b = float(a), float(b)
     except (TypeError, ValueError):
         pass
+    if isinstance(a, str) != isinstance(b, str):
+        # SQLite's type order when a text value meets a number: the number is less
+        a, b = (1, 0) if isinstance(a, str) else (0, 1)
     return {"=": a == b, "<>": a != b, "!=": a != b, "<": a < b, "<=": a <= b,
             ">": a > b, ">=": a >= b}[op]

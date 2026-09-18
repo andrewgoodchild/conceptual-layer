@@ -92,6 +92,14 @@ EXTRA = [
     "THE COUNT OF DISTINCT Employee [has Department is of Employee has EmployeeSalary > 50000]",
     "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s AND ALSO has Department "
     "has DepartmentBudget > s * 10",
+    # B.2's !x: a correlated bag reads what the enclosing row bound
+    "LIST n FROM Employee has EmployeeName n AND ALSO has Department d "
+    "WHERE THE COUNT OF Employee [has Department: !d] > 2",
+    "LIST n, c FROM Employee has EmployeeName n AND ALSO has Department d "
+    "AND ALSO THE COUNT OF Employee [has Department: !d] AS c",
+    # OR OTHERWISE is a union over what the left started from, not over what it admitted
+    "THE COUNT OF Employee [has Department: 'ENG'] OR OTHERWISE [has Department: 'HR']",
+    "LIST n FROM Employee has EmployeeName n AND ALSO ([has Department: 'HR'] OR OTHERWISE [has EmployeeSalary > 150000])",
 ]
 
 

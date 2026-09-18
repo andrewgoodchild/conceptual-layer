@@ -64,6 +64,8 @@ def main(argv=None):
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--normal-form", action="store_true",
                    help="also evaluate each agreeing query's --normalise text and compare")
+    p.add_argument("--progress", action="store_true", help="one line per query on stderr")
+    p.add_argument("--db", action="append", help="only this database (repeatable)")
     p.add_argument("--budget", type=int, default=30,
                    help="seconds the reference may spend on one query before it is counted "
                         "as too slow -- a check that takes hours is a check nobody runs")
@@ -97,10 +99,21 @@ def main(argv=None):
             loaded[db] = (model, conn, lex, sql_mod.Emitter(model),
                           ref_mod.Reference(model, conn, lex))
         model, conn, lex, em, ref = loaded[db]
+        if args.db and db not in args.db:
+            continue
+        if args.progress:
+            print("%s/%s" % (db, qid), file=sys.stderr, flush=True)
         try:
+            signal.alarm(args.budget)
             block, sql, params = driver.transpile(model, text, lex, em)
             got = canon(conn.execute(sql, params).fetchall())
+            signal.alarm(0)
+        except TooSlow:
+            signal.alarm(0)
+            tally["too slow for the compiler's SQL (>%ds)" % args.budget] += 1
+            continue
         except Exception as e:                                          # noqa: BLE001
+            signal.alarm(0)
             tally["compiler refused/failed"] += 1
             continue
         try:
