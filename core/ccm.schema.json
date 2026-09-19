@@ -223,6 +223,11 @@
     },
     "restriction": {
      "$ref": "#/$defs/valueRestriction"
+    },
+    "unit": {
+     "description": "The measurable unit the values are in: 'MHz', 'K', 'deg'. ORMCore carries this as the UnitBased reference-mode pattern -- 'a value type that is associated with a measurable unit' -- and the CCM had no slot for it, so a schema whose column names are the only record of the unit (airtempc, objtempk, freqmhz) lost it on the way in. Two value types are the same domain only if the unit agrees as well as the restriction.",
+     "type": "string",
+     "minLength": 1
     }
    }
   },

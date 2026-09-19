@@ -23,7 +23,8 @@ import catalog as catalog_mod    # noqa: E402
 import derive as derive_mod      # noqa: E402
 
 
-def build(ddl, infer=False, partitions=False):
+def build(ddl, infer=False, partitions=False, merge=False, glossary=None,
+          domains=False):
     """Derive a model from DDL. `partitions` additionally reads the rows the DDL inserted,
     which is what rule 7b needs -- it is the one rule the catalogue cannot decide alone."""
     path = tempfile.mktemp(suffix=".sqlite")
@@ -37,7 +38,12 @@ def build(ddl, infer=False, partitions=False):
             import population as population_mod
             absorb = {child: parent for child, parent, _, _, covers
                       in population_mod.partitions(conn, catalog) if covers}
-        return derive_mod.derive(catalog, infer_undeclared_fks=infer, absorb=absorb)
+        model, report = derive_mod.derive(catalog, infer_undeclared_fks=infer, absorb=absorb,
+                                          merge_domains=merge, glossary=glossary)
+        if domains:
+            import population as population_mod
+            population_mod.apply_domains(population_mod.analyse(conn, catalog), model, report)
+        return model, report
     finally:
         conn.close()
         os.unlink(path)
@@ -250,6 +256,75 @@ CASES = [
   "INSERT INTO party VALUES (1,'a');INSERT INTO party_extra VALUES (1,'2020-01-01');",
   lambda m: m.concept("PartyExtra", "entity").get("supertypes")
             and not m.reported("rule 7b")),
+
+ ("rule 6d", "a stand-in for NULL is not enrolled in the value constraint",
+  "CREATE TABLE signals (id INTEGER PRIMARY KEY, polar VARCHAR(12));"
+  + "".join("INSERT INTO signals VALUES (%d,'%s');" % (i, v) for i, v in enumerate(
+      ["Linear", "Circular", "Unknown"] * 40)),
+  lambda m: "Unknown" not in (m.restriction("SignalPolar") or {}).get("values", [])
+            and sorted((m.restriction("SignalPolar") or {}).get("values", [])) ==
+                ["Circular", "Linear"]
+            and m.reported("rule 6d", "stand-in for NULL"),
+  {"domains": True}),
+
+ ("rule 6d", "a domain of nothing but stand-ins is no domain at all",
+  "CREATE TABLE signals (id INTEGER PRIMARY KEY, note VARCHAR(12));"
+  + "".join("INSERT INTO signals VALUES (%d,'%s');" % (i, v) for i, v in enumerate(
+      ["Unknown", "N/A", "TBD"] * 40)),
+  lambda m: m.restriction("SignalNote") is None,
+  {"domains": True}),
+
+ ("rule 6e", "a unit in the column name lands on the value type",
+  "CREATE TABLE r (id INTEGER PRIMARY KEY, freqmhz REAL, airtempc REAL, status VARCHAR(8));",
+  lambda m: m.concept("RFreqmhz", "value")["unit"] == "MHz"
+            and m.concept("RAirtempc", "value")["unit"] == "degC"
+            and "unit" not in m.concept("RStatus", "value")),
+
+ ("rule 6e", "value types in the same unit merge into one domain",
+  "CREATE TABLE r (id INTEGER PRIMARY KEY, freqmhz REAL, centrefreqmhz REAL,"
+  " carrierfreqmhz REAL);",
+  lambda m: m.concept("Frequency", "value")
+            and m.concept("RFreqmhz", "value") is None
+            and m.reported("rule 6e", "measured in MHz"),
+  {"merge": True}),
+
+ ("rule 6e", "Celsius and kelvin are one quantity and two domains",
+  "CREATE TABLE r (id INTEGER PRIMARY KEY, airtempc REAL, groundtempc REAL, objtempk REAL,"
+  " skytempk REAL);",
+  lambda m: m.concept("TemperatureInDegC", "value")
+            and m.concept("TemperatureInK", "value")
+            and m.concept("Temperature", "value") is None,
+  {"merge": True}),
+
+ ("rule 6e", "without the flag every column keeps its own value type",
+  "CREATE TABLE r (id INTEGER PRIMARY KEY, freqmhz REAL, centrefreqmhz REAL);",
+  lambda m: m.concept("RFreqmhz", "value") and m.concept("Frequency", "value") is None),
+
+ ("rule 10b", "an abbreviated column name is written out",
+  "CREATE TABLE observatories (observstation VARCHAR(60) PRIMARY KEY, weather VARCHAR(8));",
+  lambda m: m.concept("ObservatoryObservationStation", "value")
+            and m.concept("Observatory", "entity")["referenceMode"] == "observation station",
+  {"glossary": {}}),
+
+ ("rule 10b", "a name the glossary does not know survives untouched",
+  "CREATE TABLE t (telescref VARCHAR(20) PRIMARY KEY, category VARCHAR(20));",
+  lambda m: m.concept("TTelescref", "value") and m.concept("TCategory", "value"),
+  {"glossary": {}}),
+
+ ("rule 10b", "a user glossary reaches the domain words the built-in table cannot",
+  "CREATE TABLE t (telescref VARCHAR(20) PRIMARY KEY, nm VARCHAR(20));",
+  lambda m: m.concept("TTelescopeRef", "value"),
+  {"glossary": {"telesc": "telescope"}}),
+
+ ("rule 10b", "the unit is dropped from the name once the value type carries it",
+  "CREATE TABLE r (id INTEGER PRIMARY KEY, freqmhz REAL);",
+  lambda m: m.concept("RFrequency", "value")["unit"] == "MHz"
+            and m.concept("RFreqmhz", "value") is None,
+  {"glossary": {}}),
+
+ ("rule 10b", "without the flag rule 10 spells names exactly as it always has",
+  "CREATE TABLE observatories (observstation VARCHAR(60) PRIMARY KEY);",
+  lambda m: m.concept("ObservatoryObservstation", "value")),
 
  ("rule 8", "a discriminator beside nullable groups is reported, never applied",
   "CREATE TABLE party (id INTEGER PRIMARY KEY,"

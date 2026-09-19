@@ -140,6 +140,9 @@ echo
 python3 "$root/reverse/tests/test_ormlint.py"
 
 echo
+python3 "$root/core/tests/test_names.py"
+
+echo
 python3 "$root/docs/check-examples.py"
 
 echo

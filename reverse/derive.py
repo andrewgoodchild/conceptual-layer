@@ -34,6 +34,7 @@ _CAMEL = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+")
 # answers: a name is split the same way whether it is becoming a concept or being matched
 # against a question. Re-exported here, where rule 10 has always called them.
 words, pascal, singular, is_abbrev = _names.words, _names.pascal, _names.singular, _names.is_abbrev
+unit_of = _names.unit_of
 
 
 def strip_prefix(column: str, table: str) -> str:
@@ -563,13 +564,19 @@ def conceptual_type(sql_type: str) -> dict:
 class Deriver:
     def __init__(self, catalog: Catalog, infer_undeclared_fks: bool = False,
                  json_shapes: Optional[dict] = None, dialect: str = "sqlite",
-                 absorb: Optional[dict] = None):
+                 absorb: Optional[dict] = None, merge_domains: bool = False,
+                 glossary: Optional[dict] = None):
         self.catalog = catalog
         self.infer = infer_undeclared_fks
         # Rule 7b: {folded child table -> parent table name} for the rule 7 candidates the
         # population showed to be vertical partitioning. Empty means every candidate keeps
         # the subtype reading, which is rule 7 as it has always behaved.
         self.absorb = {k.casefold(): v for k, v in (absorb or {}).items()}
+        self.merge = merge_domains
+        # Rule 10b: written-out abbreviations. `None` leaves every name exactly as rule 10
+        # spelled it; an empty dict still turns expansion on, using the built-in table alone.
+        self.glossary_on = glossary is not None
+        self.glossary = glossary or {}
         # Rule 12: {(table, column): (shape, fields, why)}, from the population or from a
         # declared field schema. Empty means the rule does not run at all.
         self.json_shapes = json_shapes or {}
@@ -619,6 +626,12 @@ class Deriver:
         cid = self._unique_id("vt", name, self.by_id)
         concept = {"id": cid, "name": name, "kind": "value", "dataType": dt,
                    "terms": terms_for(name, source)}
+        # The column name is the only place the unit is written down. Recovering it is what
+        # lets two value types be recognised as one domain later -- and what stops `airtempc`
+        # and `objtempk` being merged into one, which they are not.
+        unit = unit_of(source) if source else None
+        if unit:
+            concept["unit"] = unit
         if restriction:
             concept["restriction"] = restriction
         self.value_types[key] = self._add(concept)
@@ -925,7 +938,7 @@ class Deriver:
         # that comes later is invisible unless it is anticipated. Column order decided
         # whether the clash was caught, which is no way to name a model.
         taken = {c["name"].casefold() for c in self.concepts}
-        taken |= {(ename + pascal(strip_prefix(c.name, table.name))).casefold()
+        taken |= {(ename + self.label_for(c.name, table.name)).casefold()
                   for c in table.columns if c.name != col.name}
         # ...and the labels this table's *other* documents make. `matches.home` and
         # `matches.away` both carry `score`, and without this whichever is processed first
@@ -937,7 +950,7 @@ class Deriver:
             if t == table.name and other != col.name and oshape == "record":
                 shared |= mine & {pascal("_".join(str(k) for k in f["path"]))
                                   for f in ofields}
-        clash = pascal(strip_prefix(col.name, table.name))
+        clash = self.label_for(col.name, table.name)
         made, collided = [], []
         for f in fields:
             label = pascal("_".join(str(k) for k in f["path"]))
@@ -1128,6 +1141,8 @@ class Deriver:
 
         if self.infer:
             self.flag_undeclared_fks()
+        if self.merge:
+            self.merge_domains()
         self.disambiguate_readings()
         self.flag_naming()
         self.flag_value_type_merges()
@@ -1188,13 +1203,22 @@ class Deriver:
         if len(key_cols) == 1 and table.fk_for(key_cols[0].name) is None:
             # Simple primary key: "displays as the reference mode of the entity type".
             col = key_cols[0]
-            mode = strip_prefix(col.name, table.name) or "id"
+            # The reference mode is what the entity type is identified *by*, and it is the
+            # name a reader sees first -- `Observatory(.observstation)` says an observatory is
+            # known by an observation. Expanded, it says `.observationStation`, which is what
+            # the column holds.
+            label = self.label_for(col.name, table.name) or "Id"
+            # Spelled from the expansion only when there is one. Without --expand-names the
+            # reference mode stays the raw column name, which is what it has always been and
+            # what the diagram and the .orm export already show.
+            mode = (" ".join(_names.words(label)) if self.glossary_on
+                    else strip_prefix(col.name, table.name)) or "id"
             entity["referenceMode"] = mode.casefold()
-            vt = self.value_type(name + pascal(mode), col.data_type, source=col.name)
+            vt = self.value_type(name + label, col.data_type, source=col.name)
             ft = self.fact_type(
-                "%sHas%s" % (name, pascal(mode)),
+                "%sHas%s" % (name, label),
                 [{"_slot": name.lower(), "player": eid, "isMandatory": True},
-                 {"_slot": mode.lower(), "player": vt, "isMandatory": True}],
+                 {"_slot": label.lower(), "player": vt, "isMandatory": True}],
                 "{0} has {1}")
             entity["identifier"] = [ft["roles"][0]["id"]]
             self.identity_roles[eid] = [ft["roles"][0]["id"]]
@@ -1277,7 +1301,7 @@ class Deriver:
                 continue
 
             # Rule 2: a non-key, non-FK column is a binary fact type to a value type.
-            label = pascal(strip_prefix(col.name, table.name))
+            label = self.label_for(col.name, table.name)
             restriction = self.restriction_of(restrictions.get(col.name.casefold()))
             vt = self.value_type(ename + label, col.data_type, restriction,
                                  source=col.name)
@@ -1441,6 +1465,92 @@ class Deriver:
                 table, skip_columns={c.casefold() for _, fk in players for c in fk.columns})
 
     # -- rule 7 ------------------------------------------------------------
+
+    #  The unit suffix tokens, for stripping one off the end of an expanded name.
+    _UNIT_TOKENS = frozenset(u for u, _ in _names.UNIT_SUFFIXES)
+
+    def label_for(self, column: str, table: str) -> str:
+        """The PascalCase label a column contributes to a concept name.
+
+        Without `--expand-names` this is rule 10 as it has always been: drop the table's name
+        from the front and pascal-case what is left. With it, the abbreviations are written
+        out first, so `observstation` stops being a word and becomes `ObservationStation`.
+
+        A unit at the end is dropped, because the value type now has a slot for it. Saying it
+        twice is not the reason: `FrequencyMhz` and `CentreFrequencyMhz` are one domain, and a
+        name that carries the unit hides that as effectively as no unit at all did.
+        """
+        raw = strip_prefix(column, table)
+        if not self.glossary_on:
+            return pascal(raw)
+        text = _names.expand(raw, self.glossary)
+        parts = text.split()
+        if len(parts) > 1 and parts[-1].casefold() in self._UNIT_TOKENS and unit_of(column):
+            parts = parts[:-1]
+        return pascal(" ".join(parts))
+
+    def merge_domains(self):
+        """Fold value types measured in the same unit into one domain.
+
+        Reverse engineering mints one value type per column, so a schema of 136 columns gets
+        126 value types every one of which is played by exactly one role. That is not a model
+        of anything: `sourceradeg` and `polarangledeg` are both an angle in degrees, and a
+        model that cannot say so cannot compare them, reuse a restriction, or tell a reader
+        that the two are commensurable.
+
+        The unit is what makes the merge safe. Merging on data type alone would put every
+        `real` column in one domain; merging on an identical enumeration is defensible but
+        cannot be *named* -- the three columns sharing {High, Low, Medium} have no word in
+        common -- so those are reported instead, and left alone.
+
+        Celsius and kelvin do not merge. They are the same quantity and not the same domain.
+        """
+        groups: Dict[tuple, List[dict]] = {}
+        for c in self.concepts:
+            if c["kind"] == "value" and c.get("unit"):
+                key = (c["dataType"]["name"], c["unit"])
+                groups.setdefault(key, []).append(c)
+
+        units = [u for _, u in groups]
+        merged = []
+        for (_, unit), members in sorted(groups.items()):
+            if len(members) < 2:
+                continue
+            name = self._unique_id("vt", _names.quantity_name(unit, units), self.by_id)
+            keep = members[0]
+            # Every id the merge retires, the survivor's own included: it is about to be
+            # renamed, so comparing against it afterwards would match nothing.
+            gone = {m["id"] for m in members}
+            was = [m["name"] for m in members]
+            # The survivor becomes the domain: renamed for what it measures, and carrying
+            # every term its members answered to so a question naming an old one still lands.
+            keep["id"], keep["name"] = name, name.split(".", 1)[1]
+            keep["terms"] = sorted({t for m in members for t in m.get("terms", [])})
+            keep.pop("restriction", None)      # one column's values are not the domain's
+            self.concepts = [c for c in self.concepts
+                             if c["id"] not in gone or c is keep]
+            self.by_id = {c["id"]: c for c in self.concepts}
+            for c in self.concepts:
+                for r in c.get("roles", []):
+                    if r["player"] in gone:
+                        r["player"] = name
+            for k, v in list(self.value_types.items()):
+                if v in gone:
+                    self.value_types[k] = name
+            for e in self.mapping["conceptMap"]:
+                if e["concept"] in gone:
+                    e["concept"] = name
+            merged.append((keep["name"], unit, was))
+
+        for name, unit, was in merged:
+            self.report.refine(
+                "rule 6e", "heuristic", name,
+                "%s are all measured in %s, so they are one domain, not %d. Merged and named "
+                "for what the unit measures. Applied because --merge-domains asked for it."
+                % (_summarise(was), unit, len(was)),
+                "Check that they really are commensurable. Two columns can share a unit and "
+                "not a domain -- a wavelength and a height are both metres.")
+        return len(merged)
 
     def resolve_absorbed(self):
         """Point each absorbed table at the entity type its columns will hang off.
@@ -1727,5 +1837,6 @@ class Deriver:
 
 
 def derive(catalog: Catalog, infer_undeclared_fks: bool = False, json_shapes=None,
-           dialect: str = "sqlite", absorb=None):
-    return Deriver(catalog, infer_undeclared_fks, json_shapes, dialect, absorb).run()
+           dialect: str = "sqlite", absorb=None, merge_domains: bool = False, glossary=None):
+    return Deriver(catalog, infer_undeclared_fks, json_shapes, dialect, absorb,
+                   merge_domains, glossary).run()

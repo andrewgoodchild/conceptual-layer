@@ -2011,7 +2011,7 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
             if c:
                 reached.setdefault(cid, set()).add((tables[c["table"]]["name"], c["name"]))
 
-    applied, shared = 0, []
+    applied, shared, stripped, loosened = 0, [], [], []
     for f in analysis.of_kind("value-domain"):
         if not f.significant:
             continue
@@ -2028,7 +2028,30 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
             # that column's values, not their spelling: `DriveId: '1'` against an integer
             # column with no affinity matches nothing, so the listing has to print 1.
             name = (concepts[cid].get("dataType") or {}).get("name")
-            values = list(f.values)
+            # A stand-in for NULL is not a member of the domain. `Unknown` in 26% of
+            # `polarmode` is the absence of a polarisation, and enrolling it makes the model
+            # assert something false: "how many signals are polarised" answers 1000 where the
+            # truth is 742. `_dirt` has reported these since it was written and nothing
+            # consumed the finding. Stripping is not optional -- a domain that admits its own
+            # null is wrong, not merely generous -- so it happens wherever a domain is applied.
+            values = [v for v in f.values
+                      if not (isinstance(v, str) and v.strip().casefold() in _SENTINELS)]
+            if len(values) != len(f.values):
+                stripped.append("%s.%s (%s)" % (f.table, f.columns[0],
+                                                ", ".join(sorted(set(f.values) - set(values)))))
+                # The role is mandatory only if every instance really plays it. A column
+                # declared NOT NULL that spells absence as a word does not.
+                for owner in concepts.values():
+                    if owner.get("kind") != "fact":
+                        continue
+                    if not any(r["player"] == cid for r in owner.get("roles", [])):
+                        continue
+                    for r in owner["roles"]:
+                        if concepts[r["player"]]["kind"] == "entity" and r.get("isMandatory"):
+                            r["isMandatory"] = False
+                            loosened.append(owner["name"])
+            if not values:
+                continue                      # nothing left but sentinels: no domain at all
             if name in ("integer", "real"):
                 cast = int if name == "integer" else float
                 try:
@@ -2046,6 +2069,24 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
                       "can use.",
                       "Check them against the domain. Every one is an observation of today's "
                       "data, not a rule, and `--infer-domains` is opt-in for that reason.")
+    if stripped:
+        report.refine(
+            "rule 6d", "population", "%d domains had a stand-in for NULL removed" % len(stripped),
+            "These columns spell absence as a word -- %s -- and the value was about to be "
+            "enrolled in the value constraint as if it were a member of the domain. It is "
+            "not: a signal whose polarisation is 'Unknown' has no polarisation, and a "
+            "constraint admitting it makes every count over the domain wrong."
+            % summarise(sorted(set(stripped)), limit=6),
+            "Check that the stand-in really means absent here. Where it means a real "
+            "category -- an 'Unknown' species that is a species -- put the CHECK back.")
+    if loosened:
+        report.refine(
+            "rule 6d", "population", "%d roles made optional" % len(set(loosened)),
+            "The column is declared NOT NULL but spells absence as a word, so the role it "
+            "carries is not mandatory after all: %s."
+            % summarise(sorted(set(loosened)), limit=6),
+            "Confirm. A mandatory role that is wrong asserts the business always knows "
+            "something it does not.")
     if shared:
         report.refine("rule 6b", "population", "%d domains not applied" % len(shared),
                       "These columns have a domain worth recording, but their value type is "

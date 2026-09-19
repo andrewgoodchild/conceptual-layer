@@ -23,6 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import catalog as catalog_mod          # noqa: E402
 import derive as derive_mod           # noqa: E402
+# after derive, which is what puts the repository root on the path
+from core import names as names_mod    # noqa: E402
 import ormxml                          # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "core"))
 import forml                           # noqa: E402
@@ -177,6 +179,29 @@ def main(argv=None):
                         "become fact types on the parent entity type and the compiler still "
                         "emits the join. Changes the model rather than adding to it, like "
                         "rule 9c, so it is opt-in: queries naming the separate type break.")
+    p.add_argument("--expand-names", action="store_true",
+                   help="write out the abbreviations in column names before they become "
+                        "concept names. `observstation` is an observation station, which is "
+                        "what an observatory is -- unexpanded it produces the value type "
+                        "ObservatoryObservstation and the reading 'Observatory has "
+                        "Observstation', which tells a reader an observatory is identified by "
+                        "an observation. Conservative by construction: a squashed token is "
+                        "cut only if it decomposes *completely* into known pieces, so "
+                        "`category` is never read as `cat` plus a remainder.")
+    p.add_argument("--glossary", metavar="FILE",
+                   help="your own abbreviations, one `short = long` per line, `#` for a "
+                        "comment. Domain words belong here rather than in the built-in "
+                        "table: `sig` is a signal in one schema and a signature in the next. "
+                        "Implies --expand-names.")
+    p.add_argument("--merge-domains", action="store_true",
+                   help="fold value types measured in the same unit into one domain. Reverse "
+                        "engineering mints one value type per column, so a 136-column schema "
+                        "gets 126 value types each played by a single role -- which is not a "
+                        "model of anything: `sourceradeg` and `polarangledeg` are both an "
+                        "angle in degrees and nothing can say so. The unit is what makes the "
+                        "merge safe; merging on data type alone would put every real column "
+                        "in one domain, and Celsius and kelvin stay apart because they are "
+                        "the same quantity and not the same domain.")
     p.add_argument("--profile", action="store_true",
                    help="read the data and report what the values say about themselves: "
                         "enumerations wearing scrambled case, quantities stored with their "
@@ -245,6 +270,11 @@ def main(argv=None):
     name = args.name or default_name
     analysis, keys, refs, mandatory = None, [], [], []
     json_shapes, absorb = {}, {}
+    glossary = None
+    if args.glossary:
+        glossary = names_mod.read_glossary(args.glossary)
+    elif args.expand_names:
+        glossary = {}
     reads_data = (args.analyse_data or args.infer_domains or args.infer_keys
                   or args.infer_mandatory or args.infer_json or args.infer_constraints
                   or args.infer_enforced or args.profile or args.infer_partitions)
@@ -276,7 +306,8 @@ def main(argv=None):
 
     model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks,
                                       json_shapes=json_shapes, dialect=args.dialect,
-                                      absorb=absorb)
+                                      absorb=absorb, merge_domains=args.merge_domains,
+                                      glossary=glossary)
     for table, cols, target, score, signals in refs:
         report.refine("rule 9c", "population", "%s.%s -> %s" % (table, ", ".join(cols), target),
                       "No foreign key is declared, but every value is present in %s's key "
