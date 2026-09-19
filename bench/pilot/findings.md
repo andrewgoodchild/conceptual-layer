@@ -4215,3 +4215,27 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      reproducer, established that `MAXIMUM` and `COUNT` were unaffected, found that the
      `WITHIN` form was correct, and worked around it by rewriting its query as a windowed
      aggregate over a `DISTINCT` head. None of which it was asked to do.
+
+146. **And the normal form of the same shape did not parse.**
+
+     Finding 145's four regression cases went into `test_fanout.py`, which the reference
+     check round-trips: every case is normalised, the normal form re-parsed, and the two
+     answers compared. Three of the four failed immediately.
+
+         LIST g, a FROM Employee ... AND ALSO (s * 2) AS x AND ALSO THE AVERAGE x GROUPED BY g AS a
+
+         normalises to   ... AND ALSO THE AVERAGE v1 * 2 GROUPED BY g AS a
+         which reads as  THE AVERAGE v1    then meets `* 2` with nowhere to put it
+
+     Normalising inlines a bound expression -- that is what it is for -- and the parentheses
+     the author wrote went with it. `expr()` has always returned a precedence level alongside
+     the text and the aggregate renderers threw it away, calling `value()`. `atom()` keeps it
+     and parenthesises anything that is not already atomic.
+
+     Two defects, one shape, found within minutes of each other, and neither was reachable
+     before because **no test had ever aggregated a bound expression**. That is the whole
+     lesson: `test_fanout.py` had thirteen cases covering every shape of the fan trap and all
+     thirteen aggregated a value type directly. The gap was not in the machinery, it was in
+     what the machinery had been pointed at.
+
+     Suite 1,895 -> 1,899, 0 DIFFER, 0 of 2,075 recorded statements change.

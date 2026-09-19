@@ -688,6 +688,18 @@ class Normaliser:
     def value(self, block, v) -> str:
         return self.expr(block, v)[0]
 
+    def atom(self, block, v) -> str:
+        """A value where only an atom parses: an aggregate's argument.
+
+        `THE AVERAGE v1 * 2 GROUPED BY g` reads as `THE AVERAGE v1`, then meets `* 2` with
+        nowhere to put it and refuses at `GROUPED BY`. An expression bound with `AS` is
+        inlined by the normal form -- that is what normalising means -- so the parentheses
+        the author wrote have to be put back. Found by the round-trip check the moment a
+        test aggregated a bound expression for the first time (finding 146).
+        """
+        text, prec = self.expr(block, v)
+        return text if prec >= 3 else "(%s)" % text
+
     def top(self, block, x, cond=False) -> str:
         return self.condition(block, x) if cond else self.value(block, x)
 
@@ -795,7 +807,7 @@ class Normaliser:
         order = agg.get("order") or []
         if fn == "rank" and order:
             return "THE RANK OF %s WITHIN %s AS %s" % (self.value(block, order[0][0]), keys, name)
-        arg = over if over is not None else self.value(block, arguments[0])
+        arg = over if over is not None else self.atom(block, arguments[0])
         if fn == "lag" and order:
             return "THE PREVIOUS %s BY %s WITHIN %s AS %s" % (
                 arg, self.value(block, order[0][0]), keys, name)
