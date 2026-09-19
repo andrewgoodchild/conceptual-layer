@@ -4052,3 +4052,40 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      in `_value_domains` would recover `blood_compat` as two values; it also changes what a
      filter must spell, and finding 130 pinned the string predicates case-insensitive while
      `=` stayed exact, so the two interact. Measure before changing.
+
+142. **A third tier, fully executable, and the 23% that was our own SQLite.**
+
+     LiveSQLBench also publishes `base-lite-sqlite`: 18 databases shipped as `.sqlite` files,
+     270 tasks of which 180 are SELECT, with the solution SQL rewritten for SQLite. Its
+     ground truth arrives by a third email, and with it the benchmark is scoreable with no
+     PostgreSQL and no Docker.
+
+         gold against the shipped databases, Python's bundled sqlite3   139 of 180
+         gold against the system's SQLite 3.51                          180 of 180
+
+     The 41 failures were `->`, `->>` and `RIGHT JOIN` -- SQLite has had the JSON operators
+     since 3.38 and right joins since 3.39, and **Python 3.10 bundles 3.35.5**. Nothing was
+     wrong with the benchmark or the data; a quarter of it was unreachable through the
+     library this project executes everything with.
+
+     That is worth more than the number. `conquer/conquer.py`, `corpus.py` and every test in
+     the suite run SQL through `import sqlite3`, so the ceiling on what this project can
+     execute is whatever Python was built against, and it is five releases behind. It has not
+     bitten yet because the emitter targets `json_extract` rather than `->>` and emits no
+     right joins -- but the emitter is where a dialect is chosen, and the choice has been
+     constrained by an interpreter detail nobody measured.
+
+     *Where the three tiers now stand.*
+
+         large-v1        480 tasks, PostgreSQL     19/19 gold runs on the restored server
+         base-lite       270 tasks, PostgreSQL     gold held, databases not fetched
+         base-lite-sqlite 180 SELECT, SQLite       180/180 gold runs, no server needed
+
+     *And the fourth profiling list, which named one thing.* Capital One's DataProfiler does
+     entity detection -- 30+ labels, EMAIL_ADDRESS, SSN, UUID, PHONE_NUMBER -- behind a
+     pre-trained model. Tested cheaply with regexes over 6,562 columns: url 47, email 11,
+     uuid 1, and phone 214, where the phone pattern matches any long digit string and is
+     plainly catching identifiers. So the high-precision half is 0.9% of columns and the
+     rest is a false-positive machine without the model. In ORM a detected format is a value
+     constraint and a better value-type name, which is real but marginal; behind a deep
+     learning dependency it is not worth it. Not built, measured rather than argued.
