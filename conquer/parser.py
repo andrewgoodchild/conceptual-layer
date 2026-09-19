@@ -254,6 +254,7 @@ class Limit:
     count: int
     offset: int = 0
     per: Optional[str] = None     # PER x: the first n within each x, conquer-2026.md §8
+    ties: bool = False            # WITH TIES: everything that ranks within n, not n rows
 
 
 @dataclass
@@ -397,7 +398,7 @@ PHRASES = sorted(
     | set(UNLOWERED)
     | {"LIST", "FROM", "WHERE", "NOT", "SOME", "DISTINCT", "ONLY", "ORDERED WITH", "ORDERED",
        "ASCENDING", "DESCENDING", "GROUPED BY", "WITHIN", "EACH", "AS", "VIA", "OPTIONALLY",
-       "THE FIRST", "THE TOP", "AFTER", "THEN", "ELSE", "PER", "DEFINE",
+       "THE FIRST", "THE TOP", "AFTER", "THEN", "ELSE", "PER", "WITH TIES", "DEFINE",
        "THE", "A", "AN", "AND"},
     key=lambda p: (-len(p.split()), -len(p)))
 KEYWORD_PHRASES = frozenset(PHRASES)
@@ -994,7 +995,18 @@ class Parser:
                 raise ParseError("PER needs a variable to group by, near %r" % self._context())
             self.i += 1
             per = t.text
-        return Limit(count=count, offset=offset, per=per)
+        # `WITH TIES` asks for everything that ranks within n rather than for n rows. "The
+        # race where Hamilton was fastest" is one question whether he was fastest once or
+        # thirty-seven times, and `THE FIRST 1` answers a different one -- it picks a row,
+        # and which row is the backend's business. This is opt-in for the reason finding 79
+        # gives: making it the default cost 16 recorded answers, because the gold is written
+        # in SQL and SQL's LIMIT does not keep ties.
+        ties = self.try_phrase("WITH TIES") is not None
+        if ties and offset:
+            raise ParseError("THE FIRST %d AFTER %d WITH TIES has no meaning: skipping rows "
+                             "and keeping ties disagree about what the %dth row is. Drop "
+                             "AFTER, or drop WITH TIES." % (count, offset, offset + 1))
+        return Limit(count=count, offset=offset, per=per, ties=ties)
 
     def _simple_order_key(self):
         """Is the item just a name? Then keep it as a key rather than parsing an expression.

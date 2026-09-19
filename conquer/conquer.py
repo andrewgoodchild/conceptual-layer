@@ -198,6 +198,19 @@ def describe(model, question=None):
     return "\n".join(lines)
 
 
+# An empty result is the one thing a running query can say about itself that is worth
+# saying. Measured across 3,162 recorded benchmark answers: of the 13 that returned no
+# rows, 13 were wrong -- 100%, on 0.4% of answers. Every other row count is uninformative
+# (the modal wrong answer returns exactly one row, 668 of 953), which is why this is the
+# only such notice and not a family of them. Finding 128's rule: a caution that fires
+# rarely and is right when it fires gets read; one that fires on most queries is wallpaper.
+EMPTY = (
+    "  No rows matched. That is nearly always a literal spelled differently from the data,\n"
+    "  or a step that reaches nothing -- not a true \"none\". Try the query without its\n"
+    "  filters, then add them back one at a time to see which one empties it. The schema\n"
+    "  listing's value domains say how each code is spelled.")
+
+
 def render_rows(cursor, limit=None):
     names = [d[0] for d in cursor.description] if cursor.description else []
     rows = cursor.fetchall()
@@ -216,6 +229,8 @@ def render_rows(cursor, limit=None):
     tail = "\n(%d row%s)" % (len(rows), "" if len(rows) == 1 else "s")
     if limit and len(rows) > limit:
         tail = "\n(%d rows, first %d shown)" % (len(rows), limit)
+    if not rows:
+        tail += "\n" + EMPTY
     return "\n".join(out) + tail
 
 

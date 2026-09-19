@@ -248,6 +248,36 @@ def main(argv=None):
             failed += 1
             print("FAIL  %s\n        %s\n        %s" % (name, query, note))
 
+    # -- the one thing a *running* query says about itself ---------------------------------
+    # Every other message here is a refusal. This one fires on a query that compiled and ran,
+    # which is the class the benchmark loses answers to: 13 of 984 misses across 30 arms are
+    # loud failures, and the rest ran fine and returned the wrong rows (finding 132). An
+    # empty result is the only row count worth reporting -- of the 13 recorded answers that
+    # returned none, 13 were wrong, against a 30% base rate; every other count is noise,
+    # because the modal wrong answer returns exactly one row.
+    for name, rows, want in (("an empty result says so", [], True),
+                             ("a result with rows does not", [("x",)], False)):
+        if args.only and args.only.lower() not in name.lower():
+            continue
+
+        class _Cursor:
+            description = [("n",)]
+
+            def __init__(self, rs):
+                self._rs = rs
+
+            def fetchall(self):
+                return self._rs
+
+        text = driver.render_rows(_Cursor(rows))
+        if ("No rows matched" in text) == want:
+            passed += 1
+            if args.verbose:
+                print("ok    %-52s %s" % (name, text.splitlines()[-1][:40]))
+        else:
+            failed += 1
+            print("FAIL  %s\n        %s" % (name, text))
+
     # -- the same refusals, under --permissive --------------------------------------------
     # The instrument for "do refusals help?": each judgement the compiler makes has to be
     # suppressible, or the counterfactual cannot be run. A refusal that is still a refusal

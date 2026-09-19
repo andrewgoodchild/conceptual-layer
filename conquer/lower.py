@@ -748,6 +748,9 @@ class Lowering:
             if query.limit.per is not None:
                 raise ParseError("PER cannot apply to a set operation, which has no path to "
                                  "partition")
+            if query.limit.ties:
+                raise ParseError("WITH TIES applies to the rows a LIST returns, and a set operation "
+                                 "is not that. Take the ties in the outer LIST instead.")
             expr["_limit"] = {"count": query.limit.count, "offset": query.limit.offset}
         return expr
 
@@ -976,6 +979,9 @@ class Lowering:
         if ordering:
             calc["_ordering"] = ordering
         if ast.limit is not None:
+            if ast.limit.ties:
+                raise ParseError("WITH TIES applies to the rows a LIST returns, and an aggregate's own ordering "
+                                 "is not that. Take the ties in the outer LIST instead.")
             calc["_limit"] = {"count": ast.limit.count, "offset": ast.limit.offset}
         block["calculations"].append(calc)
         v = {"kind": "calculation", "calculation": calc["id"]}
@@ -1056,6 +1062,9 @@ class Lowering:
         if el.ordering:
             calc["_ordering"] = resolve_ordering(self, el.ordering, side, node, node)
         if el.limit is not None:
+            if el.limit.ties:
+                raise ParseError("WITH TIES applies to the rows a LIST returns, and a gathered list "
+                                 "is not that. Take the ties in the outer LIST instead.")
             calc["_limit"] = {"count": el.limit.count, "offset": el.limit.offset}
         block["calculations"].append(calc)
         # Names the side path bound belong to the side path: its nodes are not in this block,
@@ -1684,6 +1693,17 @@ def _lower_query(self, query, block):
     block["_ordering"] = resolve_ordering(lo, query.ordering, block, head, tail)
     if query.limit is not None:
         block["_limit"] = {"count": query.limit.count, "offset": query.limit.offset}
+        if query.limit.ties:
+            # Ties are ties *in the sort key*, so there has to be one. `THE FIRST 3 WITH
+            # TIES` with nothing ordered would mean "three arbitrary rows and everything
+            # arbitrarily equal to them", which is not a question anyone asks.
+            if not block["_ordering"]:
+                raise ParseError(
+                    "WITH TIES needs something to tie on: add ORDERED WITH <key>. Without a "
+                    "sort key there is no rank to be equal in, so `THE FIRST %d WITH TIES` "
+                    "and `THE FIRST %d` would mean the same thing."
+                    % (query.limit.count, query.limit.count))
+            block["_limit"]["ties"] = True
         if query.limit.per is not None:
             # the first n WITHIN each value of `per` -- resolved the way a sort key is
             (per_value, _), = resolve_ordering(

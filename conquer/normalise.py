@@ -914,6 +914,8 @@ class Normaliser:
                 text += " AFTER %d" % limit["offset"]
             if limit.get("per") is not None:
                 text += " PER " + self.top(block, limit["per"])
+            if limit.get("ties"):
+                text += " WITH TIES"
         return re.sub(r"\s+", " ", text).strip()
 
 
