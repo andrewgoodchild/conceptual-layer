@@ -116,6 +116,9 @@ matches nothing, because `/` binds tighter than `=` exactly as it does in SQL. T
 *count*, parenthesise it: `(THE COUNT OF X [...] WHERE year(d) = 2019) / 12`. It compiles and
 runs either way, so nothing will tell you which one you wrote.
 
+**9b3 — dispersion**: `THE STANDARD DEVIATION` and `THE VARIANCE`, sample not population,
+on the same terms as `THE MEDIAN` below — present only where the target dialect has them.
+
 **9c — `THE MEDIAN`** is the middle value, not the mean, and exists only where the target
 dialect has one: DuckDB and PostgreSQL do, SQLite has neither a median nor a percentile. A
 model built for SQLite leaves it out and says so rather than emitting a call no engine runs.
@@ -238,6 +241,16 @@ LIST d, t FROM Employee has Department has DepartmentCode d
    AND ALSO THE SUM OF s IN Employee has EmployeeSalary s GROUPED BY d AS t
    ORDERED WITH t DESCENDING THE FIRST 1
 -- 1 row
+```
+
+**19b — the scalar library.** `abs round sqrt power ln exp log10` · `length lower upper
+substr instr replace trim ltrim rtrim concat` · `coalesce nullif greatest least` ·
+`year month day today days_between` · `castNumber castInteger` · `like starts_with
+contains ends_with` (all four ignore case; `=` is the exact test) · `if(cond, a, b)`.
+```conquer
+LIST n, y FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s
+   AND ALSO round(log10(coalesce(s, 1)), 2) AS y
+-- 6 rows
 ```
 
 **20 — name the verb phrase, not bare `has`,** when two types have several fact types between

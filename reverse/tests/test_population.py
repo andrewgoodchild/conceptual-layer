@@ -39,6 +39,14 @@ CREATE TABLE venue (venue_id INTEGER NOT NULL, venue_name TEXT NOT NULL, city TE
 -- an association with no key, no foreign keys and no single unique column: the identifier is
 -- the two reference-looking columns together, which is the shape half of Spider 2.0 is in
 CREATE TABLE album_venue (album_id INTEGER NOT NULL, venue_id INTEGER NOT NULL);
+-- dirty values, the four shapes `_dirt` profiles. Nothing here is a constraint: it is what
+-- a modeller needs told before trusting anything else, and one of it silently disables the
+-- value-domain miner (finding 141).
+CREATE TABLE pressing (pressing_id INTEGER PRIMARY KEY,
+                       condition TEXT,      -- one enumeration in scrambled case
+                       runtime   TEXT,      -- a quantity wearing its unit
+                       notes     TEXT,      -- a stand-in for NULL
+                       format    TEXT);     -- one value over the whole population
 -- a declared foreign key the data does not satisfy
 CREATE TABLE review (review_id INTEGER PRIMARY KEY, album_id INTEGER,
                      FOREIGN KEY (album_id) REFERENCES album(album_id));
@@ -88,6 +96,13 @@ def build(path):
     conn.executemany("INSERT INTO played VALUES (?,?,?)",
                      [(1 + (i * 11) % 120, "station %d" % (i % 9), i) for i in range(1, 91)])
     conn.executemany("INSERT INTO tiny VALUES (?,?)", [(1, 1), (2, 2), (3, 3)])
+    # 60 rows so the population is significant; `condition` is two values in many spellings,
+    # `runtime` a number with a unit, `notes` a sentinel, `format` constant.
+    spellings = ["MINT", "Mint", "mInT", "mint", "MiNt", "miNT"]
+    conn.executemany("INSERT INTO pressing VALUES (?,?,?,?,?)",
+                     [(i, spellings[i % len(spellings)] if i % 2 else "USED",
+                       "%d minutes" % (30 + i), "N/A" if i % 7 == 0 else "seen",
+                       "vinyl") for i in range(1, 61)])
     # One row per distinct combination, which is what makes it a junk dimension rather than
     # a table that merely has repetitive columns: 2 x 2 x 3 x 2 x 3 = 72 rows.
     import itertools
@@ -397,6 +412,32 @@ def reporting_cases(a, path):
         conn.close()
     chosen = {t: cols for t, cols, _ in keys}
     alt = {(f.table, tuple(f.columns)) for f in analysis.of_kind("alternate-key")}
+    # -- the data-quality profile: what the values say about themselves ------------------
+    # Each of these is a way the data misleads a reader rather than a constraint it supports,
+    # and each fires rarely enough on a real corpus to be read (finding 141). The signals are
+    # asserted here and NOT on the clean tables, because a profiler that flags everything is
+    # the wallpaper finding 128 warns about -- `numeric-text` first matched every timestamp.
+    q = {(f.table, f.columns[0], f.signals[0]) for f in a.of_kind("quality")}
+    yield ("one enumeration in many spellings is reported",
+           ("pressing", "condition", "case-variants") in q,
+           "pressing.condition: %s" % sorted(x[2] for x in q if x[1] == "condition"))
+    yield ("...and it collapses to the values it really has",
+           sorted(next(f.values for f in a.of_kind("quality")
+                       if f.columns[0] == "condition" and f.signals[0] == "case-variants"))
+           == ["mint", "used"], "folded values")
+    yield ("a quantity stored with its unit is reported",
+           ("pressing", "runtime", "numeric-text") in q, "pressing.runtime")
+    yield ("a stand-in for NULL is reported",
+           ("pressing", "notes", "sentinel-null") in q, "pressing.notes")
+    yield ("one value over the whole population is reported",
+           ("pressing", "format", "constant") in q, "pressing.format")
+    yield ("a clean column is reported as nothing",
+           not [x for x in q if x[0] == "artist" and x[1] == "name"],
+           "artist.name: %d signal(s)" % len([x for x in q if x[1] == "name"]))
+    yield ("and a title is not mistaken for a quantity",
+           ("album", "title", "numeric-text") not in q, "album.title")
+
+
     yield ("the unique column rule 9b did not choose is reported as an alternate key",
            ("entry", ("email",)) in alt or ("entry", ("entry_no",)) in alt,
            "entry: chose %s, reported %s" % (chosen.get("entry"),

@@ -643,6 +643,28 @@ CASES = [
   "AND ALSO is of Employee has EmployeeGender g",
   sql_has_count('JOIN "employee"', 2)),
 
+ # -- the library gaps a survey of the gold found ---------------------------------------
+ # 660 LiveSQLBench gold statements name 294 distinct functions. `coalesce` is in 627 of
+ # them -- more than any function in the corpus, ours or theirs -- and we had none of these
+ # (finding 148). All six are portable across all three dialects.
+ ("CALL   coalesce, in 627 of 660 gold statements and absent here until now",
+  "LIST x FROM Employee has EmployeeSalary s AND ALSO coalesce(s, 0) AS x",
+  same_as("SELECT COALESCE(salary, 0) FROM employee WHERE salary IS NOT NULL")),
+ ("CALL   nullif",
+  "LIST x FROM Employee has EmployeeSalary s AND ALSO nullif(s, 0) AS x",
+  same_as("SELECT NULLIF(salary, 0) FROM employee WHERE salary IS NOT NULL")),
+ ("CALL   trim",
+  "LIST x FROM Employee has EmployeeName n AND ALSO trim(n) AS x",
+  same_as("SELECT TRIM(emp_name) FROM employee")),
+ ("CALL   log10, which a writer had to spell as ln(x)/ln(10)",
+  "LIST x FROM Employee has EmployeeSalary s AND ALSO log10(s) AS x",
+  same_as("SELECT LN(salary) / LN(10) FROM employee WHERE salary IS NOT NULL")),
+ ("CALL   greatest and least take two values, not a bag",
+  "LIST x, y FROM Employee has EmployeeSalary s AND ALSO greatest(s, 100000) AS x "
+  "AND ALSO least(s, 100000) AS y",
+  same_as("SELECT MAX(salary, 100000), MIN(salary, 100000) FROM employee "
+          "WHERE salary IS NOT NULL")),
+
  # -- a function the model declares and the query could not call ------------------------
  # Every model the reverse engineer builds carries `fn.castNumber` and `fn.castInteger`.
  # Neither could be called: the parser casefolds the name and looked up `fn.castnumber`,

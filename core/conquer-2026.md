@@ -212,6 +212,8 @@ be relative to; a previous row without an order is not a previous row. Refusing 
 same discipline as §22's aggregate locality: a query that is well formed and meaningless gets
 a reason, not an answer.
 
+`THE STANDARD DEVIATION` and `THE VARIANCE` (item 35, sample rather than population, spelled `THE STDDEV` and `THE VARIANCE OF` as well) sit on exactly the same terms as the median: DuckDB and PostgreSQL have them, SQLite has neither, and a model built for SQLite leaves them out so naming one is refused rather than emitted. A benchmark writer needing a standard deviation built one from three other aggregates -- `sqrt((avg(a*a) - avg(a)^2) * n/(n-1))` -- which is correct and is the sort of thing a query language exists to make unnecessary (finding 148).
+
 `THE MEDIAN` (item 30) belongs here too, and is the one function whose *existence* is a
 dialect question rather than its spelling.
 

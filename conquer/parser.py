@@ -383,6 +383,15 @@ AGGREGATES = {"THE COUNT OF": ("count", False), "THE DISTINCT COUNT OF": ("count
               # DuckDB and PostgreSQL do, and a model built for SQLite leaves it out, so
               # naming it there fails in lowering rather than emitting SQL no engine will run.
               "THE MEDIAN OF": ("median", False), "THE MEDIAN": ("median", False),
+              # Dispersion, on the same terms as the median: the dialect decides whether the
+              # model carries it. A writer needing a standard deviation built one out of
+              # three other aggregates -- `sqrt((avg(a*a) - avg(a)^2) * n/(n-1))` -- which is
+              # correct, and is the sort of thing a query language exists to not make people
+              # do (finding 148).
+              "THE STANDARD DEVIATION OF": ("stddev", False),
+              "THE STANDARD DEVIATION": ("stddev", False),
+              "THE STDDEV OF": ("stddev", False), "THE STDDEV": ("stddev", False),
+              "THE VARIANCE OF": ("variance", False), "THE VARIANCE": ("variance", False),
               # Row-relative: what a row is against the other rows of its partition, which no
               # aggregate can say. Both are window-only -- `GROUPED BY` returns one row per
               # group and there is nothing left to be relative to.

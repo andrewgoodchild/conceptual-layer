@@ -193,9 +193,11 @@ _JSON_UNSPELLABLE = re.compile(r"""['"\\]""")
 _ABSENT = object()
 
 DIALECTS = {
-    "sqlite": {"median": _ABSENT},
+    "sqlite": {"median": _ABSENT, "stddev": _ABSENT, "variance": _ABSENT},
     "duckdb": {
         "median": "median({0})",
+        "stddev": "stddev_samp({0})",
+        "variance": "var_samp({0})",
         # json_extract returns JSON; the _string form returns the scalar.
         "jsonPath": "json_extract_string({0}, '{1}')",
         "list": "list({0})",
@@ -212,6 +214,8 @@ DIALECTS = {
     },
     "postgresql": {
         "median": "percentile_cont(0.5) WITHIN GROUP (ORDER BY {0})",
+        "stddev": "stddev_samp({0})",
+        "variance": "var_samp({0})",
         # No DOUBLE: Postgres spells 64-bit float DOUBLE PRECISION, and `CAST(x AS DOUBLE)`
         # is a syntax error rather than a wrong answer -- which is the better failure, but
         # still a failure.
@@ -310,6 +314,12 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         fn("min", params=("bag",), bag=("bag",)),
         fn("max", params=("bag",), bag=("bag",)),
         fn("avg", params=("bag",), bag=("bag",)),
+        # Dispersion. A benchmark writer needing a standard deviation computed it as
+        # `sqrt((avg(a*a) - avg(a)^2) * n/(n-1))` out of three more aggregates, which is the
+        # same shape as finding 99's median: askable in the question, unsayable in the
+        # language. SQLite has neither; PostgreSQL and DuckDB have both.
+        fn("stddev", params=("bag",), bag=("bag",)),
+        fn("variance", params=("bag",), bag=("bag",)),
         # the one group function whose result is a bag: it gathers rather than reduces, so
         # `EACH` can hand back LISA-D's nested relation instead of multiplying the rows
         # (conquer/lower.py fans_out). SQLite spells it json_group_array.
@@ -328,6 +338,22 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         fn("concat", "||"),
         fn("instr", template="INSTR({0}, {1})"),
         fn("replace", params=("a", "b", "c")),
+        # The gaps a survey of 660 LiveSQLBench gold statements found, weighted by how many
+        # of them use each one. `coalesce` is in 627 of the 660 -- more than any other
+        # function in the corpus, ours or theirs -- and every one of these is portable
+        # across all three dialects, which is why they are here rather than in DIALECTS.
+        fn("coalesce", params=("a", "b"), template="COALESCE({0}, {1})"),
+        fn("nullif", params=("a", "b"), template="NULLIF({0}, {1})"),
+        fn("trim", params=("a",), template="TRIM({0})"),
+        fn("ltrim", params=("a",), template="LTRIM({0})"),
+        fn("rtrim", params=("a",), template="RTRIM({0})"),
+        # log10 specifically: `ln(x)/ln(10)` is what a writer had to spell instead, and a
+        # knowledge base that defines an index as a log ratio is asking for it by name.
+        fn("log10", params=("a",), template="(LN({0}) / LN(10))"),
+        # greatest/least over two values. SQLite spells them MAX/MIN, which are also the
+        # aggregate names, so the template is the honest place to keep them apart.
+        fn("greatest", params=("a", "b"), template="MAX({0}, {1})"),
+        fn("least", params=("a", "b"), template="MIN({0}, {1})"),
         # patterns (conquer-2026.md §5). `like` is SQL's; the other three are what a question
         # actually says -- "District Name starts with 'Riverside'".
         fn("like", boolean=True, template="({0} LIKE {1})"),

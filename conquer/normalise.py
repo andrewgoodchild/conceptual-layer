@@ -65,7 +65,8 @@ SET_CMP_WORDS = {"subset": "WHICH ARE ALL IN", "superset": "THAT INCLUDES ALL",
                  "match": "EQUALS", "properSubset": "IS A PROPER SUBSET OF",
                  "properSuperset": "IS A PROPER SUPERSET OF", "disjoint": "IS DISJOINT FROM"}
 AGG_WORDS = {"count": "THE COUNT OF", "sum": "THE SUM OF", "min": "THE MINIMUM",
-             "max": "THE MAXIMUM", "avg": "THE AVERAGE"}
+             "max": "THE MAXIMUM", "avg": "THE AVERAGE", "median": "THE MEDIAN",
+             "stddev": "THE STANDARD DEVIATION", "variance": "THE VARIANCE"}
 DISTINCT_AGG_WORDS = {"count": "THE DISTINCT COUNT OF", "sum": "THE DISTINCT SUM OF",
                       "list": "THE DISTINCT LIST OF"}
 FR_WORDS = {"and": "AND ALSO", "or": "OR OTHERWISE"}

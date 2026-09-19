@@ -314,6 +314,69 @@ def main(argv=None):
             failed += 1
             print("FAIL  %s\n        %s" % (name, text))
 
+    # -- a dispersion aggregate the dialect does not have ---------------------------------
+    # THE STANDARD DEVIATION is in the language; whether the model carries `fn.stddev` is the
+    # dialect's business, exactly as for THE MEDIAN. SQLite has neither, so naming one here
+    # must refuse in lowering rather than emit SQL no engine runs (finding 148).
+    name = "a dispersion aggregate the dialect lacks is refused, not emitted"
+    if not (args.only and args.only.lower() not in name.lower()):
+        try:
+            driver.transpile(model, "LIST v FROM THE STANDARD DEVIATION OF EmployeeSalary AS v")
+            failed += 1
+            print("FAIL  %s\n        it compiled against a SQLite model" % name)
+        except (SqlError, parser_mod.ParseError) as e:
+            if "no stddev" in str(e):
+                passed += 1
+                if args.verbose:
+                    print("ok    %-52s %s" % (name, str(e)[:34]))
+            else:
+                failed += 1
+                print("FAIL  %s\n        %s" % (name, str(e)[:90]))
+
+    # -- what the model says about the data, and about itself -----------------------------
+    # Two things the schema listing carries that no constraint enforces: a caution about the
+    # values (finding 144) and a marker on a reading no path can walk (finding 135). Both
+    # exist to stop a writer being misled, so both are asserted on the text they produce.
+    marked = copy.deepcopy(model)
+    vt = next(c for c in marked["concepts"] if c["name"] == "EmployeeGender")
+    vt["dataQuality"] = ["Values arrive in mixed case."]
+    vt["description"] = "How the employee is recorded for reporting."
+    unary = {"id": "ft.EmployeeIsRetired", "name": "EmployeeIsRetired", "kind": "fact",
+             "roles": [{"id": "r.EmployeeIsRetired.employee", "player": "et.Employee",
+                        "ordinal": 0}],
+             "readings": [{"id": "rd.EmployeeIsRetired", "text": "{0} is retired",
+                           "roleSequence": ["r.EmployeeIsRetired.employee"]}]}
+    marked["concepts"].append(unary)
+    listing = driver.describe(marked, "")
+    for name, want in (
+            ("a value caution reaches the schema listing", "Values arrive in mixed case."),
+            ("and so does a term's description", "How the employee is recorded"),
+            ("a unary reading is marked as unwalkable", "unary: a property, not a step")):
+        if args.only and args.only.lower() not in name.lower():
+            continue
+        if want in listing:
+            passed += 1
+            if args.verbose:
+                print("ok    %-52s %s" % (name, want[:34]))
+        else:
+            failed += 1
+            print("FAIL  %s\n        listing does not carry %r" % (name, want))
+
+    name = "walking a unary reading says what it is"
+    if not (args.only and args.only.lower() not in name.lower()):
+        try:
+            driver.transpile(marked, "LIST n FROM Employee has EmployeeName n AND ALSO is retired")
+            failed += 1
+            print("FAIL  %s\n        it compiled" % name)
+        except parser_mod.ParseError as e:
+            if "property rather than a step" in str(e):
+                passed += 1
+                if args.verbose:
+                    print("ok    %-52s %s" % (name, str(e)[:34]))
+            else:
+                failed += 1
+                print("FAIL  %s\n        %s" % (name, str(e)[:90]))
+
     # -- the same refusals, under --permissive --------------------------------------------
     # The instrument for "do refusals help?": each judgement the compiler makes has to be
     # suppressible, or the counterfactual cannot be run. A refusal that is still a refusal

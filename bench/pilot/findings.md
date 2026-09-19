@@ -4284,3 +4284,44 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      The honest position: the pipeline is proven end to end, the ceiling is real, and the
      first number is 16.67% of twelve questions against a compiler that has since changed.
      Re-run it before believing it.
+
+148. **What else is missing: 660 gold statements, counted rather than guessed.**
+
+     A writer needed a standard deviation and built one from three other aggregates. Rather
+     than add that one and stop, count what the benchmarks actually ask for. Every function
+     named in the 660 LiveSQLBench gold statements across both tiers, against the 40 this
+     project offers:
+
+         coalesce        627 of 660 statements      trim         161
+         nullif          179                        json_extract  64
+         regexp_replace   48                        greatest      23
+         log              15                        least          -
+
+     `coalesce` is in **627 of 660** -- more than any function in the corpus, ours or
+     theirs -- and we had none of these. The survey names 248 functions we lack, but the
+     distribution is the finding: a long tail of dialect-specific spellings behind a short
+     head of things every query needs.
+
+     Added, all portable across the three dialects: `coalesce`, `nullif`, `trim`, `ltrim`,
+     `rtrim`, `log10`, `greatest`, `least`. And the dispersion aggregates on the same terms
+     as finding 103's median -- `THE STANDARD DEVIATION` and `THE VARIANCE`, sample rather
+     than population, present where DuckDB and PostgreSQL have them and refused by name on
+     SQLite, which has neither.
+
+     *Deliberately not added.* `regexp_replace` and `strftime` are dialect spellings rather
+     than concepts. `json_extract` is the largest remaining gap at 64 statements and is not a
+     function this can simply declare: rule 12 already maps a document's leaves to fact
+     types, so a query says `Circuit has CircuitLocationCity` and never mentions JSON -- but
+     that only reaches leaves the reverse engineer found. Two writers this session dug values
+     out of documents with `instr`/`substr` against literal key text, which works only
+     because the serialisation is stable. That is a real gap and a bigger piece of work than
+     a template.
+
+     *And what this says about the audit.* Four of this session's fixes had no test until
+     asked: the unary listing marker, the value cautions, the `description` field, and all
+     five profiler signals. They are covered now -- the population fixture gains a `pressing`
+     table carrying each of the four dirt shapes deliberately, and the assertions include the
+     negative ones (a clean column reports nothing, a title is not mistaken for a quantity),
+     because a profiler that flags everything is the failure mode, not the feature.
+
+     Suite 1,895 -> 1,942.

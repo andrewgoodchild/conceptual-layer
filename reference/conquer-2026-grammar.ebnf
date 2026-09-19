@@ -86,6 +86,9 @@ group_function ::=
     | 'THE SUM OF'   | 'THE DISTINCT SUM OF'
     | 'THE MINIMUM'  | 'THE MAXIMUM' | 'THE AVERAGE'
     | 'THE MEDIAN'   | 'THE MEDIAN OF'                    (* item 30, where the dialect has one *)
+    | 'THE STANDARD DEVIATION' | 'THE STANDARD DEVIATION OF'
+    | 'THE STDDEV'   | 'THE STDDEV OF'
+    | 'THE VARIANCE' | 'THE VARIANCE OF'   (* item 35, where the dialect has them *)
     | 'THE LIST OF'  | 'THE DISTINCT LIST OF' ;           (* item 23, result is a bag *)
 
 aggregate ::=
