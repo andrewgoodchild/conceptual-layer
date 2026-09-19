@@ -551,6 +551,46 @@ CASES = [
  ("ORDER  a bound variable need not be listed ([P59] binds v_i in I, not in the result)",
   "LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s ORDERED WITH s DESCENDING",
   ordered_as("SELECT emp_name FROM employee WHERE salary IS NOT NULL ORDER BY salary DESC")),
+ # -- WITH TIES: the cut keeps everything that ranks within n, not n rows -----------------
+ # Two genders have one employee each, so the second place is shared. `THE FIRST 2` has to
+ # pick one of them and the database picks; `WITH TIES` keeps both. Finding 79 measured
+ # making that the default at 0 answers fixed and 16 broken, so it is spelled, not assumed.
+ ("ORDER  THE FIRST n cuts a tie, keeping n rows",
+  "LIST g, c FROM Employee e has EmployeeGender g AND ALSO THE COUNT OF e GROUPED BY g AS c "
+  "ORDERED WITH c DESCENDING THE FIRST 2",
+  rows(2)),
+ ("ORDER  THE FIRST n WITH TIES keeps the whole tie",
+  "LIST g, c FROM Employee e has EmployeeGender g AND ALSO THE COUNT OF e GROUPED BY g AS c "
+  "ORDERED WITH c DESCENDING THE FIRST 2 WITH TIES",
+  same_as("SELECT gender, COUNT(emp_nr) FROM employee WHERE gender IS NOT NULL "
+          "GROUP BY gender")),
+ ("ORDER  WITH TIES at the bottom of the order keeps both",
+  "LIST g, c FROM Employee e has EmployeeGender g AND ALSO THE COUNT OF e GROUPED BY g AS c "
+  "ORDERED WITH c ASCENDING THE FIRST 1 WITH TIES",
+  same_as("SELECT gender, COUNT(emp_nr) FROM employee WHERE gender IS NOT NULL "
+          "GROUP BY gender HAVING COUNT(emp_nr) = 1")),
+ # RANK, not ROW_NUMBER: the difference between the two IS the feature.
+ ("ORDER  WITH TIES ranks rather than numbers",
+  "LIST n, s FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "ORDERED WITH s DESCENDING THE FIRST 2 WITH TIES",
+  sql_has("RANK() OVER")),
+ ("ORDER  a second sort key breaks the tie, so WITH TIES keeps only n",
+  "LIST g, c FROM Employee e has EmployeeGender g AND ALSO THE COUNT OF e GROUPED BY g AS c "
+  "ORDERED WITH c DESCENDING, g ASCENDING THE FIRST 2 WITH TIES",
+  rows(2)),
+ ("ORDER  WITH TIES needs something to tie on",
+  "LIST n FROM Employee has EmployeeName n THE FIRST 2 WITH TIES",
+  refuses("needs something to tie on")),
+ ("ORDER  WITH TIES will not combine with AFTER",
+  "LIST s FROM Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 2 AFTER 1 "
+  "WITH TIES",
+  refuses("has no meaning")),
+ ("ORDER  WITH TIES is for the rows a LIST returns, not for a set operation",
+  "(LIST n FROM Employee has EmployeeName n) UNITED WITH "
+  "(LIST n FROM Department has DepartmentName n) ORDERED WITH n ASCENDING THE FIRST 2 "
+  "WITH TIES",
+  refuses("WITH TIES applies to the rows a LIST returns")),
+
  ("ORDER  a variable named `head` beats the HEAD terminal",
   "LIST head FROM Employee has EmployeeName head ORDERED WITH head DESCENDING",
   ordered_as("SELECT emp_name FROM employee ORDER BY emp_name DESC")),

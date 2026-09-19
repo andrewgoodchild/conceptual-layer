@@ -190,22 +190,33 @@ class Verbaliser:
         """
         lim = q.limit
         within = " for each %s" % lim.per if lim.per else ""
+        ties = " and everything tied with them" if lim.ties else ""
         if lim.offset:
             self.out.sentence.append(", keeping %d after the first %d%s"
                                      % (lim.count, lim.offset, within))
         else:
-            self.out.sentence.append(", keeping the first %d%s" % (lim.count, within))
+            self.out.sentence.append(", keeping the first %d%s%s"
+                                     % (lim.count, within, ties))
 
         if not q.ordering:
             self.out.note(RISK, "checks",
                           "Nothing orders this result, so `THE FIRST %d` keeps whichever %d "
                           "rows the database happens to produce. Add ORDERED WITH to say "
                           "which ones you mean." % (lim.count, lim.count))
-        else:
+        elif not lim.ties:
+            # Named the problem and stopped, which is how a caution becomes wallpaper: a
+            # blind writer reported it firing "on nearly every top-N query, so it did not
+            # help me distinguish the genuine ties". It cannot distinguish them -- that
+            # needs the data -- but it can state the two readings and name the spelling of
+            # the other one, which turns a shrug into a one-word decision.
             keys = ", ".join(k.key or (k.end or "") for k in q.ordering)
             self.out.note(CAUTION, "checks",
                           "Rows tied on %s are in no defined order, so which of them the "
-                          "limit keeps is the database's choice, not the query's." % keys)
+                          "limit keeps is the database's choice, not the query's. If the "
+                          "question means all of the rows that rank within %d rather than "
+                          "%d row%s, write THE FIRST %d WITH TIES."
+                          % (keys, lim.count, lim.count, "" if lim.count == 1 else "s",
+                             lim.count))
             # `LIST id FROM DISTINCT ... ORDERED WITH p ... THE FIRST 4`: the list is distinct
             # over id and ordered by p, which it drops. Which p stands for an id is
             # undefined -- the database keeps an arbitrary one -- so the cut has no defined

@@ -1557,18 +1557,26 @@ class Context:
             sql = "SELECT %s FROM (%s) WHERE %s" % (names or "*", sql,
                                                     " AND ".join(self.window_where))
             self.p_where.extend(self.p_window)
-        if limit is not None and limit.get("per") is not None and not agg:
-            # conquer-2026.md §8: the first n WITHIN each group. The query becomes a derived
-            # table carrying a row number per partition, and the outer query keeps the rows
-            # numbered within the limit. The window's ORDER BY sits in the SELECT list, so
-            # its parameters were bound with the select list's; the window itself is built
-            # here and spliced into the SELECT already rendered above.
+        ranked = limit is not None and not agg and (limit.get("per") is not None
+                                                     or limit.get("ties"))
+        if ranked:
+            # Two limits need a window rather than LIMIT, and they need the same one.
+            # conquer-2026.md §8's `THE FIRST n PER k` numbers rows within each partition;
+            # `WITH TIES` ranks them so that equal keys share a number and all of them
+            # survive the cut. ROW_NUMBER and RANK differ in exactly that, which is the whole
+            # difference between "one of the fastest" and "the fastest". The query becomes a
+            # derived table carrying the number, and the outer query keeps what is within the
+            # limit. The window's ORDER BY sits in the SELECT list, so its parameters were
+            # bound with the select list's; the window itself is built here and spliced into
+            # the SELECT already rendered above.
             with self.binding(self.p_select):
-                per = self.value(limit["per"])
-                terms = ["%s %s" % (self.value(v), direction.upper())
+                per = self.value(limit["per"]) if limit.get("per") is not None else None
+                terms = ["%s %s%s" % (self.value(v), direction.upper(), _nulls(direction))
                          for v, direction in ordering]
-            window = "ROW_NUMBER() OVER (PARTITION BY %s%s) AS \"__rn\"" % (
-                per, (" ORDER BY " + ", ".join(terms)) if terms else "")
+            over = " ".join(x for x in (("PARTITION BY " + per) if per else "",
+                                        ("ORDER BY " + ", ".join(terms)) if terms else "") if x)
+            window = '%s() OVER (%s) AS "__rn"' % (
+                "RANK" if limit.get("ties") else "ROW_NUMBER", over)
             sql = sql.replace(" FROM ", ", %s FROM " % window, 1) if " FROM " in sql \
                 else sql + ", " + window
             names = ", ".join(_quote_ident(p["name"]) for p in block.get("projections", []))
@@ -1577,6 +1585,11 @@ class Context:
             if limit.get("offset"):
                 sql += ' AND "__rn" > ?'
                 self.p_limit.append(limit["offset"])
+            if limit.get("ties"):
+                # The rank IS the ordering, and it survives into the outer query where the
+                # sort key may not have been projected. Rows sharing a rank are tied, so the
+                # order among them is arbitrary because they are equal.
+                sql += ' ORDER BY "__rn"'
         else:
             if ordering and not agg:
                 with self.binding(self.p_order):

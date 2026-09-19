@@ -90,11 +90,31 @@ LIST n FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s ORDERED WI
 -- 3 rows
 ```
 
-**9b — `THE MEDIAN`** is the middle value, not the mean, and exists only where the target
+**9a — several sort keys.** `ORDERED WITH` takes a list, applied left to right.
+```conquer
+LIST n, d, s FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d
+   AND ALSO has EmployeeSalary s ORDERED WITH d ASCENDING, s DESCENDING
+-- 6 rows
+```
+
+**9b — `WITH TIES`** returns everything that ranks within n, where `THE FIRST n` returns n
+rows and leaves the choice among equals to the database. Ask for it when the question wants
+*which* rather than *one*: "the race where he was fastest" is one question whether he was
+fastest once or thirty times.
+```conquer
+LIST g, c FROM Employee e has EmployeeGender g AND ALSO THE COUNT OF e GROUPED BY g AS c
+   ORDERED WITH c DESCENDING THE FIRST 2 WITH TIES
+-- 3 rows
+```
+Two genders have one employee each, so `THE FIRST 2` returns two rows and `WITH TIES`
+returns three. It needs a sort key, and will not combine with `AFTER`. Note that a second
+sort key *breaks* a tie rather than keeping it — order by exactly what the question ranks on.
+
+**9c — `THE MEDIAN`** is the middle value, not the mean, and exists only where the target
 dialect has one: DuckDB and PostgreSQL do, SQLite has neither a median nor a percentile. A
 model built for SQLite leaves it out and says so rather than emitting a call no engine runs.
 
-**9c — row-relative**: `THE RANK OF x WITHIN g` is x's rank in its partition, 1 for the
+**9d — row-relative**: `THE RANK OF x WITHIN g` is x's rank in its partition, 1 for the
 largest; `THE PREVIOUS x BY t WITHIN g` is x from the row before, in t's order. Both need
 `WITHIN`, never `GROUPED BY` — a group returns one row and leaves nothing to be relative to.
 ```conquer
@@ -103,7 +123,7 @@ LIST n, r FROM Employee has EmployeeName n AND ALSO has Department has Departmen
 -- 6 rows
 ```
 
-**9d — `THE LIST OF x GROUPED BY g`** gathers rather than reduces: the values come back as
+**9e — `THE LIST OF x GROUPED BY g`** gathers rather than reduces: the values come back as
 one JSON array per group instead of multiplying the rows. `THE DISTINCT LIST OF` drops
 repeats. It carries its own `ORDERED WITH ... THE FIRST n`, which is top-n-per-group.
 ```conquer
@@ -112,7 +132,7 @@ LIST d, l FROM Employee has Department has DepartmentCode d AND ALSO has Employe
 -- 3 rows
 ```
 
-**9e — two levels of aggregation** are a `DEFINE`: name the first level, then aggregate
+**9f — two levels of aggregation** are a `DEFINE`: name the first level, then aggregate
 over it. The listed thing must be an entity so the definition can be walked from it.
 ```conquer
 DEFINE DeptTotal ::= LIST dept, t FROM Employee has Department dept AND ALSO has EmployeeSalary s
@@ -121,7 +141,7 @@ THE AVERAGE t IN Department has DeptTotal DeptTotalT t
 -- 1 rows
 ```
 
-**9f — `AND ALSO` starts again from the head.** `Employee has Assignment AND ALSO has Project`
+**9g — `AND ALSO` starts again from the head.** `Employee has Assignment AND ALSO has Project`
 is two paths from Employee, not one through Assignment, and reads a second independent range.
 To continue from where a path got to, bind it and start the next operand there:
 ```conquer
