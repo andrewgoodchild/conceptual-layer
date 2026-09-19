@@ -68,6 +68,14 @@ def prepare(model: dict) -> dict:
              "isObjectified": bool(c.get("isObjectified")),
              "dataType": c.get("dataType"),
              "restriction": c.get("restriction"),
+             # What the model says beyond its structure: the sentence a domain expert would
+             # recognise (`description`, from a data dictionary or a knowledge base), and
+             # what profiling the population found about the values (`dataQuality`). Neither
+             # is a constraint and neither draws a mark, so both live in the inspector --
+             # but leaving them out meant the diagram silently showed less than the model
+             # knew, which is the one thing a picture of a schema must not do.
+             "description": c.get("description", ""),
+             "dataQuality": c.get("dataQuality", []),
              "roles": [{"id": r["id"], "player": r["player"],
                         "mandatory": bool(r.get("isMandatory")),
                         "name": r.get("name", "")} for r in c.get("roles", [])],

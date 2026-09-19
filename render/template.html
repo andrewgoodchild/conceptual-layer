@@ -127,6 +127,13 @@
   .inspect dt{color:var(--ink-soft); white-space:nowrap}
   .inspect dd{margin:0}
   .mono{font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:12px}
+  /* Cautions about the values, not constraints on them: set apart from the structure so a
+     reader does not mistake advice for a rule the model enforces. */
+  .caution{margin:13px 0 0; padding:9px 11px; border-radius:7px; font-size:12.5px;
+           background:var(--panel); border:1px solid var(--rule)}
+  .caution b{display:block; margin-bottom:5px; color:var(--ink-soft); font-weight:500;
+             font-size:11px; letter-spacing:.06em; text-transform:uppercase}
+  .caution ul{margin:0; padding-left:16px; display:flex; flex-direction:column; gap:5px}
   .facts{margin:13px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:5px}
   .facts li{font-size:12.5px; display:flex; gap:8px; align-items:baseline}
   .facts .dot{flex:none; width:5px; height:5px; border-radius:50%; background:var(--rule); margin-top:6px}
@@ -433,6 +440,7 @@ function inspect(id) {
     const rng = (c.restriction.ranges || []).map(r => esc(r.min) + "\u2026" + esc(r.max)).join(", ");
     dl.push(["Restricted to", '<span class="mono">' + (vals || rng) + "</span>"]);
   }
+  if (c.description) dl.push(["Means", esc(c.description)]);
   if ((c.supertypes || []).length) {
     dl.push(["Subtype of", c.supertypes.map(s => byId[s] ? esc(byId[s].name) : s).join(", ")]);
   }
@@ -444,6 +452,13 @@ function inspect(id) {
   }
   if (dl.length) {
     parts.push("<dl>" + dl.map(p => "<dt>" + p[0] + "</dt><dd>" + p[1] + "</dd>").join("") + "</dl>");
+  }
+  // Cautions about the values, from profiling the population. Not constraints -- nothing
+  // enforces them -- but each is a way an ordinary filter matches the wrong rows without
+  // failing, so they are set apart rather than listed among the structure.
+  if ((c.dataQuality || []).length) {
+    parts.push('<div class="caution"><b>About the data</b><ul>'
+      + c.dataQuality.map(t => "<li>" + esc(t) + "</li>").join("") + "</ul></div>");
   }
 
   if (c.kind === "fact") {
