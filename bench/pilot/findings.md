@@ -3994,6 +3994,27 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      the number, and excluding date shapes, took it from 162 to 59 on that database and made
      every survivor real.
 
+     *One extension, from a curated data-quality list that mostly did not help.* The list
+     (kwanUm/awesome-data-quality) catalogues tools without a taxonomy, and the tools it
+     names are mostly *assertion* frameworks -- Great Expectations, Soda, dbt tests -- where
+     you declare what you expect and they check it. This is a *discovery* pass: nobody has
+     declared anything yet, which is the situation reverse engineering is always in. So the
+     list's contents transfer badly.
+
+     What did transfer was trying one of the techniques it implies. Format inference --
+     reduce each value to its shape, look for a dominant shape with a minority that breaks
+     it -- found 8 columns on `organ_transplant_large` and every one was an artefact of the
+     shape function rather than the data. Not built. But it surfaced one class the shipped
+     signal could not see: a quantity whose unit comes *first*, `'US$12270'`, `'± 1.0161'`.
+
+     Adding it took three attempts, and the two failures are the finding. Any short
+     alphabetic prefix caught every prefixed identifier in the corpus -- `SN10024`, `PR1003`,
+     `OP1005` -- and took the signal from 1.6% of columns to **6.3%**. Any punctuation caught
+     the hyphenated ones, `CR-001` and `SW-001`, at 1.9%. Only an actual unit symbol
+     (currency, `±`, `%`) is right: **1.7%**, twelve new columns, all genuine. A letter pair
+     is a namespace and a hyphen is a separator; a currency sign says something about the
+     quantity.
+
      Reported, never applied -- what to do about dirt is the modeller's call and usually the
      source system's problem. But `case-variants` deserves more than a report, because it is
      the one that disables another pass rather than merely describing the data. Folding case

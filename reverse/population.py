@@ -252,6 +252,14 @@ def _undeclared_types(conn, tables, out: Analysis) -> None:
 # warns about. A date is a value of its own type, correctly stored as text by a catalogue
 # with no date type; the thing worth reporting is a *quantity* wearing a unit.
 _NUMERIC_TEXT = re.compile(r"^\s*-?\d+(\.\d+)?\s+[A-Za-z]")
+# ...and the same quantity with its unit in front: `'US$12270'`, `'£50'`. The prefix has to
+# carry a symbol. Allowing any short alphabetic prefix instead caught every prefixed
+# identifier in the corpus -- `SN10024`, `PR1003`, `OP1005` -- and took this signal from
+# 1.6% of columns to 6.3%, which is the wallpaper finding 128 warns about. A currency sign
+# is a unit; a letter pair is a namespace. Any punctuation is too broad in turn: a hyphen
+# separates a namespace from its number as often as it signs one, and admitting it caught
+# `CR-001` and `SW-001`. The symbol has to be one that means something about the quantity.
+_UNIT_FIRST = re.compile(r"^\s*[A-Za-z]{0,2}[$\u00a3\u20ac\u00a5\u00b1%~]\s?-?\d+(\.\d+)?\s*$")
 _DATELIKE = re.compile(r"^\s*\d{1,4}[-/:.]\d{1,2}[-/:.]\d{1,4}")
 # Values that mean "no value" without being NULL. Lower-cased before the test.
 _SENTINELS = {"", "-", "--", "n/a", "na", "none", "null", "nil", "unknown", "unspecified",
@@ -307,7 +315,8 @@ def _dirt(conn, tables, out: Analysis) -> None:
                     signals=["case-variants"],
                     values=sorted({v.casefold() for v in text})[:DOMAIN_MAX_VALUES]))
             numeric = sum(1 for v in text
-                          if _NUMERIC_TEXT.match(v) and not _DATELIKE.match(v))
+                          if (_NUMERIC_TEXT.match(v) or _UNIT_FIRST.match(v))
+                          and not _DATELIKE.match(v))
             if numeric and numeric >= 0.9 * len(text):
                 out.findings.append(Finding(
                     "quality", t.name, [col.name], n, distinct=distinct,
