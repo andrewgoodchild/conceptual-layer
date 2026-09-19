@@ -4239,3 +4239,48 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      what the machinery had been pointed at.
 
      Suite 1,895 -> 1,899, 0 DIFFER, 0 of 2,075 recorded statements change.
+
+147. **The first score on LiveSQLBench: 2 of 12, and the number is not the finding.**
+
+     A twelve-question sample over three databases of the SQLite tier, scored through
+     LiveSQLBench's own evaluator at a verified 100% gold ceiling:
+
+         Total instances 12   Passed 2   Assertion errors 9   Execution errors 1
+         Overall accuracy 16.67%
+
+     Every one of the twelve compiled. Nothing was refused and nothing was unanswerable, so
+     the loss is entirely in meaning rather than in coverage -- on 54-table industrial
+     schemas whose questions name terms defined only in a knowledge base.
+
+     **It is not a measurement of the language, because the compiler changed underneath it.**
+     Two of the three writers independently reported the defect of finding 145, and one said
+     its "first three drafts were all wrong by this". `alien_6` shows what that cost:
+
+         before finding 145's fix   aggregates emitted: COUNT, MIN
+                                    ran, returned 915 rows, confidently wrong
+         after                      aggregates emitted: COUNT, MIN, SUM, AVG
+                                    and fails loudly: MIN((SELECT SUM(...))) is not SQLite
+
+     Every `SUM` and `AVG` the writer asked for had been a `MIN`. The answers in this sample
+     were written against that compiler, by writers who worked around it -- one with
+     `DEFINE`, one with `WITHIN` -- so what was scored is partly a measure of how well they
+     routed around a bug that no longer exists.
+
+     *And a second defect it exposed.* `alien_6` now emits a correlated bag wrapped in `MIN`,
+     which SQLite refuses as "misuse of aggregate". The shape is a conditional count --
+     `if(P, 1, 0) AS f` then `THE SUM OF f GROUPED BY k` where the key is reached through a
+     many-to-one -- and it does not reproduce on the fixture, which is why it is recorded
+     here rather than fixed. Silent wrong answer to loud failure is the right direction and
+     not the destination.
+
+     *What the writers found that the score does not show.* No standard deviation aggregate,
+     so one computed it from `sqrt((avg(a*a) - avg(a)^2) * n/(n-1))` -- and the gold for that
+     question computes `AVG(a*a) - AVG(a)*AVG(a)`, which is the population *variance* with no
+     square root, labelled `anomaly_stddev`. No JSON accessor reachable from a query, so
+     values inside document columns were dug out with `instr`/`substr`. `per` is a reserved
+     word and `THE AVERAGE per` misparses silently. `THE RANK OF` requires `WITHIN`, so a
+     global rank needs a constant partition bound with `AS`.
+
+     The honest position: the pipeline is proven end to end, the ceiling is real, and the
+     first number is 16.67% of twelve questions against a compiler that has since changed.
+     Re-run it before believing it.
