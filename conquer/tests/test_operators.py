@@ -591,6 +591,44 @@ CASES = [
   "WITH TIES",
   refuses("WITH TIES applies to the rows a LIST returns")),
 
+ # -- a clause that used to be accepted and dropped on the floor --------------------------
+ # The primer claimed `THE LIST OF` "carries its own ORDERED WITH ... THE FIRST n, which is
+ # top-n-per-group". It carries them ungrouped, and the grouped branch of lower_aggregate
+ # never read either one: the parser built them, nothing consumed them, and the answer came
+ # back gathering everything. Three assertions, because the fix has three halves -- the form
+ # that works, the form that is refused, and the spelling the refusal points at.
+ ("ORDER  an ungrouped gather carries its own ordering and cut",
+  "LIST l FROM THE LIST OF s IN Employee has EmployeeSalary s "
+  "ORDERED WITH s DESCENDING THE FIRST 2 AS l",
+  same_as("SELECT '[' || group_concat(salary) || ']' FROM "
+          "(SELECT salary FROM employee WHERE salary IS NOT NULL "
+          " ORDER BY salary DESC LIMIT 2)")),
+ ("ORDER  a grouped gather refuses them rather than ignoring them",
+  "LIST d, l FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s "
+  "AND ALSO THE LIST OF s ORDERED WITH s DESCENDING THE FIRST 1 GROUPED BY d AS l",
+  refuses("nothing left to order or cut")),
+ ("ORDER  and the refusal names the spelling that works",
+  "LIST d, s FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s "
+  "ORDERED WITH s DESCENDING THE FIRST 1 PER d",
+  same_as("SELECT dept_code, MAX(salary) FROM employee WHERE salary IS NOT NULL "
+          "GROUP BY dept_code")),
+ ("ORDER  a grouped aggregate with a bare ordering is refused too",
+  "LIST d, l FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s "
+  "AND ALSO THE LIST OF s ORDERED WITH s DESCENDING GROUPED BY d AS l",
+  refuses("nothing left to order or cut")),
+
+ # -- precedence: SQL's, and silent either way -------------------------------------------
+ # A blind writer lost a question to this. `/` binds tighter than `=`, so the divisor lands
+ # in the comparison; both readings compile and run, so only the number says which was meant.
+ ("ORDER  an operator after WHERE binds to the comparison",
+  "LIST c FROM THE COUNT OF Employee [has EmployeeHired d] WHERE year(d) = 2019 / 12 AS c",
+  same_as("SELECT COUNT(*) FROM employee WHERE CAST(strftime('%Y', hired) AS INTEGER) "
+          "= 2019.0 / 12")),
+ ("ORDER  and parentheses divide the count instead",
+  "LIST c FROM (THE COUNT OF Employee [has EmployeeHired d] WHERE year(d) = 2019) / 12 AS c",
+  same_as("SELECT CAST(COUNT(*) AS REAL) / 12 FROM employee "
+          "WHERE CAST(strftime('%Y', hired) AS INTEGER) = 2019")),
+
  ("ORDER  a variable named `head` beats the HEAD terminal",
   "LIST head FROM Employee has EmployeeName head ORDERED WITH head DESCENDING",
   ordered_as("SELECT emp_name FROM employee ORDER BY emp_name DESC")),

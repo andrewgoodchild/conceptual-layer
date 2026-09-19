@@ -110,6 +110,12 @@ Two genders have one employee each, so `THE FIRST 2` returns two rows and `WITH 
 returns three. It needs a sort key, and will not combine with `AFTER`. Note that a second
 sort key *breaks* a tie rather than keeping it — order by exactly what the question ranks on.
 
+**9b2 — an operator after a `WHERE` binds to the comparison, not to the aggregate.**
+`THE COUNT OF X [...] WHERE year(d) = 2019 / 12` reads as `year(d) = (2019 / 12)`, which
+matches nothing, because `/` binds tighter than `=` exactly as it does in SQL. To divide the
+*count*, parenthesise it: `(THE COUNT OF X [...] WHERE year(d) = 2019) / 12`. It compiles and
+runs either way, so nothing will tell you which one you wrote.
+
 **9c — `THE MEDIAN`** is the middle value, not the mean, and exists only where the target
 dialect has one: DuckDB and PostgreSQL do, SQLite has neither a median nor a percentile. A
 model built for SQLite leaves it out and says so rather than emitting a call no engine runs.
@@ -125,10 +131,24 @@ LIST n, r FROM Employee has EmployeeName n AND ALSO has Department has Departmen
 
 **9e — `THE LIST OF x GROUPED BY g`** gathers rather than reduces: the values come back as
 one JSON array per group instead of multiplying the rows. `THE DISTINCT LIST OF` drops
-repeats. It carries its own `ORDERED WITH ... THE FIRST n`, which is top-n-per-group.
+repeats.
 ```conquer
 LIST d, l FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeGender g
    AND ALSO THE DISTINCT LIST OF g GROUPED BY d AS l
+-- 3 rows
+```
+An *ungrouped* gather carries its own `ORDERED WITH ... THE FIRST n` and returns the top n
+over the whole query, as one array:
+```conquer
+LIST l FROM THE LIST OF s IN Employee has EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 2 AS l
+-- 1 row
+```
+Top-n *within each group* is not this. A group collapses to one row, so there is nothing
+left inside it to order or cut, and the combination is refused. Ask for the rows instead,
+with `THE FIRST n PER g`:
+```conquer
+LIST d, s FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s
+   ORDERED WITH s DESCENDING THE FIRST 1 PER d
 -- 3 rows
 ```
 

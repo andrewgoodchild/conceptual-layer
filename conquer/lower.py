@@ -925,6 +925,22 @@ class Lowering:
                     raise ParseError("GROUPED BY %r, but %r is not bound by this query"
                                      % (name, name))
                 context.append(self.vars[name])
+            # A grouped aggregate collapses its group to one row, and this branch has no
+            # derived table to order or trim on the way. The ungrouped branch below does --
+            # `THE LIST OF s ... ORDERED WITH s DESCENDING THE FIRST 2` gathers the two
+            # largest -- and both clauses used to be accepted here and dropped on the floor,
+            # which made the primer's "it carries its own ORDERED WITH ... THE FIRST n" true
+            # of the gather and false of the grouped gather it was written under. Refused
+            # rather than honoured because top-n-per-group already has a spelling.
+            if ast.ordering or ast.limit is not None:
+                raise ParseError(
+                    "%s cannot carry its own %s when it is GROUPED BY: the group collapses to "
+                    "one row and there is nothing left to order or cut. Either drop GROUPED BY "
+                    "-- `THE %s OF x IN <path> ORDERED WITH k DESCENDING THE FIRST n` gathers "
+                    "the top n over the whole query -- or ask for the rows themselves with "
+                    "`ORDERED WITH k DESCENDING THE FIRST n PER g`, which is top-n within each "
+                    "group." % (ast.func.upper(), "ordering" if ast.ordering else "row limit",
+                                ast.func.upper()))
             # A key is a node the path reaches or a computed value bound with AS (or
             # written in place); either groups the block.
             calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,

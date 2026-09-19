@@ -3665,3 +3665,77 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      *What this closes.* The arity lever, which finding 132 ranked first and estimated at +3.
      It is measured at 0. The 108-miss figure was real and the inference from it was wrong:
      a count that is wrong because the reading was wrong cannot be fixed by counting.
+
+134. **A clause that was parsed and thrown away, and the precedence trap beside it.**
+
+     The primer said `THE LIST OF x GROUPED BY g` "carries its own `ORDERED WITH ... THE
+     FIRST n`, which is top-n-per-group". Half of that is true, and the half that is not was
+     the half the sentence sat under.
+
+         THE LIST OF s IN <path> ORDERED WITH s DESCENDING THE FIRST 2     [185000,172000]
+         THE LIST OF s ORDERED WITH s DESCENDING THE FIRST 1 GROUPED BY d  every value, unordered
+
+     The parser built both clauses -- `Aggregate(func='list', ordering=[...], limit=Limit(1))`
+     -- and `lower_aggregate` has two branches: the ungrouped one reads `ast.ordering` and
+     `ast.limit`, the grouped one never looks at either. So they were parsed, dropped on the
+     floor, and the answer came back gathering everything. No test covered it, which is how a
+     documented feature can do nothing for as long as this one did.
+
+     **Refused rather than honoured.** Honouring it means ranking within each partition before
+     the group collapses, which is the `THE FIRST n PER k` machinery, and that machinery lives
+     at block level where this calculation is not. Top-n-per-group already has a spelling, so
+     the refusal names it and the primer now shows all three forms. Four cases in
+     `test_operators.py` -- the form that works, the two shapes that are refused, and the
+     spelling the refusal points at. 0 recorded answers change.
+
+     *And the trap beside it.* A blind writer lost a question to `THE COUNT OF X [...] WHERE
+     year(d) = 2010 / 12`, which reads as `year(d) = (2010/12)` and matches nothing. That is
+     SQL's precedence exactly, and parentheses give the other reading, so the language is
+     right and the primer was silent. Now it is not, with both spellings executed as examples.
+     Primer 36 -> 38 executable blocks.
+
+135. **The writers' bug reports, verified: two real, one worse than reported, one not true.**
+
+     Eleven blind writers filed reports this session. Checking them rather than believing
+     them, because a report from inside a scratch directory is evidence about the *experience*
+     and not necessarily about the compiler.
+
+     **Confirmed, and worse than reported.** `Legality [...] has Card has CardId i AND ALSO
+     has Card has CardArtist a` emits **three** joins to `cards` on the same key, not the two
+     the writer counted: the referent check, the one reading `id`, and the one reading
+     `artist`. The cause is exact. Alias reuse is gated on `join_cols == identity`, and here
+     the join is on `cards.uuid` while `cards` is keyed by `id` -- a reference to a *unique
+     column that is not the primary key*, which 32 of BIRD's 105 declared foreign keys are.
+     The join is still functional, so reuse would be safe; the mapping simply does not record
+     that the target is unique, so the emitter cannot tell. Not fixed.
+
+     **Confirmed, and structural rather than a defect.** Path direction decides the plan:
+     `Card [is of Legality [...]]` emits a correlated EXISTS over unindexed `legalities.uuid`,
+     and `Legality [...] has Card` emits a plain join. Same question, same answer, wildly
+     different cost, and nothing tells the author which way to write it.
+
+     **Confirmed.** The sibling-subtype hop. `Frpm has Satscore` is refused with a list of
+     eight readings and the advice to "try the inverse verb", and the inverse verb is not the
+     answer -- naming the sibling's value type is (`Satscore has FrpmSchoolName`). The message
+     points somewhere that does not work for this case.
+
+     **Not true.** A writer reported integer value domains printed as quoted strings. They are
+     not: `HeroAttributeAttributeValue` is `integer` and its domain prints `5, 10, 15, ...`
+     unquoted. Either the writer misread or the model predates `apply_column_types`.
+
+     *And unary fact types, the item that was never started.* Now measured end to end. The
+     metamodel admits them (`minItems: 1`), FORML verbalises them (§2.1.1), and
+     `core/abstract.py` has a rule for them. Across 56 models and **4,003 fact types there is
+     not one** -- every one is binary except five ternary. Building one by hand and querying
+     it shows why the gap is bigger than the reverse engineer:
+
+         schema listing    advertises it: `PersonIsRetired   Person is retired`
+         verb parts        "has, is of" -- the lexicon never registered the unary verb
+         parser            `Person is retired` -> "'is' is neither a type nor a variable"
+         mapping           no way to say WHICH rows it holds for: roleMap carries columns,
+                           never a condition, so a unary could only ever mean "every Person"
+
+     So the listing advertises a reading the language cannot parse against a mapping that
+     could not have meant anything if it could. Four things are needed, not one, and the
+     mapping is the deep one: a unary fact type's Rmap is a *predicate on a column*, and the
+     CCM's relational mapping has no place to put one.
