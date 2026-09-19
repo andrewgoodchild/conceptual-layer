@@ -3909,3 +3909,49 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      Three of the five quantities needed work the formula assumes away: a case-scrambled
      enumeration, a number embedded in prose, and a composite of the other two. All three are
      the semantic layer's job, and once they are written down the question is one step.
+
+140. **The knowledge base, written down once: six derived fact types over a chain three deep.**
+
+     `bench/livesql/kb.py` encodes `organ_transplant_large`'s knowledge base as derived fact
+     types, which is the experiment findings 138 and 139 cleared the ground for. Six entries,
+     two chains, baked into the model rather than prepended as definitions:
+
+         DemographicHasDonorAgeYears          '57 years, mature donor'  -> 57
+         ClinicalHasRecipientWaitYears        '104 days' -> 0.285
+         ClinicalHasMedicalUrgencyValue       'Status 1A' and '2' -> one tier scale
+         ClinicalHasPatientUrgencyScore       0.7 x urgency + 0.3 x waityears
+         CompatibilityMetricHasImmunological  0.6 x ABO + 0.4 x (1 - mismatch/6)
+         CompatibilityMetricHasExpectedGraft  1 / (1 + exp(-(-0.5 + 1.5 S - 0.02 Age)))
+
+     Then the question is one step -- `CompatibilityMetric has ExpectedGraftSurvival e` --
+     and answers 0.6548, the same number the hand-composed definitions gave. The multi-hop
+     resolution the benchmark exists to test happens in the compiler.
+
+     *Three of the six are not formulas at all.* `DonorAgeYears`, `RecipientWaitYears` and
+     `MedicalUrgencyValue` exist because the quantities the knowledge base names are not
+     stored as quantities: an age inside `'57 years, mature donor'`, a wait as `'104 days'`,
+     an urgency arriving as both `'Status 1A'` and a bare `'2'`. The formulas assume all
+     three away. Every competitor has to do this work too, per question, in SQL, and nothing
+     in SQL lets them write it once.
+
+     *And the listing now carries the words.* `description` on a concept (added this session)
+     is the CCM's only addition for this, and the schema listing prints a `Defined terms`
+     block above the readings:
+
+         ExpectedGraftSurvival   Predicts the probability of a transplanted organ
+                                 functioning successfully over a specific period.
+         PatientUrgencyScore     A score that quantifies the urgency of a recipient's
+                                 need for a transplant.
+
+     That is the knowledge base's own sentence, reaching the author through the model.
+     `terms` lets the model *match* a word; this is the first thing that lets an author
+     *read* what one means, and finding 132 measured this listing as the surface that
+     decides answers.
+
+     Deliberately hand-written. Finding 138 measured why: 80% of the calculation entries name
+     their quantities in symbols whose meaning sits in the prose beside the formula, so an
+     automatic translator would be an LLM reading both -- a different experiment with a
+     different claim. What is here is what a modeller writes once, from the document every
+     competitor is handed.
+
+     Suite 1,895; 0 of 2,075 recorded statements change.

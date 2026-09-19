@@ -157,6 +157,19 @@ def describe(model, question=None):
             sup = ", ".join(lex.concepts.get(s, {}).get("name", s) for s in c["supertypes"])
             lines.append("  %-28s is a %s" % (c["name"], sup))
         lines.append("")
+    # What the terms mean, where anyone wrote it down. A model built by reverse engineering
+    # has none of these; one that absorbed a data dictionary or a benchmark's knowledge base
+    # has them, and they are the half a query author needs that a formula does not give --
+    # `terms` lets the model match a word, this says what the word means. Finding 132
+    # measured this listing as the surface that decides answers, so it goes above the
+    # readings rather than beside them.
+    described = [c for c in model["concepts"] if c.get("description")]
+    if described:
+        lines += ["Defined terms (what the model means by them; use them like any other "
+                  "type):", ""]
+        for c in sorted(described, key=lambda c: c["name"]):
+            lines.append("  %-30s %s" % (c["name"], " ".join(c["description"].split())))
+        lines.append("")
     lines += ["Predicate readings (the verb parts a path may use):", ""]
     rings = []
     rules = {r["id"]: r for r in model.get("derivationRules", [])}
