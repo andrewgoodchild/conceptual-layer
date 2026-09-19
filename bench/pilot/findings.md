@@ -4400,3 +4400,54 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
      The honest reading of two runs: the pipeline works, the ceiling is real, the score is
      stable at 2 of 12, and the next thing to fix is not the compiler.
+
+151. **Rerunning the reverse engineering over BIRD caught rule 6d deleting real values.**
+
+     Rule 6d, added the day before, strips a stand-in for NULL out of a value constraint
+     before it is applied: `Unknown` in 26% of a polarisation column is the absence of a
+     polarisation, and a constraint admitting it makes every count over the domain wrong.
+     `_dirt` had been reporting these since it was written and nothing consumed the finding.
+
+     Rebuilding the eleven BIRD schemas showed what the rule did to real data. `_SENTINELS`
+     carries punctuation and two-letter tokens alongside the English words, and in a schema
+     that is not synthetic those are far more often values than nulls:
+
+         toxicology.atom.element     `na` is SODIUM, among eighteen chemical symbols
+         toxicology.bond.bond_type   `-` is a single bond, beside `=` and `#`
+         toxicology.molecule.label   `-` is "not carcinogenic", beside `+`
+         thrombosis Examination.KCT  `-` is a NEGATIVE result, beside `+` -- and the column
+                                     already holds a real NULL, so the two are distinct
+         thrombosis Patient.Admission `-` is a category, beside `+`
+
+     Every one would have been deleted from its domain. That is not cosmetic: `sql.py`
+     turns a value constraint into `WHERE col IN (...)`, so a constraint the population
+     supplied is a no-op filter and one with a value removed is a real one. Three of eleven
+     databases would have started dropping rows from every query that walked those columns.
+
+     Stripping is now restricted to what is unambiguous -- an empty or blank string, and
+     words of three or more letters that say absence in English. Punctuation and two-letter
+     tokens are reported and kept. Across the eleven that leaves five genuine strips
+     (`None` from a work rate whose other values are low, medium and high; `''` and `' '`
+     from two k_symbol columns and two patient columns) and nine values kept.
+
+     Two more defects the same rebuild exposed, both fixed at source:
+
+     **`make_subtype` copied the supertype's identifier onto the subtype.** A subtype
+     inherits its reference scheme and declares none. The copy made the subtype name a role
+     whose player is the supertype, and because it was taken when the subtype was reached
+     rather than when the supertype was resolved, a chain of subtypes copied one that was
+     still empty -- `credit` stacks five and the last three came out unidentifiable. Eight
+     lint errors on BIRD and three on LiveSQLBench, all from one line.
+
+     **Two ormlint false positives.** Rule 1c -- a keyless table identified by row identity
+     -- is a documented reading rather than a missing identifier, and it is inherited by
+     subtypes like any other scheme: ten errors on thrombosis, now notes. And a derived fact
+     type takes its population from its rule, so reporting every one for want of a declared
+     uniqueness constraint was twenty of twenty across the semantic models.
+
+     **What the rebuild cost: nothing.** The committed models turned out to carry no
+     `enforced` markings at all -- `bench/models` predated the `--infer-enforced` work even
+     though `run.sh` has specified it since -- so rebuilding changed 518 of 2,175 recorded
+     queries, almost all of it the join elimination finding 131 measured. Rescored, the two
+     headline arms are `conquer` 71 and `conquer_opus` 76: the same numbers, question for
+     question, including the one `not_answered`.
