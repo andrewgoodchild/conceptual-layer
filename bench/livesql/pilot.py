@@ -33,6 +33,28 @@ DATA = os.path.join(HERE, "data")
 WORK = os.path.join(HERE, "work", "pilot")
 MODELS = os.path.join(HERE, "work", "models")
 DBS = os.path.join(HERE, "work", "db")
+
+# LiveSQLBench publishes the same benchmark at three tiers. Large-v1 is PostgreSQL and its
+# databases are dumps we load into SQLite for analysis; base-lite-sqlite ships real `.sqlite`
+# files with the solution SQL rewritten for them, so it is the tier that can actually be
+# scored here (finding 142). Everything below differs only in where the pieces live.
+TIERS = {
+    "large": {"tasks": "livesqlbench_large_v1_data.jsonl",
+              "schema": os.path.join(DATA, "%s", "%s_schema.txt"),
+              "kb": os.path.join(DATA, "%s", "%s_kb.jsonl"),
+              "db": os.path.join(HERE, "work", "db", "%s.sqlite"),
+              "models": os.path.join(HERE, "work", "models"),
+              "work": os.path.join(HERE, "work", "pilot"),
+              "question": "normal_query"},
+    "sqlite": {"tasks": "livesqlbench_data_sqlite.jsonl",
+               "schema": os.path.join(DATA, "sqlite_tier", "%s_schema.txt"),
+               "kb": os.path.join(DATA, "sqlite_tier", "%s_kb.jsonl"),
+               "db": os.path.join(DATA, "sqlite_tier", "%s_template.sqlite"),
+               "models": os.path.join(HERE, "work", "models-sqlite-tier"),
+               "work": os.path.join(HERE, "work", "pilot-sqlite"),
+               "question": "query"},
+}
+TIER = TIERS["large"]
 CQ = os.path.join(ROOT, "conquer", "conquer.py")
 
 TRY_SQL = """#!/bin/sh
@@ -60,7 +82,7 @@ exec python3 "%s" "%s" --schema --for "$*"
 
 def knowledge(db):
     """The database's hierarchical knowledge base, as markdown."""
-    path = os.path.join(DATA, db, "%s_kb.jsonl" % db)
+    path = TIER["kb"] % ((db, db) if TIER["kb"].count("%s") == 2 else db)
     out = ["# Domain knowledge", "",
            "Terms used by the questions, defined here and nowhere else.", ""]
     for line in open(path):
@@ -81,6 +103,9 @@ def knowledge(db):
 
 def main(argv=None):
     p = argparse.ArgumentParser()
+    p.add_argument("--tier", choices=sorted(TIERS), default="large",
+                   help="which LiveSQLBench tier. `sqlite` is the one that can be scored "
+                        "here: real .sqlite databases, solution SQL rewritten for them.")
     p.add_argument("--dbs", type=int, default=6)
     p.add_argument("--per-db", type=int, default=8)
     p.add_argument("--seed", type=int, default=18)
@@ -89,9 +114,11 @@ def main(argv=None):
     p.add_argument("--force", action="store_true",
                    help="rebuild even though recorded answers are present, discarding them")
     args = p.parse_args(argv)
+    global TIER
+    TIER = TIERS[args.tier]
 
     tasks = [json.loads(l) for l in
-             open(os.path.join(DATA, "livesqlbench_large_v1_data.jsonl"))]
+             open(os.path.join(DATA, TIER["tasks"]))]
     query = [t for t in tasks if t["category"] == "Query"]
 
     # Pick databases that stress different things rather than the first six alphabetically:
@@ -102,7 +129,12 @@ def main(argv=None):
               "planets_data_large",           # three map-shaped documents
               "exchange_traded_funds_large",  # the largest, 538,932 rows
               "museum_artifact_large"]        # ordinary, as a control
-    dbs = [d for d in WANTED if os.path.exists(os.path.join(DBS, "%s.sqlite" % d))][:args.dbs]
+    dbs = [d for d in WANTED if os.path.exists(TIER["db"] % d)][:args.dbs]
+    if not dbs:
+        # The WANTED list names large-v1's databases. Another tier has its own, and there is
+        # no equivalent judgement to make about them yet, so take what the tasks name.
+        dbs = sorted({t["selected_database"] for t in query
+                      if os.path.exists(TIER["db"] % t["selected_database"])})[:args.dbs]
 
     rng = random.Random(args.seed)
     chosen = {}
@@ -123,45 +155,45 @@ def main(argv=None):
     # on the author's behalf that they do not matter.
     if args.refresh_tools:
         n = 0
-        for db in sorted(os.listdir(os.path.join(WORK, "conquer"))):
-            model = os.path.join(MODELS, "%s.ccm.json" % db)
-            sqlite = os.path.join(DBS, "%s.sqlite" % db)
-            d = os.path.join(WORK, "conquer", db)
+        for db in sorted(os.listdir(os.path.join(TIER["work"], "conquer"))):
+            model = os.path.join(TIER["models"], "%s.ccm.json" % db)
+            sqlite = TIER["db"] % db
+            d = os.path.join(TIER["work"], "conquer", db)
             open(os.path.join(d, "schema"), "w").write(SCHEMA_CQ % (CQ, model))
             open(os.path.join(d, "try"), "w").write(TRY_CQ % (CQ, model, sqlite))
             os.chmod(os.path.join(d, "schema"), 0o755)
             os.chmod(os.path.join(d, "try"), 0o755)
-            open(os.path.join(WORK, "sql", db, "try"), "w").write(TRY_SQL % sqlite)
-            os.chmod(os.path.join(WORK, "sql", db, "try"), 0o755)
+            open(os.path.join(TIER["work"], "sql", db, "try"), "w").write(TRY_SQL % sqlite)
+            os.chmod(os.path.join(TIER["work"], "sql", db, "try"), 0o755)
             n += 1
         print("refreshed the tooling in %d database pair(s); answers untouched" % n)
         return 0
 
     existing = []
-    for root, _, files in os.walk(WORK):
+    for root, _, files in os.walk(TIER["work"]):
         existing += [os.path.join(root, f) for f in files if f.startswith("answers")]
     if existing and not args.force:
         print("%d recorded answer file(s) under %s.\n"
-              "Move them aside, or pass --force to discard them." % (len(existing), WORK))
+              "Move them aside, or pass --force to discard them." % (len(existing), TIER["work"]))
         for f in sorted(existing)[:6]:
             print("   %s" % f)
         return 2
-    if os.path.exists(WORK):
-        shutil.rmtree(WORK)
+    if os.path.exists(TIER["work"]):
+        shutil.rmtree(TIER["work"])
     total = 0
     for db in dbs:
-        model = os.path.join(MODELS, "%s.ccm.json" % db)
-        sqlite = os.path.join(DBS, "%s.sqlite" % db)
+        model = os.path.join(TIER["models"], "%s.ccm.json" % db)
+        sqlite = TIER["db"] % db
         for arm in ("sql", "conquer"):
-            d = os.path.join(WORK, arm, db)
+            d = os.path.join(TIER["work"], arm, db)
             os.makedirs(d)
-            qs = [{"instance_id": t["instance_id"], "question": t["normal_query"],
+            qs = [{"instance_id": t["instance_id"], "question": t[TIER["question"]],
                    "needs_domain_knowledge": bool(t.get("high_level")),
                    "conditions": t.get("conditions", {})} for t in chosen[db]]
             json.dump(qs, open(os.path.join(d, "questions.json"), "w"), indent=1)
             open(os.path.join(d, "knowledge.md"), "w").write(knowledge(db))
             if arm == "sql":
-                shutil.copy(os.path.join(DATA, db, "%s_schema.txt" % db),
+                shutil.copy(TIER["schema"] % ((db, db) if TIER["schema"].count("%s") == 2 else db),
                             os.path.join(d, "schema.sql"))
                 open(os.path.join(d, "try"), "w").write(TRY_SQL % sqlite)
             else:
@@ -180,7 +212,7 @@ def main(argv=None):
         print("   %-40s %d questions (%d need domain knowledge)"
               % (db, len(chosen[db]), n))
     json.dump({db: [t["instance_id"] for t in chosen[db]] for db in dbs},
-              open(os.path.join(WORK, "sample.json"), "w"), indent=1)
+              open(os.path.join(TIER["work"], "sample.json"), "w"), indent=1)
     return 0
 
 
