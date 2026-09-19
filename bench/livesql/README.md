@@ -23,7 +23,7 @@ not BIRD's seven tables -- from a team that withholds gold rather than publishin
 ## Getting it
 
     ./fetch.sh          # 6.7 MB: questions, schemas, column meanings, knowledge bases
-    python3 build.py    # 18 catalogues -> 18 CCM models, ~13 s
+    python3 build.py    # 18 catalogues -> 18 CCM models, ~13 s, PostgreSQL dialect
     python3 survey.py   # what is in the corpus
     python3 coverage.py # what the compiler could attempt
     python3 keys.py     # strip the foreign keys and try to recover them
@@ -89,6 +89,29 @@ the language worth 0. LiveSQLBench ships a 1,090-entry hierarchical knowledge ba
 whose entries depend on other entries, as a first-class input to every competitor. The layer
 we found carries the gain is now the baseline everyone gets. Whatever case this project makes
 here has to be made somewhere else.
+
+## The dialect, which was wrong for two days
+
+19 September. `build.py` called `derive` without a dialect, so every one of these 18
+PostgreSQL models was built with SQLite's function library:
+
+| | built as | PostgreSQL needs |
+|---|---|---|
+| `fn.divide` | `CAST({0} AS DOUBLE)` | `DOUBLE PRECISION` -- `DOUBLE` is a *syntax error*, not a wrong answer |
+| `fn.jsonPath` | `json_extract` | `jsonb_path_query_first(...) #>> '{}'` |
+| `fn.year` | `strftime` | `EXTRACT(YEAR FROM ...)` |
+| `fn.median` | stripped: SQLite has no ordered-set aggregate | `percentile_cont(0.5) WITHIN GROUP` |
+
+None of it would have run against the server these questions are graded on, and nothing
+caught it because the pilot executes against the SQLite copies `load.py` makes for analysis
+-- which is the shim that file warns is "for analysis, not for answers".
+
+Two consequences beyond the templates. `fn.median` being stripped is why `coverage.py` still
+reports median/percentile as a construct we do not have: we do, on this target, and the
+model was hiding it. And rebuilding surfaced one recorded pilot answer that passes a single
+argument to `round`, which is declared with two -- SQLite's one-slot template accepted it and
+PostgreSQL's does not. The stricter reading is the right one; the query was always
+under-specified.
 
 ## Rule 12: the schema inside the jsonb columns
 

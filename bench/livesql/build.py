@@ -18,6 +18,7 @@ Nothing here needs gold SQL, which is why it can run today. It answers three que
 
 import argparse
 import collections
+import glob
 import json
 import os
 import subprocess
@@ -39,7 +40,16 @@ import jsonshape                      # noqa: E402
 
 
 def databases():
-    return sorted(d for d in os.listdir(DATA) if os.path.isdir(os.path.join(DATA, d)))
+    """Every database directory `fetch.sh` laid down.
+
+    A database is a directory carrying the schema file the catalogue reads. `data/` also
+    holds `dumps/`, which arrived later and is the PostgreSQL dumps rather than a database,
+    and listing every subdirectory swept it in and failed the whole build on it.
+    """
+    return sorted(d for d in os.listdir(DATA)
+                  if os.path.isdir(os.path.join(DATA, d))
+                  and glob.glob(os.path.join(DATA, d, "*.txt"))
+                  + glob.glob(os.path.join(DATA, d, "*.json")))
 
 
 def build(db, with_json=True):
@@ -66,7 +76,15 @@ def build(db, with_json=True):
         declared = json.load(open(cat.replace(".json", ".jsonfields.json")))
         shapes = jsonshape.from_fields(
             {tuple(k.split("|", 1)): v for k, v in declared.items()})
-    model, report = derive_mod.derive(catalog_mod.from_json(cat), json_shapes=shapes)
+    # LiveSQLBench runs on PostgreSQL, and the dialect seam is not cosmetic: `derive`
+    # defaults to SQLite, which spells division `CAST(x AS DOUBLE)` (a *syntax error* on
+    # Postgres, not a wrong answer), reads documents with `json_extract` (which Postgres does
+    # not have), reads dates with `strftime` (likewise), and strips `fn.median` outright
+    # because SQLite has no ordered-set aggregate. Every model here was built that way, and
+    # it went unnoticed because the pilot executes against the SQLite copies `load.py` makes
+    # for analysis. Nothing would have run against the server these questions are graded on.
+    model, report = derive_mod.derive(catalog_mod.from_json(cat), json_shapes=shapes,
+                                      dialect="postgresql")
     model["name"] = db
     json.dump(model, open(ccm, "w"), indent=1)
     json.dump(report.as_dict(), open(ccm.replace(".ccm.json", ".report.json"), "w"), indent=1)
