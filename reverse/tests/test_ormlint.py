@@ -26,10 +26,12 @@ import ormlint                                                        # noqa: E4
 
 SCHEMA = """
 CREATE TABLE person   (pname TEXT PRIMARY KEY, nickname TEXT);
-CREATE TABLE employee (pname TEXT PRIMARY KEY, payroll TEXT, dept TEXT);
+CREATE TABLE employee (pname TEXT PRIMARY KEY, payroll TEXT, dept TEXT,
+                       orgref TEXT);
 CREATE TABLE dept     (dname TEXT PRIMARY KEY);
 INSERT INTO person   VALUES ('ann', NULL), ('bob', 'bo'), ('cal', NULL);
-INSERT INTO employee VALUES ('ann', 'p1', 'eng'), ('bob', 'p2', 'eng'), ('cal', 'p3', 'eng');
+INSERT INTO employee VALUES ('ann','p1','eng','eng'), ('bob','p2','eng','eng'),
+                            ('cal','p3','eng','eng');
 INSERT INTO dept     VALUES ('eng');
 """
 
@@ -114,6 +116,8 @@ MODEL = {
             {"id": "c.employee.payroll", "table": "t.employee", "name": "payroll",
              "dataType": {"name": "text"}, "nullable": True},
             {"id": "c.employee.dept", "table": "t.employee", "name": "dept",
+             "dataType": {"name": "text"}, "nullable": True},
+            {"id": "c.employee.orgref", "table": "t.employee", "name": "orgref",
              "dataType": {"name": "text"}, "nullable": True},
             {"id": "c.dept.dname", "table": "t.dept", "name": "dname",
              "dataType": {"name": "text"}, "nullable": False},
@@ -316,7 +320,7 @@ def test_a_proper_subset_is_clean():
     try:
         expect(run(MODEL), "subtype-not-proper", 0, "2 of 3 is a proper subset")
     finally:
-        conn.execute("INSERT INTO employee VALUES ('cal', 'p3', 'eng')")
+        conn.execute("INSERT INTO employee VALUES ('cal', 'p3', 'eng', 'eng')")
         conn.commit()
 
 
@@ -356,7 +360,7 @@ def test_sound_uniqueness_is_clean():
 def test_mandatory_entity_role_over_a_null_column_is_flagged():
     """EmployeeHasDept.employee is mandatory; null one row of the key it maps to."""
     conn = sqlite3.connect(DB)
-    conn.execute("INSERT INTO employee VALUES ('dee', 'p4', NULL)")
+    conn.execute("INSERT INTO employee VALUES ('dee', 'p4', NULL, NULL)")
     conn.commit()
     try:
         found = run(MODEL)
@@ -436,11 +440,32 @@ def test_a_hyphen_inside_a_verb_phrase_is_not_flagged():
 
 @case
 def test_fact_type_named_for_the_foreign_key_is_flagged():
-    """The name must not mention the type it reaches -- `EmployeeHasOrgref` for (_, Dept)."""
-    found = run(MODEL, edit=lambda m: concept(m, "ft.EmployeeHasDept")
-                .update(name="EmployeeHasOrgref"))
+    """Named for the column the role maps to -- `EmployeeHasOrgref` over employee.orgref."""
+    def rename(m):
+        concept(m, "ft.EmployeeHasDept").update(name="EmployeeHasOrgref")
+        next(r for r in m["mapping"]["roleMap"]
+             if r["role"] == "r.EmployeeHasDept.dept")["columns"] = ["c.employee.orgref"]
+    found = run(MODEL, edit=rename)
     expect(found, "fact-type-named-for-column", 1)
-    assert "reaches" in found["fact-type-named-for-column"][0]
+    assert "'orgref'" in found["fact-type-named-for-column"][0]
+
+
+@case
+def test_a_verb_phrase_name_omitting_the_far_type_is_clean():
+    """`TelescopeIsAt` does not mention Observatory and is a better name than one that does.
+    An earlier draft asked only whether the far type's name appeared, and reported both it
+    and `SignalDetectedDuring` on a hand-built model."""
+    found = run(MODEL, edit=lambda m: concept(m, "ft.EmployeeHasDept")
+                .update(name="EmployeeWorksIn"))
+    expect(found, "fact-type-named-for-column", 0)
+
+
+@case
+def test_a_model_with_no_mapping_skips_the_column_checks():
+    """A hand-built model carries no relational mapping and is not wrong for it."""
+    found = run(MODEL, edit=lambda m: m.pop("mapping"))
+    expect(found, "fact-type-named-for-column", 0)
+    expect(found, "subtype-undefined", 1, "model-only checks still run")
 
 
 @case

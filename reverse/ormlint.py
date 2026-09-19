@@ -30,10 +30,16 @@ from core.ccm import Index                                            # noqa: E4
 CHECKS = []
 
 
-def check(name, severity, needs_data=False):
-    """Register a check. `needs_data` ones are skipped when no database is given."""
+def check(name, severity, needs_data=False, needs_mapping=False):
+    """Register a check.
+
+    `needs_data` ones are skipped when no database is given; `needs_mapping` ones when the
+    model carries no relational mapping. A hand-built model has no mapping and is not wrong
+    for it, so a check that decides against columns has nothing to say about one.
+    """
     def register(fn):
-        fn.check_name, fn.severity, fn.needs_data = name, severity, needs_data
+        fn.check_name, fn.severity = name, severity
+        fn.needs_data, fn.needs_mapping = needs_data, needs_mapping
         CHECKS.append(fn)
         return fn
     return register
@@ -67,9 +73,10 @@ class Data:
     the database degrades to "cannot measure" rather than raising.
     """
 
-    def __init__(self, model, conn):
+    def __init__(self, model, conn=None):
         mp = model.get("relationalMapping") or model.get("mapping") or {}
         self.conn = conn
+        self.has_mapping = bool(mp.get("roleMap"))
         self.table = {t["id"]: t["name"] for t in mp.get("tables", [])}
         self.column = {c["id"]: c for c in mp.get("columns", [])}
         self.role = {e["role"]: e for e in mp.get("roleMap", [])}
@@ -77,10 +84,14 @@ class Data:
         for e in mp.get("conceptMap", []):
             if "table" in e:
                 self.concept[e["concept"]].append(e)
-        self.live = {t.casefold() for (t,) in conn.execute(
+        #  None means "no database to check against", which is not the same as "no tables":
+        #  a mapping-only check must not filter its tables away for want of a connection.
+        self.live = None if conn is None else {t.casefold() for (t,) in conn.execute(
             "select name from sqlite_master where type='table'")}
 
     def scalar(self, sql):
+        if self.conn is None:
+            return None
         try:
             return self.conn.execute(sql).fetchone()[0]
         except sqlite3.Error:
@@ -90,7 +101,8 @@ class Data:
         """The table a concept maps to, if it maps to exactly one that exists."""
         entries = self.concept.get(concept_id) or []
         names = {self.table.get(e["table"]) for e in entries}
-        names = {n for n in names if n and n.casefold() in self.live}
+        names = {n for n in names
+                 if n and (self.live is None or n.casefold() in self.live)}
         return names.pop() if len(names) == 1 else None
 
     def rows(self, concept_id):
@@ -103,7 +115,7 @@ class Data:
         if not e:
             return None
         t = self.table.get(e["table"])
-        if not t or t.casefold() not in self.live:
+        if not t or (self.live is not None and t.casefold() not in self.live):
             return None
         cols = [self.column[c]["name"] for c in e["columns"] if c in self.column]
         return (t, cols) if cols else None
@@ -360,19 +372,32 @@ def reading_adjective_is_a_reference(m, ix, data, out):
 
 # --------------------------------------------------------------------------- naming
 
-@check("fact-type-named-for-column", "note")
+@check("fact-type-named-for-column", "note", needs_mapping=True)
 def fact_type_named_for_column(m, ix, data, out):
     """An entity-to-entity fact type named after the foreign-key column rather than the type
     it reaches: `TelescopeHasObservstation` for (Telescope, Observatory). The reading is built
-    from the players and stays correct; it is the name beside it that carries no information."""
+    from the players and stays correct; it is the name beside it that carries no information.
+
+    Decided against the mapping, not against the far type's name. A fact type whose name simply
+    omits the type it reaches is usually *better* -- `TelescopeIsAt`, `SignalDetectedDuring` --
+    and an earlier draft that asked only "is the far type's name in here?" reported both of
+    those. What makes a name wrong is that it ends in the column the role is mapped to."""
     for c in m["concepts"]:
         if c["kind"] != "fact" or len(c.get("roles", [])) != 2:
             continue
         near, far = [ix.concepts[r["player"]] for r in c["roles"]]
-        if near["kind"] == "entity" and far["kind"] == "entity" \
-                and far["name"].casefold() not in c["name"].casefold():
-            out.add("fact-type-named-for-column", "note", c["id"],
-                    "named for the foreign key, not for %s, which it reaches" % far["name"])
+        if near["kind"] != "entity" or far["kind"] != "entity":
+            continue
+        mapped = data.columns_for(c["roles"][1]["id"])
+        if not mapped:
+            continue
+        name = c["name"].casefold()
+        for col in mapped[1]:
+            if name.endswith(col.casefold()) and far["name"].casefold() not in name:
+                out.add("fact-type-named-for-column", "note", c["id"],
+                        "named for the column %r, not for %s, which the role reaches"
+                        % (col, far["name"]))
+                break
 
 
 @check("value-type-unplayed", "warning")
@@ -403,13 +428,14 @@ def lint(path, db=None, only=None):
     model = json.load(open(path))
     ix = Index(model)
     out = Findings()
-    data = None
-    if db:
-        data = Data(model, sqlite3.connect("file:%s?mode=ro" % db, uri=True))
+    conn = sqlite3.connect("file:%s?mode=ro" % db, uri=True) if db else None
+    data = Data(model, conn)
     for fn in CHECKS:
         if only and only not in fn.check_name:
             continue
-        if fn.needs_data and data is None:
+        if fn.needs_data and conn is None:
+            continue
+        if fn.needs_mapping and not data.has_mapping:
             continue
         fn(model, ix, data, out)
     return out
