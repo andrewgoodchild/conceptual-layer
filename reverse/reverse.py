@@ -167,6 +167,14 @@ def main(argv=None):
                         "one; the miners have been finding them and printing prose "
                         "(finding 119). Deontic because a population says what today's rows "
                         "do, not what the schema forbids.")
+    p.add_argument("--profile", action="store_true",
+                   help="read the data and report what the values say about themselves: "
+                        "enumerations wearing scrambled case, quantities stored with their "
+                        "unit, values padded with space, and stand-ins for NULL. Reported "
+                        "on the worklist, never applied -- but one of them silently "
+                        "disables another pass, because a case-scrambled enumeration blows "
+                        "past the value-domain ceiling and is recorded as no domain at all. "
+                        "SQLite only.")
     p.add_argument("--infer-enforced", action="store_true",
                    help="read the data and mark, on each role that carries a declared "
                         "foreign key, whether the data upholds it -- no row points at a "
@@ -229,7 +237,7 @@ def main(argv=None):
     json_shapes = {}
     reads_data = (args.analyse_data or args.infer_domains or args.infer_keys
                   or args.infer_mandatory or args.infer_json or args.infer_constraints
-                  or args.infer_enforced)
+                  or args.infer_enforced or args.profile)
     if reads_data:
         import sqlite3
         import population as population_mod
@@ -296,6 +304,8 @@ def main(argv=None):
                 population_mod.apply_constraints(analysis, model, report)
             if args.infer_enforced:
                 population_mod.apply_enforced(analysis, model, report)
+            if args.profile:
+                population_mod.report_quality(analysis, report)
             if args.analyse_data:
                 population_mod.report_into(analysis, report)
     model["id"] = name

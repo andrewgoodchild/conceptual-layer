@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import bisect
 import itertools
+import re
 import sqlite3
 
 import catalog as catalog_mod
@@ -70,8 +71,9 @@ DOMAIN_MAX_LENGTH = 120
 class Finding:
     """One constraint the data supports, with the evidence it rests on."""
     kind: str            # never-null | unique | inclusion | inclusion-1to1 | violated |
-                         # satisfied | value-domain | junk | column-type | exclusion |
-                         # comparison | computed | ring | equality | dependency | aggregate
+                         # satisfied | value-domain | junk | column-type | quality |
+                         # exclusion | comparison | computed | ring | equality |
+                         # dependency | aggregate
     table: str
     columns: List[str]
     rows: int                       # the population it was drawn from
@@ -159,6 +161,7 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
                 *(( SHAPE_ONLY, SHAPE_ONLY_THRESHOLD) if ignore_names else (None, None)),
                 also_unique=also_unique)
     _violations(conn, live, out)
+    _dirt(conn, live, out)
     _value_domains(conn, live, out)      # after inclusions: a candidate key is not a domain
     _undeclared_types(conn, live, out)
     _exclusions(conn, live, out)
@@ -237,6 +240,89 @@ def _undeclared_types(conn, tables, out: Analysis) -> None:
             out.findings.append(Finding("column-type", t.name, [col.name],
                                         out.row_counts[t.name], distinct=seen,
                                         values=[name]))
+
+
+# -- data quality: what the values say about themselves ----------------------------------
+
+# A text value that begins with a number and carries something else: `'104 days'`,
+# `'57 years, mature donor'`. The number is the datum and the rest is a unit or a comment.
+#
+# A date is not that. `'2024-08-09 04:49'` also starts with digits and a non-digit, and
+# admitting it made this fire on 162 columns of one database -- the wallpaper finding 128
+# warns about. A date is a value of its own type, correctly stored as text by a catalogue
+# with no date type; the thing worth reporting is a *quantity* wearing a unit.
+_NUMERIC_TEXT = re.compile(r"^\s*-?\d+(\.\d+)?\s+[A-Za-z]")
+_DATELIKE = re.compile(r"^\s*\d{1,4}[-/:.]\d{1,2}[-/:.]\d{1,4}")
+# Values that mean "no value" without being NULL. Lower-cased before the test.
+_SENTINELS = {"", "-", "--", "n/a", "na", "none", "null", "nil", "unknown", "unspecified",
+              "not applicable", "not available", "tbd", "?", "."}
+
+
+def _dirt(conn, tables, out: Analysis) -> None:
+    """Profile the values for the four ways a column lies about what it holds.
+
+    Every other miner here proposes a *constraint* the catalogue omitted. This one proposes
+    nothing: it reports what a modeller would want to know before trusting anything else,
+    and the reason it exists is that one of these silently disables another miner.
+
+        case variants    154 distinct values of `blood_compat` in LiveSQLBench's
+                         organ_transplant are two values in scrambled case. The domain
+                         miner's ceiling is 25 distinct, so it records no domain at all --
+                         and a value domain is the one thing that tells a query author how
+                         a code is spelled (findings 119, 132). A two-value enumeration,
+                         invisible, with nothing reported.
+        numeric text     `'104 days'`, `'57 years, mature donor'`. Correctly typed as text,
+                         so nothing is wrong; but every query that wants the number has to
+                         dig it out, which is work the schema could have named once.
+        padding          values that differ from each other only by surrounding space are
+                         the same value to a reader and different to `=`.
+        sentinel nulls   `'N/A'`, `'unknown'`, `''` standing in for NULL. A mandatory role
+                         inferred over these is mandatory in name only, and rule 9a mines
+                         exactly that.
+
+    Reported, never applied. What to do about dirt is the modeller's call and usually the
+    source system's problem; the reverse engineer's job is to say it is there.
+    """
+    for t in tables:
+        n = out.row_counts.get(t.name, 0)
+        if not n:
+            continue
+        for col in t.columns:
+            try:
+                vals = [r[0] for r in conn.execute(
+                    "SELECT %s FROM %s WHERE %s IS NOT NULL" % (_q([col.name]), _t(t.name),
+                                                                _q([col.name]))).fetchall()]
+            except sqlite3.Error:
+                continue
+            text = [v for v in vals if isinstance(v, str)]
+            if not text:
+                continue
+            distinct = len(set(text))
+            folded = len({v.casefold() for v in text})
+            # Only worth saying when folding actually collapses the column into something
+            # small enough to be an enumeration -- otherwise it is free text with mixed case.
+            if folded < distinct and folded <= DOMAIN_MAX_VALUES:
+                out.findings.append(Finding(
+                    "quality", t.name, [col.name], n, distinct=distinct,
+                    signals=["case-variants"],
+                    values=sorted({v.casefold() for v in text})[:DOMAIN_MAX_VALUES]))
+            numeric = sum(1 for v in text
+                          if _NUMERIC_TEXT.match(v) and not _DATELIKE.match(v))
+            if numeric and numeric >= 0.9 * len(text):
+                out.findings.append(Finding(
+                    "quality", t.name, [col.name], n, distinct=distinct,
+                    signals=["numeric-text"], values=sorted(set(text))[:3]))
+            padded = {v for v in text if v != v.strip()}
+            if padded:
+                out.findings.append(Finding(
+                    "quality", t.name, [col.name], n, distinct=len(padded),
+                    signals=["padding"], values=sorted(padded)[:3]))
+            sentinel = {v for v in text if v.strip().casefold() in _SENTINELS}
+            if sentinel:
+                out.findings.append(Finding(
+                    "quality", t.name, [col.name], n,
+                    distinct=sum(1 for v in text if v in sentinel),
+                    signals=["sentinel-null"], values=sorted(sentinel)[:4]))
 
 
 # -- value domains ----------------------------------------------------------------------
@@ -1898,6 +1984,53 @@ def shared_domains(analysis: Analysis) -> Dict[tuple, List[tuple]]:
         if f.significant and f.values:
             domains.setdefault(tuple(sorted(f.values)), []).append((f.table, f.columns[0]))
     return {v: w for v, w in domains.items() if len(w) > 1}
+
+
+QUALITY_PROSE = {
+    "case-variants": ("the same values in scrambled case", 
+                      "%(distinct)d distinct values that are %(folded)d once case is folded: "
+                      "%(values)s. A value domain is what tells a query author how a code is "
+                      "spelled, and the domain miner's ceiling is %(ceiling)d distinct, so a "
+                      "column like this records no domain at all -- the enumeration is "
+                      "invisible rather than wrong.",
+                      "Fold the case at the source, or accept that a filter on this column "
+                      "has to be case-insensitive."),
+    "numeric-text": ("a quantity stored with its unit",
+                     "values like %(values)s: the number is the datum and the rest is a unit "
+                     "or a comment. Typed text, correctly -- but every query that wants the "
+                     "number digs it out, which the schema could name once.",
+                     "Consider a derived fact type that extracts the number, so the query "
+                     "language never sees the unit."),
+    "padding": ("values that differ only by surrounding space",
+                "%(distinct)d value(s) with leading or trailing whitespace, e.g. %(values)s. "
+                "The same value to a reader and a different one to `=`.",
+                "Trim at the source. Until then a filter may silently match nothing."),
+    "sentinel-null": ("a stand-in for NULL",
+                      "%(distinct)d row(s) holding %(values)s, which read as absent rather "
+                      "than as a value. A role inferred mandatory over these is mandatory in "
+                      "name only, which is what rule 9a would do.",
+                      "Decide whether these mean NULL. If they do, they defeat both the "
+                      "mandatory inference and any filter that tests for absence."),
+}
+
+
+def report_quality(analysis: Analysis, report) -> None:
+    """Put the data-quality profile on the derivation report.
+
+    Reported, never applied: what to do about dirt is the modeller's call and usually the
+    source system's problem. The reverse engineer's job is to say it is there, because one
+    of these silently disables another pass -- a case-scrambled enumeration is not recorded
+    as a value domain, and nothing else says so.
+    """
+    for f in analysis.of_kind("quality"):
+        sig = f.signals[0]
+        title, why, action = QUALITY_PROSE[sig]
+        report.refine("data quality", "population", "%s.%s -- %s" % (f.table, f.columns[0], title),
+                      why % {"distinct": f.distinct or 0,
+                             "folded": len(f.values or []),
+                             "ceiling": DOMAIN_MAX_VALUES,
+                             "values": ", ".join(repr(v) for v in (f.values or [])[:4])},
+                      action)
 
 
 def report_into(analysis: Analysis, report) -> None:

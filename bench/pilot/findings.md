@@ -3955,3 +3955,48 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      competitor is handed.
 
      Suite 1,895; 0 of 2,075 recorded statements change.
+
+141. **Profiling the values, because one kind of dirt silently switches a pass off.**
+
+     LiveSQLBench's data is deliberately messy, and the question was whether that costs the
+     reverse engineer anything. It costs it one thing exactly, and the loss is silent.
+
+         blood_compat    154 distinct values as stored
+                           2 distinct values case-folded
+
+     `DOMAIN_MAX_VALUES` is 25, so `_value_domains` sees 154, concludes this is not an
+     enumeration, and records **no domain at all**. Verified: of 12 domains found over four
+     tables of `organ_transplant_large`, `blood_compat` is not one. A two-value enumeration,
+     invisible, with nothing reported -- and a value domain is the one input that tells a
+     query author how a code is spelled (findings 119, 132).
+
+     What does *not* suffer is key and reference inference, which is the half that matters
+     most: `compatibility_metrics.donor_ref_reg -> demographics.contrib_registry` has 596
+     distinct values and **0 not contained**, folded or not. Reference columns are keys, and
+     the keys here are clean. The dirt is in the values, and it is the values that carry
+     meaning a query has to spell.
+
+     *`reverse.py --profile`.* Four signals, each one measured on this corpus before it was
+     written, and each firing rarely enough to be read:
+
+         numeric-text    106 columns  1.6%   '1 days', '0 previous transplants, first-time...'
+         sentinel-null    69 columns  1.1%   'none', 'None' standing in for NULL
+         padding          45 columns  0.7%   differing from each other only by space
+         case-variants    20 columns  0.3%   135 values that are four once folded
+
+     over 6,562 columns of six databases. The company fixture, which is clean, reports **0**.
+
+     *And the one that had to be tightened before it was usable.* `numeric-text` first
+     matched any text beginning with digits and a non-digit, which is also every timestamp:
+     162 columns on one database, the wallpaper finding 128 warns about. A date is a value
+     of its own type, correctly stored as text by a catalogue with no date type; the thing
+     worth reporting is a *quantity wearing a unit*. Requiring a space and a letter after
+     the number, and excluding date shapes, took it from 162 to 59 on that database and made
+     every survivor real.
+
+     Reported, never applied -- what to do about dirt is the modeller's call and usually the
+     source system's problem. But `case-variants` deserves more than a report, because it is
+     the one that disables another pass rather than merely describing the data. Folding case
+     in `_value_domains` would recover `blood_compat` as two values; it also changes what a
+     filter must spell, and finding 130 pinned the string predicates case-insensitive while
+     `=` stayed exact, so the two interact. Measure before changing.
