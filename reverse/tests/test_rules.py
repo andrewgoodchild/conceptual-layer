@@ -322,6 +322,13 @@ CASES = [
             and m.concept("RFreqmhz", "value") is None,
   {"glossary": {}}),
 
+ ("rule 10b", "a unit suffix carrying a quantity word keeps the word",
+  "CREATE TABLE r (id INTEGER PRIMARY KEY, airtempc REAL, windspeedms REAL);",
+  lambda m: m.concept("RAirTemperature", "value")["unit"] == "degC"
+            and m.concept("RWindSpeed", "value")["unit"] == "m/s"
+            and m.concept("RAir", "value") is None,
+  {"glossary": {}}),
+
  ("rule 10b", "without the flag rule 10 spells names exactly as it always has",
   "CREATE TABLE observatories (observstation VARCHAR(60) PRIMARY KEY);",
   lambda m: m.concept("ObservatoryObservstation", "value")),

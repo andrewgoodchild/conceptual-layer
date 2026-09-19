@@ -125,6 +125,12 @@ def unit_of(column: str) -> Optional[str]:
 #  one of the columns that happened to reach it. A quantity with more than one unit in play
 #  keeps them apart -- Celsius and kelvin are the same quantity and not the same domain, and
 #  a model that merges them is wrong by 273.15.
+#  A unit suffix that carries a quantity word along with the unit. Stripping `tempc` off a
+#  name to leave the unit in its own slot also strips "temperature", so the name that comes
+#  back is `AirTempC` -> `Air`, which has lost the thing being measured. These put the word
+#  back. Every other suffix in UNIT_SUFFIXES is a pure unit and drops cleanly.
+UNIT_TOKEN_RESIDUE = {"tempc": "temperature", "tempk": "temperature"}
+
 UNIT_QUANTITY = {
     "deg": "Angle", "rad": "Angle",
     "MHz": "Frequency", "GHz": "Frequency", "kHz": "Frequency", "Hz": "Frequency",
@@ -177,7 +183,7 @@ GLOSSARY = {
     "equip": "equipment", "err": "error", "freq": "frequency", "grp": "group",
     "hist": "history", "idx": "index", "info": "information", "init": "initial",
     "inv": "invoice", "lvl": "level", "max": "maximum", "mgr": "manager", "min": "minimum",
-    "msg": "message", "num": "number", "nr": "number", "obs": "observation",
+    "msg": "message", "num": "number", "nr": "number", "obj": "object", "obs": "observation",
     "org": "organisation", "params": "parameters", "pct": "percentage", "perf": "performance",
     "pos": "position", "prio": "priority", "prob": "probability", "proc": "processing",
     "prod": "product", "qty": "quantity", "qc": "quality control", "reg": "registry",

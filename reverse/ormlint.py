@@ -26,6 +26,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.ccm import Index                                            # noqa: E402
+from core.names import words as _words                                # noqa: E402
 
 CHECKS = []
 
@@ -398,6 +399,57 @@ def fact_type_named_for_column(m, ix, data, out):
                         "named for the column %r, not for %s, which the role reaches"
                         % (col, far["name"]))
                 break
+
+
+#  Units that name a condition of the surroundings rather than a property of a thing. A
+#  product's mass does not change; the air temperature at an observatory changes hourly.
+#  Deliberately short: percentage was in it and dragged in scan coverage and battery charge,
+#  which are not weather, and a check that fires on ten tables teaches nothing.
+WEATHER_UNITS = frozenset(("degC", "K", "hPa", "m/s"))
+TEMPORAL_WORDS = frozenset(("date", "time", "timestamp", "stamp", "when", "day", "month",
+                            "year", "hour", "minute", "moment", "instant", "epoch"))
+
+
+@check("entity-holds-a-reading", "note")
+def entity_holds_a_reading(m, ix, data, out):
+    """An entity type carrying environmental measurements and no time of its own.
+
+    The conditions at an observatory -- air temperature, wind speed, pressure -- are facts
+    about a *moment*, not properties of a building. Stored as attributes of the observatory
+    they can only ever hold the latest reading, and the entity type ends up standing for two
+    things at once: the station, and the weather there just now.
+
+    The repair is to objectify: `SkyState` over (Observatory, Time), with the conditions
+    hanging off that. It is not done automatically, and cannot be -- objectifying needs a
+    time role to key on, and a table in this shape has no timestamp column to supply one.
+    The schema has already lost the history; what is left is to say so.
+    """
+    for e in m["concepts"]:
+        if e["kind"] != "entity":
+            continue
+        readings, temporal = [], False
+        for f in m["concepts"]:
+            if f["kind"] != "fact" or len(f.get("roles", [])) != 2:
+                continue
+            near, far = f["roles"]
+            if near["player"] != e["id"]:
+                continue
+            v = ix.concepts[far["player"]]
+            if v["kind"] != "value":
+                continue
+            if v.get("unit") in WEATHER_UNITS:
+                readings.append(v["name"])
+            # Whole words only. An earlier count matched `at` inside `Weath` and reported
+            # 107 of 175 entity types, which is a check nobody would keep switched on.
+            if TEMPORAL_WORDS & {w.casefold() for w in _words(v["name"])} \
+                    or (v.get("dataType") or {}).get("name") in ("date", "time", "timestamp"):
+                temporal = True
+        if len(readings) >= 2 and not temporal:
+            out.add("entity-holds-a-reading", "note", e["id"],
+                    "carries %s and no time of its own: these are conditions at a moment, so "
+                    "only the latest can be stored. The conditions belong to an objectified "
+                    "(%s, Time), which this table has no timestamp to key."
+                    % (", ".join(sorted(readings)), e["name"]))
 
 
 @check("value-type-unplayed", "warning")

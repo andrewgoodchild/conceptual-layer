@@ -474,6 +474,85 @@ def test_fact_type_named_for_the_type_it_reaches_is_clean():
 
 
 @case
+def test_an_entity_carrying_weather_and_no_time_is_flagged():
+    """An observatory is a place; its air temperature is a fact about a moment. Stored as
+    attributes of the place, only the latest can ever be held."""
+    def weather(m):
+        for nm, unit in (("AirTemperature", "degC"), ("WindSpeed", "m/s"),
+                         ("Pressure", "hPa")):
+            m["concepts"].append({"id": "vt.%s" % nm, "name": nm, "kind": "value",
+                                  "dataType": {"name": "real"}, "unit": unit})
+            m["concepts"].append({
+                "id": "ft.Dept%s" % nm, "name": "Dept%s" % nm, "kind": "fact",
+                "roles": [{"id": "r.Dept%s.dept" % nm, "player": "et.Dept",
+                           "isMandatory": False, "name": "Dept", "ordinal": 0},
+                          {"id": "r.Dept%s.v" % nm, "player": "vt.%s" % nm,
+                           "isMandatory": True, "name": "V", "ordinal": 1}],
+                "readings": [{"id": "rd.Dept%s" % nm, "text": "{0} has {1}",
+                              "roleSequence": ["r.Dept%s.dept" % nm, "r.Dept%s.v" % nm]}]})
+            m["constraints"].append({"id": "uc.Dept%s" % nm, "kind": "uniqueness",
+                                     "roleSequences": [["r.Dept%s.dept" % nm]]})
+    found = run(MODEL, edit=weather)
+    expect(found, "entity-holds-a-reading", 1)
+    assert "conditions at a moment" in found["entity-holds-a-reading"][0]
+
+
+@case
+def test_the_same_readings_beside_a_time_are_clean():
+    """Given a time to hang them on, the readings are facts about a moment and say so."""
+    def weather_and_time(m):
+        for nm, unit in (("AirTemperature", "degC"), ("WindSpeed", "m/s")):
+            m["concepts"].append({"id": "vt.%s" % nm, "name": nm, "kind": "value",
+                                  "dataType": {"name": "real"}, "unit": unit})
+            m["concepts"].append({
+                "id": "ft.Dept%s" % nm, "name": "Dept%s" % nm, "kind": "fact",
+                "roles": [{"id": "r.Dept%s.dept" % nm, "player": "et.Dept",
+                           "isMandatory": False, "name": "Dept", "ordinal": 0},
+                          {"id": "r.Dept%s.v" % nm, "player": "vt.%s" % nm,
+                           "isMandatory": True, "name": "V", "ordinal": 1}],
+                "readings": [{"id": "rd.Dept%s" % nm, "text": "{0} has {1}",
+                              "roleSequence": ["r.Dept%s.dept" % nm, "r.Dept%s.v" % nm]}]})
+            m["constraints"].append({"id": "uc.Dept%s" % nm, "kind": "uniqueness",
+                                     "roleSequences": [["r.Dept%s.dept" % nm]]})
+        m["concepts"].append({"id": "vt.ReadingTime", "name": "ReadingTime", "kind": "value",
+                              "dataType": {"name": "timestamp"}})
+        m["concepts"].append({
+            "id": "ft.DeptAt", "name": "DeptAt", "kind": "fact",
+            "roles": [{"id": "r.DeptAt.dept", "player": "et.Dept", "isMandatory": False,
+                       "name": "Dept", "ordinal": 0},
+                      {"id": "r.DeptAt.t", "player": "vt.ReadingTime", "isMandatory": True,
+                       "name": "T", "ordinal": 1}],
+            "readings": [{"id": "rd.DeptAt", "text": "{0} read at {1}",
+                          "roleSequence": ["r.DeptAt.dept", "r.DeptAt.t"]}]})
+        m["constraints"].append({"id": "uc.DeptAt", "kind": "uniqueness",
+                                 "roleSequences": [["r.DeptAt.dept"]]})
+    expect(run(MODEL, edit=weather_and_time), "entity-holds-a-reading", 0)
+
+
+@case
+def test_one_reading_is_not_enough_to_flag():
+    def one(m):
+        m["concepts"].append({"id": "vt.AirTemperature", "name": "AirTemperature",
+                              "kind": "value", "dataType": {"name": "real"}, "unit": "degC"})
+        m["concepts"].append({
+            "id": "ft.DeptTemp", "name": "DeptTemp", "kind": "fact",
+            "roles": [{"id": "r.DeptTemp.dept", "player": "et.Dept", "isMandatory": False,
+                       "name": "Dept", "ordinal": 0},
+                      {"id": "r.DeptTemp.v", "player": "vt.AirTemperature",
+                       "isMandatory": True, "name": "V", "ordinal": 1}],
+            "readings": [{"id": "rd.DeptTemp", "text": "{0} has {1}",
+                          "roleSequence": ["r.DeptTemp.dept", "r.DeptTemp.v"]}]})
+        m["constraints"].append({"id": "uc.DeptTemp", "kind": "uniqueness",
+                                 "roleSequences": [["r.DeptTemp.dept"]]})
+    expect(run(MODEL, edit=one), "entity-holds-a-reading", 0)
+
+
+@case
+def test_a_plain_model_carries_no_readings():
+    expect(run(MODEL), "entity-holds-a-reading", 0)
+
+
+@case
 def test_unplayed_value_type_is_flagged():
     def orphan(m):
         m["concepts"].append({"id": "vt.Loose", "name": "Loose", "kind": "value"})

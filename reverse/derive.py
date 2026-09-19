@@ -1486,7 +1486,11 @@ class Deriver:
         text = _names.expand(raw, self.glossary)
         parts = text.split()
         if len(parts) > 1 and parts[-1].casefold() in self._UNIT_TOKENS and unit_of(column):
-            parts = parts[:-1]
+            #  A suffix like `tempc` is a quantity word plus a unit. Dropping the whole token
+            #  leaves `AirTempC` as `Air`, which no longer says what was measured, so the
+            #  quantity word goes back and only the unit letters leave.
+            residue = _names.UNIT_TOKEN_RESIDUE.get(parts[-1].casefold())
+            parts = parts[:-1] + ([residue] if residue else [])
         return pascal(" ".join(parts))
 
     def merge_domains(self):
