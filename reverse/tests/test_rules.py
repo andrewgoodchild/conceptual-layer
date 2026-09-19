@@ -274,6 +274,27 @@ CASES = [
   lambda m: m.restriction("SignalNote") is None,
   {"domains": True}),
 
+ ("rule 6d", "a single bond is not a missing bond",
+  "CREATE TABLE bonds (id INTEGER PRIMARY KEY, bond_type VARCHAR(2));"
+  + "".join("INSERT INTO bonds VALUES (%d,'%s');" % (i, v) for i, v in enumerate(
+      ["-", "=", "#"] * 40)),
+  lambda m: sorted((m.restriction("BondType") or {}).get("values", [])) == ["#", "-", "="],
+  {"domains": True}),
+
+ ("rule 6d", "sodium is not `not applicable`",
+  "CREATE TABLE atoms (id INTEGER PRIMARY KEY, element VARCHAR(2));"
+  + "".join("INSERT INTO atoms VALUES (%d,'%s');" % (i, v) for i, v in enumerate(
+      ["c", "n", "o", "na", "cl"] * 30)),
+  lambda m: "na" in (m.restriction("AtomElement") or {}).get("values", []),
+  {"domains": True}),
+
+ ("rule 6d", "a negative test result is not an absent one",
+  "CREATE TABLE tests (id INTEGER PRIMARY KEY, kct VARCHAR(2));"
+  + "".join("INSERT INTO tests VALUES (%d,'%s');" % (i, v) for i, v in enumerate(
+      ["+", "-"] * 60)),
+  lambda m: sorted((m.restriction("TestKct") or {}).get("values", [])) == ["+", "-"],
+  {"domains": True}),
+
  ("rule 6e", "a unit in the column name lands on the value type",
   "CREATE TABLE r (id INTEGER PRIMARY KEY, freqmhz REAL, airtempc REAL, status VARCHAR(8));",
   lambda m: m.concept("RFreqmhz", "value")["unit"] == "MHz"

@@ -110,6 +110,14 @@ class Data:
         t = self.table_of(concept_id)
         return self.scalar('select count(*) from "%s"' % t) if t else None
 
+    def is_row_identified(self, concept_id):
+        """Whether the mapping identifies this concept by row identity alone (rule 1c)."""
+        for e in self.concept.get(concept_id) or []:
+            ids = [self.column.get(c, {}) for c in e.get("identifyingColumns", [])]
+            if ids and all(c.get("isRowId") for c in ids):
+                return True
+        return False
+
     def columns_for(self, role_id):
         """(table, [column names]) for a role, or None if it is not mapped to one table."""
         e = self.role.get(role_id)
@@ -140,13 +148,27 @@ def identifier_missing(m, ix, data, out):
             return False
         if c.get("identifier") or c.get("referenceScheme"):
             return True
+        # Row identity counts, and it is inherited like any other scheme: a subtype of a
+        # keyless table's entity type is identified the same way its supertype is.
+        if data.is_row_identified(cid):
+            return True
         return any(identified(s, seen + (cid,)) for s in c.get("supertypes") or [])
 
     for c in m["concepts"]:
-        if c["kind"] == "entity" and not identified(c["id"]):
-            how = "inherits none either" if c.get("supertypes") else "declares none"
-            out.add("identifier-missing", "error", c["id"],
-                    "entity type has no identifier (%s): nothing can denote an instance" % how)
+        if c["kind"] != "entity" or identified(c["id"]):
+            continue
+        # Rule 1c: a table with no key declared identifies its instances by row identity,
+        # and the mapping says so with a rowid column. That is a deliberate, documented
+        # reading of a keyless table rather than a gap -- there genuinely is no conceptual
+        # reference scheme -- so it is worth saying and not worth failing the file over.
+        if data.is_row_identified(c["id"]):
+            out.add("identifier-missing", "note", c["id"],
+                    "identified by row identity (rule 1c), so nothing names an instance in "
+                    "the conceptual model. Declare a key to give it a reference scheme")
+            continue
+        how = "inherits none either" if c.get("supertypes") else "declares none"
+        out.add("identifier-missing", "error", c["id"],
+                "entity type has no identifier (%s): nothing can denote an instance" % how)
 
 
 @check("identifier-not-played", "error")
@@ -246,7 +268,12 @@ def subtype_not_proper(m, ix, data, out):
 @check("fact-type-no-uniqueness", "warning")
 def fact_type_no_uniqueness(m, ix, data, out):
     """Every fact type needs at least one uniqueness constraint; without one it is a bag,
-    and nothing downstream can tell how many times a thing may play a role."""
+    and nothing downstream can tell how many times a thing may play a role.
+
+    A *derived* fact type is the softer case. Its population comes from its rule, so the
+    uniqueness is implied by the rule rather than declared, and every derived fact type a
+    modeller writes would otherwise be reported -- 20 of 20 across the benchmark's semantic
+    models. Still worth saying, because ORM wants the constraint either way, but as a note."""
     spanned = set()
     for k in m.get("constraints", []):
         if k.get("kind") != "uniqueness":
@@ -255,7 +282,13 @@ def fact_type_no_uniqueness(m, ix, data, out):
             if seq and seq[0] in ix.role_owner:
                 spanned.add(ix.role_owner[seq[0]])
     for c in m["concepts"]:
-        if c["kind"] == "fact" and c["id"] not in spanned:
+        if c["kind"] != "fact" or c["id"] in spanned:
+            continue
+        if c.get("derivation"):
+            out.add("fact-type-no-uniqueness", "note", c["id"],
+                    "derived fact type carries no uniqueness constraint: its rule implies "
+                    "one, but ORM wants it declared")
+        else:
             out.add("fact-type-no-uniqueness", "warning", c["id"],
                     "fact type carries no uniqueness constraint")
 

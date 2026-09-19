@@ -268,6 +268,29 @@ _CODED = re.compile(r"^[A-Za-z]{1,4}[-_]?\d+$")
 _SENTINELS = {"", "-", "--", "n/a", "na", "none", "null", "nil", "unknown", "unspecified",
               "not applicable", "not available", "tbd", "?", "."}
 
+#  The subset safe to *remove* from a value constraint, as opposed to merely report.
+#
+#  The rest of `_SENTINELS` is punctuation and two-letter tokens, and in real data those are
+#  far more often values than nulls. Every one of these is a genuine domain member somewhere
+#  in the benchmark: `na` is sodium in toxicology's periodic table of eighteen elements, `-`
+#  is a single bond beside `=` and `#`, `-` is a negative result beside `+` in thrombosis's
+#  coagulation tests, and `-` is "not carcinogenic" beside `+` on a molecule. Stripping them
+#  would delete real values from three of eleven databases and quietly change what every
+#  query over those columns counts.
+#
+#  What is left is unambiguous: an empty or blank string, and words of three or more letters
+#  that say absence in English and nothing else.
+_STRIPPABLE = {"n/a", "none", "null", "nil", "unknown", "unspecified",
+               "not applicable", "not available", "tbd"}
+
+
+def _is_absent(value) -> bool:
+    """Whether a value stands for NULL clearly enough to drop from a value constraint."""
+    if not isinstance(value, str):
+        return False
+    v = value.strip().casefold()
+    return v == "" or (len(v) >= 3 and v in _STRIPPABLE)
+
 
 def _dirt(conn, tables, out: Analysis) -> None:
     """Profile the values for the four ways a column lies about what it holds.
@@ -2034,8 +2057,7 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
             # truth is 742. `_dirt` has reported these since it was written and nothing
             # consumed the finding. Stripping is not optional -- a domain that admits its own
             # null is wrong, not merely generous -- so it happens wherever a domain is applied.
-            values = [v for v in f.values
-                      if not (isinstance(v, str) and v.strip().casefold() in _SENTINELS)]
+            values = [v for v in f.values if not _is_absent(v)]
             if len(values) != len(f.values):
                 stripped.append("%s.%s (%s)" % (f.table, f.columns[0],
                                                 ", ".join(sorted(set(f.values) - set(values)))))

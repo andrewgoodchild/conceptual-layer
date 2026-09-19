@@ -1598,7 +1598,13 @@ class Deriver:
         if not sub or not sup:
             return
         self.by_id[sub].setdefault("supertypes", []).append(sup)
-        self.by_id[sub]["identifier"] = list(self.by_id[sup].get("identifier", []))
+        # A subtype inherits its supertype's reference scheme and declares none of its own.
+        # Copying the supertype's identifier across made the subtype name a role whose player
+        # is the supertype -- a dangling reference in all but name -- and, because the copy
+        # was taken when the subtype was reached rather than when the supertype was resolved,
+        # a chain of subtypes copied an identifier that was still empty. `credit` stacks five
+        # and the last three came out unidentifiable. Not copying fixes both.
+        self.by_id[sub].pop("identifier", None)
         self.report.refine(
             "rule 7", "heuristic", "%s -> %s" % (table.name, extra["supertype"].name),
             "One-to-one foreign key between two primary keys, read as subtyping: %s is a "
