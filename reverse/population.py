@@ -2056,6 +2056,71 @@ def report_quality(analysis: Analysis, report) -> None:
                       action)
 
 
+# What to tell a query author about a column the profile flagged. Only the signals that
+# change what a *filter* has to say: a constant column or a padded one is worth a worklist
+# entry, but neither makes a well-written filter match the wrong rows.
+QUALITY_MARKER = {
+    "case-variants": "Values arrive in mixed case (%(distinct)d spellings of %(folded)d "
+                     "values). An exact `=` filter will match a fraction of the rows; use a "
+                     "case-insensitive test, or spell the value as the domain lists it.",
+    "numeric-text": "The number is stored with its unit, as %(values)s. Comparisons are "
+                    "string comparisons unless the number is extracted first.",
+    "sentinel-null": "Some rows hold %(values)s, which reads as absent rather than as a "
+                     "value. A test for absence will not find them.",
+}
+
+
+def apply_quality(analysis: Analysis, model: dict, report) -> int:
+    """Put the profile's cautions on the value types a query author names.
+
+    `report_quality` writes the same findings to the worklist, which a modeller reads once.
+    This puts them where a *query author* reads them -- the schema listing -- because that
+    is the surface measured as deciding answers (finding 132), and because each of these
+    makes an ordinary filter match the wrong rows without failing:
+    `blood_compat = 'compatible'` finds one spelling of 154.
+
+    Only the signals that change what a filter must say. A constant column and a padded one
+    are worth telling the modeller and do not change how the column is queried.
+    """
+    player = {r["id"]: r["player"] for c in model.get("concepts", []) for r in c.get("roles", [])}
+    concepts = {c["id"]: c for c in model.get("concepts", [])}
+    columns = {c["id"]: c for c in model["mapping"]["columns"]}
+    tables = {t["id"]: t for t in model["mapping"]["tables"]}
+    reached: Dict[str, set] = {}
+    for rm in model["mapping"]["roleMap"]:
+        cid = player.get(rm["role"])
+        if not cid or concepts.get(cid, {}).get("kind") != "value":
+            continue
+        for col in rm.get("columns", []):
+            c = columns.get(col)
+            if c:
+                reached.setdefault(cid, set()).add((tables[c["table"]]["name"], c["name"]))
+
+    applied = 0
+    for f in analysis.of_kind("quality"):
+        text = QUALITY_MARKER.get(f.signals[0])
+        if not text:
+            continue
+        here = (f.table, f.columns[0])
+        for cid, pairs in reached.items():
+            if here not in pairs or len(pairs) > 1:
+                continue
+            said = text % {"distinct": f.distinct or 0, "folded": len(f.values or []),
+                           "values": ", ".join(repr(v) for v in (f.values or [])[:2])}
+            marks = concepts[cid].setdefault("dataQuality", [])
+            if said not in marks:
+                marks.append(said)
+                applied += 1
+    if applied:
+        report.refine("data quality", "population", "%d caution(s) on value types" % applied,
+                      "The profile found values that make an ordinary filter match the wrong "
+                      "rows without failing, and the schema listing now says so where the "
+                      "query author reads it.",
+                      "These are cautions, not constraints. Nothing enforces them and "
+                      "nothing depends on them; deleting them loses advice, not meaning.")
+    return applied
+
+
 def report_into(analysis: Analysis, report) -> None:
     """Turn findings into refinements on the derivation report.
 

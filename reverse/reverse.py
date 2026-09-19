@@ -306,6 +306,7 @@ def main(argv=None):
                 population_mod.apply_enforced(analysis, model, report)
             if args.profile:
                 population_mod.report_quality(analysis, report)
+                population_mod.apply_quality(analysis, model, report)
             if args.analyse_data:
                 population_mod.report_into(analysis, report)
     model["id"] = name

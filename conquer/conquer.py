@@ -163,6 +163,16 @@ def describe(model, question=None):
     # `terms` lets the model match a word, this says what the word means. Finding 132
     # measured this listing as the surface that decides answers, so it goes above the
     # readings rather than beside them.
+    # What the values are actually like, where anyone profiled them. Not constraints --
+    # nothing enforces these -- but each one is a way an ordinary filter matches the wrong
+    # rows without failing, which is the class of mistake this listing exists to prevent.
+    cautioned = [c for c in model["concepts"] if c.get("dataQuality")]
+    if cautioned:
+        lines += ["Value cautions (what the data is like, from profiling it):", ""]
+        for c in sorted(cautioned, key=lambda c: c["name"]):
+            for i, said in enumerate(c["dataQuality"]):
+                lines.append("  %-28s %s" % (c["name"] if i == 0 else "", said))
+        lines.append("")
     described = [c for c in model["concepts"] if c.get("description")]
     if described:
         lines += ["Defined terms (what the model means by them; use them like any other "

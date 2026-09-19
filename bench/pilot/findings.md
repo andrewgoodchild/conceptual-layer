@@ -4125,3 +4125,48 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      The tier is otherwise sound: 180 of 180 golds execute, 18 databases, no server. What it
      needs is a modern SQLite under the harness, which is a packaging problem rather than a
      benchmark one.
+
+144. **Describing the data in the schema listing, and the 75-against-367 that justifies it.**
+
+     Three questions arrived together: is there a profiler, does it feed the reverse engineer,
+     and could the schema describe the data as well as the structure. The answers were yes,
+     **no**, and that third one is the fix for the second.
+
+     Finding 141 built the profiler and `reverse.py --profile` wrote its findings to the
+     worklist. A worklist is read once, by a modeller. The model itself was unchanged, so
+     nothing reached the person who actually writes queries -- and the whole point of the
+     `case-variants` signal is that it changes what a filter has to say.
+
+         LIST c FROM THE COUNT OF CompatibilityMetric
+                       [has CompatibilityMetricBloodCompat: 'COMPATIBLE'] AS c     75
+
+         the same question, case-folded                                           367
+
+     That is the filter a writer reaches for, against the spelling the data mostly uses, and
+     it finds one fifth of the rows. It does not fail, it does not warn, and the number is
+     plausible. The silent wrong answer this project exists to prevent, arriving through the
+     data rather than through the query.
+
+     *So the model carries it.* `dataQuality` on a concept: a list of sentences about the
+     values a type holds, from profiling the population rather than from the catalogue.
+     `apply_quality` attaches them, `--profile` turns it on, and the schema listing prints a
+     **Value cautions** block:
+
+         AdministrativeAndReviewExpRevStatVal
+             Values arrive in mixed case (135 spellings of 4 values). An exact `=` filter
+             will match a fraction of the rows; use a case-insensitive test, or spell the
+             value as the domain lists it.
+
+     Only the three signals that change what a filter must say -- case variants, a number
+     wearing its unit, a stand-in for NULL. `constant` and `padding` stay on the worklist:
+     they are worth telling a modeller and do not change how a column is queried.
+
+     Cautions, never constraints. Nothing enforces them and nothing reads them but the
+     listing, so deleting them loses advice rather than meaning. That is deliberate --
+     finding 78 measured refusing more at 20 right answers lost for 5 wrong, and a value
+     domain mined from dirty data is exactly the kind of thing that should inform a writer
+     rather than bind a compiler.
+
+     This is also the first thing the CCM carries that is *about the population* rather than
+     about the universe of discourse. It sits beside `description` (what a term means) and
+     `restriction` (what values are permitted); this is what the values are actually like.
