@@ -4089,3 +4089,39 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      rest is a false-positive machine without the model. In ORM a detected format is a value
      constraint and a better value-type name, which is real but marginal; behind a deep
      learning dependency it is not worth it. Not built, measured rather than argued.
+
+143. **The benchmark's own harness scores the benchmark's own gold at 77%, and the missing
+     23% is the Python it runs on.**
+
+     Finding 142 measured the SQLite tier's gold at 139 of 180 through Python's bundled
+     sqlite3 and 180 of 180 through the system's 3.51, and drew the obvious conclusion about
+     our own execution ceiling. Running LiveSQLBench's *official* evaluator -- cloned from
+     `bird-bench/mini_dev`, in `gold` mode, where the prediction IS the ground truth and the
+     only honest answer is 100% -- turns that from our problem into everyone's:
+
+         Total instances: 180      Passed: 139      Overall accuracy: 77.22%
+
+     The 41 failures are exactly the 41 from finding 142. Every one is refused by Python
+     3.10's SQLite 3.35.5 and accepted by 3.51: the JSON operators `->` and `->>` arrived in
+     3.38 and right joins in 3.39. Anyone running this harness on a stock Python 3.10 has a
+     **ceiling of 77%**, cannot reach it, and is given no indication why -- the failures are
+     counted as "execution errors" against the model under test.
+
+     *And two things about using someone else's harness.* Its wrapper invokes
+     `"./single_instance_eval_sqlite.py"` by a relative path, so it only runs from inside its
+     own directory; from anywhere else every instance fails with `can't open file` and the
+     score is 0.00%, which is indistinguishable from a model that answers nothing. And the
+     database path falls back to a hardcoded `/Volumes/SN770/...` belonging to whoever wrote
+     it.
+
+     *Why use it anyway.* Because the metric is not what I had built. `score_sqlite.py`
+     compared sorted result sets; `ex_base` strips `DISTINCT` and `ROUND` from **both** sides,
+     normalises dates to `YYYY-MM-DD`, rounds decimals to two places, compares as a *set*
+     unless the task's `conditions.order` says otherwise, and runs an explicit `test_cases`
+     function where the task ships one (2 of 180 do). Mine was stricter about formatting and
+     looser about order. A number from it would not have been comparable to the leaderboard,
+     which is the only reason to have a number at all.
+
+     The tier is otherwise sound: 180 of 180 golds execute, 18 databases, no server. What it
+     needs is a modern SQLite under the harness, which is a packaging problem rather than a
+     benchmark one.
