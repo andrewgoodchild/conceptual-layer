@@ -4360,3 +4360,43 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      the first.
 
      Two cases added. Suite 1,942 -> 1,944, 0 of 2,075 recorded statements change.
+
+150. **The rerun scores the same 2 of 12, and eight of the ten misses have the right shape.**
+
+     Finding 147's sample re-answered by three fresh writers against the fixed compiler:
+
+         before finding 145's fix    2 passed, 9 wrong, 1 execution error
+         after                       2 passed, 10 wrong, 0 execution errors
+
+     The same two questions pass. **The compiler defect was not what cost the score** -- both
+     sets of writers worked around it, and fixing it only turned `alien_6` from a failure to
+     execute into a wrong answer. That is worth knowing before commissioning 180 questions.
+
+     *And the misses are not shape.* Comparing our result sets against the gold's:
+
+         8 of 10     identical row count AND column count
+         2 of 10     differ in row count (archeology_10 993 v 1126, credit_7 62 v 2)
+
+     The writers reached the right grain and returned the right number of things. The loss is
+     inside the values, which is a different problem from the one this project usually fears.
+
+     *Two of the ten, examined, are ours to lose and arguably not wrong.*
+
+         alien_2   first three columns identical. The fourth: ours 0.301952, gold 0.091087
+                   -- and 0.301952^2 = 0.091175. The gold computes
+                   `AVG(a*a) - AVG(a)*AVG(a)`, the population *variance*, under the column
+                   name `anomaly_stddev`. Our writer computed a standard deviation, which is
+                   what the question and the column name ask for.
+
+         credit_2, credit_3, credit_5   every value identical except the identifier column:
+                   ours `CU510437`, gold `CS450025`. The questions say "customer ID" and the
+                   schema has two. Three of twelve turn on that one choice.
+
+     So of the ten misses, one is a benchmark defect and three are a single ambiguity about
+     which identifier "ID" means. That is not a claim that we would score 6 of 12 with better
+     luck -- `archeology_1` is genuinely wrong (11.22 against 1388.36, a real formula or
+     grain difference) -- but it does mean 16.67% understates what the writers understood,
+     and that a bigger run needs the identifier question settled first.
+
+     The honest reading of two runs: the pipeline works, the ceiling is real, the score is
+     stable at 2 of 12, and the next thing to fix is not the compiler.
