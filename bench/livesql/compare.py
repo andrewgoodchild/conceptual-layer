@@ -100,7 +100,14 @@ def main(argv=None):
         conn = sqlite3.connect("file:%s?mode=ro" % os.path.join(DBS, "%s.sqlite" % db),
                                uri=True)
         conn.set_progress_handler(deadline(TIMEOUT), 100000)
-        model = json.load(open(os.path.join(MODELS, "%s.ccm.json" % db)))
+        # The SQLite build, because the copies `load.py` makes are what this executes
+        # against. The PostgreSQL build beside it is the real target and does not run here:
+        # `CAST(x AS DOUBLE PRECISION)` and `jsonb_path_query_first` are not SQLite. Both are
+        # the same model -- same concepts, same readings, byte-identical schema listing --
+        # differing only in the function templates.
+        shim = os.path.join(MODELS, "%s-sqlite.ccm.json" % db)
+        model = json.load(open(shim if os.path.exists(shim)
+                               else os.path.join(MODELS, "%s.ccm.json" % db)))
         lex, em = parser_mod.Lexicon(model), sql_mod.Emitter(model)
         for iid in sorted(set(sql_ans) | set(cq_ans)):
             s, c = sql_ans.get(iid, {}), cq_ans.get(iid, {})

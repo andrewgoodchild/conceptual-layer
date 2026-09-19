@@ -643,6 +643,25 @@ CASES = [
   "AND ALSO is of Employee has EmployeeGender g",
   sql_has_count('JOIN "employee"', 2)),
 
+ # -- a function the model declares and the query could not call ------------------------
+ # Every model the reverse engineer builds carries `fn.castNumber` and `fn.castInteger`.
+ # Neither could be called: the parser casefolds the name and looked up `fn.castnumber`,
+ # which is not what the model declares, so it answered "no function in this model" while
+ # holding it. The two casts are what turns text like '104 days' into a number, which is
+ # most of what a real column needs (found building a LiveSQLBench semantic layer).
+ ("CALL   a camel-cased function resolves however it is spelled",
+  "LIST x FROM Employee has EmployeeSalary s AND ALSO castNumber(s) AS x",
+  same_as("SELECT CAST(salary AS DOUBLE) FROM employee WHERE salary IS NOT NULL")),
+ ("CALL   and folded, because names are not case-sensitive",
+  "LIST x FROM Employee has EmployeeSalary s AND ALSO CASTNUMBER(s) AS x",
+  same_as("SELECT CAST(salary AS DOUBLE) FROM employee WHERE salary IS NOT NULL")),
+ ("CALL   castInteger too",
+  "LIST x FROM Employee has EmployeeSalary s AND ALSO castInteger(s) AS x",
+  same_as("SELECT CAST(salary AS INTEGER) FROM employee WHERE salary IS NOT NULL")),
+ ("CALL   a function the model really lacks is still refused",
+  "LIST x FROM Employee has EmployeeSalary s AND ALSO arctangent(s) AS x",
+  refuses("no function")),
+
  ("ORDER  a variable named `head` beats the HEAD terminal",
   "LIST head FROM Employee has EmployeeName head ORDERED WITH head DESCENDING",
   ordered_as("SELECT emp_name FROM employee ORDER BY emp_name DESC")),

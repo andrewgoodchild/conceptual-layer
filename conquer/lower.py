@@ -1358,13 +1358,25 @@ class Lowering:
         return bool(spec and spec.get("isBoolean"))
 
     def function_id(self, ast) -> str:
+        """The `fn.` id a call resolves to, matching the model's spelling.
+
+        The call is casefolded because ConQuer is not case-sensitive about names, and the
+        model's ids are not: `fn.castNumber`, `fn.castInteger` and `fn.jsonPath` are camel.
+        Folding one side only meant `castNumber(x)` looked for `fn.castnumber` and was told
+        the model has no such function -- while the model was carrying it, in every model
+        the reverse engineer has ever built. The two casts were unreachable, which is what
+        text like `'104 days'` needs to become a number.
+        """
         name = ast.op if isinstance(ast, cq.Arith) else ast.name.casefold()
-        fid = "fn." + name
-        if self.lex.model.get("functions") and \
-                not any(f["id"] == fid for f in self.lex.model["functions"]):
-            raise ParseError("no function %r in this model; model.md §3 keeps the function "
-                             "table as model data, so add it there" % name)
-        return fid
+        declared = self.lex.model.get("functions")
+        if not declared:
+            return "fn." + name
+        exact = "fn." + name
+        for f in declared:
+            if f["id"] == exact or f["id"].casefold() == exact.casefold():
+                return f["id"]
+        raise ParseError("no function %r in this model; model.md §3 keeps the function "
+                         "table as model data, so add it there" % name)
 
     def scalar_value(self, block, ast) -> dict:
         if isinstance(ast, cq.Constant):

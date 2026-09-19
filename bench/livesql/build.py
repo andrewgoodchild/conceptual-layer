@@ -52,7 +52,7 @@ def databases():
                   + glob.glob(os.path.join(DATA, d, "*.json")))
 
 
-def build(db, with_json=True):
+def build(db, with_json=True, dialect="postgresql"):
     """Catalogue then model. Returns the CCM path, rebuilding only what is missing.
 
     Rule 12 runs from the shipped `fields_meaning` rather than from a population: the public
@@ -61,7 +61,12 @@ def build(db, with_json=True):
     which is what `jsonshape.from_fields` is for. Running it against the real PostgreSQL
     dumps would exercise the classifier as well, and would be the stronger test.
     """
+    # PostgreSQL models go to the plain name: that is the engine these questions are graded
+    # on. SQLite models go beside them because `load.py`'s copies are the only executor we
+    # have until a server is up, and a Postgres model does not run on them -- three answers
+    # in `solar_panel_large` stopped executing the moment the dialect was corrected.
     suffix = "" if with_json else "-nojson"
+    suffix += "" if dialect == "postgresql" else "-" + dialect
     cat = os.path.join(WORK, "catalogs", "%s.json" % db)
     ccm = os.path.join(WORK, "models", "%s%s.ccm.json" % (db, suffix))
     if os.path.exists(ccm):
@@ -84,7 +89,7 @@ def build(db, with_json=True):
     # it went unnoticed because the pilot executes against the SQLite copies `load.py` makes
     # for analysis. Nothing would have run against the server these questions are graded on.
     model, report = derive_mod.derive(catalog_mod.from_json(cat), json_shapes=shapes,
-                                      dialect="postgresql")
+                                      dialect=dialect)
     model["name"] = db
     json.dump(model, open(ccm, "w"), indent=1)
     json.dump(report.as_dict(), open(ccm.replace(".ccm.json", ".report.json"), "w"), indent=1)
@@ -94,6 +99,12 @@ def build(db, with_json=True):
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--db")
+    p.add_argument("--dialect", default="postgresql",
+                   help="engine the templates target. LiveSQLBench runs on "
+                        "PostgreSQL, which is the default; `--dialect sqlite` "
+                        "builds the models `compare.py` executes against the "
+                        "copies load.py makes, which is all there is until a "
+                        "server is up.")
     p.add_argument("--levels", type=int, default=4)
     p.add_argument("--no-json", action="store_true",
                    help="build without rule 12, to measure what it adds")
@@ -105,7 +116,8 @@ def main(argv=None):
     tot = collections.Counter()
     rows = []
     for db in dbs:
-        model = json.load(open(build(db, with_json=not args.no_json)))
+        model = json.load(open(build(db, with_json=not args.no_json,
+                                     dialect=args.dialect)))
         flat = "\n".join(forml_mod.verbalize_model(model))
         ladder = abstract_mod.levels(model)
         counts = [len(l.facts) for l in ladder[:args.levels]]

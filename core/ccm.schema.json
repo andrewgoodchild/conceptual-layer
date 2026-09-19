@@ -172,6 +172,10 @@
       "fact"
      ]
     },
+    "description": {
+     "type": "string",
+     "description": "What this concept means, in a sentence a domain expert would recognise. Distinct from `terms`, which is vocabulary for *matching* a question against the model and is never read by a person: this is read, by a query author deciding whether this is the term they want. Reverse engineering has nothing to put here; it comes from wherever the definitions were written down -- a data dictionary, or a benchmark's knowledge base."
+    },
     "terms": {
      "type": "array",
      "items": {

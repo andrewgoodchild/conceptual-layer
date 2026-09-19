@@ -3800,3 +3800,68 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      collapse. The normal form is supposed to mean what the query means, and here it does
      not. Found only because the round-trip check runs over every case in
      `test_operators.py` and this shape had never been a case. Not fixed; recorded.
+
+137. **Two casts the model has always carried and no query could ever call.**
+
+     Found by trying to do real work rather than by reading code. LiveSQLBench's
+     `organ_transplant_large` stores a wait time as the text `'104 days'` and a medical
+     urgency as `'Status 1A'`, and its knowledge base defines a score over both as though
+     they were numbers. Turning the first into a number needs `castNumber`, which every model
+     the reverse engineer has ever built declares -- and which answers:
+
+         no function 'castnumber' in this model; model.md §3 keeps the function table as
+         model data, so add it there
+
+     `function_id` casefolds the call and looks up `fn.` + that, and the model declares
+     `fn.castNumber`. Folding one side only makes every camel-cased function unreachable:
+     `castNumber`, `castInteger`, and `fn.jsonPath`, which survives only because the mapping
+     calls it internally rather than by name. `abs` and `starts_with` work because they were
+     already lowercase, which is why 2,075 recorded queries never noticed.
+
+     The message is the worst part of it. It tells the author the model lacks a function the
+     model is holding, and directs them to add it to a table where it already appears.
+
+     Resolution now matches the model's own spelling, case-insensitively on both sides. Four
+     cases in `test_operators.py`, including one that still refuses a function the model
+     really lacks. Suite 1,888 -> 1,895; 0 recorded statements change, because nothing could
+     call these.
+
+138. **The HKB as derivation rules: the composition works, and the obstacles are elsewhere.**
+
+     Finding 135's question was whether LiveSQLBench's hierarchical knowledge base -- 1,090
+     entries over 18 databases, 560 of them depending on other entries -- can be encoded as
+     derived fact types rather than re-resolved per question. Hand-encoded one chain on
+     `organ_transplant_large`, which carries 9 of the corpus's 37 multi-hop questions.
+
+     `Patient Urgency Score = 0.7 × Status_medical + 0.3 × R_wait`, over two children:
+     `R_wait` is a wait time in days over 365, and `Status_medical` is a tier mapping. Both
+     children are named quantities the database does not store as numbers:
+
+         wait_time     '104 days'   text with a unit
+         med_urgency   'Status 1A', 'Status 1B', '2', 'Status 2'   two spellings of one tier
+
+         WaitYears     castNumber(substr(w, 1, instr(w, ' ') - 1)) / 365.0
+         UrgencyValue  if(contains(u,'1A'), 5, if(contains(u,'1B'), 4, ...))
+         UrgencyScore  0.7 * v + 0.3 * y        over the two above
+
+     Then the question asks for one step: `Clinical has UrgencyScore UrgencyScoreS s`, and
+     it answers -- `Status 1A` with 2.72 years waiting scores 4.317, which is
+     0.7 × 5 + 0.3 × 2.723. The composition the benchmark calls multi-hop reasoning happens
+     in the compiler.
+
+     *What actually obstructed it, in order.* Not the algebra, which never complained.
+
+     1. **`castNumber` was uncallable** (finding 137). The blocker was a name, not a feature.
+     2. **The formulas do not name their quantities.** 40% of the 430 calculation entries use
+        bare symbols and 23% maths subscripts; only 20% say `\text{Scan Resolution (mm)}`.
+        An earlier 87% binding rate was measured on that 20% and does not generalise -- and
+        the databases carrying the most multi-hop questions use the hard styles. Of the 29
+        multi-hop questions in the top eight databases, 4 are in the style that binds by
+        string match.
+     3. **The model's readings are ambiguous.** `CompatibilityMetric has Demographic` is
+        refused between seven fact types that all read a bare `{0} has {1}` and all reach
+        Demographic. The reverse engineer distinguishes a ring's two roles and does not
+        distinguish these, so the donor-age chain could not be written at all and a different
+        chain had to be chosen. That is the next thing to fix if this is pursued.
+
+     So: composition is not the hard part and was already built. Naming is.
