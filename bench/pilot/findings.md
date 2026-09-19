@@ -3212,7 +3212,8 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      fabricated type. Only running a query and looking at the rows finds this class, which is
      what an author does and what finding 58 said about the one real fan trap that escaped.
 
-124. **OPEN: walking a reference does not check that the referenced instance exists.**
+124. **Walking a reference does not check that the referenced instance exists.** (Closed by
+     finding 126.)
 
      A third thing an authoring writer found by reading its own row counts, and the one I am
      recording rather than fixing.
@@ -3739,3 +3740,63 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      could not have meant anything if it could. Four things are needed, not one, and the
      mapping is the deep one: a unary fact type's Rmap is a *predicate on a column*, and the
      CCM's relational mapping has no place to put one.
+
+136. **The four outstanding defects, fixed or measured; and a fifth found by the test written
+     for the first.**
+
+     *Three joins where one does (finding 135), fixed.* Alias reuse was gated on
+     `join_cols == identity`: a join standing on the target's identifier is functional, so a
+     second copy adds nothing and dropping it cannot change the multiset. A foreign key aimed
+     at some *other* unique column failed that gate and got one join per value read -- three
+     joins to `cards` on `cards.uuid` where `cards` is keyed by `id`.
+
+     The mapping does not record that a referenced column is unique. The model does, one level
+     up: a single-role uniqueness constraint over the role those columns map says each value
+     fills the role at most once, which for an absorbed fact type is one row -- and
+     `Index.is_functional` is that question already asked and cached. `Emitter.unique_columns`
+     asks it of the far columns, and the gate widens to exactly the joins that cannot fan out.
+
+         inner joins over the recorded corpus    2,060 -> 1,684  (-376, 18%)
+         statements changed                      213
+         answers that moved                      0
+
+     Independent of finding 131: these models carry no `enforced`, so the two eliminations
+     compose. One query drops six joins.
+
+     *The sibling-subtype message (finding 135), fixed.* `Frpm has Satscore` was refused with
+     "the fact type may read the other way round, so try the inverse verb", and the inverse
+     verb is not the answer -- two subtypes of one supertype are one instance seen twice, so
+     no fact type runs between them in either direction. The message now says that and names
+     the form that works, checked against the model rather than described:
+     `Frpm has SatscoreRtype`. Placed *ahead* of the ring hint, because a ring verb can look
+     like it reaches the target when the target is a subtype of the ring's player -- it
+     reaches a different instance, and where both fire the sibling is the answer.
+
+     *The unary surface (finding 135), made honest.* The schema listing advertised
+     `PersonIsRetired   Person is retired` among "the verb parts a path may use", while the
+     lexicon registered no verb for it and the parser answered "'is' is neither a type in this
+     schema". Unary readings are now marked in the listing as a property rather than a step,
+     and a writer who tries one anyway is told what they hit. Full unary support remains
+     unbuilt and is still four things, not one (finding 135).
+
+     *Path direction (finding 135): measured, and a caution fails the bar.* The candidate
+     signature was a correlated EXISTS correlating on a column that is not the target's
+     identifier, which is where a scan happens. It occurs in **211 of 2,075 recorded
+     statements -- 10.2%**, and the columns it names (`player_api_id`, `uuid`) are unique and
+     so usually indexed. A caution firing on one query in ten is the mandatory RISK at 79%
+     again (finding 119). Not built. The principled fix is a semi-join where the correlation
+     is on unique columns -- the same `unique_columns` predicate the first fix adds, and
+     finding 126 already measured joins as strictly faster than correlated EXISTS -- which is
+     a plan change over 911 statements and needs its own measurement.
+
+     *And the fifth, which the test for the first exposed.* The §8 normal form drops a bound
+     variable that nothing projects, and the variable was load-bearing:
+
+         LIST a, b FROM Department has DepartmentCode a AND ALSO is of Employee has
+           EmployeeName b AND ALSO is of Employee has EmployeeGender g          14 rows
+         ... AND ALSO is of Employee has EmployeeGender                          6 rows
+
+     Naming `g` makes the second `is of Employee` a second range; dropping it lets the two
+     collapse. The normal form is supposed to mean what the query means, and here it does
+     not. Found only because the round-trip check runs over every case in
+     `test_operators.py` and this shape had never been a case. Not fixed; recorded.

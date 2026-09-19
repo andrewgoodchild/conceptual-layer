@@ -175,7 +175,43 @@ def empty_columns(m):
     m["mapping"]["columns"] = []
 
 
+def add_sibling_subtype(m):
+    """A second subtype of Employee, so the model has a sibling pair. Two subtypes of one
+    supertype are one instance seen twice: no fact type runs between them, so `Manager has
+    Contractor` cannot work and neither can the inverse verb, which is what the message used
+    to advise (finding 135)."""
+    m["concepts"] += [
+        {"id": "et.Contractor", "name": "Contractor", "kind": "entity",
+         "identifier": ["r.EmployeeHasNr.employee"], "supertypes": ["et.Employee"]},
+        {"id": "vt.ContractorRate", "name": "ContractorRate", "kind": "value",
+         "dataType": {"name": "integer"}},
+        {"id": "ft.ContractorHasRate", "name": "ContractorHasRate", "kind": "fact",
+         "roles": [{"id": "r.ContractorHasRate.contractor", "player": "et.Contractor",
+                    "ordinal": 0},
+                   {"id": "r.ContractorHasRate.rate", "player": "vt.ContractorRate",
+                    "ordinal": 1}],
+         "readings": [{"id": "rd.ContractorHasRate", "text": "{0} has {1}",
+                       "roleSequence": ["r.ContractorHasRate.contractor",
+                                        "r.ContractorHasRate.rate"]}]}]
+    mp = m["mapping"]
+    mp["conceptMap"] += [
+        {"concept": "et.Contractor", "table": "t.manager",
+         "identifyingColumns": ["c.manager.emp_nr"]},
+        {"concept": "ft.ContractorHasRate", "table": "t.manager",
+         "identifyingColumns": ["c.manager.emp_nr"]}]
+    mp["roleMap"] += [
+        {"role": "r.ContractorHasRate.contractor", "table": "t.manager",
+         "columns": ["c.manager.emp_nr"]},
+        {"role": "r.ContractorHasRate.rate", "table": "t.manager",
+         "columns": ["c.manager.car_space"]}]
+
+
 MODEL_CASES = [
+ # The message used to end "try the inverse verb", which is the answer for a ring and not for
+ # a sibling. It now names the form that works: read the other subtype's value from here.
+ ("a sibling subtype is not reached by the inverse verb",
+  add_sibling_subtype, "Manager has Contractor has ContractorRate r", Ambiguous,
+  "Name what you want from Contractor directly"),
  # (name, mutation, query, expected exception, phrase)
  ("no relational mapping at all",
   drop_mapping, "Employee has EmployeeName", SqlError, "carries no relational mapping"),

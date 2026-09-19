@@ -363,16 +363,64 @@ class Lowering:
                                                            head_concept)
                                    and self.lex.compatible(self.lex.roles[c[2]]["player"],
                                                            target.concept)})
-                    hint = (" and none of them reaches %s; %s reaches %s by %s"
-                            % (wanted, self.lex.concepts[head_concept]["name"], wanted,
-                               ", ".join(repr(w) for w in ways))) if ways else \
-                        (" and none of them reaches %s; the fact type may read the other "
-                         "way round, so try the inverse verb (\"is of\")" % wanted)
+                    sibling = self.shared_supertype(head_concept, target.concept)
+                    # Sibling first, and deliberately ahead of `ways`: a ring verb can look
+                    # like it reaches the target when the target is a subtype of the ring's
+                    # player, but it reaches a *different* instance. A sibling is the same
+                    # instance, so where both fire the sibling is the answer.
+                    if sibling is None and ways:
+                        hint = (" and none of them reaches %s; %s reaches %s by %s"
+                                % (wanted, self.lex.concepts[head_concept]["name"], wanted,
+                                   ", ".join(repr(w) for w in ways)))
+                    elif sibling is not None:
+                        # Two subtypes of one supertype share its identifier, so there is no
+                        # fact type between them and no verb that walks from one to the
+                        # other: `Frpm has Satscore` cannot work and neither can the inverse
+                        # verb, which is what this used to advise (finding 135). What does
+                        # work is naming the other one's *value* directly -- both rows are
+                        # the same instance, so reading across is a step, not a hop.
+                        example = self.a_value_of(target.concept)
+                        hint = (" and none of them reaches %s; %s and %s are both %s, so "
+                                "they share an identifier and no fact type runs between "
+                                "them. Name what you want from %s directly: `%s has %s`"
+                                % (wanted, self.lex.concepts[head_concept]["name"], wanted,
+                                   self.lex.concepts[sibling]["name"],
+                                   wanted, self.lex.concepts[head_concept]["name"],
+                                   example or "<a %s value type>" % wanted))
+                    else:
+                        hint = (" and none of them reaches %s; the fact type may read the "
+                                "other way round, so try the inverse verb (\"is of\")"
+                                % wanted)
             raise Ambiguous(
                 "%r from %s is ambiguous between %s%s"
                 % (verb, self.lex.concepts[head_concept]["name"],
                    ", ".join(names[:8]) + (", ..." if len(names) > 8 else ""), hint))
         return viable[0]
+
+    def shared_supertype(self, a: str, b: str):
+        """The nearest type both are, when neither is the other. Two subtypes of one
+        supertype are one instance seen twice, which is why no fact type joins them."""
+        def up(c, seen=None):
+            seen = seen if seen is not None else []
+            for s in self.lex.concepts.get(c, {}).get("supertypes", []):
+                if s not in seen:
+                    seen.append(s)
+                    up(s, seen)
+            return seen
+        if a == b:
+            return None
+        ups = up(a)
+        return next((s for s in up(b) if s in ups), None)
+
+    def a_value_of(self, concept: str):
+        """One value type the concept carries, to show in a message rather than describe."""
+        for r in self.lex.roles_by_player.get(concept, []):
+            owner = self.lex.role_owner.get(r)
+            for other in self.lex.concepts.get(owner, {}).get("roles", []):
+                c = self.lex.concepts.get(other["player"], {})
+                if other["id"] != r and c.get("kind") == "value":
+                    return c["name"]
+        return None
 
     # -- denotations (A2) --------------------------------------------------
 

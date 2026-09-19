@@ -477,6 +477,17 @@ class Lexicon(Index):
                 if inverse:
                     self._add_verb(inverse, (c["id"], b, a))
         self.verb_phrases = sorted(self.verbs, key=lambda v: (-len(v.split()), -len(v)))
+        # Unary readings, recorded but never registered as verb parts. A unary fact type is a
+        # set -- there is no second role to walk to -- so no path can use it, and the model's
+        # own listing now says so. Kept here only so that a writer who tries anyway is told
+        # what they hit instead of "'is' is neither a type in this schema" (finding 135).
+        self.unary: dict = {}
+        for c in model["concepts"]:
+            if c["kind"] == "fact" and len(c.get("roles", [])) == 1:
+                for r in c.get("readings", []):
+                    text = re.sub(r"\{\d+\}", "", r.get("text", "")).strip()
+                    if text:
+                        self.unary.setdefault(text.casefold(), c["name"])
 
         # Section 6.9's Macros function: name -> (parameters, kind, body text)
         self.macros: dict = {m["name"].casefold(): m for m in model.get("macros", [])}
@@ -1371,6 +1382,15 @@ class Parser:
                 if roles:
                     self.i += 1
                     return RoleSpec(roles, t.text)
+                ahead = " ".join(x.text for x in self.toks[self.i:self.i + 4]).casefold()
+                unary = next((n for v, n in self.lex.unary.items() if ahead.startswith(v)),
+                             None)
+                if unary is not None:
+                    raise ParseError(
+                        "%r reads the unary fact type %s, which is a property rather than a "
+                        "step: it has one role, so there is nothing on the other side to walk "
+                        "to and no path can use it. Filter on the value it was derived from "
+                        "instead." % (self._context(), unary))
                 raise ParseError("%r is neither a type in this schema nor a variable bound "
                                  "earlier in this query (near %r)"
                                  % (t.text, self._context()))

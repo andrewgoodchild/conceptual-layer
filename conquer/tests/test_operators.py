@@ -629,6 +629,20 @@ CASES = [
   same_as("SELECT CAST(COUNT(*) AS REAL) / 12 FROM employee "
           "WHERE CAST(strftime('%Y', hired) AS INTEGER) = 2019")),
 
+ # -- alias reuse across a reference to a unique column that is not the key --------------
+ # Reuse was gated on the join standing on the target's *identifier*, so a foreign key aimed
+ # at any other unique column -- 32 of BIRD's 105 declared keys -- emitted one join per value
+ # read. The fixture's references all point at identifiers, so the gate is tested here on the
+ # shape it always allowed; `test_mapping.py` carries the non-identifier case.
+ ("JOIN   two values off one referenced entity share a join",
+  "LIST c, b FROM Employee has Department has DepartmentCode c AND ALSO has Department "
+  "has DepartmentBudget b",
+  sql_has_count('JOIN "department"', 1)),
+ ("JOIN   and a genuinely second range still gets its own",
+  "LIST a, b, g FROM Department has DepartmentCode a AND ALSO is of Employee has EmployeeName b "
+  "AND ALSO is of Employee has EmployeeGender g",
+  sql_has_count('JOIN "employee"', 2)),
+
  ("ORDER  a variable named `head` beats the HEAD terminal",
   "LIST head FROM Employee has EmployeeName head ORDERED WITH head DESCENDING",
   ordered_as("SELECT emp_name FROM employee ORDER BY emp_name DESC")),

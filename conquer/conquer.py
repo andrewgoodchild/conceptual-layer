@@ -167,6 +167,13 @@ def describe(model, question=None):
         if c.get("derivation") in rules:
             src = " ".join(rules[c["derivation"]].get("source", "").split())
             line += "   (derived: %s)" % src
+        if len(c.get("roles", [])) == 1:
+            # A unary fact type is a set, not a traversal: there is nothing on the other side
+            # to walk to. The lexicon registers no verb for one, so the reading printed here
+            # is not a verb part a path may use -- and saying so is the whole point, because
+            # listing it unmarked advertises a step that comes back "'is' is neither a type
+            # in this schema nor a variable" (finding 135).
+            line += "   (unary: a property, not a step -- no path walks it)"
         players = [r["player"] for r in c.get("roles", [])]
         if len(set(players)) < len(players):
             # one type plays two roles: the reading alone cannot say which is which, and

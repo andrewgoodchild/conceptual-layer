@@ -254,6 +254,28 @@ class Emitter:
         cols = [self.columns[c]["name"] for c in self.concept_map_columns(tid)]
         self._ctes[tid] = (self.tables[tid]["name"], cols, sql, params)
 
+    def unique_columns(self, cols: List[str]) -> bool:
+        """Do these columns hold at most one row of their table?
+
+        The mapping does not say so directly -- it records that a role's columns *reference*
+        some other columns, never that the columns referenced are unique. The model does say
+        so, one level up: a single-role uniqueness constraint over the role those columns map
+        says each value fills the role at most once, which for an absorbed fact type is one
+        row. `is_functional` is that question already asked and cached.
+
+        It matters because alias reuse is gated on the join being functional. A foreign key
+        aimed at a unique column that is not the primary key -- 32 of BIRD's 105 declared
+        keys -- was failing that gate and emitting one join per value read: three joins to
+        `cards` on `cards.uuid` where one does (finding 135).
+        """
+        want = list(cols)
+        if not want:
+            return False
+        for m in self.role_map.values():
+            if list(m["columns"]) == want and self.is_functional(m["role"]):
+                return True
+        return False
+
     def concept_map_columns(self, tid: str) -> List[str]:
         for m in self.concept_map.values():
             if m["table"] == tid:
@@ -578,6 +600,7 @@ class Context:
             # Either way the referenced columns replace an identifier on one side. Get it
             # wrong and the join matches nothing, or matches the wrong rows and says nothing.
             join_cols, src_refs = cols, src.refs()
+            far_ids = rmap["columns"]           # which far columns the join stands on
             far = self.em.col_refs(src.references) if src.references else None
             # The referenced columns replace the target's identifier only when they ARE
             # columns of the target. `Fund is of AnnualReturn` carries a reference to
@@ -587,7 +610,7 @@ class Context:
             # below has always had this check; this side did not.
             if far and len(far) == len(src.columns) \
                     and self.em.columns[src.references[0]]["table"] == target_table:
-                join_cols = far
+                join_cols, far_ids = far, src.references
             near = self.em.col_refs(rmap["references"]) if rmap.get("references") else None
             if near and src.alias and len(near) == len(cols) \
                     and self.em.columns[rmap["references"][0]]["table"] == src.table:
@@ -632,8 +655,13 @@ class Context:
                 # is reached by its own identifying columns, which makes the join functional:
                 # at most one row matches, so a second copy adds nothing. Without that test
                 # the join could fan out, and dropping a copy would change the multiset.
+                # Reuse needs the join to be functional -- at most one row matches, so a
+                # second copy adds nothing and dropping it cannot change the multiset. Its
+                # own identifier says that, and so does any other unique column the
+                # reference happens to aim at.
+                functional = join_cols == identity or self.em.unique_columns(far_ids)
                 key = ((kind, target_table, tuple(join_cols), tuple(src_refs))
-                       if join_cols == identity else None)
+                       if functional else None)
                 alias = self.join_keys.get(key) if key is not None else None
                 if alias is None:
                     alias = self.em.alias(self.em.table(target_table)["name"])
