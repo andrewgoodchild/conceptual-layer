@@ -78,6 +78,28 @@ CASES = [
      "AND ALSO (s * 2) AS x AND ALSO THE MAXIMUM x GROUPED BY g AS a",
      same_as("SELECT gender, MAX(salary * 2) FROM employee "
              "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender")),
+    # The shape finding 145's fix turned from a silent MIN into broken SQL: two grouped
+    # aggregates where one's `if` repeats the other's expression. Sharing the subexpression
+    # makes them share a node, the second is re-lowered into a bag, and its argument still
+    # pointed at the outer block -- `SUM()` over an outer column, which SQLite refuses. A
+    # blind writer reduced it to this; `_first_node` could not see a node nested inside a
+    # conditional (finding 149).
+    ("two grouped aggregates, one whose condition repeats the other's expression",
+     "LIST d, m, n FROM Employee has Department has DepartmentCode d AND ALSO "
+     "has EmployeeSalary s AND ALSO (s * 2) AS a AND ALSO if(s * 2 > 200000, 1, 0) AS b "
+     "AND ALSO THE AVERAGE a GROUPED BY d AS m AND ALSO THE SUM OF b GROUPED BY d AS n",
+     same_as("SELECT d.dept_code, AVG(e.salary * 2), "
+             "SUM(CASE WHEN e.salary * 2 > 200000 THEN 1 ELSE 0 END) "
+             "FROM employee e JOIN department d ON d.dept_code = e.dept_code "
+             "WHERE e.salary IS NOT NULL GROUP BY d.dept_code")),
+    ("and a conditional alone is aggregated, not minimised",
+     "LIST d, n FROM Employee has Department has DepartmentCode d AND ALSO "
+     "has EmployeeSalary s AND ALSO if(s > 100000, 1, 0) AS b "
+     "AND ALSO THE SUM OF b GROUPED BY d AS n",
+     same_as("SELECT d.dept_code, SUM(CASE WHEN e.salary > 100000 THEN 1 ELSE 0 END) "
+             "FROM employee e JOIN department d ON d.dept_code = e.dept_code "
+             "WHERE e.salary IS NOT NULL GROUP BY d.dept_code")),
+
     ("a parent's measure beside the parent still takes MIN, which is the case this is for",
      "LIST c, t FROM Department has DepartmentCode c AND ALSO has DepartmentBudget b "
      "AND ALSO is of Employee AND ALSO THE SUM OF b GROUPED BY c AS t",

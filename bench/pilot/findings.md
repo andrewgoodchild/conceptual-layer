@@ -4325,3 +4325,38 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      because a profiler that flags everything is the failure mode, not the feature.
 
      Suite 1,895 -> 1,942.
+
+149. **The third defect of one shape, and the writer handed over the reproducer.**
+
+     Finding 147 left `alien_6` failing loudly with `misuse of aggregate: SUM()` and recorded
+     that it did not reproduce on the fixture. The rerun's writer reduced it in one paragraph:
+
+         two grouped aggregates, where one's `if(...)` repeats the other's expression
+
+         ... AND ALSO (s * 2) AS a AND ALSO if(s * 2 > 200000, 1, 0) AS b
+             AND ALSO THE AVERAGE a GROUPED BY d AS m AND ALSO THE SUM OF b GROUPED BY d AS n
+
+     "It works if the two aggregates use different variables, or if there is only one of
+     them." Repeating the subexpression makes the two aggregates share a node, the second is
+     re-lowered into a bag of its own, and its argument still pointed at the *outer* block:
+     `SUM(CASE WHEN employ1."salary" ...)` inside a subquery that declares `employ5`.
+
+     The cause is finding 145's, one level further in. `_first_node` learned to follow a
+     calculation reference; it still could not see a node nested inside a **conditional**, so
+     `det` was empty again and the aggregate took the regroup path it had no business taking.
+     The walk is now generic over containers.
+
+     *And a bug I introduced fixing it.* Recursing into a dict's values reaches its own
+     `"kind"` string, and a bare string one level up is read as a node id -- so the first
+     attempt named `"conditional"` as the node the aggregate depends on. Only containers are
+     recursed into now. Three attempts at this one function across two findings, each caught
+     by running it rather than by reading it.
+
+     Three defects of one shape in one session: AVERAGE and SUM over a bound expression
+     became MIN (145), the normal form of that shape did not parse (146), and a conditional
+     nested inside it broke the bag (149). All three were unreachable from 2,075 recorded
+     statements and from thirteen fan-out cases that every one aggregated a value type
+     directly. Two blind writers found two of them; the third came from the test written for
+     the first.
+
+     Two cases added. Suite 1,942 -> 1,944, 0 of 2,075 recorded statements change.

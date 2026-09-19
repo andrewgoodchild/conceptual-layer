@@ -2239,6 +2239,23 @@ def _first_node(arguments, calculations=None):
                 continue
             for nid in ({thing} if isinstance(thing, str) else Lowering._nodes_named(thing)):
                 return nid
+            # A conditional, a comparison, anything else built out of values: the nodes are
+            # nested inside it rather than named at the top. `if(s * 2 > 200000, 1, 0)` is
+            # the shape -- a blind writer hit it when one grouped aggregate's `if` repeated
+            # another's expression, which makes the two share a node, and the aggregate was
+            # re-lowered into a bag whose argument still pointed at the outer block:
+            # `SUM()` over an outer column, which SQLite refuses (finding 149).
+            # Only the containers: a dict's *values* include its own "kind" string, and a
+            # bare string is read as a node id one level up, so recursing into them names
+            # `"conditional"` as a node.
+            if isinstance(thing, dict):
+                found = look([v for v in thing.values() if isinstance(v, (dict, list))])
+                if found:
+                    return found
+            elif isinstance(thing, list):
+                found = look([v for v in thing if isinstance(v, (dict, list))])
+                if found:
+                    return found
         return None
 
     return look(arguments)
