@@ -167,6 +167,15 @@ def main(argv=None):
                         "one; the miners have been finding them and printing prose "
                         "(finding 119). Deontic because a population says what today's rows "
                         "do, not what the schema forbids.")
+    p.add_argument("--infer-enforced", action="store_true",
+                   help="read the data and mark, on each role that carries a declared "
+                        "foreign key, whether the data upholds it -- no row points at a "
+                        "row that is not there. Where it does, the compiler may read a "
+                        "referenced value from the column in hand and drop the join that "
+                        "would fetch it back, and drop the join that checks the referent "
+                        "exists. A quarter of the joins in the recorded query corpus are "
+                        "one of those two. A claim about today's rows, so it is asked for "
+                        "and reported, never assumed. SQLite only.")
     p.add_argument("--infer-domains", action="store_true",
                    help="read the data and put the value domains it supports on the value "
                         "types: a column holding a handful of distinct values over a large "
@@ -212,12 +221,15 @@ def main(argv=None):
         p.error("--infer-constraints needs a SQLite file; it reads the data")
     if args.infer_keys and not args.sqlite:
         p.error("--infer-keys needs a SQLite file; it reads the data, not just the catalog")
+    if args.infer_enforced and not args.sqlite:
+        p.error("--infer-enforced needs a SQLite file; it reads the data")
 
     name = args.name or default_name
     analysis, keys, refs, mandatory = None, [], [], []
     json_shapes = {}
     reads_data = (args.analyse_data or args.infer_domains or args.infer_keys
-                  or args.infer_mandatory or args.infer_json or args.infer_constraints)
+                  or args.infer_mandatory or args.infer_json or args.infer_constraints
+                  or args.infer_enforced)
     if reads_data:
         import sqlite3
         import population as population_mod
@@ -282,6 +294,8 @@ def main(argv=None):
                 population_mod.apply_domains(analysis, model, report)
             if args.infer_constraints:
                 population_mod.apply_constraints(analysis, model, report)
+            if args.infer_enforced:
+                population_mod.apply_enforced(analysis, model, report)
             if args.analyse_data:
                 population_mod.report_into(analysis, report)
     model["id"] = name

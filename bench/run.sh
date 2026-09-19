@@ -15,10 +15,17 @@ mkdir -p "$here/models"
 # debit_card_specializing declares no
 # foreign keys at all, and without the guess half its questions cannot be asked. Each
 # inferred key is listed in the database's report as the guess it is.
+#
+# --infer-enforced checks each declared foreign key against the data and marks the ones no
+# row breaks, which lets the compiler drop the join that would have checked the referent
+# exists and the join that would have fetched back a value already in hand. Measured at 26%
+# of the inner joins in the recorded corpus with 0 of 1,580 answers moved (finding 131). It
+# changes the emitted SQL for most queries, so the first rebuild after adding it needs
+# `corpus.py --update` once; it does not change what any of them answer.
 for db in "$dbs"/*/; do
   db=$(basename "$db")
   python3 "$root/reverse/reverse.py" "$dbs/$db/$db.sqlite" -o "$here/models" -n "$db" \
-          --infer-fks --infer-domains || true
+          --infer-fks --infer-domains --infer-enforced || true
 done
 
 # The semantic-layer arms read a merged model, not the base one. Rebuilt from the tracked

@@ -38,11 +38,22 @@ class Anchor:
     """
 
     def __init__(self, alias: Optional[str], columns: List[str], table: Optional[str] = None,
-                 references: Optional[List[str]] = None):
+                 references: Optional[List[str]] = None, enforced: bool = False,
+                 translate: Optional[Dict[str, str]] = None):
         self.alias, self.columns, self.table = alias, columns, table
         # When this anchor holds a foreign key that points at something other than the
         # target's identifier, `references` names the columns over there that it matches.
         self.references = references
+        # The mapping says every value this anchor holds is present in the table it points
+        # at (`enforced` in the roleMap). Two joins become unnecessary when it does: the one
+        # that checks the instance exists, and the one that would fetch back a value already
+        # in hand. Never assumed -- absent, this is False and the compiler joins.
+        self.enforced = enforced
+        # Set when the fact type this anchor stands for was absorbed across such a
+        # reference: the far column each of its roles maps to, against the template that
+        # reads the same value on the near side. `{c.department.dept_code:
+        # '{0}."dept_code"'}` with the alias of `employee`.
+        self.translate = translate or {}
 
     def refs(self) -> List[str]:
         return [c.format(self.alias) for c in self.columns] if self.alias else []
@@ -80,6 +91,7 @@ class Emitter:
         self.functions = {f["id"]: f for f in model.get("functions", [])}
         ix = index or Index(model)
         self.roles, self.role_owner = ix.roles, ix.role_owner
+        self.concepts_by_id = ix.concepts
         self.is_functional = ix.is_functional
         self.alias_n = 0
         # Section 6.11: a derived concept has no table of its own; its population is a query.
@@ -581,7 +593,17 @@ class Context:
                     and self.em.columns[rmap["references"][0]]["table"] == src.table:
                 src_refs = [c.format(src.alias) for c in near]
 
-            if src.table == target_table and src.columns == join_cols \
+            if self.absorbs_reference(s, src, cols, identity, rmap, fact_entry):
+                # Absorbed across the reference. The join would have fetched back a value
+                # the near side is already standing on -- `Employee has Department has
+                # DepartmentCode` joins `department` to read `dept_code`, which IS the
+                # column the employee row points with. Malloy drops that join; what lets
+                # this one drop it is the mapping saying the reference holds over every
+                # row, so the join it replaces could never have removed one either.
+                self.anchors[s["to"]] = Anchor(
+                    src.alias, list(src.columns), src.table,
+                    translate=dict(zip(rmap["columns"], src.columns)))
+            elif src.table == target_table and src.columns == join_cols \
                     and join_cols == identity:
                 # Absorbed: the fact type lives in the entity's own table (binding-sql92 §2),
                 # and the value in hand identifies the very instance being entered.
@@ -626,19 +648,30 @@ class Context:
                 self.anchors[s["to"]] = Anchor(alias, identity, target_table)
         else:
             fact = self.anchor_for(s["from"], union)
+            if fact.translate:
+                # The fact type was absorbed across an enforced reference (`absorbs_reference`
+                # below), so its row was never visited: every column it maps is one the near
+                # side already holds, under the near side's own name.
+                cols = [fact.translate.get(cid, c) for cid, c in zip(rmap["columns"], cols)]
             # An exit is a column read in the row already in hand: never a join.
-            anchor = Anchor(fact.alias, cols, fact.table, rmap.get("references"))
+            anchor = Anchor(fact.alias, cols, fact.table, rmap.get("references"),
+                            enforced=bool(rmap.get("enforced"))
+                            and s["from"] not in self.optional)
 
             # ...but reading a role asserts the fact instance HAS that role filled. When the
             # fact type is absorbed into the entity's table, no join enforces that, so a NULL
             # foreign key would otherwise pass as though the fact existed. ConQuer's semantics
             # are total (binding-sql92.md section 6); SQL's are not.
             if s["from"] not in self.optional:
-                for cid in rmap["columns"]:
+                for cid, ref in zip(rmap["columns"], cols):
                     col = self.em.columns.get(cid)
-                    if col is not None and col.get("nullable", True):
-                        self.where.append("%s IS NOT NULL"
-                                          % self.em.col_ref(col).format(fact.alias))
+                    if col is None or not col.get("nullable", True):
+                        continue
+                    # An absorbed read lands on a column an earlier step already reached and
+                    # already guarded, so the same term arrives twice.
+                    term = "%s IS NOT NULL" % ref.format(fact.alias)
+                    if term not in self.where:
+                        self.where.append(term)
                 self.referent_exists(s, anchor)
             existing = self.anchors.get(s["to"]) or self._peer(s["to"], union)
             if existing is not None and existing.alias is not None:
@@ -648,6 +681,46 @@ class Context:
                 self.anchors.setdefault(s["to"], anchor)
             else:
                 self.anchors[s["to"]] = anchor
+
+    def absorbs_reference(self, s, src, cols, identity, rmap, fact_entry) -> bool:
+        """Can this enter read everything it needs from the row already in hand?
+
+        Three things have to be true, and the third is the one that costs a measurement.
+
+        *Functional.* The columns entered by are the fact type's identifier, so at most one
+        row of the target matches. Without it, dropping the join drops a multiplication.
+
+        *Self-contained.* Every role of the fact type maps within those same columns, so
+        nothing reachable through this node lives anywhere but on the near side. A fact type
+        with a role of its own -- `Department has DepartmentName` -- fails here, because the
+        name is only in the far table and the join really does fetch something.
+
+        *Total.* Every value the near side holds is present over there, which is `enforced`
+        in the roleMap. This is the half SQL cannot assume and ORM will not guess: a
+        declared foreign key does not say it, because 28% of them are contradicted by their
+        own rows, and a dangling value means the join removes a row that dropping it keeps.
+
+        Restricted to a reference that points at the target's own identifier. A foreign key
+        aimed at some other unique column is eliminable on the same argument, but the
+        mapping does not record which other columns are unique, and `identity` is the only
+        uniqueness it can read.
+        """
+        if s.get("join") == "outer" or not src.enforced or src.alias is None:
+            return False
+        # Neither side may be a reference to something other than an identifier. `src`
+        # carrying one is out of scope (below); the entered role carrying one means the join
+        # equates columns of the source that are not the ones `src` stands on, and the
+        # near-for-far substitution this builds would then pair up the wrong two.
+        if src.references is not None or rmap.get("references") or fact_entry is None:
+            return False
+        if cols != identity or len(src.columns) != len(cols):
+            return False
+        held = set(rmap["columns"])
+        ft = self.em.concepts_by_id.get(self.em.role_owner.get(s["role"]) or "")
+        if ft is None or not ft.get("roles"):
+            return False
+        maps = [self.em.role_map.get(r["id"]) for r in ft["roles"]]
+        return all(m is not None and set(m["columns"]) <= held for m in maps)
 
     # Finding 124. Reading a role that reaches an ENTITY gives an instance identified by the
     # values in hand -- and nothing checks that instance is in its own table. Where a
@@ -675,6 +748,10 @@ class Context:
     def referent_exists(self, s, anchor) -> None:
         """Assert that the instance an exit reaches is in its own table."""
         if self.REFERENT == "off" or self.decorrelate:
+            return
+        if anchor.enforced:
+            # The mapping has already been shown this holds, over every row. Joining to
+            # prove it again is the join Malloy eliminates: it filters nothing out.
             return
         entry = self.em.concept_map.get(self.concept.get(s["to"]))
         if entry is None or entry["table"] == anchor.table:

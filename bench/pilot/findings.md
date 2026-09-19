@@ -3482,3 +3482,132 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      templates outright. Null position and case were the two that had escaped, and both were
      invisible for the same reason: we test on SQLite, and SQLite is the one that differs.
 
+
+131. **Join elimination: a quarter of every join this compiler emits was doing nothing, and
+     the conceptual model is what licenses dropping them.**
+
+     Finding 81 measured Malloy eliminating a join this compiler emitted, and filed it under
+     Malloy's column. This closes it, and the interesting part is *why* ORM can close it when
+     SQL cannot.
+
+     A path step across a reference emits a join that does two separable jobs. It **fetches**
+     the far row, and it **filters** the near row out when no far row is there. Both are
+     sometimes dead weight:
+
+         fetching   `Employee has Department has DepartmentCode` joins `department` to read
+                    `dept_code` -- which IS the column the employee row points with. The
+                    value was already in hand before the join.
+         filtering  `AND ALSO has Department` joins `department` to prove a department is
+                    there. Where every employee's code is a real department, it proves what
+                    was already true (this is finding 126's referent check, all of it).
+
+     Surveyed over the 2,075 recorded corpus statements before building anything: of 1,984
+     inner joins, **298 use their alias nowhere but in their own ON condition** and **209 use
+     it only to read a column the ON already equates**. A quarter of them, in 19% of queries.
+
+     *The half SQL cannot assume.* Dropping the filtering job is only sound if the reference
+     holds over every row, and a declared foreign key does not say that -- SQLite does not
+     enforce one, and 28% of the declared single-column keys in a 90-database Spider sample
+     are contradicted by their own rows. So the mapping gets a new roleMap property,
+     `enforced`, and the reverse engineer sets it by running the query that settles it.
+     `_violations` has been running exactly that query since it was written and throwing away
+     every answer that came back clean; now the clean answer is kept as a `satisfied` finding
+     and `--infer-enforced` writes it onto the roles.
+
+     Across the eleven BIRD databases, **93 of 105 declared single-column foreign keys are
+     upheld and 12 are not** -- 11%, which is the same number finding 124 measured from the
+     other direction, arrived at independently.
+
+     *The half the conceptual model contributes.* Dropping the fetching job needs two more
+     things, and both are questions about the model rather than the data. The columns entered
+     by must be the fact type's identifier, so at most one far row matches and dropping the
+     join drops no multiplication. And **every role of the fact type must map within those
+     same columns**, so nothing reachable through the node lives anywhere but on the near
+     side: `Department has DepartmentCode` passes, `Department has DepartmentName` does not,
+     and the compiler can tell them apart by reading the roleMap. A relational optimiser
+     cannot ask that question, because it has no fact types to ask it of.
+
+     *What it does.* Over the corpus, with `enforced` applied to copies of the eleven models:
+
+         statements that change                        1,597 of 2,075
+         inner joins                                   2,060 -> 1,517  (-543, 26%)
+         compile/refuse flips                          0
+         answers that moved                            **0**, over 1,580 recorded answers
+                                                       re-run both ways; 17 statement pairs
+                                                       exceeded the 25s cap on one side or
+                                                       the other and 0 of those was a new
+                                                       SQL error
+
+     On the company fixture the same change takes 19 statements from 14 inner joins and 2
+     existence probes to 5 and 0. And the **reference interpreter agrees**: 94 of 94
+     checkable queries, 0 DIFFER, against the enforced model -- which means something,
+     because `reference.py` never reads the mapping and computes the answer with no notion of
+     a join at all.
+
+     *The gate is the whole thing, so the test proves the gate.* `test_elision.py` builds a
+     copy of the fixture database with one employee pointed at a department that is not
+     there, and asserts both halves: the reverse engineer refuses to mark that reference, and
+     marking it anyway moves the answer from 6 rows to 7. Without that case every other case
+     in the file would still pass with the `enforced` check deleted. Suite 1,839 -> 1,853.
+
+     *And what it is worth, which is less than the join count suggests.* It moves no
+     benchmark answer, and was never going to: an eliminated join returns the same rows by
+     construction. The hoped-for payoff was time, because findings 126 and 128 record four
+     questions whose only defect was a timeout. Timed over a 154-pair sample, both statements
+     run back to back: **34.2s before, 32.0s after -- 93%**, and **not one pair had the old
+     statement hit the cap where the new one did not**. So a quarter of the joins are worth
+     7% of the time, because the joins that go are the cheap ones: a functional join to an
+     indexed key is close to free, which is exactly why it was safe to drop. The queries that
+     actually time out are rarer than one in six and the sample missed them.
+
+     That is a real result and not a disappointment. 543 joins that cannot change an answer
+     no longer appear in the SQL a reader has to check, and the mechanism -- the model saying
+     which joins are redundant, where a planner cannot know -- is the part worth keeping. But
+     anyone reaching for this to fix a timeout should measure that timeout first.
+
+132. **Would a better CLI help? The one arm that logged its own invocations says no, and
+     says what would.**
+
+     Asked directly, and answerable without new agents: the `conquer_logged` arm wrapped its
+     `try` script in a logger, so every invocation the writer made over 100 questions and 11
+     databases is on disk in `attempts.jsonl`. 148 of them.
+
+         questions                                                 100
+         try-invocations                                           148   1.48 per question
+         recorded answers the writer had run through the CLI    100 of 100
+         invocations that were not the answer finally recorded      48
+           of those, refused by the compiler                          7
+           of those, compiled and ran and were discarded anyway      41
+
+     So the CLI is used for everything -- not one answer was recorded without running it --
+     and the compiler's refusals are on the path **7 times in 148**. The writer's loop is
+     write it, run it, *look at the rows*, decide. Four times in five, what makes them
+     discard a query is the rows it printed, not the message it did not print.
+
+     *And iterating does not rescue an answer.* Attributing each invocation to the question
+     it preceded:
+
+         tries        n      ok    wrong rows    failed loudly    accuracy
+         1           73      57        16              0            78%
+         2           16      11         5              0            69%
+         3 or more   11       5         6              0            45%
+
+     Causation runs both ways here -- a hard question draws more tries and is also likelier
+     to be wrong -- so the ordering is not the finding. **The zero column is.** Nothing failed
+     loudly at any try count. The writer stops when the query runs, and running is not being
+     right: 16 of the 27 misses were wrong on the first and only attempt, with the CLI
+     reporting nothing amiss because nothing was amiss as far as it can tell.
+
+     The whole benchmark says the same thing at scale. Of 984 non-ok answers across 30 arms,
+     **13 are loud failures -- 1.3%**. Every other miss is a query that compiled, ran, and
+     returned the wrong rows.
+
+     *So what would help.* Not the command surface, and not better refusal messages either:
+     both are on the path to about 5% of invocations and to none of this arm's misses. The
+     only CLI change with leverage is one that makes a **running** query look wrong -- and
+     the project already knows the shape, because finding 128 built one. A caution that fires
+     on 0.1% of queries and is right when it fires gets read; the mandatory-role RISK that
+     fires on 79% is wallpaper (finding 119). The two candidates that have never been tried
+     where they would matter are the value domains, which finding 119 found missing from
+     every semantic material and which tell a writer how a filter must be spelled, and a
+     row-count sanity line, which is the thing the writer is already staring at.

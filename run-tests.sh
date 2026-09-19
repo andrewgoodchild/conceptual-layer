@@ -75,6 +75,10 @@ echo
 python3 "$root/conquer/tests/test_errors.py" --model "$work/company.ccm.json"
 
 echo
+python3 "$root/conquer/tests/test_elision.py" \
+        --model "$work/company.ccm.json" --db "$work/company.sqlite"
+
+echo
 python3 "$root/conquer/tests/test_mapping.py"
 
 echo

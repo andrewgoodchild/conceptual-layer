@@ -489,7 +489,7 @@ RelationalMapping
   columns     : [{ id, table: TableRef, name, dataType, nullable: boolean }]
   conceptMap  : [{ concept: ConceptRef, table: TableRef, identifyingColumns: ColumnRef[] }]
   roleMap     : [{ role: RoleRef, table: TableRef, columns: ColumnRef[],
-                   references?: ColumnRef[] }]
+                   references?: ColumnRef[], enforced?: boolean }]
 ```
 
 `roleMap` may give several columns for one role: a role played by a compositely identified
@@ -505,6 +505,17 @@ are *not* the target entity type's identifier -- `legalities.uuid` referencing `
 while `cards` is keyed by `id`. The emitter joins on those columns instead of the identifier.
 Without it the join silently matches the wrong rows, or none: 32 of the 105 declared foreign
 keys in the BIRD development set point somewhere other than a primary key.
+
+`enforced` says that every value the role's columns hold is present in the columns they
+reference -- in `references` when it is given, otherwise in the target's identifier. It is a
+claim about the data, not about the catalogue, and the distinction is the point: a declared
+foreign key does not say it, because SQLite does not enforce one and 28% of the declared
+single-column keys in a 90-database Spider sample are contradicted by their own rows. Where
+it is present and true, a path step across the reference need not join at all if the far
+table holds nothing the near side does not already have -- the join that would check the
+referent exists filters nothing out, and a fact type whose every role maps within the
+referenced columns has nothing to fetch. Absent, the compiler assumes nothing and joins.
+Reverse engineering writes it on request (`--infer-enforced`), never by default.
 
 This part is the A5 resolution and has no ORMCore counterpart at all. `ORM2Core.xsd` stops at
 the conceptual schema; the `ORM2` document element is an open container of `##other` namespace

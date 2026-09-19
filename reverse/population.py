@@ -70,8 +70,8 @@ DOMAIN_MAX_LENGTH = 120
 class Finding:
     """One constraint the data supports, with the evidence it rests on."""
     kind: str            # never-null | unique | inclusion | inclusion-1to1 | violated |
-                         # value-domain | junk | column-type | exclusion | comparison |
-                         # computed | ring | equality | dependency | aggregate
+                         # satisfied | value-domain | junk | column-type | exclusion |
+                         # comparison | computed | ring | equality | dependency | aggregate
     table: str
     columns: List[str]
     rows: int                       # the population it was drawn from
@@ -791,11 +791,84 @@ def _violations(conn, tables, out: Analysis) -> None:
                        _q(fk.ref_columns), _t(fk.ref_table))).fetchone()[0]
             except sqlite3.Error:
                 continue
-            if orphans:
-                out.findings.append(Finding(
-                    "violated", t.name, list(fk.columns),
-                    out.row_counts.get(t.name, 0), orphans,
-                    target_table=fk.ref_table, target_columns=list(fk.ref_columns)))
+            # `distinct` carries the orphan count for a violation, which is what makes its
+            # evidence line read. A clean answer has none, and "0 distinct values" would be
+            # a lie about a different quantity, so it is left unset.
+            out.findings.append(Finding(
+                "violated" if orphans else "satisfied", t.name, list(fk.columns),
+                out.row_counts.get(t.name, 0), orphans or None,
+                target_table=fk.ref_table, target_columns=list(fk.ref_columns)))
+
+
+def apply_enforced(analysis: Analysis, model: dict, report) -> List[tuple]:
+    """Record, on the roles that carry them, which declared references the data upholds.
+
+    `_violations` already runs the query that settles it, and until now threw away every
+    answer that came back clean. The clean answer is worth as much as the dirty one, to a
+    different reader: a compiler. A path step across a reference emits a join, and the join
+    does two things -- it fetches the far row, and it drops the near row when no far row is
+    there. Where the reference holds over every row the second is dead weight, and where the
+    step only wants a value the near side already holds (`Employee has Department has
+    DepartmentCode` -- the code IS the column the employee points with) the first is too.
+    That is the join elimination Malloy does by construction; what ORM adds is a reason to
+    believe it, written in the model rather than assumed by the optimiser.
+
+    Deliberately narrow: single-column keys, because that is what `_violations` tests.
+
+    Not gated on `significant`, which every other population rule here is, and the reason is
+    that this one is not inferring a constraint. Rules 9a to 9d propose something the
+    catalogue never said, so a handful of rows agreeing is coincidence; here the catalogue
+    has already declared the foreign key and the data is only being asked whether it agrees.
+    What the compiler needs is that no row in *this* database dangles, and a clean answer
+    over six rows says that as completely as a clean answer over six million. An empty
+    population says nothing, so one row is the floor.
+
+    This is still a claim about today's rows, like rule 9a's. One insert of a dangling value
+    refutes it, and then the compiler quietly keeps rows the join would have dropped -- so
+    it is applied on request, reported, and never assumed.
+    """
+    mapping = model.get("mapping") or {}
+    tname = {t["id"]: t["name"].casefold() for t in mapping.get("tables", [])}
+    cname = {c["id"]: c["name"].casefold() for c in mapping.get("columns", [])}
+    table_of = {m["concept"]: m["table"] for m in mapping.get("conceptMap", [])}
+    player = {r["id"]: r["player"]
+              for c in model.get("concepts", []) for r in c.get("roles", [])}
+    held = {}
+    for f in analysis.of_kind("satisfied"):
+        if f.rows:
+            held[(f.table.casefold(), tuple(c.casefold() for c in f.columns))] = (
+                f.target_table.casefold(),
+                "%d row%s, none of them dangling" % (f.rows, "" if f.rows == 1 else "s"))
+
+    applied = []
+    for entry in mapping.get("roleMap", []):
+        key = (tname.get(entry["table"]),
+               tuple(cname.get(c) for c in entry["columns"]))
+        if key not in held:
+            continue
+        target, evidence = held[key]
+        # The role has to face the table the foreign key points at. A key column that is
+        # also the entity's own identifier is mapped by two roles -- the one reaching the
+        # target and the one reaching the entity itself -- and only the first is a reference.
+        reached = table_of.get(player.get(entry["role"], ""))
+        if reached is None or tname.get(reached) != target:
+            continue
+        entry["enforced"] = True
+        applied.append((key[0], ", ".join(key[1]), target, evidence))
+
+    for table, cols, target, evidence in applied:
+        report.refine("enforced references", "population",
+                      "%s.%s -> %s" % (table, cols, target),
+                      "The foreign key is declared AND no row breaks it (%s), so a path "
+                      "across it can read the referenced value from the column in hand and "
+                      "skip the join that would fetch it back. Applied because "
+                      "--infer-enforced asked for it. A declared key is not enough on its "
+                      "own: 28%% of the declared single-column foreign keys in a 90-database "
+                      "Spider sample are contradicted by their own rows." % evidence,
+                      "Confirm the constraint is actually enforced, not merely unbroken so "
+                      "far. One dangling value inserted later and queries silently keep "
+                      "rows the join used to drop.")
+    return applied
 
 
 # -- 3.9-a: a column declared nullable that never is ------------------------------------
