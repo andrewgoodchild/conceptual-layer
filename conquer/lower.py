@@ -334,11 +334,31 @@ class Lowering:
         candidates = self.lex.verbs.get(verb.casefold(), [])
         viable = [c for c in candidates
                   if self.lex.compatible(self.lex.roles[c[1]]["player"], head_concept)]
+        reaches_target = True
         if target is not None and isinstance(target, cq.TypeSpec):
             narrowed = [c for c in viable
                         if self.lex.compatible(self.lex.roles[c[2]]["player"], target.concept)]
+            reaches_target = bool(narrowed)
             if narrowed:
                 viable = narrowed
+        # A fact type of the head's own type beats one reached by widening to a supertype and
+        # narrowing back to a sibling. Both are legitimate paths -- two subtypes of one
+        # supertype are one instance, which is why `Frpm has SatscoreRtype` works -- but when
+        # the head's own type carries the verb, that is what was meant.
+        #
+        # Without this, a schema that splits one key across several 1:1 tables is unusable:
+        # LiveSQLBench's `organ_transplant_large` makes CompatibilityMetric,
+        # AdministrativeAndReview, Logistic and four more all subtypes of TransplantMatching,
+        # each with its own donor reference, and `CompatibilityMetric has Demographic` was
+        # ambiguous between all seven. Every one of those readings is a bare `{0} has {1}`,
+        # so nothing else could separate them (finding 138).
+        # ...but only among candidates that still reach where the query is going. When
+        # nothing reaches the target, the head's own fact types do not either, and
+        # preferring them replaces a message that names the sibling form with a type error
+        # about whatever the head happens to carry.
+        own = [c for c in viable if self.lex.roles[c[1]]["player"] == head_concept]
+        if own and reaches_target:
+            viable = own
         if not viable:
             name = self.lex.concepts[head_concept]["name"]
             raise ParseError(

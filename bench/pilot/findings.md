@@ -3865,3 +3865,47 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
         chain had to be chosen. That is the next thing to fix if this is pursued.
 
      So: composition is not the hard part and was already built. Naming is.
+
+139. **A fact type of your own type beats one borrowed from a sibling.**
+
+     Finding 138 left the donor-age chain unwritable: `CompatibilityMetric has Demographic`
+     was ambiguous between seven fact types, every one reading a bare `{0} has {1}`, so
+     nothing could separate them. I called it a defect in the reverse engineer's readings.
+     It is not.
+
+     `organ_transplant_large` splits one key across several 1:1 tables, and rule 3 models
+     that the way ORM does: `CompatibilityMetric`, `AdministrativeAndReview`, `Logistic` and
+     four more are all **subtypes of `TransplantMatching`**, sharing its identifier. Two
+     subtypes of one supertype are one instance seen twice -- which is exactly what finding
+     136 relies on to make `Frpm has SatscoreRtype` work -- so from a CompatibilityMetric,
+     all seven siblings' donor references genuinely do apply. The ambiguity was real.
+
+     It was also useless. CompatibilityMetric carries its own donor reference, and that is
+     what `CompatibilityMetric has Demographic` means. The rule now says so: **a candidate
+     whose from-role is played by the head's own concept beats one reached by widening to a
+     supertype and narrowing back to a sibling.** Nothing becomes inexpressible -- the
+     sibling reach is still there when the head's own type does not carry the verb.
+
+     *The half that took a second attempt.* Applied before checking the target, the
+     preference fires even when none of the head's own fact types reach where the query is
+     going, and replaces a message naming the sibling form with a type error about whatever
+     the head happens to carry -- `ManagerCarSpace and Contractor cannot be the same thing`.
+     Finding 136's own test caught it. The preference now applies only among candidates that
+     still reach the target.
+
+     0 of 2,075 recorded statements change; 0 compiled before and refuse now; 0 refused
+     before and compile now. Suite 1,895, unchanged, because the fixture has one subtype and
+     no sibling pair -- the case lives in `test_errors.py` under a mutation that adds one.
+
+     *And the chain it unblocked.* Expected Graft Survival, three levels, on the database
+     with nine of the corpus's multi-hop questions:
+
+         S_mismatch   CompatibilityMetricHlaMisCount            0
+         I_ABO        starts_with(blood_compat, 'compatible')   1   ('COMPATIBLE', 'compatible')
+         S_immune     0.6 x I_ABO + 0.4 x (1 - S_mismatch/6)    1.0
+         Age_donor    castNumber(substr('18 years, young adult donor', ...))   18
+         EGS          1 / (1 + exp(-(-0.5 + 1.5 S_immune - 0.02 Age)))         0.6548
+
+     Three of the five quantities needed work the formula assumes away: a case-scrambled
+     enumeration, a number embedded in prose, and a composite of the other two. All three are
+     the semantic layer's job, and once they are written down the question is one step.
