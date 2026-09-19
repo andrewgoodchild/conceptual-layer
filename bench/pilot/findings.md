@@ -3708,7 +3708,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      the join is on `cards.uuid` while `cards` is keyed by `id` -- a reference to a *unique
      column that is not the primary key*, which 32 of BIRD's 105 declared foreign keys are.
      The join is still functional, so reuse would be safe; the mapping simply does not record
-     that the target is unique, so the emitter cannot tell. Not fixed.
+     that the target is unique, so the emitter cannot tell. Fixed in finding 136.
 
      **Confirmed, and structural rather than a defect.** Path direction decides the plan:
      `Card [is of Legality [...]]` emits a correlated EXISTS over unindexed `legalities.uuid`,
