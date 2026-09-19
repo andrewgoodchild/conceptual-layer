@@ -2135,7 +2135,7 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=(), regrou
             # A grouped value aggregate, read with the keys taken strictly (finding 117):
             # what a key pins is what it identifies and what that leads to, nothing above it.
             # An ungrouped aggregate beside the rows is the same with no keys at all.
-            first = _first_node(calc.get("arguments", []))
+            first = _first_node(calc.get("arguments", []), block.get("calculations"))
             det = determinants(first)
             det = det if len(det) > 1 else chain(first)
             pinned = set()
@@ -2143,7 +2143,17 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=(), regrou
                 for nid in ({key} if isinstance(key, str) else Lowering._nodes_named(key)):
                     pinned |= pins(nid)
             pinned, _ = settled(pinned)
-            if all(n in pinned for n in det):
+            # `det` empty means the value depends on nothing this can see -- which is what
+            # happens to an expression bound with `AS`, because `_first_node` finds no node
+            # in its arguments. `all()` over an empty set is true, so the test below used to
+            # pass vacuously and conclude that a value it could not analyse was constant
+            # within every group. `THE AVERAGE x GROUPED BY g` over `(s * 2) AS x` compiled
+            # to `MIN((salary * 2))`: it ran, returned a plausible number per group, and was
+            # the average of nothing. Found by a blind writer on LiveSQLBench, not by a test.
+            #
+            # Unknown is not constant. An aggregate over a literal would also land here and
+            # is the only thing this costs, which is a case nobody writes.
+            if det and all(n in pinned for n in det):
                 # The keys alone pin what determines the value: every row of a group carries
                 # the same one and MIN returns it exactly. `Department has DepartmentBudget b
                 # ... is of Employee ... THE SUM OF b GROUPED BY c` is this shape, and it is
@@ -2205,12 +2215,33 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=(), regrou
             check_aggregate_locality(nested, lex, refuse, tuple(scope))
 
 
-def _first_node(arguments):
-    """The node an aggregate's argument names, if it names one."""
-    for thing in arguments:
-        for nid in ({thing} if isinstance(thing, str) else Lowering._nodes_named(thing)):
-            return nid
-    return None
+def _first_node(arguments, calculations=None):
+    """The node an aggregate's argument names, if it names one.
+
+    An argument may name another calculation rather than a node -- `(s * 2) AS x` makes the
+    multiply a calculation of its own and the aggregate's argument is a reference to it. Not
+    following that reference made this return None for every aggregate over a bound
+    expression, and None meant "depends on nothing", which the caller read as "constant
+    within the group" and compiled to MIN (finding 145).
+    """
+    by_id = {c["id"]: c for c in (calculations or [])}
+    seen = set()
+
+    def look(things):
+        for thing in things:
+            if isinstance(thing, dict) and thing.get("kind") == "calculation":
+                cid = thing.get("calculation")
+                if cid in by_id and cid not in seen:
+                    seen.add(cid)
+                    found = look(by_id[cid].get("arguments", []))
+                    if found:
+                        return found
+                continue
+            for nid in ({thing} if isinstance(thing, str) else Lowering._nodes_named(thing)):
+                return nid
+        return None
+
+    return look(arguments)
 
 
 def _fanout_message(lex, func, role) -> str:

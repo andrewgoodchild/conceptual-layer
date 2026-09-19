@@ -4170,3 +4170,48 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      This is also the first thing the CCM carries that is *about the population* rather than
      about the universe of discourse. It sits beside `description` (what a term means) and
      `restriction` (what values are permitted); this is what the values are actually like.
+
+145. **Every AVERAGE and SUM over a bound expression was a MIN.**
+
+     The worst defect this project has found, and a blind writer found it in twelve questions
+     of a first sample run.
+
+         LIST g, a FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s
+             AND ALSO (s * 2) AS x AND ALSO THE AVERAGE x GROUPED BY g AS a
+
+         emitted     MIN((employ1."salary" * ?))
+         should be   AVG((employ1."salary" * ?))
+
+     It compiled. It ran. It returned one plausible number per group. `THE MAXIMUM` over the
+     same expression was right, and `THE AVERAGE` over a plain value-type variable was right,
+     so nothing looked systematically broken -- only `AVERAGE` and `SUM` over an expression
+     bound with `AS`, which is how anyone writes a ratio or a scaled measure.
+
+     *The mechanism is a vacuous truth.* `constant_in_group` (finding 112's machinery) asks
+     what determines the aggregated value; where the group keys pin all of it, every row of
+     the group carries the same value and `MIN` returns it exactly. That is a real
+     optimisation for a real shape -- a parent's measure reported beside the parent. But the
+     question is asked through `_first_node`, which looks for a node among the aggregate's
+     arguments, and a bound expression is lowered as a *calculation referring to another
+     calculation*: `fn.avg(calc11)` where `calc11` is `fn.multiply(n9, 2)`. `_first_node` did
+     not follow that reference, returned None, and
+
+         all(n in pinned for n in det)     with det empty     is True
+
+     So "I cannot see what this depends on" was read as "the keys pin everything it depends
+     on". The fix is to follow the reference; `det` empty now also fails the test, because
+     unknown is not constant.
+
+     *Why no test caught it.* `test_fanout.py` has thirteen cases over every shape of the fan
+     trap and not one aggregates a bound expression -- every case aggregates a value type
+     directly. The corpus did not catch it either: 0 of 2,075 recorded statements change,
+     because none of them writes this shape. It was reachable only by someone answering a
+     real question about a ratio, which is what LiveSQLBench's questions mostly are.
+
+     Four cases added, pinning all four aggregates over a bound expression and the
+     parent-measure shape that `MIN` is genuinely for. Suite 1,895 -> 1,899.
+
+     *And the writer deserves the credit precisely.* It reported the defect, gave a minimal
+     reproducer, established that `MAXIMUM` and `COUNT` were unaffected, found that the
+     `WITHIN` form was correct, and worked around it by rewriting its query as a windowed
+     aggregate over a `DISTINCT` head. None of which it was asked to do.

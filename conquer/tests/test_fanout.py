@@ -51,6 +51,39 @@ def refuses(fragment):
 
 
 CASES = [
+    # -- an aggregate over a bound expression, which compiled to MIN --------------------
+    # `constant_in_group` asks what determines the aggregated value and, if the group keys
+    # pin all of it, emits MIN -- every row of the group carries the same value and MIN
+    # returns it exactly. `_first_node` could not see through `(s * 2) AS x` to the node
+    # underneath, so it answered "nothing determines this", and `all()` over an empty set is
+    # true. Every AVERAGE and SUM over a bound expression became MIN: it compiled, it ran,
+    # and it returned a plausible number per group. Found by a blind writer on LiveSQLBench
+    # (finding 145), not by any test here -- which is why all four aggregates are pinned now.
+    ("an average over a bound expression averages, and does not take the minimum",
+     "LIST g, a FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s "
+     "AND ALSO (s * 2) AS x AND ALSO THE AVERAGE x GROUPED BY g AS a",
+     same_as("SELECT gender, AVG(salary * 2) FROM employee "
+             "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender",
+             wrong="SELECT gender, MIN(salary * 2) FROM employee "
+                   "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender")),
+    ("and a sum over one sums",
+     "LIST g, a FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s "
+     "AND ALSO (s * 2) AS x AND ALSO THE SUM OF x GROUPED BY g AS a",
+     same_as("SELECT gender, SUM(salary * 2) FROM employee "
+             "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender",
+             wrong="SELECT gender, MIN(salary * 2) FROM employee "
+                   "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender")),
+    ("the maximum was always right, and stays right",
+     "LIST g, a FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s "
+     "AND ALSO (s * 2) AS x AND ALSO THE MAXIMUM x GROUPED BY g AS a",
+     same_as("SELECT gender, MAX(salary * 2) FROM employee "
+             "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender")),
+    ("a parent's measure beside the parent still takes MIN, which is the case this is for",
+     "LIST c, t FROM Department has DepartmentCode c AND ALSO has DepartmentBudget b "
+     "AND ALSO is of Employee AND ALSO THE SUM OF b GROUPED BY c AS t",
+     same_as("SELECT d.dept_code, d.budget FROM department d "
+             "WHERE EXISTS (SELECT 1 FROM employee e WHERE e.dept_code = d.dept_code)")),
+
     # -- what blind benchmark writers found (findings 97-98) --------------------------------
     # Two grouped aggregates over ONE computed key. The GROUP BY list is deduplicated but the
     # key's parameters were bound once per aggregate, so every such query failed to run at all
