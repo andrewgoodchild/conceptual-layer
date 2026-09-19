@@ -4015,6 +4015,37 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      is a namespace and a hyphen is a separator; a currency sign says something about the
      quantity.
 
+     *A fifth signal, and the integrity problem that finding it exposed.* `ydata-profiling`
+     (now `fg-data-profiling`) publishes an alert taxonomy, most of which is for machine
+     learning rather than modelling -- skew, zeros, infinities, correlation. Two entries map
+     onto something a conceptual model should know, and testing them split cleanly.
+
+     **Constant** is real and now shipped: 57 columns of 6,562, 0.9%. `IS_OVERSPENT = 0` over
+     70 rows, `approvalDATE = '2025-07-16'` over 1,000. A fact type over a constant column
+     distinguishes no instance from another; in ORM it is a value constraint of one value, or
+     it is not a fact type.
+
+     **Text that is really a date** measured at 469 of 5,688 columns, 8.2%, which reads as
+     wallpaper -- and the measurement was wrong. Those SQLite copies come from `load.py`,
+     which translates PostgreSQL dumps, and SQLite has no date type: *every* date in them is
+     text by construction. Against the restored PostgreSQL server the same database types 33
+     columns as `timestamp` and still holds `transplant_matching.match_ts` as the text
+     `'2025.02.19 08:31:22'`. The signal is real; the place I measured it cannot see it.
+
+     **So: a signal that depends on typing cannot be measured on the shim, and one that
+     depends on values can.** `case-variants` is the control -- `blood_compat` gives 154
+     distinct and 2 folded on the SQLite copy *and* on PostgreSQL, identically. Every signal
+     shipped here is value-based and therefore honestly measured; the date one is not built,
+     and would need measuring server-side against a catalogue that has a date type to be
+     worth anything.
+
+     *And a third list, for completeness.* `psebenick/data-profiling` is SQL scripts for bulk
+     metadata collection -- distinct counts, null counts, min/max, frequency distributions,
+     inter-table relationships -- and says of itself that it is "not meant to provide very
+     deep data profiling capabilities". Every metric it names we already compute, and the
+     inter-table half is inclusion-dependency search, which is finding 120's territory and
+     considerably further along. Nothing taken.
+
      Reported, never applied -- what to do about dirt is the modeller's call and usually the
      source system's problem. But `case-variants` deserves more than a report, because it is
      the one that disables another pass rather than merely describing the data. Folding case

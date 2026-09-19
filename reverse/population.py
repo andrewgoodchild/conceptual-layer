@@ -326,6 +326,14 @@ def _dirt(conn, tables, out: Analysis) -> None:
                 out.findings.append(Finding(
                     "quality", t.name, [col.name], n, distinct=len(padded),
                     signals=["padding"], values=sorted(padded)[:3]))
+            # A column with one value across a real population is a fact type that says
+            # nothing: every instance of the entity has it, and it distinguishes none of
+            # them. ORM's answer is a value constraint of one value, or no fact type at all.
+            # Value-based, so the SQLite copies measure it honestly.
+            if len(set(vals)) == 1 and n >= MIN_ROWS:
+                out.findings.append(Finding(
+                    "quality", t.name, [col.name], n, distinct=1,
+                    signals=["constant"], values=[str(vals[0])[:60]]))
             sentinel = {v for v in text if v.strip().casefold() in _SENTINELS}
             if sentinel:
                 out.findings.append(Finding(
@@ -2014,6 +2022,12 @@ QUALITY_PROSE = {
                 "%(distinct)d value(s) with leading or trailing whitespace, e.g. %(values)s. "
                 "The same value to a reader and a different one to `=`.",
                 "Trim at the source. Until then a filter may silently match nothing."),
+    "constant": ("one value over the whole population",
+                 "every one of %(rows)d rows holds %(values)s. A fact type over this "
+                 "distinguishes no instance from another -- in ORM it is a value constraint "
+                 "of one value, or it is not a fact type.",
+                 "Check whether the column is reserved for future use, defaulted and never "
+                 "set, or genuinely constant. Only the last is worth modelling."),
     "sentinel-null": ("a stand-in for NULL",
                       "%(distinct)d row(s) holding %(values)s, which read as absent rather "
                       "than as a value. A role inferred mandatory over these is mandatory in "
@@ -2035,7 +2049,7 @@ def report_quality(analysis: Analysis, report) -> None:
         sig = f.signals[0]
         title, why, action = QUALITY_PROSE[sig]
         report.refine("data quality", "population", "%s.%s -- %s" % (f.table, f.columns[0], title),
-                      why % {"distinct": f.distinct or 0,
+                      why % {"distinct": f.distinct or 0, "rows": f.rows,
                              "folded": len(f.values or []),
                              "ceiling": DOMAIN_MAX_VALUES,
                              "values": ", ".join(repr(v) for v in (f.values or [])[:4])},
