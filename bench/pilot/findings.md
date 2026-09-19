@@ -3611,3 +3611,57 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      where they would matter are the value domains, which finding 119 found missing from
      every semantic material and which tell a writer how a filter must be spelled, and a
      row-count sanity line, which is the thing the writer is already staring at.
+
+133. **The arity brief: the cheapest lever on the list, measured, and it loses.**
+
+     Finding 132 said the only CLI change with leverage is one that makes a *running* query
+     look wrong. The arity check looked like the best candidate on the whole failure
+     breakdown: projecting the wrong number of columns is fatal by construction -- the tuples
+     cannot match -- it accounts for **108 of the ~953 recorded misses**, three of them in the
+     best arm, and it is the one failure class checkable from the question text alone, with no
+     gold, no database and no model.
+
+     So: `conquer_dc_opus` again, same strategy, same writer, same materials, same compiler,
+     with one paragraph added to the brief telling the writer to count the things the question
+     asks for and check the `LIST` has that many.
+
+         arm                  ok     wrong      arity matches gold
+         conquer_dc_opus      78       22              97
+         conquer_dc_arity     75       25              97
+
+     **Zero questions fixed, three broken.** And the arity itself did not move: 97 either way.
+     The brief fixed one arity (toxicology q215) and broke another (financial q128).
+
+     *Why fixing the arity did not fix the answer.* q215 asks for iodine and sulfur counts.
+
+         control       (97,)        one column, wrong
+         arity brief   (3, 94)      two columns; iodine exactly right, sulfur 94
+         gold          (3, 77)
+
+     The brief did precisely what it was told to do and the answer is still wrong, because the
+     sulfur count has a different defect. **Arity mismatch is a marker of having misread the
+     question, not the cause of the wrong answer.** A writer who miscounts the columns has
+     usually also misread what goes in them, which is why the 108 misses are real and fixing
+     their shape recovers none of them.
+
+     *And deliberating about it costs something.* On q128 the control returned
+     `('Brno - mesto', 75)` and was right. The brief's writer returned `('Brno - mesto',)` and
+     said why in its own report: "128 lists the districts only, since 'the number of female
+     account holders' reads as the sort key rather than a second column." Told to think about
+     how many things the question asks for, it thought, and thought its way out of a correct
+     answer.
+
+     *What the -3 does and does not establish.* The other two breakages (card_games q416,
+     formula_1 q881) are unrelated to arity, and finding 76 is explicit that arms must be
+     compared within a session -- re-running one arm there gave 64 and 62 where it had scored
+     77. These two arms were run days apart, so **the -3 total is not evidence of anything**;
+     run-to-run variance covers it. What survives is the per-question attribution, which does
+     not depend on the total: the brief fixed no answer, fixed one arity without fixing its
+     answer, and reasoned one writer out of a right answer.
+
+     That the experiment was designed without its own same-session control is the defect in
+     it, and it is finding 76's lesson arriving for the second time.
+
+     *What this closes.* The arity lever, which finding 132 ranked first and estimated at +3.
+     It is measured at 0. The 108-miss figure was real and the inference from it was wrong:
+     a count that is wrong because the reading was wrong cannot be fixed by counting.

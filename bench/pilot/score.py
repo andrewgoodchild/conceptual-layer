@@ -45,7 +45,12 @@ ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
         # to the summary
         "modelled_nouniq", "modelled_abstract_card",
         # finding 74's last shot at the ceiling: the method and the stronger writer together
-        "conquer_dc_v2", "conquer_dc_opus", "conquer_dc_old"]
+        "conquer_dc_v2", "conquer_dc_opus", "conquer_dc_old",
+        # 19 Sep, finding 133: `conquer_dc_opus` again with one paragraph added to the brief
+        # telling the writer to count the things the question asks for and check the LIST has
+        # that many. Projecting the wrong number of columns is fatal by construction and cost
+        # the best arm three answers; the brief is the only variable between the two arms.
+        "conquer_dc_arity"]
 SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
 
 # Arms whose model is a variant of the base one, as `bench/ablation/models.py` writes them:

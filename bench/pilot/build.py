@@ -108,6 +108,14 @@ ARMS = {
                               "model": "refs-rules"},
     "conquer_refs_judged":   {"materials": ["schema_refs_judged", "primer"],
                               "model": "refs-judged"},
+    # 19 Sep, finding 132's successor: projecting the wrong NUMBER of columns is fatal by
+    # construction -- the tuples cannot match -- and it costs 108 of the ~953 recorded misses,
+    # three of them in the best arm (q215, q1179, q1427, each one column where gold has two or
+    # three). It is also the only failure class checkable from the question text alone, with
+    # no gold, no database and no model. This is `conquer_dc_opus` (78) again with one
+    # paragraph added to the brief telling the writer to count. Same strategy, same writer,
+    # same materials, same compiler: the brief is the only variable.
+    "conquer_dc_arity": {"materials": ["schema", "primer"], "strategy": "strategy-dc-arity.md"},
                                                      # a selector over three writers' candidates
 }
 
