@@ -137,7 +137,14 @@ echo
 python3 "$root/reverse/tests/test_ormcheck.py"
 
 echo
+python3 "$root/reverse/tests/test_ormlint.py"
+
+echo
 python3 "$root/docs/check-examples.py"
 
 echo
 python3 "$root/reverse/ormcheck.py" "$work/company.orm"
+
+echo
+python3 "$root/reverse/ormlint.py" "$work/company.ccm.json" --db "$work/company.sqlite" \
+    || echo "(ormlint reported findings on the round-trip model -- see above)"
