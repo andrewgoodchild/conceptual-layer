@@ -167,6 +167,16 @@ def main(argv=None):
                         "one; the miners have been finding them and printing prose "
                         "(finding 119). Deontic because a population says what today's rows "
                         "do, not what the schema forbids.")
+    p.add_argument("--infer-partitions", action="store_true",
+                   help="read the data and absorb rule 7's subtype candidates that turn out "
+                        "to be vertical partitioning. A table whose whole primary key is a "
+                        "foreign key to another's is a subtype or a second table of columns "
+                        "about the same instance, and the catalogue cannot tell which; the "
+                        "population can, because a subtype holds a *proper* subset and a "
+                        "partition holds every instance. Absorbed, the partition's columns "
+                        "become fact types on the parent entity type and the compiler still "
+                        "emits the join. Changes the model rather than adding to it, like "
+                        "rule 9c, so it is opt-in: queries naming the separate type break.")
     p.add_argument("--profile", action="store_true",
                    help="read the data and report what the values say about themselves: "
                         "enumerations wearing scrambled case, quantities stored with their "
@@ -234,10 +244,10 @@ def main(argv=None):
 
     name = args.name or default_name
     analysis, keys, refs, mandatory = None, [], [], []
-    json_shapes = {}
+    json_shapes, absorb = {}, {}
     reads_data = (args.analyse_data or args.infer_domains or args.infer_keys
                   or args.infer_mandatory or args.infer_json or args.infer_constraints
-                  or args.infer_enforced or args.profile)
+                  or args.infer_enforced or args.profile or args.infer_partitions)
     if reads_data:
         import sqlite3
         import population as population_mod
@@ -260,9 +270,13 @@ def main(argv=None):
         if args.infer_json:
             import jsonshape
             json_shapes = jsonshape.read(data_conn, cat)
+        if args.infer_partitions:
+            absorb = {child: parent for child, parent, _, _, covers
+                      in population_mod.partitions(data_conn, cat) if covers}
 
     model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks,
-                                      json_shapes=json_shapes, dialect=args.dialect)
+                                      json_shapes=json_shapes, dialect=args.dialect,
+                                      absorb=absorb)
     for table, cols, target, score, signals in refs:
         report.refine("rule 9c", "population", "%s.%s -> %s" % (table, ", ".join(cols), target),
                       "No foreign key is declared, but every value is present in %s's key "
@@ -304,6 +318,8 @@ def main(argv=None):
                 population_mod.apply_constraints(analysis, model, report)
             if args.infer_enforced:
                 population_mod.apply_enforced(analysis, model, report)
+            if args.infer_keys:
+                population_mod.apply_alternate_keys(analysis, model, report)
             if args.profile:
                 population_mod.report_quality(analysis, report)
                 population_mod.apply_quality(analysis, model, report)

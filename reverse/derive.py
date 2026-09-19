@@ -562,9 +562,14 @@ def conceptual_type(sql_type: str) -> dict:
 
 class Deriver:
     def __init__(self, catalog: Catalog, infer_undeclared_fks: bool = False,
-                 json_shapes: Optional[dict] = None, dialect: str = "sqlite"):
+                 json_shapes: Optional[dict] = None, dialect: str = "sqlite",
+                 absorb: Optional[dict] = None):
         self.catalog = catalog
         self.infer = infer_undeclared_fks
+        # Rule 7b: {folded child table -> parent table name} for the rule 7 candidates the
+        # population showed to be vertical partitioning. Empty means every candidate keeps
+        # the subtype reading, which is rule 7 as it has always behaved.
+        self.absorb = {k.casefold(): v for k, v in (absorb or {}).items()}
         # Rule 12: {(table, column): (shape, fields, why)}, from the population or from a
         # declared field schema. Empty means the rule does not run at all.
         self.json_shapes = json_shapes or {}
@@ -1091,8 +1096,9 @@ class Deriver:
         # Pass 1 - entity types and their reference schemes (rules 1, 2 partly)
         for table in self.catalog.tables:
             kind, _ = kinds[table.name.casefold()]
-            if kind in (ENTITY, SUBTYPE):
+            if kind in (ENTITY, SUBTYPE) and table.name.casefold() not in self.absorb:
                 self.make_entity(table)
+        self.resolve_absorbed()
 
         # Pass 2 - attributes, foreign keys, associations (rules 2, 3, 4, 5, 6).
         # Associations first: objectifying one creates an entity type, and a foreign key
@@ -1110,7 +1116,7 @@ class Deriver:
         # Pass 3 - subtyping (rule 7) and discriminators (rule 8)
         for table in self.catalog.tables:
             kind, extra = kinds[table.name.casefold()]
-            if kind == SUBTYPE:
+            if kind == SUBTYPE and table.name.casefold() not in self.absorb:
                 self.make_subtype(table, extra)
             if kind in (ENTITY, SUBTYPE):
                 self.flag_discriminators(table)
@@ -1436,6 +1442,42 @@ class Deriver:
 
     # -- rule 7 ------------------------------------------------------------
 
+    def resolve_absorbed(self):
+        """Point each absorbed table at the entity type its columns will hang off.
+
+        An absorbed table gets no entity type of its own: its columns become fact types on the
+        parent, which is what a vertical partition means -- the same instance, more facts about
+        it. Everything downstream reads `entity_of`, so aliasing it is the whole change; the
+        columns still map to the partition's own table, and the compiler still emits the join.
+
+        The walk is transitive because partitions chain. `credit` stacks five of them, and
+        stopping at the immediate parent would leave four entity types where the schema has
+        one. A cycle would be a foreign key ring between primary keys, which cannot happen,
+        but the guard is cheap and the alternative is a hang.
+        """
+        for child in self.absorb:
+            seen, at = {child}, child
+            while at in self.absorb:
+                at = self.absorb[at].casefold()
+                if at in seen:
+                    at = None
+                    break
+                seen.add(at)
+            root = self.entity_of.get(at) if at else None
+            if root is None:
+                continue
+            self.entity_of[child] = root
+            self.identity_columns[child] = self.identity_columns.get(at, [])
+            self.report.refine(
+                "rule 7b", "population", "%s -> %s" % (child, self.by_id[root]["name"]),
+                "Every instance of %s is in this table, so it is not a subtype of it but a "
+                "second table of columns about the same instance. Its columns become fact "
+                "types on %s. Applied because --infer-partitions asked for it."
+                % (self.by_id[root]["name"], self.by_id[root]["name"]),
+                "Confirm it. A subtype that happens to hold every instance today looks "
+                "exactly like this, and absorbing one loses the distinction the schema was "
+                "drawing. Queries written against the separate type will need rewriting.")
+
     def make_subtype(self, table: Table, extra):
         sub = self.entity_of.get(table.name.casefold())
         sup = self.entity_of.get(extra["supertype"].name.casefold())
@@ -1685,5 +1727,5 @@ class Deriver:
 
 
 def derive(catalog: Catalog, infer_undeclared_fks: bool = False, json_shapes=None,
-           dialect: str = "sqlite"):
-    return Deriver(catalog, infer_undeclared_fks, json_shapes, dialect).run()
+           dialect: str = "sqlite", absorb=None):
+    return Deriver(catalog, infer_undeclared_fks, json_shapes, dialect, absorb).run()

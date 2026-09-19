@@ -23,15 +23,23 @@ import catalog as catalog_mod    # noqa: E402
 import derive as derive_mod      # noqa: E402
 
 
-def build(ddl, infer=False):
+def build(ddl, infer=False, partitions=False):
+    """Derive a model from DDL. `partitions` additionally reads the rows the DDL inserted,
+    which is what rule 7b needs -- it is the one rule the catalogue cannot decide alone."""
     path = tempfile.mktemp(suffix=".sqlite")
     conn = sqlite3.connect(path)
     conn.executescript(ddl)
     conn.commit()
-    conn.close()
     try:
-        return derive_mod.derive(catalog_mod.from_sqlite(path), infer_undeclared_fks=infer)
+        catalog = catalog_mod.from_sqlite(path)
+        absorb = {}
+        if partitions:
+            import population as population_mod
+            absorb = {child: parent for child, parent, _, _, covers
+                      in population_mod.partitions(conn, catalog) if covers}
+        return derive_mod.derive(catalog, infer_undeclared_fks=infer, absorb=absorb)
     finally:
+        conn.close()
         os.unlink(path)
 
 
@@ -196,6 +204,52 @@ CASES = [
   " dob DATE);",
   lambda m: m.concept("Person", "entity").get("supertypes")
             and m.reported("rule 7", "person")),
+
+ ("rule 7b", "a 1:1 table holding every parent row is absorbed, not made a subtype",
+  "CREATE TABLE party (party_id INTEGER PRIMARY KEY, nm TEXT);"
+  "CREATE TABLE party_extra (party_id INTEGER PRIMARY KEY REFERENCES party(party_id),"
+  " dob DATE);"
+  "INSERT INTO party VALUES (1,'a'),(2,'b');"
+  "INSERT INTO party_extra VALUES (1,'2020-01-01'),(2,'2021-01-01');",
+  lambda m: m.concept("PartyExtra", "entity") is None
+            and m.players("PartyHasDob") == ["Party", "PartyDob"]
+            and m.reported("rule 7b", "party_extra"),
+  {"partitions": True}),
+
+ ("rule 7b", "a 1:1 table holding only some parent rows stays a subtype",
+  "CREATE TABLE party (party_id INTEGER PRIMARY KEY, nm TEXT);"
+  "CREATE TABLE person (party_id INTEGER PRIMARY KEY REFERENCES party(party_id),"
+  " dob DATE);"
+  "INSERT INTO party VALUES (1,'a'),(2,'b'),(3,'c');"
+  "INSERT INTO person VALUES (1,'2020-01-01');",
+  lambda m: m.concept("Person", "entity").get("supertypes")
+            and not m.reported("rule 7b"),
+  {"partitions": True}),
+
+ ("rule 7b", "with no rows to measure, the subtype reading stands",
+  "CREATE TABLE party (party_id INTEGER PRIMARY KEY, nm TEXT);"
+  "CREATE TABLE person (party_id INTEGER PRIMARY KEY REFERENCES party(party_id),"
+  " dob DATE);",
+  lambda m: m.concept("Person", "entity").get("supertypes")
+            and not m.reported("rule 7b"),
+  {"partitions": True}),
+
+ ("rule 7b", "a chain of partitions absorbs to the root, not to the link above it",
+  "CREATE TABLE a (k INTEGER PRIMARY KEY, x TEXT);"
+  "CREATE TABLE b (k INTEGER PRIMARY KEY REFERENCES a(k), y TEXT);"
+  "CREATE TABLE c (k INTEGER PRIMARY KEY REFERENCES b(k), z TEXT);"
+  "INSERT INTO a VALUES (1,'x');INSERT INTO b VALUES (1,'y');INSERT INTO c VALUES (1,'z');",
+  lambda m: m.concept("B", "entity") is None and m.concept("C", "entity") is None
+            and m.players("AHasZ") == ["A", "AZ"],
+  {"partitions": True}),
+
+ ("rule 7b", "without the flag a full-coverage partition is still read as subtyping",
+  "CREATE TABLE party (party_id INTEGER PRIMARY KEY, nm TEXT);"
+  "CREATE TABLE party_extra (party_id INTEGER PRIMARY KEY REFERENCES party(party_id),"
+  " dob DATE);"
+  "INSERT INTO party VALUES (1,'a');INSERT INTO party_extra VALUES (1,'2020-01-01');",
+  lambda m: m.concept("PartyExtra", "entity").get("supertypes")
+            and not m.reported("rule 7b")),
 
  ("rule 8", "a discriminator beside nullable groups is reported, never applied",
   "CREATE TABLE party (id INTEGER PRIMARY KEY,"

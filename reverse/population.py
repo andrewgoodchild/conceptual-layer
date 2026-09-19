@@ -162,6 +162,7 @@ def analyse(conn: sqlite3.Connection, catalog, tables=None,
                 also_unique=also_unique)
     _violations(conn, live, out)
     _dirt(conn, live, out)
+    _alternate_keys(conn, live, out)
     _value_domains(conn, live, out)      # after inclusions: a candidate key is not a domain
     _undeclared_types(conn, live, out)
     _exclusions(conn, live, out)
@@ -261,6 +262,8 @@ _NUMERIC_TEXT = re.compile(r"^\s*-?\d+(\.\d+)?\s+[A-Za-z]")
 # `CR-001` and `SW-001`. The symbol has to be one that means something about the quantity.
 _UNIT_FIRST = re.compile(r"^\s*[A-Za-z]{0,2}[$\u00a3\u20ac\u00a5\u00b1%~]\s?-?\d+(\.\d+)?\s*$")
 _DATELIKE = re.compile(r"^\s*\d{1,4}[-/:.]\d{1,2}[-/:.]\d{1,4}")
+# What a coded identifier looks like: a short alphabetic prefix and a number, one width.
+_CODED = re.compile(r"^[A-Za-z]{1,4}[-_]?\d+$")
 # Values that mean "no value" without being NULL. Lower-cased before the test.
 _SENTINELS = {"", "-", "--", "n/a", "na", "none", "null", "nil", "unknown", "unspecified",
               "not applicable", "not available", "tbd", "?", "."}
@@ -975,6 +978,67 @@ def apply_enforced(analysis: Analysis, model: dict, report) -> List[tuple]:
 
 
 # -- 3.9-a: a column declared nullable that never is ------------------------------------
+
+def _alternate_keys(conn, tables, out: Analysis) -> None:
+    """A second identifier on a table that already has one.
+
+    `_unique` searches only keyless tables -- once rule 9b has a key it stops looking, which
+    is right for *choosing* an identifier and wrong for describing the type. ORM has no such
+    limit: a uniqueness constraint on a value role says that value identifies the object, and
+    an entity type may have several.
+
+    It costs an answer. LiveSQLBench's `core_record` carries `coreregistry` (the declared
+    key, which five tables reference) and `clientref` (1000 distinct over 1000 rows,
+    referenced by nothing). Both are identifiers; only one was modelled as one, so the model
+    stated exactly the same thing about `clientref` as about `appref`, which is not unique at
+    all. Asked for "the customer ID", a writer took `clientref` -- the *client* reference --
+    and the gold meant `coreregistry`. Three of twelve questions turned on that, and nothing
+    in the schema listing said there were two to choose between (finding 151).
+
+    Single columns only, never null, and never the key itself: a composite alternate key is
+    rarer, riskier to propose, and not what an author is choosing between.
+    """
+    never_null: Dict[str, set] = {}
+    for f in out.of_kind("never-null"):
+        never_null.setdefault(f.table, set()).add(f.columns[0].casefold())
+    for t in tables:
+        n = out.row_counts.get(t.name, 0)
+        if t.is_view or n < MIN_ROWS or not t.primary_key:
+            continue
+        key = {c.casefold() for c in t.primary_key}
+        for col in t.columns:
+            name = col.name.casefold()
+            if name in key:
+                continue
+            if col.nullable and name not in never_null.get(t.name, set()):
+                continue
+            try:
+                d = conn.execute('SELECT COUNT(DISTINCT %s) FROM %s'
+                                 % (_q([col.name]), _t(t.name))).fetchone()[0]
+            except sqlite3.Error:
+                continue
+            if d != n:
+                continue
+            # Unique is not identifying. Of 323 unique non-key columns across the 18
+            # LiveSQLBench SQLite databases, 274 are measurements that happen not to repeat
+            # -- frequencies, distances, vertex counts, loan amounts -- and proposing those
+            # as identifiers is the wallpaper finding 128 warns about, at 14% of all columns.
+            # What is left is what a coded identifier looks like: text, one width, a short
+            # alphabetic prefix and a number. 49 columns, 2.2%, and every one of them reads
+            # as an identifier (`CU338528`, `ACC7210284`, `ART54317`).
+            try:
+                vals = [r[0] for r in conn.execute(
+                    "SELECT %s FROM %s LIMIT 300" % (_q([col.name]), _t(t.name)))]
+            except sqlite3.Error:
+                continue
+            if not vals or not all(isinstance(v, str) for v in vals):
+                continue
+            if len({len(v) for v in vals}) != 1 or any(_DATELIKE.match(v) for v in vals):
+                continue
+            if not all(_CODED.match(v) for v in vals):
+                continue
+            out.findings.append(Finding("alternate-key", t.name, [col.name], n, distinct=d))
+
 
 def _never_null(conn, tables, out: Analysis) -> None:
     """Bird's Algorithm 3.9-a, inverted.
@@ -2037,6 +2101,61 @@ QUALITY_PROSE = {
 }
 
 
+def apply_alternate_keys(analysis: Analysis, model: dict, report) -> int:
+    """State a second identifier as ORM states one: uniqueness on the *value* role.
+
+    The model already says "each CoreRecord has at most one CoreRecordClientref" -- that is
+    uniqueness on the entity role, and every single-valued attribute has it. What makes a
+    value an identifier is the other direction, "for each Clientref, at most one CoreRecord
+    has that Clientref", and without it the model cannot tell an author that `clientref`
+    identifies a record while `appref` does not (finding 151).
+
+    Only where the data says so, and never over a declared one: a `UNIQUE` in the catalogue
+    is already a constraint and this does not restate it.
+    """
+    mapping = model.get("mapping") or {}
+    tname = {t["id"]: t["name"].casefold() for t in mapping.get("tables", [])}
+    cname = {c["id"]: c["name"].casefold() for c in mapping.get("columns", [])}
+    player = {r["id"]: r["player"] for c in model.get("concepts", []) for r in c.get("roles", [])}
+    concepts = {c["id"]: c for c in model.get("concepts", [])}
+    # the role a column maps, where that role is played by a value type
+    role_of = {}
+    for rm in mapping.get("roleMap", []):
+        cid = player.get(rm["role"])
+        if cid and concepts.get(cid, {}).get("kind") == "value" and len(rm["columns"]) == 1:
+            col = rm["columns"][0]
+            role_of[(tname.get(rm["table"]), cname.get(col))] = rm["role"]
+    already = {r for k in model.get("constraints", []) if k["kind"] == "uniqueness"
+               for seq in k.get("roleSequences", []) for r in seq if len(seq) == 1}
+
+    applied = []
+    for f in analysis.of_kind("alternate-key"):
+        if not f.significant or len(f.columns) != 1:
+            continue
+        role = role_of.get((f.table.casefold(), f.columns[0].casefold()))
+        if role is None or role in already:
+            continue
+        model.setdefault("constraints", []).append(
+            {"id": "uc.alt.%s" % role.split(".", 1)[-1].replace(".", "_"),
+             "kind": "uniqueness", "roleSequences": [[role]],
+             "modality": "deontic"})
+        already.add(role)
+        applied.append((f.table, f.columns[0], concepts[player[role]]["name"]))
+
+    for table, col, vt in applied:
+        report.refine("alternate identifier", "population", "%s.%s" % (table, col),
+                      "Every row holds a different value and none is absent, so this "
+                      "identifies its instance as surely as the declared key does. ORM "
+                      "states that as a uniqueness constraint on the value role, and "
+                      "without it the model says the same thing about this column as about "
+                      "one that merely happens to be single-valued -- so nothing tells a "
+                      "query author that %s is a second way to name the same thing." % vt,
+                      "Confirm it. Uniqueness in today's rows is not uniqueness, and an "
+                      "identifier that is wrong is a wrong identity in every query that "
+                      "walks it. Recorded as deontic for that reason.")
+    return len(applied)
+
+
 def report_quality(analysis: Analysis, report) -> None:
     """Put the data-quality profile on the derivation report.
 
@@ -2394,3 +2513,55 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# --------------------------------------------------------------------------- vertical partitions
+
+#  How many rows a partition may be short of its parent and still count as covering it. A
+#  vertical partition is written by the same INSERT as its parent, so in practice it is exact;
+#  the tolerance is for a handful of rows lost to a failed backfill, not for a real subtype.
+COVERAGE = 0.995
+
+
+def partitions(conn: sqlite3.Connection, catalog, tables=None) -> List[tuple]:
+    """Which rule 7 subtype candidates are vertical partitioning rather than subtyping.
+
+    The two are indistinguishable in the catalogue -- both are a table whose whole primary key
+    is a foreign key to another table's whole primary key, one to one. Only the population
+    separates them, and it separates them cleanly:
+
+      a subtype holds a *proper* subset of its supertype, and sibling subtypes are usually
+      disjoint -- a Party is a Person or an Organisation, not both;
+
+      a vertical partition holds *every* instance, because it is the same row's other columns
+      stored in a second table.
+
+    Returns one tuple per candidate: (child, parent, child rows, parent rows, is_partition).
+    Candidates with no rows to measure are returned with `is_partition` False -- an empty
+    database is not evidence of subtyping, but it is not evidence against it either, and the
+    subtype reading is the one rule 7 already makes.
+    """
+    out = []
+    by_name = {t.name.casefold(): t for t in (tables or catalog.tables)}
+    for table in (tables or catalog.tables):
+        if table.is_view or not table.primary_key:
+            continue
+        covering = [fk for fk in table.foreign_keys
+                    if all(table.is_key(c) for c in fk.columns)]
+        if len(covering) != 1:
+            continue
+        fk = covering[0]
+        if {c.casefold() for c in fk.columns} != {c.casefold() for c in table.primary_key}:
+            continue
+        parent = by_name.get(fk.ref_table.casefold())
+        if parent is None or {c.casefold() for c in fk.ref_columns} != \
+                {c.casefold() for c in parent.primary_key}:
+            continue
+        try:
+            child_n = conn.execute("SELECT count(*) FROM %s" % _t(table.name)).fetchone()[0]
+            parent_n = conn.execute("SELECT count(*) FROM %s" % _t(parent.name)).fetchone()[0]
+        except sqlite3.Error:
+            continue
+        covers = bool(parent_n) and child_n >= parent_n * COVERAGE
+        out.append((table.name, parent.name, child_n, parent_n, covers))
+    return out

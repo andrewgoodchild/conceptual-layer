@@ -13,6 +13,7 @@ module exists for and the situation of Bird's own case study (Appendix G.3).
 
 import argparse
 import os
+import tempfile
 import sqlite3
 import sys
 
@@ -389,6 +390,73 @@ def key_cases(analysis, cat):
            next(t for t in cat.tables if t.name == "venue").primary_key == ["venue_id"], "")
 
 
+def partition_cases(path):
+    """`partitions` separates rule 7's two readings, which only the population can.
+
+    Built on its own database rather than the shared fixture: the distinction is entirely a
+    matter of how many rows each side holds, so the fixture has to say so precisely.
+    """
+    db = tempfile.mktemp(suffix=".sqlite")
+    conn = sqlite3.connect(db)
+    conn.executescript("""
+        CREATE TABLE party (id INTEGER PRIMARY KEY, nm TEXT);
+        -- every party is here: the same instance's other columns
+        CREATE TABLE party_audit (id INTEGER PRIMARY KEY REFERENCES party(id), seen DATE);
+        -- only some parties are here, and the rest are in party_org: real subtyping
+        CREATE TABLE party_person (id INTEGER PRIMARY KEY REFERENCES party(id), dob DATE);
+        CREATE TABLE party_org (id INTEGER PRIMARY KEY REFERENCES party(id), abn TEXT);
+        -- not a candidate at all: its key is its own, not a foreign key
+        CREATE TABLE note (note_id INTEGER PRIMARY KEY, party_id INTEGER REFERENCES party(id));
+        INSERT INTO party VALUES (1,'a'),(2,'b'),(3,'c'),(4,'d');
+        INSERT INTO party_audit  VALUES (1,'2024-01-01'),(2,'2024-01-02'),
+                                        (3,'2024-01-03'),(4,'2024-01-04');
+        INSERT INTO party_person VALUES (1,'1990-01-01'),(2,'1991-01-01');
+        INSERT INTO party_org    VALUES (3,'123'),(4,'456');
+    """)
+    conn.commit()
+    try:
+        found = {c: (p_, cn, pn, ok)
+                 for c, p_, cn, pn, ok in pop.partitions(conn, catalog_mod.from_sqlite(db))}
+
+        yield ("a 1:1 table holding every parent row is a vertical partition",
+               found.get("party_audit", (None,))[-1] is True,
+               "party_audit: %s" % (found.get("party_audit"),))
+
+        yield ("a 1:1 table holding half the parent rows is not",
+               found.get("party_person", (None,))[-1] is False,
+               "party_person: %s" % (found.get("party_person"),))
+
+        yield ("sibling subtypes that partition the parent between them are both kept",
+               found.get("party_person", (None,))[-1] is False
+               and found.get("party_org", (None,))[-1] is False,
+               "person 2/4 and org 2/4 of party")
+
+        yield ("a table with its own key is not a candidate",
+               "note" not in found,
+               "note has its own primary key")
+
+        # An empty database is not evidence of subtyping, but it is not evidence against it
+        # either, and absorbing on no evidence would silently flatten a real hierarchy.
+        empty = tempfile.mktemp(suffix=".sqlite")
+        econn = sqlite3.connect(empty)
+        econn.executescript("""
+            CREATE TABLE party (id INTEGER PRIMARY KEY);
+            CREATE TABLE person (id INTEGER PRIMARY KEY REFERENCES party(id), dob DATE);
+        """)
+        econn.commit()
+        try:
+            rows = pop.partitions(econn, catalog_mod.from_sqlite(empty))
+            yield ("with no rows at all nothing is called a partition",
+                   rows and all(not r[-1] for r in rows),
+                   "%d candidate(s), none absorbed" % len(rows))
+        finally:
+            econn.close()
+            os.remove(empty)
+    finally:
+        conn.close()
+        os.remove(db)
+
+
 def reporting_cases(a, path):
     """Two rules that are about what the *report* says rather than what the data holds."""
     shared = pop.shared_domains(a)
@@ -463,7 +531,8 @@ def main(argv=None):
         a = pop.analyse(conn, cat)
         passed = failed = 0
         for name, ok, note in (list(cases(a)) + list(key_cases(a, cat))
-                               + list(constraint_cases(a)) + list(reporting_cases(a, path))):
+                               + list(constraint_cases(a)) + list(reporting_cases(a, path))
+                               + list(partition_cases(path))):
             if args.only and args.only.lower() not in name.lower():
                 continue
             if ok:
