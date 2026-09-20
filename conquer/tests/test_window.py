@@ -70,6 +70,21 @@ CASES = [
           "WHERE gender IS NOT NULL AND salary IS NOT NULL) x JOIN employee e "
           "ON e.emp_name = x.emp_name WHERE x.salary > x.v ORDER BY x.salary DESC")),
 
+    # The deferred expression's text goes into the INNER select and its parameters were
+    # sunk into whatever clause was being rendered -- the order or where slot -- so every
+    # placeholder from the inner query onward took the wrong value. A filter executed as
+    # `postfreq > 0.3`, a limit as `__w0 <= 1`, and rows came back violating the query's own
+    # conditions, with no error. Three writers on three databases, and the ORDER BY half was
+    # mine: before it the same shape said "no such column", which at least failed loudly.
+    ("a filter on a WITHIN value sorts by a computed key, parameters and all",
+     "LIST n, v FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "
+     "AND ALSO has EmployeeSalary s AND ALSO (s * 2) AS x "
+     "AND ALSO THE AVERAGE x WITHIN g AS v WHERE x > v ORDERED WITH x DESCENDING",
+     rows("SELECT emp_name, v FROM (SELECT emp_name, salary * 2 AS x, "
+          "AVG(salary * 2) OVER (PARTITION BY gender) AS v FROM employee "
+          "WHERE gender IS NOT NULL AND salary IS NOT NULL) WHERE x > v "
+          "ORDER BY x DESC")),
+
     ("and by one it does",
      "LIST n, v FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "
      "AND ALSO has EmployeeSalary s AND ALSO THE AVERAGE s WITHIN g AS v "

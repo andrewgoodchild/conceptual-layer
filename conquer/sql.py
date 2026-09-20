@@ -1555,7 +1555,18 @@ class Context:
                     # `THE COUNT OF r GROUPED BY ... AS c ... THE MAXIMUM c WITHIN st AS mx
                     # WHERE c = mx`. That value is computed inside, so the wrapping query has
                     # to read it under an alias like any other inner column.
-                    self._sink.extend(params)
+                    #
+                    # Its parameters belong to the SELECT list, because that is where the
+                    # text lands -- `extra` splices it into the inner SELECT while the
+                    # wrapping clause carries only the alias, which binds nothing. Sending
+                    # them to the current sink instead put them in the where or order slot,
+                    # so every placeholder from the inner query onward took the wrong value:
+                    # a filter executed as `postfreq > 0.3`, a limit as `__w0 <= 1`, and rows
+                    # came back that violated the query's own conditions. No error. Three
+                    # writers hit it on three databases. Only on first sight of the
+                    # expression: a repeat reuses the alias and splices nothing.
+                    if sql not in self._defer:
+                        self.p_select.extend(params)
                     return self._defer.setdefault(sql, '"__c%d"' % len(self._defer))
                 self._sink.extend(params)
                 return sql

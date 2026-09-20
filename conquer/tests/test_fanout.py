@@ -40,6 +40,9 @@ import sql as sql_mod             # noqa: E402
 
 # -- expectations --------------------------------------------------------------------------
 
+def rows_where(pred): return ("rows_where", pred, None)
+
+
 def same_as(sql, wrong=None):
     """The query must return what this SQL returns. `wrong` is what the un-deduplicated join
     gives: asserted to differ, so the case proves the trap is present in the fixture."""
@@ -95,6 +98,27 @@ CASES = [
      same_as("SELECT department.dept_code, AVG(salary * (salary - 1000)) FROM employee "
              "JOIN department ON department.dept_code = employee.dept_code "
              "WHERE salary IS NOT NULL GROUP BY department.dept_code")),
+
+    # A filter on the computed value has to reach the bag too. `mirror_block` skips any
+    # condition naming a calculation -- right while the calculations stayed outside, wrong the
+    # moment `_mirror_calculations` began copying them in. The bag then filtered on nothing:
+    # `WHERE x > 200000` with `THE AVERAGE x GROUPED BY d` averaged every row and returned a
+    # figure BELOW the threshold its own filter enforces, which is impossible and is how a
+    # writer caught it. Before the copies existed the same shape refused to compile, so this
+    # was a loud failure turned silent -- the worst direction to move a defect in.
+    ("a grouped average over a filtered computed value keeps the filter",
+     "LIST d, a FROM Employee has EmployeeSalary s AND ALSO has Department "
+     "has DepartmentCode d AND ALSO has Department has DepartmentBudget b "
+     "AND ALSO (s + b) AS x WHERE x > 300000 AND ALSO THE AVERAGE x GROUPED BY d AS a",
+     same_as("SELECT dp.dept_code, AVG(e.salary + dp.budget) FROM employee e "
+             "JOIN department dp ON dp.dept_code = e.dept_code "
+             "WHERE e.salary + dp.budget > 300000 GROUP BY dp.dept_code")),
+
+    ("and a grouped average can never fall below its own filter",
+     "LIST d, a FROM Employee has EmployeeSalary s AND ALSO has Department "
+     "has DepartmentCode d AND ALSO has Department has DepartmentBudget b "
+     "AND ALSO (s + b) AS x WHERE x > 300000 AND ALSO THE AVERAGE x GROUPED BY d AS a",
+     rows_where(lambda r: all(row[1] > 300000 for row in r))),
 
     ("and a sum over one sums",
      "LIST g, a FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s "
@@ -491,6 +515,15 @@ def run(model, conn, lexicon, emitter, query, expect, verbose):
         return False, "%s: %s" % (type(e).__name__, str(e).split("\n")[0][:80])
     if kind == "refuses":
         return False, "expected a refusal mentioning %r, but it compiled" % sql
+    if kind == "rows_where":
+        # An invariant the rows must satisfy, for a property no reference query states as
+        # neatly as the property itself -- "a grouped average cannot fall below its own
+        # filter" is the check that caught a dropped filter in the wild.
+        rows = conn.execute(statement, params).fetchall()
+        if not rows:
+            return False, "no rows, so the invariant proves nothing"
+        return (bool(sql(rows)), "%d rows satisfy the invariant" % len(rows)) if sql(rows) \
+            else (False, "invariant violated: %s" % (rows[:3],))
 
     got = sorted(tuple(str(v) for v in r) for r in conn.execute(statement, params).fetchall())
     want = sorted(tuple(str(v) for v in r) for r in conn.execute(sql).fetchall())

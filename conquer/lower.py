@@ -1317,7 +1317,8 @@ class Lowering:
         # calculation the arguments reach into the bag, with its own nodes remapped, and
         # point the argument at the copy. The fourth defect of the shape findings 145, 146
         # and 149 found: an aggregate over a bound expression taking the wrong path.
-        self._mirror_calculations(calc, block, inner, idmap)
+        moved, by_id, repoint = self._mirror_calculations(calc, block, inner, idmap)
+        self.mirror_computed_conditions(block, inner, idmap, moved, by_id, repoint)
         calc["_group"] = keys                     # [] for an ungrouped one: no MIN, no GROUP BY
         calc["aggregation"]["context"] = "universal"
         calc["_block"] = inner
@@ -1358,6 +1359,45 @@ class Lowering:
             return thing
 
         calc["arguments"] = [repoint(a) for a in calc["arguments"]]
+        return moved, by_id, repoint
+
+    def mirror_computed_conditions(self, outer, inner, idmap, moved, by_id, repoint):
+        """Carry into the bag the conditions `mirror_block` had to skip.
+
+        It skips any condition naming a calculation, because the calculation lived in the
+        enclosing block and copying the condition would have pointed at something outside.
+        That was right while the calculations stayed outside -- and wrong the moment
+        `_mirror_calculations` began copying them in. The bag then filtered on nothing:
+        `WHERE h > 0.9` with `THE AVERAGE h GROUPED BY tm` averaged *every* reading, and
+        returned a figure below the threshold its own filter enforces. A writer caught it by
+        noticing that is impossible; before the copies existed the same shape refused to
+        compile, so this was a loud failure turned silent.
+
+        An aggregate is still left outside. Copying a condition that names one would pull a
+        second aggregate into the bag and recurse, which is what the original skip was also
+        guarding.
+        """
+        def aggregates(thing):
+            found = []
+
+            def walk(x):
+                if isinstance(x, dict):
+                    if x.get("kind") == "calculation":
+                        c = by_id.get(x["calculation"])
+                        if c is not None and c.get("aggregation"):
+                            found.append(True)
+                    for v in x.values():
+                        walk(v)
+                elif isinstance(x, list):
+                    for v in x:
+                        walk(v)
+            walk(thing)
+            return bool(found)
+
+        for cond in outer.get("conditions", []):
+            if not self._names_calculation(cond) or aggregates(cond):
+                continue
+            inner["conditions"].append(repoint(remap_nodes(cond, idmap)))
 
     def ground_aggregate(self, inner, outer, it):
         """Give an ungrouped aggregate a bag of its own to range over.
