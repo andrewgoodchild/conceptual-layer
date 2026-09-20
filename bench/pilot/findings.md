@@ -4552,3 +4552,50 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      every other question in the set does. Two databases contributing nothing is 20% of the
      sample, and it is a question about the benchmark and the readings, not about the
      language.
+
+154. **Why 70 of 180, measured rather than argued.**
+
+     Every failing answer compared against its gold, row by row and column by column:
+
+         correct                                     70  38.9%
+         right shape, ONE column differs             44  24.4%
+         right shape, several columns differ         29  16.1%
+         row count differs (filter or grain)         22  12.2%
+         output width differs                         6   3.3%
+         right rows, ties ordered differently         6   3.3%
+         we return no rows                            2   1.1%
+         right rows, type spelling only               1   0.6%
+
+     **Nothing here is a compiler or language failure.** 0 refused, 0 execution errors, and
+     every one of the 180 compiled and ran. The dominant class -- 44 of 180, a quarter of the
+     whole benchmark -- is a query of exactly the right shape, returning exactly the right
+     number of rows, with one computed column carrying a different number. That is a
+     disagreement about what a definition means, not about how to say it.
+
+     Three classes are benchmark fragility rather than error:
+
+     *Ties.* robot_1 and robot_4 return the right rows in a different order, and the rows at
+     the divergence carry identical sort keys -- ours `('RF743685', 22.0, 0.67)` against gold
+     `('RF365844', 22.0, 0.86)` at the same 22.0. Comparing an ordered result whose sort key
+     ties cannot distinguish a right answer from a wrong one.
+
+     *Type spelling.* gold writes `CAST(MAX(cr.TempDevCount) AS TEXT)` where the column is
+     declared `integer` and holds integers; `preprocess_results` normalises dates and rounds
+     decimals but never coerces types, so `10 != '10'`. Three answers fail on this and no
+     other difference. Matching gold means matching its casts, not its values.
+
+     *A stale clock.* vaccine's every date is Feb 2025 and `today()` is late 2026, so
+     "within the past 3 months" is empty under any faithful reading and a `CDR > 1` threshold
+     is unreachable when CDR caps at 0.138. Two answers return no rows and are right to.
+
+     alien and vaccine scoring 0/10 needed no special explanation: alien is eight
+     one-or-two-column disagreements plus one output-width judgement, vaccine is five
+     one-column disagreements plus the two empty results and the type-spelling case. Neither
+     is a cluster of anything fixable in the compiler.
+
+     **What this says about where the remaining points are.** Not in the language: it
+     expressed all 180. Not in the compiler: nine defects were fixed between the two runs and
+     the score did not move. They are in reading the knowledge base the same way the gold
+     author did -- which formula, which denominator, which of two id-shaped columns, whether
+     a threshold applies to the rounded or the raw value. Writers flagged exactly these, in
+     their own words, on nearly every database.
