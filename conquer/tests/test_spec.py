@@ -45,7 +45,11 @@ DOCS = {
 OPERATOR_ONLY = {"add", "subtract", "multiply", "divide", "negate", "concat"}
 INTERNAL = {"jsonPath", "castNumber", "castInteger"}
 # Group functions a query names by keyword (`THE SUM OF`), checked as phrases instead.
-BY_KEYWORD = {"count", "sum", "min", "max", "avg", "list", "median", "rank", "lag"}
+#  Reached by an aggregate keyword rather than called by name, so the primer documents the
+#  phrase and not the function. `stddev` and `variance` joined the list when SQLite stopped
+#  declaring them absent: they are `THE STANDARD DEVIATION` and `THE VARIANCE` to a writer.
+BY_KEYWORD = {"count", "sum", "min", "max", "avg", "list", "median", "rank", "lag",
+              "stddev", "variance"}
 
 
 def phrases():

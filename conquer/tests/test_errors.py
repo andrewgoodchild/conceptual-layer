@@ -314,18 +314,23 @@ def main(argv=None):
             failed += 1
             print("FAIL  %s\n        %s" % (name, text))
 
-    # -- a dispersion aggregate the dialect does not have ---------------------------------
-    # THE STANDARD DEVIATION is in the language; whether the model carries `fn.stddev` is the
-    # dialect's business, exactly as for THE MEDIAN. SQLite has neither, so naming one here
+    # -- an aggregate the dialect does not have -------------------------------------------
+    # THE MEDIAN is in the language; whether the model carries `fn.median` is the dialect's
+    # business. SQLite has no ordered-set aggregate and no closed form for one, so naming it
     # must refuse in lowering rather than emit SQL no engine runs (finding 148).
-    name = "a dispersion aggregate the dialect lacks is refused, not emitted"
+    #
+    # STANDARD DEVIATION used to be here beside it. It is not any more: SQLite has no STDDEV
+    # either, but the sample form *is* a closed expression in SUM and COUNT, so the dialect
+    # now spells it out rather than refusing. Both blind writers on the LiveSQLBench arm
+    # wrote those moments by hand, identically, which is the argument for doing it for them.
+    name = "an aggregate the dialect lacks is refused, not emitted"
     if not (args.only and args.only.lower() not in name.lower()):
         try:
-            driver.transpile(model, "LIST v FROM THE STANDARD DEVIATION OF EmployeeSalary AS v")
+            driver.transpile(model, "LIST v FROM THE MEDIAN OF EmployeeSalary AS v")
             failed += 1
             print("FAIL  %s\n        it compiled against a SQLite model" % name)
         except (SqlError, parser_mod.ParseError) as e:
-            if "no stddev" in str(e):
+            if "no median" in str(e):
                 passed += 1
                 if args.verbose:
                     print("ok    %-52s %s" % (name, str(e)[:34]))

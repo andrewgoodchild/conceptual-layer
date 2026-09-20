@@ -175,6 +175,18 @@ class Emitter:
     # existed can still be queried.
     AGGREGATE_SQL = {"fn.list": "json_group_array"}
 
+    @staticmethod
+    def template_uses(spec, distinct: bool) -> int:
+        """How many times an aggregate's template names its argument.
+
+        SQLite has no STDDEV, so it is spelled from SUM, SUM of squares and COUNT -- the
+        argument is emitted six times, and whatever parameters rendering it sank have to be
+        bound once per occurrence. One for everything else, including a DISTINCT aggregate,
+        which never takes the template path.
+        """
+        template = (spec or {}).get("sqlTemplate")
+        return template.count("{0}") if template and not distinct else 1
+
     def aggregate_sql(self, fid: str, spec, src: str, distinct: bool) -> str:
         """One aggregate call, honouring the dialect's spelling.
 
@@ -1265,6 +1277,11 @@ class Context:
                 fn = "MIN"
             text = self.em.aggregate_sql(calc["function"], spec, src,
                                          bool(agg.get("distinct")))
+            # `own_agg` holds exactly what rendering `src` sank, so repeating it is safe
+            # where the template names the argument more than once.
+            uses = self.em.template_uses(spec, bool(agg.get("distinct")))
+            if uses > 1 and own_agg:
+                own_agg[:] = own_agg * uses
             if fn == "MIN" and agg.get("constant_in_group"):
                 text = "MIN(%s)" % src        # the pinned-value case above overrode `fn`
             if agg.get("window"):
@@ -1503,6 +1520,7 @@ class Context:
             if agg:
                 fn, distinct = agg[0], agg[1]
                 fid = agg[2] if len(agg) > 2 else None
+                own_before = len(self.p_select)
                 source = block["projections"][0]["source"]
                 if fn == "JSON_GROUP_ARRAY":
                     # an instance identified by several columns nests as all of them
@@ -1515,6 +1533,16 @@ class Context:
                                    "instance is identified by several; count one of its "
                                    "roles instead")
                 spec = self.em.functions.get(fid) if fid else None
+                uses = self.em.template_uses(spec, distinct) if fid else 1
+                if uses > 1:
+                    # The argument is about to be emitted several times, so its parameters
+                    # have to be too. They were sunk into the enclosing select binding as
+                    # `src` rendered; take that tail back and lay it down once per use.
+                    sank = len(self.p_select) - own_before
+                    if sank:
+                        tail = self.p_select[own_before:]
+                        del self.p_select[own_before:]
+                        self.p_select.extend(tail * uses)
                 select_items.append(
                     self.em.aggregate_sql(fid, spec, src, distinct) if fid
                     else "%s(%s%s)" % (fn, "DISTINCT " if distinct else "", src))

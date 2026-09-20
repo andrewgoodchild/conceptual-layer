@@ -243,6 +243,12 @@ LIST d, t FROM Employee has Department has DepartmentCode d
 -- 1 row
 ```
 
+**19a2 — dispersion.** `THE STANDARD DEVIATION OF x` and `THE VARIANCE OF x` are the
+*sample* forms, and work on every dialect: where the engine has no aggregate for them (SQLite
+has neither) the model spells them from `SUM` and `COUNT`. `THE MEDIAN OF x` is not always
+available -- it is an ordered-set aggregate with no closed form, so a SQLite model refuses it
+rather than emit SQL that does not run.
+
 **19b — the scalar library.** `abs round sqrt power ln exp log10` · `length lower upper
 substr instr replace trim ltrim rtrim concat` · `coalesce nullif greatest least` ·
 `year month day today days_between` · `castNumber castInteger` · `like starts_with

@@ -665,6 +665,40 @@ CASES = [
   same_as("SELECT MAX(salary, 100000), MIN(salary, 100000) FROM employee "
           "WHERE salary IS NOT NULL")),
 
+ # -- SQLite has no STDDEV, but it has the moments it is made of -----------------------
+ # Declared absent until a LiveSQLBench writer needed one and spelled
+ # `sqrt((avg(a*a) - avg(a)^2) * n/(n-1))` by hand. A second writer, working blind on the
+ # same tier, wrote the identical thing. A language that makes two people derive the sample
+ # standard deviation is worse than the SQL it is being compared against, so the dialect now
+ # spells it: one pass, one expression, exact against an independent computation to nine
+ # places. `median` stays absent -- it is an ordered-set aggregate with no closed form.
+ ("CALL   the standard deviation, which SQLite has no aggregate for",
+  "LIST v FROM THE STANDARD DEVIATION OF EmployeeSalary AS v",
+  same_as("SELECT (SELECT SQRT((SUM(CAST(salary AS REAL) * salary) "
+          "- SUM(CAST(salary AS REAL)) * SUM(salary) / COUNT(salary)) / (COUNT(salary) - 1)) "
+          "FROM employee WHERE salary IS NOT NULL)")),
+ ("CALL   and the variance beside it",
+  "LIST v FROM THE VARIANCE OF EmployeeSalary AS v",
+  same_as("SELECT (SELECT (SUM(CAST(salary AS REAL) * salary) "
+          "- SUM(CAST(salary AS REAL)) * SUM(salary) / COUNT(salary)) / (COUNT(salary) - 1) "
+          "FROM employee WHERE salary IS NOT NULL)")),
+ ("CALL   and grouped, where the aggregate is rendered in the SELECT list instead",
+  "LIST g, v FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s "
+  "AND ALSO THE STANDARD DEVIATION OF s GROUPED BY g AS v",
+  same_as("SELECT gender, SQRT((SUM(CAST(salary AS REAL) * salary) "
+          "- SUM(CAST(salary AS REAL)) * SUM(salary) / COUNT(salary)) / (COUNT(salary) - 1)) "
+          "FROM employee WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender")),
+ # The template names its argument six times, so whatever rendering the argument bound has to
+ # be bound six times too. Written the obvious way this failed with "the current statement
+ # uses 6 bindings and there is 1 supplied" -- loudly, but it failed.
+ ("CALL   a standard deviation over a bound expression binds its parameters once per use",
+  "LIST g, v FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s "
+  "AND ALSO (s * 2) AS x AND ALSO THE STANDARD DEVIATION OF x GROUPED BY g AS v",
+  same_as("SELECT gender, SQRT((SUM(CAST(salary * 2 AS REAL) * (salary * 2)) "
+          "- SUM(CAST(salary * 2 AS REAL)) * SUM(salary * 2) / COUNT(salary * 2)) "
+          "/ (COUNT(salary * 2) - 1)) FROM employee "
+          "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender")),
+
  # -- a function the model declares and the query could not call ------------------------
  # Every model the reverse engineer builds carries `fn.castNumber` and `fn.castInteger`.
  # Neither could be called: the parser casefolds the name and looked up `fn.castnumber`,

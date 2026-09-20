@@ -194,7 +194,23 @@ _JSON_UNSPELLABLE = re.compile(r"""['"\\]""")
 _ABSENT = object()
 
 DIALECTS = {
-    "sqlite": {"median": _ABSENT, "stddev": _ABSENT, "variance": _ABSENT},
+    # SQLite has no STDDEV or VARIANCE aggregate, but it has SUM and COUNT, and the sample
+    # forms are a closed expression in those. Spelled out rather than declared absent,
+    # because a writer who cannot say `THE STANDARD DEVIATION` writes the moments by hand --
+    # both blind writers on the LiveSQLBench arm did, identically -- and a language that
+    # makes them do that is worse than the SQL they are being compared against.
+    #
+    # The sum-of-squares form, not Welford: it is one pass and one expression, which is what
+    # a template can be. It loses precision when the mean is large relative to the spread;
+    # SQLite's REAL is a double, so that matters only at around 15 significant figures.
+    # `median` stays absent: it is an ordered-set aggregate and no closed form exists.
+    "sqlite": {
+        "median": _ABSENT,
+        "variance": "((SUM(CAST({0} AS REAL) * {0}) - SUM(CAST({0} AS REAL)) * "
+                    "SUM({0}) / COUNT({0})) / (COUNT({0}) - 1))",
+        "stddev": "SQRT((SUM(CAST({0} AS REAL) * {0}) - SUM(CAST({0} AS REAL)) * "
+                  "SUM({0}) / COUNT({0})) / (COUNT({0}) - 1))",
+    },
     "duckdb": {
         "median": "median({0})",
         "stddev": "stddev_samp({0})",
