@@ -66,6 +66,22 @@ CASES = [
              "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender",
              wrong="SELECT gender, MIN(salary * 2) FROM employee "
                    "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender")),
+    # The same shape one level further out. When the expression's columns are NOT all on the
+    # head table, `regroup_grouped` re-lowers the aggregate over a bag of its own -- and
+    # `mirror_block` copies nodes, steps and conditions but not calculations, while
+    # `remap_nodes` rewrites node ids rather than following a reference. So an argument that
+    # *names* a bound expression kept pointing at the enclosing block's copy, and the bag
+    # aggregated the outer row: `MIN((SELECT AVG(outer_alias.x * ?) FROM inner_alias ...))`.
+    # SQLite rejects that as a misuse of aggregate, so it failed loudly rather than quietly --
+    # but it failed, on a question a blind writer had to work around with three DEFINEs.
+    # The fourth defect of the shape findings 145, 146 and 149 found.
+    ("a grouped average over a bound expression whose columns are not on the head table",
+     "LIST d, a FROM Employee has EmployeeSalary s AND ALSO has Department "
+     "has DepartmentCode d AND ALSO (s * 2) AS x AND ALSO THE AVERAGE x GROUPED BY d AS a",
+     same_as("SELECT department.dept_code, AVG(salary * 2) FROM employee "
+             "JOIN department ON department.dept_code = employee.dept_code "
+             "WHERE salary IS NOT NULL GROUP BY department.dept_code")),
+
     ("and a sum over one sums",
      "LIST g, a FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s "
      "AND ALSO (s * 2) AS x AND ALSO THE SUM OF x GROUPED BY g AS a",

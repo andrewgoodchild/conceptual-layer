@@ -1288,10 +1288,48 @@ class Lowering:
                 inner["unifications"].append({"id": self.fresh("u"), "nodes": [nid, idmap[nid]]})
         calc["_outer_arguments"] = calc["arguments"]
         calc["arguments"] = [remap_nodes(a, idmap) for a in calc["arguments"]]
+        # `mirror_block` copies nodes, steps and conditions but not calculations, and
+        # `remap_nodes` rewrites node ids rather than following a reference. So an argument
+        # that *names* an AS-bound expression kept pointing at the enclosing block's copy of
+        # it, and the bag aggregated the outer row: `MIN((SELECT AVG(outer_alias.x * ?) FROM
+        # inner_alias ...))`, which SQLite rejects as a misuse of aggregate. Copy each
+        # calculation the arguments reach into the bag, with its own nodes remapped, and
+        # point the argument at the copy. The fourth defect of the shape findings 145, 146
+        # and 149 found: an aggregate over a bound expression taking the wrong path.
+        self._mirror_calculations(calc, block, inner, idmap)
         calc["_group"] = keys                     # [] for an ungrouped one: no MIN, no GROUP BY
         calc["aggregation"]["context"] = "universal"
         calc["_block"] = inner
         return True
+
+    def _mirror_calculations(self, calc, outer, inner, idmap):
+        """Copy into `inner` every calculation the arguments name, transitively."""
+        by_id = {c["id"]: c for c in outer.get("calculations", [])}
+        moved: dict = {}
+
+        def copy(cid):
+            if cid in moved:
+                return moved[cid]
+            source = by_id.get(cid)
+            if source is None:
+                return cid                    # not this block's: leave it alone
+            fresh = dict(source)
+            fresh["id"] = moved[cid] = self.fresh("c")
+            fresh["arguments"] = [remap_nodes(a, idmap) for a in source.get("arguments", [])]
+            inner.setdefault("calculations", []).append(fresh)
+            fresh["arguments"] = [repoint(a) for a in fresh["arguments"]]
+            return fresh["id"]
+
+        def repoint(thing):
+            if isinstance(thing, dict):
+                if thing.get("kind") == "calculation":
+                    return dict(thing, calculation=copy(thing["calculation"]))
+                return {k: repoint(v) for k, v in thing.items()}
+            if isinstance(thing, list):
+                return [repoint(v) for v in thing]
+            return thing
+
+        calc["arguments"] = [repoint(a) for a in calc["arguments"]]
 
     def ground_aggregate(self, inner, outer, it):
         """Give an ungrouped aggregate a bag of its own to range over.
