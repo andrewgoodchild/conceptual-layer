@@ -359,6 +359,27 @@ class Lowering:
         own = [c for c in viable if self.lex.roles[c[1]]["player"] == head_concept]
         if own and reaches_target:
             viable = own
+        if len(viable) == 1 and not reaches_target and isinstance(target, cq.TypeSpec):
+            # The query named where it is going and nothing this verb reads reaches it. With
+            # more than one candidate still falls through to the ambiguity message below,
+            # which already names the ring verb or the sibling type and is the better one;
+            # with exactly one it fell through to `return viable[0]` and the step went
+            # somewhere else *silently*. A DEFINE of three columns reads `has <Name>-` to the first
+            # value only, so `has <Name> <SecondValueType>` took the first value and returned
+            # a plausible wrong number -- six writers hit that on one benchmark run.
+            wanted = self.lex.concepts[target.concept]["name"]
+            ways = sorted({v for v, cands in self.lex.verbs.items() for c in cands
+                           if self.lex.compatible(self.lex.roles[c[1]]["player"], head_concept)
+                           and self.lex.compatible(self.lex.roles[c[2]]["player"],
+                                                   target.concept)})
+            raise ParseError(
+                "%r from %s does not reach %s -- it reaches %s%s"
+                % (verb, self.lex.concepts[head_concept]["name"], wanted,
+                   ", ".join(sorted({self.lex.concepts[self.lex.roles[c[2]]["player"]]["name"]
+                                     for c in viable})),
+                   "" if not ways else ". %s reaches %s by %s"
+                   % (self.lex.concepts[head_concept]["name"], wanted,
+                      ", ".join(repr(w) for w in ways))))
         if not viable:
             name = self.lex.concepts[head_concept]["name"]
             raise ParseError(
@@ -1314,10 +1335,17 @@ class Lowering:
             if source is None:
                 return cid                    # not this block's: leave it alone
             fresh = dict(source)
+            # The id is reserved before recursing, which is what guards a cycle; the *append*
+            # waits until the arguments have been repointed, so anything this calculation
+            # reads lands in the list ahead of it. The emitter renders a block's calculations
+            # in order, so a dependent copied in first met "a computed value that is not in
+            # scope" -- the enclosing block gets this right by construction and the bag did
+            # not. `(pr * (ct - 25))` grouped is the shape that exposes it: the inner
+            # subtraction is a calculation of its own.
             fresh["id"] = moved[cid] = self.fresh("c")
-            fresh["arguments"] = [remap_nodes(a, idmap) for a in source.get("arguments", [])]
+            fresh["arguments"] = [repoint(remap_nodes(a, idmap))
+                                  for a in source.get("arguments", [])]
             inner.setdefault("calculations", []).append(fresh)
-            fresh["arguments"] = [repoint(a) for a in fresh["arguments"]]
             return fresh["id"]
 
         def repoint(thing):
@@ -1581,13 +1609,28 @@ def define(model: dict, name: str, source: str, lexicon) -> dict:
     else:
         roles = [{"id": "r.%s.%s" % (name, label), "player": cid, "isMandatory": False}
                  for label, cid in players]
+        ids = [r["id"] for r in roles]
         # the defined name is the verb, as rule 10 spells a bound adjective; every role past
         # the second gets a verb part of its own, as an n-ary reading does
         text = "{0} has %s- {1}" % name + "".join(
             " and has %s- {%d}" % (players[i][0], i) for i in range(2, len(players)))
+        readings = [{"text": text, "roleSequence": list(ids)}]
+        # ... and that is not enough on its own. `reading_slots` yields a verb part only
+        # between *adjacent* slots, so the reading above reaches role 2 only by walking
+        # through role 1 with the verb "and has b" -- which nobody writes, and which left
+        # `has <Name> <SecondValueType>` resolving silently to the FIRST value instead.
+        # Six writers on the LiveSQLBench run hit that, and it returned a plausible wrong
+        # number rather than refusing. So every value role also gets a reading of its own
+        # that puts it next to the head, verbed with its own label.
+        for i in range(1, len(players)):
+            rest = [k for k in range(1, len(players)) if k != i]
+            seq = [ids[0], ids[i]] + [ids[k] for k in rest]
+            body = "{0} has %s- {1}" % players[i][0] + "".join(
+                " and has %s- {%d}" % (players[k][0], 2 + n) for n, k in enumerate(rest))
+            if body != text:
+                readings.append({"text": body, "roleSequence": seq})
         concept = {"id": "ft." + name, "name": name, "kind": "fact", "roles": roles,
-                   "readings": [{"text": text, "roleSequence": [r["id"] for r in roles]}],
-                   "derivation": rid}
+                   "readings": readings, "derivation": rid}
         rule_kind = "factType"
 
     model["concepts"].extend(new_value_types)

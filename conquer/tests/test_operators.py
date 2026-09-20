@@ -699,6 +699,43 @@ CASES = [
           "/ (COUNT(salary * 2) - 1)) FROM employee "
           "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender")),
 
+ # -- a template that names its argument more than once ---------------------------------
+ # Rendering an argument sinks its parameters once. A template that emits it several times
+ # therefore left the statement short of bindings -- loudly, but wrong, and in five separate
+ # functions found on one LiveSQLBench run: jsonPath, the SQLite standard deviation,
+ # days_between against a literal, rtrim's two-argument form, and greatest with three. The
+ # first two were fixed at their call sites, which was the wrong altitude; `Emitter.call`
+ # now binds each argument once per placeholder, in the order the template places them.
+ ("CALL   days_between against a literal binds the lenient-date CASE once per use",
+  "LIST n, d FROM Employee has EmployeeName n AND ALSO has EmployeeHired h "
+  "AND ALSO days_between('2020-01-01', h) AS d",
+  sql_has("julianday")),
+ # `rtrim` is declared one-argument in every dialect here. The two-argument form a writer
+ # reached for used to render RTRIM(x) and bind two -- "it emits one argument but binds
+ # two". It now says so instead. The two-argument form itself is a gap, not a defect.
+ ("CALL   rtrim's one-argument form is what the dialect declares",
+  "LIST x FROM Employee has EmployeeName n AND ALSO rtrim(n) AS x",
+  same_as("SELECT RTRIM(emp_name) FROM employee")),
+ ("CALL   and the two-argument form is refused rather than mis-bound",
+  "LIST x FROM Employee has EmployeeName n AND ALSO rtrim(n, 'n') AS x",
+  refuses("takes 1 argument")),
+ # And an argument the template has nowhere to put is refused rather than dropped. Once the
+ # binding follows the placeholders, `greatest(a, b, c)` against SQLite's two-argument MAX
+ # would have rendered MAX(a, b) and bound two -- the same wrong answer, quietly.
+ ("CALL   more arguments than the dialect's template places is refused",
+  "LIST x FROM Employee has EmployeeSalary s AND ALSO greatest(s, 1, 2) AS x",
+  refuses("takes 2 argument")),
+
+ # -- a template-spelled aggregate in a window ------------------------------------------
+ # SQLite spells the standard deviation as an expression over SUM and COUNT, and `OVER`
+ # cannot hang off an expression: "SQRT() may not be used as a window function". The window
+ # form is each of those aggregates windowed individually, which is valid -- so the OVER is
+ # distributed rather than the construct refused.
+ ("CALL   a standard deviation WITHIN a partition carries the group's figure",
+  "LIST g, v FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s "
+  "AND ALSO THE STANDARD DEVIATION OF s WITHIN g AS v",
+  sql_has("OVER (PARTITION BY")),
+
  # -- a function the model declares and the query could not call ------------------------
  # Every model the reverse engineer builds carries `fn.castNumber` and `fn.castInteger`.
  # Neither could be called: the parser casefolds the name and looked up `fn.castnumber`,

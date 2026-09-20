@@ -76,6 +76,38 @@ class _ScalarAnchor(Anchor):
         return self.ctx.use_calc(self.calc_id)
 
 
+
+_AGG_CALL = re.compile(r"\b(SUM|COUNT|AVG|MIN|MAX|TOTAL)\s*\(")
+
+
+def distribute_over(sql: str, window: str) -> str:
+    """Append `window` to every aggregate call in `sql`, innermost text left alone.
+
+    For a dialect that spells an aggregate as an expression over other aggregates -- SQLite's
+    standard deviation is SUM and COUNT -- the window form is each of those windowed, not the
+    whole expression windowed. Parentheses are matched rather than counted so an argument
+    carrying its own calls (`SUM(CAST(x AS REAL) * x)`) closes in the right place.
+    """
+    out, i = [], 0
+    while True:
+        m = _AGG_CALL.search(sql, i)
+        if m is None:
+            out.append(sql[i:])
+            return "".join(out)
+        depth, j = 0, m.end() - 1
+        while j < len(sql):
+            if sql[j] == "(":
+                depth += 1
+            elif sql[j] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        out.append(sql[i:j + 1])
+        out.append(window)
+        i = j + 1
+
+
 class Emitter:
     def __init__(self, model: dict, index=None):
         self.model = model
@@ -1156,8 +1188,7 @@ class Context:
             return self.set_compare(cond)
         if kind == "call":
             spec = self.em.functions.get(cond["function"])
-            args = [self.value(a) for a in cond.get("arguments", [])]
-            return self.render_call(spec, cond["function"], args)
+            return self.call(spec, cond["function"], cond.get("arguments", []))
         raise SqlError("cannot emit condition %r" % kind)
 
     def exists(self, block, negated=False) -> str:
@@ -1307,7 +1338,15 @@ class Context:
                     with self.binding(own_agg):
                         order = " ORDER BY " + ", ".join(
                             "%s %s" % (self.value(v), d.upper()) for v, d in agg["order"])
-                text = "%s OVER (PARTITION BY %s%s)" % (text, ", ".join(partition), order)
+                window = " OVER (PARTITION BY %s%s)" % (", ".join(partition), order)
+                # A template-spelled aggregate is an *expression*, not a call, so `OVER`
+                # cannot hang off the end of it: SQLite answers "SQRT() may not be used as a
+                # window function". SQLite has no STDDEV, so the sample form is SUM and
+                # COUNT -- and the window form of that is each of those aggregates windowed
+                # individually, which is valid. Distribute rather than refuse.
+                text = (distribute_over(text, window)
+                        if (spec or {}).get("sqlTemplate") and not agg.get("distinct")
+                        else text + window)
                 self.calc_sql[calc["id"]] = (text, own_agg)
                 self.window_calcs[calc["id"]] = '"__w%d"' % len(self.window_calcs)
                 node = calc.get("_result")
@@ -1330,8 +1369,8 @@ class Context:
             # different clause. use_calc binds them at that point.
             own: list = []
             with self.binding(own):
-                args = [self.value(a) for a in calc.get("arguments", [])]
-            self.calc_sql[calc["id"]] = (self.render_call(spec, calc["function"], args), own)
+                sql = self.call(spec, calc["function"], calc.get("arguments", []))
+            self.calc_sql[calc["id"]] = (sql, own)
             node = calc.get("_result")
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
@@ -1430,6 +1469,50 @@ class Context:
         node = calc.get("_result")
         if node:
             self.anchors[node] = _ScalarAnchor(self, calc["id"])
+
+    def call(self, spec, fid, arguments):
+        """Render a function call and bind each argument's parameters once per use.
+
+        A SQL template may name an argument more than once. SQLite has no STDDEV, so it is
+        spelled from SUM and COUNT; `days_between` normalises a lenient date through a CASE
+        that tests the same text several times; `rtrim(x, chars)` and `greatest(a, b, c)` are
+        the dialect's two-argument forms. Rendering an argument sinks its parameters once, so
+        emitting it six times left `the current statement uses 12 bindings and there are 2
+        supplied` -- loudly, but wrong, and in five separate functions.
+
+        Fixed here rather than at each call site, which is what the first two attempts did.
+        Each argument is rendered into its own parameter list, and the lists are laid down in
+        the order the template's placeholders appear -- which is the order `.format` puts them
+        in the SQL.
+        """
+        rendered, params = [], []
+        for a in arguments:
+            own: list = []
+            with self.binding(own):
+                rendered.append(self.value(a))
+            params.append(own)
+        template = (spec or {}).get("sqlTemplate")
+        order = ([int(m) for m in re.findall(r"\{(\d+)\}", template)] if template
+                 else list(range(len(rendered))))
+        # More arguments than the template places is not a call the dialect can make.
+        # `greatest(a, b, c)` against SQLite's two-argument MAX used to render MAX(a, b) and
+        # bind three -- a loud failure; once the binding was made to follow the placeholders
+        # it would have rendered MAX(a, b) and bound two, which is the same wrong answer with
+        # the noise removed. Refusing is the only honest option: nest two calls instead.
+        if order and len(rendered) > max(order) + 1:
+            raise SqlError(
+                "%s takes %d argument(s) in this dialect and was given %d; nest the calls "
+                "if you need more" % (self.function_name(fid, spec), max(order) + 1,
+                                      len(rendered)))
+        sql = self.render_call(spec, fid, rendered)
+        for i in order:
+            if i < len(params):
+                self._sink.extend(params[i])
+        return sql
+
+    @staticmethod
+    def function_name(fid, spec):
+        return (spec or {}).get("name") or str(fid).split(".")[-1]
 
     def render_call(self, spec, fid, args):
         """Infix for a two-argument operator, prefix for a one-argument one, else a call.

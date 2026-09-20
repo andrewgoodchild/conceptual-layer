@@ -82,6 +82,20 @@ CASES = [
              "JOIN department ON department.dept_code = employee.dept_code "
              "WHERE salary IS NOT NULL GROUP BY department.dept_code")),
 
+    # The bag's calculations are rendered in list order, and `_mirror_calculations` appended
+    # a dependent before the dependency it had just copied -- so a *nested* expression met
+    # "this query names a computed value that is not in scope". `(pr * ct)` grouped worked and
+    # `(pr * (ct - 25))` grouped did not, which is why five writers on one benchmark run gave
+    # five different accounts of the trigger. The enclosing block gets this right by
+    # construction; only the mirrored bag did not.
+    ("a grouped average over a nested expression, whose inner part is a calculation too",
+     "LIST d, a FROM Employee has EmployeeSalary s AND ALSO has Department "
+     "has DepartmentCode d AND ALSO (s * (s - 1000)) AS x "
+     "AND ALSO THE AVERAGE x GROUPED BY d AS a",
+     same_as("SELECT department.dept_code, AVG(salary * (salary - 1000)) FROM employee "
+             "JOIN department ON department.dept_code = employee.dept_code "
+             "WHERE salary IS NOT NULL GROUP BY department.dept_code")),
+
     ("and a sum over one sums",
      "LIST g, a FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s "
      "AND ALSO (s * 2) AS x AND ALSO THE SUM OF x GROUPED BY g AS a",

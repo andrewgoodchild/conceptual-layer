@@ -531,9 +531,16 @@ def find_db(model_path, db_arg):
     if not db_arg or os.path.isfile(db_arg):
         return db_arg
     name = os.path.basename(model_path).split(".")[0]
-    hits = glob.glob(os.path.join(db_arg, name, "*.sqlite")) \
-        or glob.glob(os.path.join(db_arg, name + ".sqlite"))
-    return hits[0] if hits else None
+    #  `<dir>/<name>/<anything>.sqlite`, `<dir>/<name>.sqlite`, and the shape LiveSQLBench
+    #  ships, `<dir>/<name>_template.sqlite`. Matching only the first two meant a whole tier
+    #  linted with its data checks silently skipped.
+    for pattern in (os.path.join(db_arg, name, "*.sqlite"),
+                    os.path.join(db_arg, name + ".sqlite"),
+                    os.path.join(db_arg, name + "_*.sqlite")):
+        hits = sorted(glob.glob(pattern))
+        if hits:
+            return hits[0]
+    return None
 
 
 def main(argv=None):

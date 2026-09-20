@@ -170,6 +170,32 @@ CASES = [
   "LIST x FROM Employee has EmployeeName x AND ALSO has Initial InitialI v WHERE v = 'A'",
   same_as("SELECT emp_name FROM employee WHERE substr(emp_name, 1, 1) = 'A'")),
 
+ # -- a DEFINE that lists more than one value --------------------------------------------
+ # Every test here listed a key and ONE value, and the three-column case shipped broken in
+ # both directions: `reading_slots` yields a verb part only between *adjacent* slots, so the
+ # single n-ary reading reached the second value only by walking through the first with the
+ # verb "and has b", which nobody writes -- and `has <Name> <SecondValueType>` resolved
+ # silently to the FIRST value and returned a plausible wrong number. Six writers on one
+ # LiveSQLBench run hit it; none of them was told anything was wrong.
+ ("DEFINE  a second listed value is reachable, and is not the first",
+  "DEFINE Two ::= LIST d, a, b FROM Department d has DepartmentCode c "
+  "AND ALSO (length(c) * 1) AS a AND ALSO (length(c) * 100) AS b "
+  "LIST d, x, y FROM Department d has a TwoA x AND ALSO has b TwoB y",
+  same_as("SELECT dept_code, LENGTH(dept_code) * 1, LENGTH(dept_code) * 100 "
+          "FROM department")),
+ ("DEFINE  the defined name still reaches the first value",
+  "DEFINE Two ::= LIST d, a, b FROM Department d has DepartmentCode c "
+  "AND ALSO (length(c) * 1) AS a AND ALSO (length(c) * 100) AS b "
+  "LIST d, x FROM Department d has Two TwoA x",
+  same_as("SELECT dept_code, LENGTH(dept_code) * 1 FROM department")),
+ # The silent half. A step that names where it is going and does not get there must refuse:
+ # with one candidate left it used to fall through to `return viable[0]`.
+ ("DEFINE  naming a value the verb does not reach is refused, not quietly redirected",
+  "DEFINE Two ::= LIST d, a, b FROM Department d has DepartmentCode c "
+  "AND ALSO (length(c) * 1) AS a AND ALSO (length(c) * 100) AS b "
+  "LIST d, y FROM Department d has Two TwoB y",
+  refuses("does not reach TwoB")),
+
  # A DEFINE keyed on a VALUE type, which is the natural way to write "the busiest
  # department, and who is in it": the definition lists the code and the count, and the
  # question then asks for the maximum count over those codes. A value type has no table, so
