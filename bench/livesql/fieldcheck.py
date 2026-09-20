@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Check the data against what the documentation says it is.
+
+Documentation goes stale and data acquires bugs that nobody notices, so a knowledge base
+is a claim about the data rather than a description of it. Every claim here is testable
+against the rows, and three kinds of failure change answers:
+
+  decoy       a stored column named for a defined quantity whose values do not satisfy the
+              definition. credit's `networth` is documented as assets minus liabilities and
+              equals that on **0 of 1000 rows**; the gold computes it and ignores the
+              column, so a writer who trusted the column would have been wrong every time.
+
+  mixed       a numeric column holding both integers and reals. SQLite divides those two
+              different ways, so one expression takes integer division on some rows and not
+              others. 72 columns across the tier are like this, and the gold for polar_9
+              computes `1 - environmentalimpactindex/10` -- right on the 893 real rows,
+              wrong on the 107 integer ones. Of the 13 questions whose SQL divides by such
+              a column, 2 are correct; elsewhere the rate is 41%.
+
+  miscast     a column whose storage class contradicts its documented type -- documented
+              REAL, stored as text.
+
+    fieldcheck.py [--db NAME] [--kind decoy|mixed|miscast] [-v]
+"""
+import argparse
+import collections
+import json
+import os
+import re
+import sqlite3
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, "data")
+DBS = os.path.join(DATA, "sqlite_tier")
+
+DECL = re.compile(r"\b(VARCHAR|TEXT|CHAR|INTEGER|INT|BIGINT|SMALLINT|NUMERIC|DECIMAL|REAL|"
+                  r"FLOAT|DOUBLE|BOOLEAN|DATE|TIMESTAMP|TIME|JSONB?)\b", re.I)
+NUMERIC_DECL = {"INTEGER", "INT", "BIGINT", "SMALLINT", "NUMERIC", "DECIMAL", "REAL",
+                "FLOAT", "DOUBLE"}
+TEXT_DECL = {"VARCHAR", "TEXT", "CHAR"}
+
+
+def databases():
+    return sorted(f[:-len("_template.sqlite")] for f in os.listdir(DBS)
+                  if f.endswith("_template.sqlite"))
+
+
+def connect(db):
+    return sqlite3.connect("file:%s?mode=ro" % os.path.join(DBS, "%s_template.sqlite" % db),
+                           uri=True)
+
+
+def tables(con):
+    return [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+
+
+# -- LaTeX to SQL ----------------------------------------------------------------------
+# The vocabulary is small and regular: 842 \text, 510 \times, 374 \frac, and a tail of
+# \sqrt, \log, \cdot and absolute-value bars. A definition using \sum or set membership is
+# an aggregate over rows the formula does not name, and is left untranslated rather than
+# guessed at.
+UNTRANSLATABLE = re.compile(r"\\(sum|in|mid|begin|end|max|min|mathcal|forall|exists)\b")
+
+
+FUNCS = {"sqrt", "log", "abs", "power", "exp", "ln"}
+
+
+def translate(segment, columns):
+    """One side of an `=` as a SQL expression, or None if it is prose.
+
+    A definition is often written as a chain -- `Net Worth = \\text{Total Assets} -
+    \\text{Total Liabilities} = totassets - totliabs = networth` -- where the first
+    segment is the term, a middle one is the formula in column names, and the last is the
+    column that stores it. Each segment is translated on its own and the ones that are
+    real expressions are compared against each other and against the stored column.
+    """
+    x = re.sub(r"\\left|\\right", "", segment)
+    x = re.sub(r"\\(times|cdot)", "*", x)
+    frac = re.compile(r"\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+    for _ in range(8):
+        nxt = frac.sub(lambda m: "((%s)/(%s))" % (m.group(1), m.group(2)), x)
+        if nxt == x:
+            break
+        x = nxt
+    x = re.sub(r"\\sqrt\s*\{([^{}]*)\}", r"SQRT(\1)", x)
+    x = re.sub(r"\\log\s*", "LOG", x)
+    x = re.sub(r"\|([^|]+)\|", r"ABS(\1)", x)
+    x = re.sub(r"(\d+(?:\.\d+)?)\s*\^\s*\{?(\d+)\}?",
+               lambda m: repr(float(m.group(1)) ** int(m.group(2))), x)
+    # \text{Col} and bare words alike resolve to a column when the table has one; the
+    # spaces come out first, so `\text{Total Assets}` gets a chance to be `totalassets`.
+    def name(m):
+        w = m.group(1).strip()
+        for cand in (w, w.replace(" ", "")):
+            if cand.casefold() in columns:
+                return '"%s"' % cand
+        return w
+    x = re.sub(r"\\(?:text|mathrm|mathit)\s*\{([^{}]*)\}", name, x)
+    if "\\" in x or "{" in x or "}" in x or "$" in x:
+        return None
+    # Every remaining word has to be a column or a function; anything else is prose.
+    out, used = [], set()
+    for tok in re.finditer(r'"[^"]+"|[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?|[-+*/()<>,.]|\s+', x):
+        t = tok.group(0)
+        if t.startswith('"'):
+            used.add(t.strip('"').casefold())
+        elif re.match(r"^[A-Za-z_]", t):
+            if t.casefold() in columns:
+                used.add(t.casefold())
+                t = '"%s"' % t
+            elif t.casefold() not in FUNCS:
+                return None
+        out.append(t)
+    if "".join(out).strip() != x.strip().replace('"', '"'):
+        pass                                  # the scan is a filter, not a parser
+    expr = "".join(out).strip()
+    return (expr, used) if expr and used else None
+
+
+def split_definition(definition):
+    """A definition's segments, split on `=` outside the prose tail."""
+    head = definition.split("$, where")[0].split(", where")[0]
+    head = head.replace("$", "")
+    if UNTRANSLATABLE.search(head) or "=" not in head:
+        return []
+    return [s for s in head.split("=") if s.strip()]
+
+
+def defined_names(entry):
+    """What a definition calls the thing it defines: its symbol, its abbreviation, and the
+    term itself with the spaces taken out."""
+    out = set()
+    d = entry.get("definition") or ""
+    if "=" in d:
+        out |= {t.strip() for t in re.findall(
+            r"\\(?:text|mathrm|mathit)\s*\{([^{}]*)\}", d.split("=", 1)[0])}
+    term = (entry.get("knowledge") or "").strip()
+    m = re.search(r"\(([A-Z][A-Za-z0-9]{1,9})\)\s*$", term)
+    if m:
+        out.add(m.group(1))
+    out.add(re.sub(r"\s*\([^)]*\)\s*$", "", term).replace(" ", ""))
+    return {o for o in out if o}
+
+
+# -- the three checks ------------------------------------------------------------------
+
+def check_decoys(db, con):
+    """A stored column named by a definition: does it hold what the definition says?
+
+    Also compares two formulas in the same definition against each other -- a chained
+    definition states the same quantity twice, and they can disagree.
+    """
+    kb_path = os.path.join(DBS, "%s_kb.jsonl" % db)
+    if not os.path.exists(kb_path):
+        return []
+    entries = [json.loads(l) for l in open(kb_path)
+               if json.loads(l).get("type") == "calculation_knowledge"]
+    out = []
+    for t in tables(con):
+        cols = {r[1].casefold() for r in con.execute('PRAGMA table_info("%s")' % t)}
+        for e in entries:
+            segs = [translate(s, cols) for s in split_definition(e.get("definition") or "")]
+            segs = [s for s in segs if s]
+            stored = [expr for expr, used in segs if len(used) == 1 and expr.strip('"').casefold() in cols
+                      and re.fullmatch(r'"[^"]+"', expr.strip())]
+            formulas = [expr for expr, used in segs if len(used) > 1]
+            for col in stored:
+                for f in formulas:
+                    try:
+                        agree, total = con.execute(
+                            'SELECT SUM(CASE WHEN ABS(%s - (%s)) < 1e-6 THEN 1 ELSE 0 END), '
+                            'COUNT(*) FROM "%s" WHERE %s IS NOT NULL' % (col, f, t, col)
+                        ).fetchone()
+                    except sqlite3.Error:
+                        continue
+                    if total:
+                        out.append((t, col.strip('"'), e["knowledge"], agree or 0, total, f))
+    return out
+
+
+def check_mixed(db, con):
+    """A numeric column holding integers on some rows and reals on others."""
+    out = []
+    for t in tables(con):
+        for row in con.execute('PRAGMA table_info("%s")' % t):
+            c = row[1]
+            try:
+                k = dict(con.execute('SELECT typeof("%s"), COUNT(*) FROM "%s" GROUP BY 1'
+                                     % (c, t)).fetchall())
+            except sqlite3.Error:
+                continue
+            if k.get("integer") and k.get("real"):
+                out.append((t, c, k["integer"], k["real"]))
+    return out
+
+
+def check_miscast(db, con):
+    """A column whose storage class contradicts the type its documentation names."""
+    path = os.path.join(DBS, "%s_column_meaning_base.json" % db)
+    if not os.path.exists(path):
+        return []
+    doc = json.load(open(path))
+    out = []
+    for key, text in doc.items():
+        parts = str(key).split("|")
+        if len(parts) != 3 or not isinstance(text, str):
+            continue
+        _, t, c = parts
+        m = DECL.search(text)
+        if not m:
+            continue
+        declared = m.group(1).upper()
+        try:
+            k = dict(con.execute('SELECT typeof("%s"), COUNT(*) FROM "%s" '
+                                 'WHERE "%s" IS NOT NULL GROUP BY 1' % (c, t, c)).fetchall())
+        except sqlite3.Error:
+            continue
+        if not k:
+            continue
+        if declared in NUMERIC_DECL and k.get("text"):
+            out.append((t, c, declared, "text on %d rows" % k["text"]))
+        elif declared in TEXT_DECL and (k.get("integer") or k.get("real")):
+            out.append((t, c, declared, "numeric on %d rows"
+                        % (k.get("integer", 0) + k.get("real", 0))))
+    return out
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--db")
+    p.add_argument("--kind", choices=("decoy", "mixed", "miscast"))
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    totals = collections.Counter()
+    for db in databases():
+        if args.db and db != args.db:
+            continue
+        con = connect(db)
+        try:
+            if args.kind in (None, "decoy"):
+                for t, c, term, agree, total, sql in check_decoys(db, con):
+                    totals["decoy" if agree < total else "derived"] += 1
+                    if agree < total:
+                        print("decoy   %-10s %s.%s holds %s on %d of %d rows"
+                              % (db, t, c, term, agree, total))
+                        if args.verbose:
+                            print("          the definition is %s" % sql)
+                    elif args.verbose:
+                        print("derived %-10s %s.%s equals %s on every row -- safe to read"
+                              % (db, t, c, term))
+            if args.kind in (None, "mixed"):
+                rows = check_mixed(db, con)
+                totals["mixed"] += len(rows)
+                if args.verbose:
+                    for t, c, i, r in rows:
+                        print("mixed   %-10s %s.%s  %d integer, %d real" % (db, t, c, i, r))
+            if args.kind in (None, "miscast"):
+                for t, c, declared, got in check_miscast(db, con):
+                    totals["miscast"] += 1
+                    print("miscast %-10s %s.%s documented %s, %s" % (db, t, c, declared, got))
+        finally:
+            con.close()
+    print()
+    print("decoy   %3d  a stored field that does not hold what its definition says"
+          % totals["decoy"])
+    print("derived %3d  a stored field that does, on every row -- read it directly"
+          % totals["derived"])
+    print("mixed   %3d  a numeric column SQLite will divide two different ways"
+          % totals["mixed"])
+    print("miscast %3d  a storage class contradicting the documented type" % totals["miscast"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
