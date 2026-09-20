@@ -4504,3 +4504,51 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      denotation reaching a facility the model had no path to. Several answers route
      through a DEFINE purely to dodge a compiler bug, so 70 understates what the language
      can express today.
+
+153. **The rerun against the fixed compiler scores the same 70 of 180 -- and cost a regression.**
+
+     Eighteen writers rewrote 37 of the 180 answers against six fixed defects. Score before
+     and after: 70. Not one question flipped either way by total; 0 refused, 0 errors.
+
+     What the fixes bought was expression, not accuracy. crypto_7 went from 24 chained
+     DEFINEs to 2, 8.7 kB to 1.9 kB, byte-identical output. Several writers report no DEFINE
+     remaining in any answer. archeology unwound seven, three of them genuine corrections --
+     one had been averaging over a cross product, one moved from average-of-averages to row
+     weighting, one dropped a DEFINE's implicit DISTINCT. cybermarket_5 had been reading two
+     independent `is of Vendor` branches, a cross product that never summed. Those were
+     silently wrong and are now right, and the total did not move, which says the questions
+     they belong to were failing for another reason as well.
+
+     **The cost: my ordering fix that morning had made a refused shape compile without
+     making the query's filter follow it into the bag.** `WHERE h > 0.9` beside
+     `THE AVERAGE h GROUPED BY tm` averaged every row and returned a mean below the
+     threshold its own filter enforces. I then told all eighteen writers the DEFINE
+     workaround was unnecessary; for that shape the DEFINE was the correct query. Two --
+     vaccine and robot -- disbelieved their own numbers and reverted. Sixteen took my word.
+     That is also finding 19, which the robot writer had reported after the first run and
+     which I closed as "not reproduced" after trying four shapes that did not route through
+     the bag.
+
+     Per database, with the number of answers that writer changed:
+
+         disaster    9/10   changed 0      cybermarket 8/10   changed 4
+         gaming      7/10   changed 1      insider     5/10   changed 4
+         news        5/10   changed 1      solar       5/10   changed 2
+         cross_db    4/10   changed 2      crypto      4/10   changed 1
+         fake        4/10   changed 1      polar       4/10   changed 2
+         mental      3/10   changed 0      museum      3/10   changed 3
+         robot       3/10   changed 0      archeology  2/10   changed 7
+         credit      2/10   changed 2      virtual     2/10   changed 3
+         alien       0/10   changed 1      vaccine     0/10   changed 0
+
+     The two best scores belong to writers who changed nothing and to one who changed four;
+     the worst belongs to one who changed seven. There is no relationship between rewriting
+     and scoring -- the same conclusion 70 -> 70 gives, reached a second way.
+
+     **alien and vaccine at 0/10 are the thing to look at next.** Neither is explained by the
+     compiler. vaccine's data is stale against `today()` -- every date is Feb 2025, the clock
+     says 2026 -- so three of its questions are empty under any faithful reading. alien's
+     writer flagged that alien_3 omits a station column the question does not ask for but
+     every other question in the set does. Two databases contributing nothing is 20% of the
+     sample, and it is a question about the benchmark and the readings, not about the
+     language.
