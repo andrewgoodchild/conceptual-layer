@@ -54,6 +54,31 @@ def emits(fragment, dialect):
 
 
 CASES = [
+    # -- a filter on a window value, beside an ORDER BY --------------------------------------
+    # Filtering on a WITHIN value wraps the query, because WHERE runs before a window function
+    # exists. The sort keys were resolved *after* that wrap and against the inner aliases, so
+    # the ORDER BY named a column the wrapper cannot see: "no such column: employ1.salary".
+    # Four writers on one LiveSQLBench run hit it, on four different databases. The keys are
+    # now resolved before the wrap -- a projected one by its name, anything else riding out
+    # under an alias, which is what sorting on a column the query does not list needs.
+    ("a filter on a WITHIN value sorts by a key the query does not list",
+     "LIST n, v FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "
+     "AND ALSO has EmployeeSalary s AND ALSO THE AVERAGE s WITHIN g AS v "
+     "WHERE s > v ORDERED WITH s DESCENDING",
+     rows("SELECT e.emp_name, x.v FROM (SELECT emp_name, salary, gender, "
+          "AVG(salary) OVER (PARTITION BY gender) AS v FROM employee "
+          "WHERE gender IS NOT NULL AND salary IS NOT NULL) x JOIN employee e "
+          "ON e.emp_name = x.emp_name WHERE x.salary > x.v ORDER BY x.salary DESC")),
+
+    ("and by one it does",
+     "LIST n, v FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "
+     "AND ALSO has EmployeeSalary s AND ALSO THE AVERAGE s WITHIN g AS v "
+     "WHERE s > v ORDERED WITH n ASCENDING",
+     rows("SELECT emp_name, v FROM (SELECT emp_name, salary, gender, "
+          "AVG(salary) OVER (PARTITION BY gender) AS v FROM employee "
+          "WHERE gender IS NOT NULL AND salary IS NOT NULL) WHERE salary > v "
+          "ORDER BY emp_name ASC")),
+
     # -- rank --------------------------------------------------------------------------------
     ("rank is 1 for the largest in its partition",
      "LIST n, r FROM %s AND ALSO THE RANK OF s WITHIN d AS r" % DEPT,

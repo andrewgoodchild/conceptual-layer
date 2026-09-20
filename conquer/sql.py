@@ -1684,6 +1684,24 @@ class Context:
         # the query does not list is legal -- see [P57], which sorts on the path head.
         ordering = block.get("_ordering") or []
         limit = block.get("_limit")
+        wrapped_order = None
+        if self.window_where and ordering and not agg:
+            # The sort keys have to be resolved *before* the wrap, and against the wrapper's
+            # own columns. A projected key is in scope by its name; anything else -- sorting
+            # on a column the query does not list, which [P57] allows -- has to ride out of
+            # the inner select under an alias, which is what `_deferring` arranges. Rendered
+            # after the wrap instead, the ORDER BY named an inner alias that is no longer in
+            # scope: "no such column: employ1.salary". Four writers hit it.
+            projected = {p["name"] for p in block.get("projections", [])}
+            self._deferring = True
+            try:
+                with self.binding(self.p_order):
+                    wrapped_order = [
+                        "%s %s%s" % (_quote_ident(v["name"]) if v.get("name") in projected
+                                     else ref, direction.upper(), _nulls(direction))
+                        for v, direction in ordering for ref in self.refs_of(v)]
+            finally:
+                self._deferring = False
         if self.window_where:
             # The `WITHIN` values this query filters on are selected alongside the answer and
             # the filter applied outside, which is the only order SQL allows: WHERE runs before
@@ -1736,7 +1754,9 @@ class Context:
                 # order among them is arbitrary because they are equal.
                 sql += ' ORDER BY "__rn"'
         else:
-            if ordering and not agg:
+            if wrapped_order is not None:
+                sql += " ORDER BY " + ", ".join(wrapped_order)
+            elif ordering and not agg:
                 with self.binding(self.p_order):
                     terms = ["%s %s%s" % (ref, direction.upper(), _nulls(direction))
                              for v, direction in ordering for ref in self.refs_of(v)]

@@ -4451,3 +4451,56 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      queries, almost all of it the join elimination finding 131 measured. Rescored, the two
      headline arms are `conquer` 71 and `conquer_opus` 76: the same numbers, question for
      question, including the one `not_answered`.
+
+152. **The whole SQLite tier, 180 questions: 70 correct, and twenty-three defects.**
+
+     The 12-question sample was noise. Twice. It scored 2 of 12 against the old models,
+     1 of 12 against the new ones, and the complete tier scores **70 of 180**. A number
+     that moves 17% -> 8% -> 39% on the same system was never measuring the system; it
+     was measuring which twelve questions were drawn. Every proportion in finding 150 and
+     in the diagnosis that followed it is void -- including "eight of twelve were decided
+     before any language was involved", which was built on a sample far too small to
+     carry it. The individual observations behind it survive (alien_2's gold really does
+     compute a population variance under the name `anomaly_stddev`; "customer ID" really
+     does have two candidate columns); the arithmetic does not.
+
+     0 refused, 0 unanswered, 0 execution errors: every one of the 180 compiled and ran.
+
+     **What the sample size actually bought was the defect list.** Eighteen blind writers
+     on eighteen schemas found twenty-three distinct issues that twelve questions had not
+     touched. Two of them were silent:
+
+       * A `DEFINE` listing more than one value mapped every read to the FIRST column.
+         Six writers hit it; none was told anything was wrong. `reading_slots` yields a
+         verb part only between adjacent slots, so the n-ary reading reached the second
+         value only through the first, and `has <Name> <SecondType>` resolved silently
+         because `resolve_verb` left its candidate list alone when nothing reached the
+         named target and `return viable[0]` did the rest.
+       * A `WHERE` on a computed alias was dropped from the correlated sub-aggregates a
+         DEFINE-plus-grouping emits, so an average came back below the threshold that was
+         supposed to bound it. Found by a writer reading the generated SQL.
+
+     **Two clusters, each one root cause wearing several faces.**
+
+     *Template arity* -- five functions: `jsonPath`, the SQLite standard deviation,
+     `days_between` against a literal, `rtrim(x, chars)`, `greatest(a, b, c)`. Rendering
+     an argument sinks its parameters once; a template naming it several times left the
+     statement short of bindings. Two were patched at their call sites in the morning,
+     which was the wrong altitude, and three more of the same shape surfaced by evening.
+     `Emitter.call` now binds each argument once per placeholder.
+
+     *Determinant analysis* -- five writers, five different accounts of one trigger: a
+     nested sub-expression (solar), more than one bound variable (polar), two entity
+     branches off a rebound variable (archeology), a reverse `is of` step plus `today()`
+     (virtual), and `greatest`/`jsonPath` in the expression (insider). None of the five
+     was the rule. The cause was ordering: the emitter renders a block's calculations in
+     list order and `_mirror_calculations` appended a copy *before* repointing its
+     arguments, so the bag's copies landed outermost-first. The enclosing block gets this
+     right by construction; only the mirrored bag did not. One line, five symptoms.
+
+     The writers were not defeated by any of it -- a 24-deep DEFINE chain standing in for
+     `LEAD(n)`, a tie-safe median built from ranks and verified by counting, `NTILE(4)`
+     from a rank and a count, Pearson's r spelled out of SUM subqueries, a correlated
+     denotation reaching a facility the model had no path to. Several answers route
+     through a DEFINE purely to dodge a compiler bug, so 70 understates what the language
+     can express today.
