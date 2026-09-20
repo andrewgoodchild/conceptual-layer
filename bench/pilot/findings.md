@@ -4599,3 +4599,51 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      author did -- which formula, which denominator, which of two id-shaped columns, whether
      a threshold applies to the rounded or the raw value. Writers flagged exactly these, in
      their own words, on nearly every database.
+
+155. **The last two defects of the LiveSQLBench run, and a third the regression test found.**
+
+     *Defect 24: a computed GROUP BY key correlated its bag on the wrong thing.* **SILENT.**
+     When a grouped aggregate is re-lowered over a bag of its own (finding 117), the bag is
+     correlated on the group keys. `regroup_grouped` did that by unifying the *nodes the key
+     mentions* with their copies -- right for `GROUPED BY d`, wrong for
+     `GROUPED BY if(abs(ps - pc) < 0.1 AND pc > 0.7, 1, 0)`, where it says "the same
+     peercorr" when the key says "the same side of the threshold". Each bag then held one
+     row where the group has many, and the enclosing `MIN` returned the smallest member
+     instead of the group's figure. On the company fixture: 88000 / 164000 where the correct
+     averages are 95833.33 / 173666.67 -- the minimum of each group, which is exactly what a
+     bag of one gives you. A computed key now correlates on the key's *value*, a condition
+     equating the outer expression with its copy.
+
+     The insider writer found it, and only because they ran the same query twice, once with
+     the key wrapped in `castInteger(...)` and once without: the wrapper binds the key to a
+     name, and a name takes the other path. Their unwrapped query returned 3.21 / 4.25
+     against the wrapped 14.97 / 10.26. It now returns 14.97 / 10.26 both ways.
+
+     *Defect 2, third site: a template-spelled aggregate over a bag.* SQLite has no STDDEV,
+     so the dialect spells it from SUM, SUM of squares and COUNT -- and three sites that
+     wrap a bag in an aggregate built the call from the function's *name* instead of the
+     dialect's spelling, emitting `STDDEV("v")`. Loud (no such function), and the third
+     place this same fix has had to be applied: the two flat call sites in the morning, the
+     window path that evening, these three now. All four go through `aggregate_sql`.
+
+     And the hole beside it: a template has nowhere to put DISTINCT, since
+     `SUM(DISTINCT x * x)` is not the distinct sum of squares. Where there is a bag the
+     distinct is now taken in the derived table, which is the same values once each; where
+     there is not, it is refused with a message rather than emitted as `STDDEV(DISTINCT x)`
+     for the engine to reject.
+
+     *And a third, which the regression test for the first one exposed.* **SILENT, and the
+     worst of the three.** The round-trip check refused the normal form of the new case, and
+     the reason was the parser: a `GROUPED BY` key was read as a bound name whenever the next
+     token was not `(`, so an expression beginning with a name gave up its first word and let
+     the rest be read as part of the query. `GROUPED BY s * 2` grouped by `s` and multiplied
+     the *count* by two. No error, a plausible number, and nothing in eleven hundred agent
+     queries had written a key that shape. `IF` at the head of a key failed the same way,
+     loudly. A key is now a bare name only when the token after it ends the key.
+
+     Three defects, and the third is the one worth remembering: it was found by writing a
+     test for the other two, not by looking for it. The suite passes 1078 checks and the
+     2,175-query corpus is unchanged; LiveSQLBench stays at 70 of 180, because none of the
+     180 shipped answers was written in the shapes these three break -- the insider writer
+     shipped the wrapper precisely because the unwrapped form gave them a number they did
+     not believe.

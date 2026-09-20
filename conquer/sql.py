@@ -229,7 +229,17 @@ class Emitter:
         read it, because only scalar functions went through `render_call`.
         """
         template = (spec or {}).get("sqlTemplate")
-        if template and not distinct:
+        if template and distinct:
+            # A template is an expression over several aggregates, and DISTINCT belongs to
+            # one call -- `SUM(DISTINCT x * x)` is not the distinct sum of squares. Falling
+            # through to the name would have emitted STDDEV(DISTINCT x), which SQLite does
+            # not have: the same silent-then-loud failure `aggregate_name` exists to stop.
+            name = fid.split(".")[-1]
+            raise SqlError(
+                "this dialect has no distinct %s: it spells %s as an expression over SUM and "
+                "COUNT, and DISTINCT belongs to a single aggregate call. Aggregate a bag "
+                "that already yields each value once, or drop DISTINCT." % (name, name))
+        if template:
             return template.format(src)
         return "%s(%s%s)" % (self.aggregate_name(fid, spec),
                              "DISTINCT " if distinct else "", src)
@@ -1378,6 +1388,25 @@ class Context:
 
         fn = self.em.aggregate_name(calc["function"], spec)
 
+        def bag_select(src, sql, distinct=False):
+            """`(SELECT <the aggregate> FROM <the bag>)`, for each of the three shapes a bag
+            can take below.
+
+            Through `aggregate_sql` and not the bare name: an aggregate the dialect spells
+            as a template -- SQLite's standard deviation, which is SUM, SUM of squares and
+            COUNT -- has to be spelled that way over a derived table too. All three sites
+            built the call from the name alone, so a standard deviation over a bag emitted
+            STDDEV, which SQLite does not have.
+
+            A template has nowhere to put DISTINCT either (`SUM(DISTINCT x * x)` is not the
+            distinct sum of squares), but a bag is a derived table, so the distinct is taken
+            there instead -- the same values, once each, which is what DISTINCT meant.
+            """
+            if distinct and (spec or {}).get("sqlTemplate"):
+                sql, distinct = "SELECT DISTINCT %s FROM (%s)" % (src, sql), False
+            return "(SELECT %s FROM (%s))" % (
+                self.em.aggregate_sql(calc["function"], spec, src, distinct), sql)
+
         sub = dict(inner)
         arg = calc["arguments"][0]
 
@@ -1392,7 +1421,7 @@ class Context:
             if ' AS "v"' not in sql:
                 raise SqlError("an ordered or limited element gathers one column, but this "
                                "instance is identified by several; gather one of its roles")
-            self.calc_sql[calc["id"]] = ('(SELECT %s("v") FROM (%s))' % (fn, sql), params)
+            self.calc_sql[calc["id"]] = (bag_select('"v"', sql), params)
             node = calc.get("_result")
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
@@ -1413,10 +1442,9 @@ class Context:
             # which is what SELECT COUNT(d) ... GROUP BY d HAVING ... returned (finding 37).
             sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
             sql, params = self.em.emit(sub, self.anchors)
-            over = "%s\"v\"" % ("DISTINCT " if distinct else "")
-            if fn == "COUNT" and " AS \"v\"" not in sql:
-                over = "*"                  # an instance of several columns: count rows
-            self.calc_sql[calc["id"]] = ("(SELECT %s(%s) FROM (%s))" % (fn, over, sql), params)
+            over = "*" if (fn == "COUNT" and ' AS "v"' not in sql) else '"v"'
+            self.calc_sql[calc["id"]] = (
+                bag_select(over, sql, distinct and over != "*"), params)
             node = calc.get("_result")
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
@@ -1432,8 +1460,7 @@ class Context:
             sub["projections"] = keys + [{"id": "p", "name": "v", "source": arg}]
             sub["distinct"] = True
             dsql, dparams = self.em.emit(sub, self.anchors)
-            over = "%s\"v\"" % ("DISTINCT " if distinct else "")
-            self.calc_sql[calc["id"]] = ("(SELECT %s(%s) FROM (%s))" % (fn, over, dsql), dparams)
+            self.calc_sql[calc["id"]] = (bag_select('"v"', dsql, distinct), dparams)
             node = calc.get("_result")
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])

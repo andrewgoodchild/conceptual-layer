@@ -1185,8 +1185,14 @@ class Parser:
                     t, nxt = self.peek(), self.peek(1)
                     if t is None:
                         break
-                    if t.kind == "word" and not (nxt is not None and nxt.kind == "punct"
-                                                 and nxt.text == "("):
+                    # A key is a bound name only when the next token ends it. Anything else
+                    # after a word means the key is an expression that begins with one, and
+                    # taking the word alone leaves the rest of it to be read as part of the
+                    # query: `GROUPED BY s * 2` grouped by `s` and multiplied the *count* by
+                    # two, silently. `IF` starts an expression whatever follows it.
+                    if (t.kind == "word" and t.text.upper() != "IF"
+                            and not (nxt is not None and nxt.kind == "punct"
+                                     and nxt.text not in (",", ")"))):
                         group.append(t.text)          # a bound name: GROUPED BY d
                         self.i += 1
                     elif t.kind == "word" or (t.kind == "punct" and t.text == "("):

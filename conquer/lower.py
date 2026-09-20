@@ -1293,15 +1293,25 @@ class Lowering:
         unified with the outer one -- so the emitter groups the bag by the outer keys --
         and the argument now names the copy. `_group` keeps the keys for the outer GROUP BY
         and the normal form; `_outer_arguments` what was written. False when a key names no
-        node the bag could be correlated on."""
+        node the bag could be correlated on.
+
+        A *computed* key correlates on the value of the expression and not on the nodes
+        inside it. Unifying those nodes says "the same salary" where the key says "the same
+        side of 150000", which is a different and much finer grouping: the bag then held one
+        row where the group has many, and the aggregate came back silently wrong. Found by a
+        writer who checked `GROUPED BY if(abs(ps - pc) < 0.1 AND pc > 0.7, 1, 0)` against
+        the same query with the key wrapped in a cast, which took the other path.
+        """
         context = calc["aggregation"]["context"]
         keys = context if isinstance(context, list) else []
-        key_nodes = []
+        key_nodes, key_exprs = [], []
         for key in keys:
-            nodes = [key] if isinstance(key, str) else sorted(self._nodes_named(key))
-            if not nodes:
-                return False
-            key_nodes.extend(nodes)
+            if isinstance(key, str):
+                key_nodes.append(key)
+                continue
+            if not self._nodes_named(key):
+                return False              # nothing in the bag to correlate the key against
+            key_exprs.append(key)
         inner = self.new_block()
         idmap = self.mirror_block(block, inner)
         for nid in dict.fromkeys(key_nodes):
@@ -1319,6 +1329,12 @@ class Lowering:
         # and 149 found: an aggregate over a bound expression taking the wrong path.
         moved, by_id, repoint = self._mirror_calculations(calc, block, inner, idmap)
         self.mirror_computed_conditions(block, inner, idmap, moved, by_id, repoint)
+        # The computed keys, once the copies exist: the bag keeps the rows whose key equals
+        # the outer row's. `repoint` follows a calculation the expression names to its copy,
+        # the way an argument is followed.
+        for key in key_exprs:
+            inner["conditions"].append({"kind": "compare", "op": "=", "left": key,
+                                        "right": repoint(remap_nodes(key, idmap))})
         calc["_group"] = keys                     # [] for an ungrouped one: no MIN, no GROUP BY
         calc["aggregation"]["context"] = "universal"
         calc["_block"] = inner

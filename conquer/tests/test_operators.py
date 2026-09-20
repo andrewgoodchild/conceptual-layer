@@ -699,6 +699,31 @@ CASES = [
           "/ (COUNT(salary * 2) - 1)) FROM employee "
           "WHERE gender IS NOT NULL AND salary IS NOT NULL GROUP BY gender")),
 
+ # A bag is a derived table, and three sites built the outer aggregate from the function's
+ # *name* rather than the dialect's spelling, so a standard deviation over a bag emitted
+ # `STDDEV("v")` -- which SQLite does not have. The grouped-bag site is the reachable one;
+ # found on LiveSQLBench, where a writer met it through a grouped DEFINE.
+ ("CALL   a standard deviation over a bag is spelled the dialect's way there too",
+  "THE STANDARD DEVIATION OF c IN (Department d AND ALSO THE COUNT OF Employee "
+  "[has Department d] GROUPED BY d AS c)",
+  same_as("SELECT SQRT((SUM(CAST(v AS REAL) * v) - SUM(CAST(v AS REAL)) * SUM(v) / COUNT(v)) "
+          "/ (COUNT(v) - 1)) FROM (SELECT COUNT(*) AS v FROM employee "
+          "WHERE dept_code IS NOT NULL GROUP BY dept_code)")),
+ ("CALL   ...and not a bare STDDEV, which SQLite has no function for",
+  "THE STANDARD DEVIATION OF c IN (Department d AND ALSO THE COUNT OF Employee "
+  "[has Department d] GROUPED BY d AS c)",
+  sql_has("SQRT")),
+ # DISTINCT has nowhere to go in a template -- `SUM(DISTINCT x * x)` is not the distinct sum
+ # of squares -- so where there is a derived table the distinct is taken there, and where
+ # there is not the combination is refused rather than emitted as STDDEV(DISTINCT x).
+ ("CALL   a distinct standard deviation over a bag takes the distinct in the bag",
+  "THE STANDARD DEVIATION OF c IN (DISTINCT Department d AND ALSO THE COUNT OF Employee "
+  "[has Department d] GROUPED BY d AS c)",
+  sql_has("SELECT DISTINCT")),
+ ("CALL   and a distinct standard deviation with no bag is refused, not mis-spelled",
+  "THE STANDARD DEVIATION OF DISTINCT EmployeeSalary",
+  refuses("no distinct stddev")),
+
  # -- a template that names its argument more than once ---------------------------------
  # Rendering an argument sinks its parameters once. A template that emits it several times
  # therefore left the statement short of bindings -- loudly, but wrong, and in five separate
@@ -873,6 +898,23 @@ CASES = [
   "AND ALSO THE COUNT OF e GROUPED BY year(h) AS c",
   same_as("SELECT CAST(strftime('%Y', hired) AS INTEGER), COUNT(*) FROM employee "
           "WHERE hired IS NOT NULL GROUP BY 1")),
+ # And a computed key where the aggregate is re-lowered over a bag of its own, which is the
+ # path a fan-out forces. The bag is correlated on the *value of the key*: correlating on the
+ # nodes the expression names says "the same salary" where the key says "the same side of
+ # 150000", so each bag held one employee and the answer came back as the minimum of each
+ # group -- 88000 / 164000 against the correct 95833.33 / 173666.67. Silent, and found by a
+ # LiveSQLBench writer who compared the key wrapped in a cast (which takes the other path)
+ # with the key written plainly.
+ ("2026  a computed group key correlates its bag on the key's value",
+  "LIST a FROM Department d is of Employee has EmployeeSalary s "
+  "AND ALSO THE AVERAGE s GROUPED BY if(s > 150000, 1, 0) AS a",
+  same_as("SELECT AVG(e.salary) FROM department d JOIN employee e ON e.dept_code = d.dept_code "
+          "WHERE e.salary IS NOT NULL GROUP BY CASE WHEN e.salary > 150000 THEN 1 ELSE 0 END")),
+ ("2026  ...and not on the columns inside it",
+  "LIST a FROM Department d is of Employee has EmployeeSalary s "
+  "AND ALSO THE AVERAGE s GROUPED BY if(s > 150000, 1, 0) AS a",
+  sql_has("END = CASE WHEN")),
+
  # B.2: the operand of a group function is an information descriptor, Fr operators
  # included. Three pilot agents wrote this and were told the count was "a computed value".
  ("an aggregate's operand takes BUT NOT",
