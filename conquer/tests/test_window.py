@@ -181,6 +181,24 @@ CASES = [
      "LIST r FROM Department has DepartmentBudget b AND ALSO round(exp(ln(b)), 0) AS r",
      rows("SELECT ROUND(exp(ln(budget)), 0) FROM department")),
 
+    # -- a deferred expression binds where its text lands, not where it was built ------------
+    # Filtering on a window value wraps the query, and a computed value the filter names has
+    # to ride out of the inner select under an alias. Its parameters were bound the moment the
+    # condition resolved -- which is before the select list renders, while its text is spliced
+    # in *after* the projections. So the constants swapped slots: `(salary * 0.1)` and
+    # `2 * RANK() - 2` were emitted in that order and bound [2, 2, 0.1], and the query computed
+    # `salary * 2` and `2 * RANK() - 0.1`. It runs, it returns rows, and both numbers are
+    # wrong. A blind LiveSQLBench writer found it and handed over the shape.
+    ("a deferred filter expression does not steal the projection's parameters",
+     "LIST nm, x FROM Employee has EmployeeName nm AND ALSO has EmployeeSalary s "
+     "AND ALSO has EmployeeGender g AND ALSO (s * 0.1) AS x "
+     "AND ALSO THE RANK OF s WITHIN g AS r AND ALSO THE COUNT OF s WITHIN g AS c "
+     "WHERE 2 * r - 2 <= c",
+     rows("SELECT nm, x FROM (SELECT emp_name AS nm, salary * 0.1 AS x, "
+          "RANK() OVER (PARTITION BY gender ORDER BY salary DESC) AS r, "
+          "COUNT(salary) OVER (PARTITION BY gender) AS c FROM employee "
+          "WHERE salary IS NOT NULL AND gender IS NOT NULL) WHERE 2 * r - 2 <= c")),
+
     # -- an associative operator folds (finding 98) -------------------------------------------
     ("concat folds over three arguments",
      "LIST c FROM Employee has EmployeeName n AND ALSO has EmployeeGender g "

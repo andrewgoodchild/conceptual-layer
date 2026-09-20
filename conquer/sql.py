@@ -509,6 +509,8 @@ class Context:
         # by the inner query under an alias too: the wrapping query cannot see inner columns,
         # only what the subquery returns. None when not deferring.
         self._defer: Dict[str, str] = {}            # inner expression -> the alias it is given
+        self._defer_params: Dict[str, list] = {}    # ...and what rendering it sank, held
+                                                    # until the text is spliced in
         self._deferring = False                     # true only while one is being rendered
         # Parameters are bound in the order their placeholders appear in the text, and the
         # text is assembled out of order -- the SELECT list is rendered after the WHERE it
@@ -1592,8 +1594,15 @@ class Context:
                     # came back that violated the query's own conditions. No error. Three
                     # writers hit it on three databases. Only on first sight of the
                     # expression: a repeat reuses the alias and splices nothing.
+                    #
+                    # They are *held* rather than bound here, because a condition resolves
+                    # before the select list renders while its text is spliced in after the
+                    # projections. Binding on sight put them ahead of the projections' own,
+                    # so `(salary * 0.1)` and `2 * RANK() - 2` swapped values and the query
+                    # computed `salary * 2` and `2 * RANK() - 0.1`. Silent, and a fourth
+                    # writer found it. `extra` lays them down where the text goes.
                     if sql not in self._defer:
-                        self.p_select.extend(params)
+                        self._defer_params[sql] = list(params)
                     return self._defer.setdefault(sql, '"__c%d"' % len(self._defer))
                 self._sink.extend(params)
                 return sql
@@ -1750,7 +1759,9 @@ class Context:
                 if text:
                     extra.append("%s AS %s" % (text, alias))
                     self.p_select.extend(params)
-            extra += ["%s AS %s" % (ref, alias) for ref, alias in self._defer.items()]
+            for ref, alias in self._defer.items():
+                extra.append("%s AS %s" % (ref, alias))
+                self.p_select.extend(self._defer_params.get(ref, []))
             if extra:
                 sql = sql.replace(" FROM ", ", %s FROM " % ", ".join(extra), 1) \
                     if " FROM " in sql else sql + ", " + ", ".join(extra)
