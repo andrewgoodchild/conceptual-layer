@@ -98,7 +98,58 @@ def knowledge(db):
             out.append("")
             out.append("*Depends on knowledge id(s): %s*" % ch)
         out.append("")
+    notes = data_notes(db)
+    if notes:
+        out += ["", "# What the data actually says", "",
+                "The knowledge base above is a claim about the data. These are the places "
+                "the rows disagree with it, measured rather than assumed "
+                "(`bench/livesql/fieldcheck.py`).", ""] + notes + [""]
     return "\n".join(out)
+
+
+def data_notes(db):
+    """Where the rows contradict the documentation, in the words a writer needs.
+
+    A knowledge base goes stale and data acquires faults nobody notices, and both change
+    answers: credit documents `networth` as assets minus liabilities and the column equals
+    that on none of its thousand rows, so a writer who reads the column is wrong every
+    time. Telling the writer costs a paragraph; not telling them cost ten answers.
+    """
+    if TIER is not TIERS["sqlite"]:
+        return []                        # the checks read the .sqlite files
+    sys.path.insert(0, HERE)
+    import fieldcheck                                                   # noqa: E402
+    con = fieldcheck.connect(db)
+    lines, decoys = [], set()
+    try:
+        for t, c, term, agree, total, _ in fieldcheck.check_decoys(db, con):
+            if agree < total:
+                decoys.add((t, c))
+                lines.append("- **`%s.%s` does not hold %s.** The definition says it is, and "
+                             "the column matches it on %d of %d rows. Compute the value; do "
+                             "not read the column." % (t, c, term, agree, total))
+        for t, c, term in fieldcheck.check_pins(db, con):
+            if (t, c) in decoys:
+                continue        # the column is named for it and does not hold it; said above
+            lines.append("- **`%s.%s` is %s**, stored. The knowledge base names this column "
+                         "as the quantity itself." % (t, c, term))
+        for t, c, lo, hi, below, above, total, mn, mx in fieldcheck.check_ranges(db, con):
+            lines.append("- **`%s.%s` leaves its documented range.** Stated %s to %s; the "
+                         "data runs %s to %s, with %d rows below and %d above, of %d."
+                         % (t, c, lo, hi, mn, mx, below, above, total))
+        for t, c, declared, got in fieldcheck.check_miscast(db, con):
+            lines.append("- **`%s.%s` is documented %s and stored as %s.**"
+                         % (t, c, declared, got))
+        mixed = fieldcheck.check_mixed(db, con)
+        if mixed:
+            lines.append(
+                "- **%d columns hold integers on some rows and reals on others**, and SQLite "
+                "divides those two different ways -- `x / 10` truncates on the integer rows "
+                "and not on the others. They are: %s."
+                % (len(mixed), ", ".join("`%s.%s`" % (t, c) for t, c, _, _ in mixed)))
+    finally:
+        con.close()
+    return lines
 
 
 def main(argv=None):
@@ -173,6 +224,14 @@ def main(argv=None):
                                capture_output=True, text=True, check=True).stdout)
             open(os.path.join(TIER["work"], "sql", db, "try"), "w").write(TRY_SQL % sqlite)
             os.chmod(os.path.join(TIER["work"], "sql", db, "try"), 0o755)
+            # The knowledge base is tooling too, and it grew a section: where the rows
+            # contradict it. Both arms get it -- the hazards are in the data, not in the
+            # language, and withholding them from one arm would measure something else.
+            kb = knowledge(db)
+            for arm in ("conquer", "sql"):
+                d2 = os.path.join(TIER["work"], arm, db)
+                if os.path.isdir(d2):
+                    open(os.path.join(d2, "knowledge.md"), "w").write(kb)
             n += 1
         print("refreshed the tooling in %d database pair(s); answers untouched" % n)
         return 0

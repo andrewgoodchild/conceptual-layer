@@ -226,10 +226,108 @@ def check_miscast(db, con):
     return out
 
 
+# The range first, then the column named nearest before it. Scanning for the column first
+# matches whatever word happens to come earliest -- "Debt" in "Debt-to-Income ratio
+# (debincratio) ranges from 0-1" -- and then skips past the sentence that names the column.
+RANGE = re.compile(r"\branges?\s+from\s+(-?\d+(?:\.\d+)?)\s*(?:to|-|–|through)\s*"
+                   r"(-?\d+(?:\.\d+)?)", re.I)
+WORDS = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def ranges_in(text, known):
+    """`(column, low, high)` for each range the prose states about a known column."""
+    out = []
+    for m in RANGE.finditer(text):
+        before = text[max(0, m.start() - 90):m.start()]
+        cand = [w for w in WORDS.findall(before) if w.casefold() in known]
+        if cand:
+            out.append((cand[-1], m.group(1), m.group(2)))
+    return out
+
+
+def check_ranges(db, con):
+    """The knowledge base states a column's range in prose. Does the data respect it?
+
+    "Debt-to-Income ratio (debincratio) ranges from 0-1 (or above)" is a claim, and a
+    column that leaves its stated range is either mis-scaled or mis-documented. The
+    parenthetical "(or above)" is why the upper bound is reported rather than enforced:
+    what matters is the size of the excursion, not that there is one.
+    """
+    kb_path = os.path.join(DBS, "%s_kb.jsonl" % db)
+    if not os.path.exists(kb_path):
+        return []
+    where = {}
+    for t in tables(con):
+        for r in con.execute('PRAGMA table_info("%s")' % t):
+            where.setdefault(r[1].casefold(), (t, r[1]))
+    out = []
+    seen = set()
+    for line in open(kb_path):
+        e = json.loads(line)
+        text = " ".join(str(e.get(k) or "") for k in ("knowledge", "description", "definition"))
+        for col, lo, hi in ranges_in(text, set(where)):
+            if (db, col.casefold()) in seen:
+                continue
+            seen.add((db, col.casefold()))
+            t, real = where[col.casefold()]
+            # A range stated near a JSON column is about a field inside the document, not
+            # the column: "ranges from 0-1" beside `detection_score_profile` is describing
+            # one of its scores. Only a numeric column can leave a numeric range.
+            try:
+                kinds = {k for (k,) in con.execute(
+                    'SELECT DISTINCT typeof("%s") FROM "%s" WHERE "%s" IS NOT NULL'
+                    % (real, t, real))}
+            except sqlite3.Error:
+                continue
+            if not kinds or kinds - {"integer", "real"}:
+                continue
+            try:
+                below, above, total, mn, mx = con.execute(
+                    'SELECT SUM(CASE WHEN "%s" < %s THEN 1 ELSE 0 END), '
+                    'SUM(CASE WHEN "%s" > %s THEN 1 ELSE 0 END), COUNT(*), MIN("%s"), MAX("%s") '
+                    'FROM "%s" WHERE "%s" IS NOT NULL'
+                    % (real, lo, real, hi, real, real, t, real)).fetchone()
+            except sqlite3.Error:
+                continue
+            if total and ((below or 0) or (above or 0)):
+                out.append((t, real, lo, hi, below or 0, above or 0, total, mn, mx))
+    return out
+
+
+def check_pins(db, con):
+    """Terms the knowledge base pins to a stored column, by naming it in the chain.
+
+    `DTI = \\frac{Total Monthly Debt Payments}{Monthly Income} = debincratio` states that
+    the column *is* the quantity, without giving a formula over columns that could check
+    it. That is the answer to "which column" for that term, which is worth saying even
+    when there is nothing to verify."""
+    kb_path = os.path.join(DBS, "%s_kb.jsonl" % db)
+    if not os.path.exists(kb_path):
+        return []
+    cols = set()
+    where = {}
+    for t in tables(con):
+        for r in con.execute('PRAGMA table_info("%s")' % t):
+            cols.add(r[1].casefold())
+            where.setdefault(r[1].casefold(), (t, r[1]))
+    out = []
+    for line in open(kb_path):
+        e = json.loads(line)
+        if e.get("type") != "calculation_knowledge":
+            continue
+        for seg in split_definition(e.get("definition") or ""):
+            tr = translate(seg, cols)
+            if tr and len(tr[1]) == 1 and re.fullmatch(r'"[^"]+"', tr[0].strip()):
+                c = tr[0].strip().strip('"').casefold()
+                out.append((where[c][0], where[c][1], e["knowledge"]))
+                break
+    return out
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--db")
-    p.add_argument("--kind", choices=("decoy", "mixed", "miscast"))
+    p.add_argument("--kind", choices=("decoy", "mixed", "miscast", "range", "pin"))
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
@@ -256,6 +354,17 @@ def main(argv=None):
                 if args.verbose:
                     for t, c, i, r in rows:
                         print("mixed   %-10s %s.%s  %d integer, %d real" % (db, t, c, i, r))
+            if args.kind in (None, "range"):
+                for t, c, lo, hi, below, above, total, mn, mx in check_ranges(db, con):
+                    totals["range"] += 1
+                    print("range   %-10s %s.%s documented %s-%s, %d below and %d above "
+                          "of %d (%s..%s)" % (db, t, c, lo, hi, below, above, total, mn, mx))
+            if args.kind in (None, "pin"):
+                rows = check_pins(db, con)
+                totals["pin"] += len(rows)
+                if args.verbose:
+                    for t, c, term in rows:
+                        print("pin     %-10s %s.%s is %s" % (db, t, c, term))
             if args.kind in (None, "miscast"):
                 for t, c, declared, got in check_miscast(db, con):
                     totals["miscast"] += 1
@@ -270,6 +379,8 @@ def main(argv=None):
     print("mixed   %3d  a numeric column SQLite will divide two different ways"
           % totals["mixed"])
     print("miscast %3d  a storage class contradicting the documented type" % totals["miscast"])
+    print("range   %3d  a column leaving the range its documentation states" % totals["range"])
+    print("pin     %3d  a term the knowledge base pins to a stored column" % totals["pin"])
     return 0
 
 
