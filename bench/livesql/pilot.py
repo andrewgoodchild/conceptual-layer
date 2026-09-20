@@ -163,6 +163,14 @@ def main(argv=None):
             open(os.path.join(d, "try"), "w").write(TRY_CQ % (CQ, model, sqlite))
             os.chmod(os.path.join(d, "schema"), 0o755)
             os.chmod(os.path.join(d, "try"), 0o755)
+            # The primer is tooling too, and leaving it behind is worse than leaving a stale
+            # script: a writer cannot use what it is not told exists. The copies in the
+            # LiveSQLBench arms had fallen twelve functions behind -- the whole of the
+            # scalar library in section 19b -- and one writer hand-rolled
+            # `substr(p, instr(p, '"propvalue": ') + 13, 20)` for want of knowing better.
+            open(os.path.join(d, "primer.md"), "w").write(
+                subprocess.run([sys.executable, CQ, "--primer"],
+                               capture_output=True, text=True, check=True).stdout)
             open(os.path.join(TIER["work"], "sql", db, "try"), "w").write(TRY_SQL % sqlite)
             os.chmod(os.path.join(TIER["work"], "sql", db, "try"), 0o755)
             n += 1

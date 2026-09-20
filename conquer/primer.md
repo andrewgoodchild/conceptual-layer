@@ -246,7 +246,11 @@ LIST d, t FROM Employee has Department has DepartmentCode d
 **19b — the scalar library.** `abs round sqrt power ln exp log10` · `length lower upper
 substr instr replace trim ltrim rtrim concat` · `coalesce nullif greatest least` ·
 `year month day today days_between` · `castNumber castInteger` · `like starts_with
-contains ends_with` (all four ignore case; `=` is the exact test) · `if(cond, a, b)`.
+contains ends_with` (all four ignore case; `=` is the exact test) · `if(cond, a, b)` ·
+`jsonPath(doc, '$.field')` reads one field out of a document-valued type, and nests
+(`'$.a.b'`, `'$.items[0]'`). Reach for it before picking a document apart with `substr`
+and `instr`: a writer who did not know it existed spelled one field as
+`substr(p, instr(p, '"propvalue": ') + 13, 20)`.
 ```conquer
 LIST n, y FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s
    AND ALSO round(log10(coalesce(s, 1)), 2) AS y

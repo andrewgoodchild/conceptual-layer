@@ -340,7 +340,13 @@ class Emitter:
                     cid, ", ".join(repr(b) for b in bad)))
         steps = "".join(("." + k) if _JSON_BARE.match(k) else '."%s"' % k
                         for k in (str(x) for x in path))
-        expr = spec["sqlTemplate"].format(base, "$" + steps)
+        # The template takes an *expression* for the path, because the other caller --
+        # a user writing `jsonPath(doc, '$.x')` -- reaches it through `render_call`, which
+        # has already rendered its argument to a bind marker. A template that quoted the
+        # placeholder produced `json_extract(col, '?')`: a literal question mark, and a
+        # parameter left over, so every user-written jsonPath failed to run. Rule 12 builds
+        # its path here rather than in the query, so it supplies the quotes itself.
+        expr = spec["sqlTemplate"].format(base, "'$%s'" % steps)
         cast = self.functions.get(_JSON_CAST.get((datatype.get("name") or "").casefold(), ""))
         return cast["sqlTemplate"].format(expr) if cast and cast.get("sqlTemplate") else expr
 

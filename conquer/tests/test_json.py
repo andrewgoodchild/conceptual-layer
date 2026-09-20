@@ -138,6 +138,24 @@ CASES = [
      "LIST c FROM Circuit has CircuitLocationCity c",
      rows([("Sakhir",), ("Montmelo",)])),
 
+    # Rule 12 reaches `fn.jsonPath` through `render_document_path`, which builds the path
+    # itself. A writer reaches the same function through `render_call`, which has already
+    # rendered the argument to a bind marker -- and the template quoted its placeholder, so
+    # what came out was `json_extract(col, '?')`: a literal question mark with a parameter
+    # left over. No user-written jsonPath had ever run. Found by a LiveSQLBench writer who
+    # picked a document apart with substr and instr instead, for want of a function that was
+    # in the model all along.
+    # A map's keys are data, so rule 12 leaves the column whole and the document itself is
+    # nameable -- which is exactly when a writer needs to reach into it by hand.
+    ("a writer may call jsonPath directly, not only through a mapped path",
+     "LIST n, g FROM Circuit has CircuitName n AND ALSO has CircuitSurfaceMix d "
+     "AND ALSO jsonPath(d, '$.granite') AS g",
+     # A key the document lacks reads as null rather than dropping the row: the fact asserted
+     # is `has CircuitSurfaceMix`, and that holds for all three.
+     rows([("Bahrain International Circuit", None),
+           ("Circuit de Barcelona-Catalunya", 55),
+           ("Istanbul Park", None)])),
+
     ("a second path into the same column is a second fact type",
      "LIST c, k FROM Circuit has CircuitLocationCity c AND ALSO has CircuitLocationCountry k",
      rows([("Sakhir", "Bahrain"), ("Montmelo", "Spain")])),

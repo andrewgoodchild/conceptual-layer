@@ -200,7 +200,7 @@ DIALECTS = {
         "stddev": "stddev_samp({0})",
         "variance": "var_samp({0})",
         # json_extract returns JSON; the _string form returns the scalar.
-        "jsonPath": "json_extract_string({0}, '{1}')",
+        "jsonPath": "json_extract_string({0}, {1})",
         "list": "list({0})",
         "instr": "INSTR({0}, {1})",
         "like": "({0} ILIKE {1})",
@@ -226,7 +226,7 @@ DIALECTS = {
         "div": "CAST(({0} / {1}) AS BIGINT)",
         # jsonb_path_query_first returns jsonb; `#>> '{}'` is how it becomes text. The braces
         # are doubled because the template is applied with str.format.
-        "jsonPath": "(jsonb_path_query_first({0}, '{1}') #>> '{{}}')",
+        "jsonPath": "(jsonb_path_query_first({0}, {1}::jsonpath) #>> '{{}}')",
         "list": "json_agg({0})",
         # No INSTR. POSITION takes its arguments the other way round.
         "instr": "POSITION({1} IN {0})",
@@ -301,9 +301,14 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         # PostgreSQL's jsonb_path_query_first return text, so `sql.py` casts on top of this
         # to the type the mapping column declares. The spelling differs per dialect and so
         # lives here, in the model, next to `divide` -- core/model.md section 3.
-        #   DuckDB       json_extract({0}, '{1}')
-        #   PostgreSQL   (jsonb_path_query_first({0}, '{1}') #>> '{{}}')
-        fn("jsonPath", params=("a", "b"), template="json_extract({0}, '{1}')"),
+        #   DuckDB       json_extract({0}, {1})
+        #   PostgreSQL   (jsonb_path_query_first({0}, {1}::jsonpath) #>> '{{}}')
+        # The path placeholder is NOT quoted: both callers pass an expression. Rule 12 hands
+        # in a quoted literal it built, and a user writing `jsonPath(doc, '$.x')` reaches
+        # this through `render_call`, which has already rendered the argument to a bind
+        # marker. Quoting it here made that `json_extract(col, '?')` -- a literal question
+        # mark with a parameter left over -- so no user-written jsonPath had ever run.
+        fn("jsonPath", params=("a", "b"), template="json_extract({0}, {1})"),
         # A path read hands back text in DuckDB and PostgreSQL, so a numeric one has to be
         # cast or `latitude > 9` compares '26.0325' to '9'. The type name is the dialect's,
         # which is why these are functions rather than a literal in the emitter.
@@ -1546,6 +1551,7 @@ class Deriver:
                     e["concept"] = name
             merged.append((keep["name"], unit, was))
 
+        self.disambiguate_merged(groups)
         for name, unit, was in merged:
             self.report.refine(
                 "rule 6e", "heuristic", name,
@@ -1555,6 +1561,42 @@ class Deriver:
                 "Check that they really are commensurable. Two columns can share a unit and "
                 "not a domain -- a wavelength and a height are both metres.")
         return len(merged)
+
+    def disambiguate_merged(self, groups):
+        """Give each fact type reaching a merged domain a reading that tells it apart.
+
+        Merging is right as modelling and wrong as vocabulary if nothing else changes. Three
+        columns measured in MHz become one `FrequencyInMHz`, and the three fact types that
+        reached them all read `{0} has {1}` -- so `Signal has FrequencyInMHz` is ambiguous
+        between the observed, the centre and the carrier frequency, and the compiler's advice,
+        "name the type it reaches", is no help because they reach the same type. A writer on
+        the LiveSQLBench arm hit this on two of four questions.
+
+        The repair is the one rule 10 already uses for a ring: FORML 2 section 1.2's
+        hyphen-bound adjective, which binds a qualifier to the object type. `Signal has
+        centerfreq- FrequencyInMHz` names the role, and the query language drops the hyphen.
+        """
+        for c in self.concepts:
+            if c["kind"] != "fact" or len(c.get("roles", [])) != 2:
+                continue
+            near, far = c["roles"]
+            if far["player"] not in {m["id"] for members in groups.values()
+                                     for m in members}:
+                continue
+            # Only where it is actually ambiguous: one fact type to a domain needs no
+            # qualifier, and adding one would make every merged model read worse.
+            siblings = [o for o in self.concepts
+                        if o["kind"] == "fact" and len(o.get("roles", [])) == 2
+                        and o["roles"][0]["player"] == near["player"]
+                        and o["roles"][1]["player"] == far["player"]]
+            if len(siblings) < 2:
+                continue
+            adjective = far.get("name") or ""
+            if not adjective:
+                continue
+            for rd in c.get("readings", []):
+                if rd["text"] == "{0} has {1}":
+                    rd["text"] = "{0} has %s- {1}" % adjective.casefold()
 
     def resolve_absorbed(self):
         """Point each absorbed table at the entity type its columns will hang off.
