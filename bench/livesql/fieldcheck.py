@@ -120,7 +120,11 @@ def translate(segment, columns):
 
 def split_definition(definition):
     """A definition's segments, split on `=` outside the prose tail."""
-    head = definition.split("$, where")[0].split(", where")[0]
+    # The prose tail is written several ways -- `$, where ...`, `, where ...`, and
+    # `, \text{ where ...}` -- and leaving it in makes the whole formula untranslatable,
+    # which silently dropped polar's `waterqualityindex / 100` from the truncation check.
+    head = re.split(r"\$?\s*,?\s*\\text\s*\{\s*where\b|\$,\s*where\b|,\s*where\b",
+                    definition, maxsplit=1)[0]
     head = head.replace("$", "")
     if UNTRANSLATABLE.search(head) or "=" not in head:
         return []
@@ -294,6 +298,69 @@ def check_ranges(db, con):
     return out
 
 
+def check_truncation(db, con):
+    """A knowledge-base formula that divides one whole number by another.
+
+    `check_mixed` looks for a column storing both integers and reals, and two writers
+    independently reported that it flags the smaller hazard. A column stored as an integer
+    on *every* row truncates on every row rather than on a tenth of them, and it is
+    invisible to that test. polar's `waterqualityindex / 100` is integer division on all
+    1000 rows; vaccine's `TempDevCount / 100` and `CritEvents / 10` reduce two formulas to
+    their other terms entirely.
+
+    So the question is not what a column stores but what a formula does with it: a division
+    whose numerator and denominator are both whole numbers is truncated by SQLite, whatever
+    the quantity was meant to be.
+    """
+    kb_path = os.path.join(DBS, "%s_kb.jsonl" % db)
+    if not os.path.exists(kb_path):
+        return []
+    # every column, and separately the ones holding only integers. The formula has to be
+    # translated against the *whole* vocabulary -- restricting it to integer columns made
+    # any formula that also mentions a real column untranslatable, which is most of them.
+    whole, where, every = set(), {}, set()
+    for t in tables(con):
+        for row in con.execute('PRAGMA table_info("%s")' % t):
+            c = row[1]
+            every.add(c.casefold())
+            try:
+                kinds = {k for (k,) in con.execute(
+                    'SELECT DISTINCT typeof("%s") FROM "%s" WHERE "%s" IS NOT NULL'
+                    % (c, t, c))}
+            except sqlite3.Error:
+                continue
+            if kinds == {"integer"}:
+                whole.add(c.casefold())
+                where.setdefault(c.casefold(), (t, c))
+    if not whole:
+        return []
+    out, seen = [], set()
+    for line in open(kb_path):
+        e = json.loads(line)
+        if e.get("type") != "calculation_knowledge":
+            continue
+        for seg in split_definition(e.get("definition") or ""):
+            tr = translate(seg, every)
+            if not tr:
+                continue
+            expr = tr[0]
+            # `a / b` where a is a whole-number column and b is a whole number
+            for m in re.finditer(r'"([^"]+)"\s*\)*\s*/\s*\(*\s*(?:"([^"]+)"|(\d+))(?!\.)',
+                                 expr):
+                num, den_col, den_lit = m.group(1), m.group(2), m.group(3)
+                if num.casefold() not in whole:
+                    continue
+                if den_col and den_col.casefold() not in whole:
+                    continue
+                key = (e["knowledge"], num, den_col or den_lit)
+                if key in seen:
+                    continue
+                seen.add(key)
+                t, real = where[num.casefold()]
+                out.append((t, real, e["knowledge"], den_col or den_lit))
+    return out
+
+
 def check_pins(db, con):
     """Terms the knowledge base pins to a stored column, by naming it in the chain.
 
@@ -327,7 +394,8 @@ def check_pins(db, con):
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--db")
-    p.add_argument("--kind", choices=("decoy", "mixed", "miscast", "range", "pin"))
+    p.add_argument("--kind", choices=("decoy", "mixed", "miscast", "range", "pin",
+                                      "truncation"))
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
@@ -354,6 +422,12 @@ def main(argv=None):
                 if args.verbose:
                     for t, c, i, r in rows:
                         print("mixed   %-10s %s.%s  %d integer, %d real" % (db, t, c, i, r))
+            if args.kind in (None, "truncation"):
+                for t, c, term, den in check_truncation(db, con):
+                    totals["truncation"] += 1
+                    print("truncate %-10s %s.%s holds only whole numbers, and %s divides it "
+                          "by %s -- SQLite truncates that on every row"
+                          % (db, t, c, term, den))
             if args.kind in (None, "range"):
                 for t, c, lo, hi, below, above, total, mn, mx in check_ranges(db, con):
                     totals["range"] += 1
@@ -380,6 +454,7 @@ def main(argv=None):
           % totals["mixed"])
     print("miscast %3d  a storage class contradicting the documented type" % totals["miscast"])
     print("range   %3d  a column leaving the range its documentation states" % totals["range"])
+    print("truncate %2d  a formula dividing one whole number by another" % totals["truncation"])
     print("pin     %3d  a term the knowledge base pins to a stored column" % totals["pin"])
     return 0
 
