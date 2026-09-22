@@ -12,7 +12,6 @@ fact type is absorbed into the entity's own table -- which is what reverse-engin
 
 from __future__ import annotations
 
-import contextlib
 import os
 import re
 import sys
@@ -25,6 +24,79 @@ from core.ccm import Index                                            # noqa: E4
 
 class SqlError(Exception):
     pass
+
+
+class Frag:
+    """SQL text and the parameters its placeholders bind, in the order they appear.
+
+    Every renderer returns one. Composed with `+` (a str on either side is text with no
+    parameters), so a fragment spliced into a clause other than the one it was rendered in
+    carries its parameters with it -- which is the whole discipline. Parameters used to be
+    sunk into one list per clause while the text was built elsewhere, and four silent
+    wrong-answer defects were the two getting out of step: a window-filter wrap bound before
+    the inner GROUP BY's parameters, a deferred expression bound before the projections',
+    a computed value spliced into a clause it was not rendered in, and two expressions
+    differing only in a parameter sharing one alias. Text order is parameter order here by
+    construction; there is nothing left to remember.
+    """
+    __slots__ = ("text", "params")
+
+    def __init__(self, text: str = "", params=()):
+        self.text, self.params = text, list(params)
+
+    @staticmethod
+    def of(x) -> "Frag":
+        return x if isinstance(x, Frag) else Frag(x)
+
+    def __add__(self, other) -> "Frag":
+        o = Frag.of(other)
+        return Frag(self.text + o.text, self.params + o.params)
+
+    def __radd__(self, other) -> "Frag":
+        return Frag.of(other) + self
+
+    @staticmethod
+    def join(sep: str, parts) -> "Frag":
+        out, first = Frag(), True
+        for p in parts:
+            out = out + (p if first else Frag(sep) + p)
+            first = False
+        return out
+
+    @staticmethod
+    def fmt(template: str, *parts) -> "Frag":
+        """`template` with each `%s` replaced by the next part, parameters in text order."""
+        pieces = template.split("%s")
+        if len(pieces) != len(parts) + 1:
+            raise SqlError("template %r takes %d part(s), given %d"
+                           % (template, len(pieces) - 1, len(parts)))
+        out = Frag(pieces[0])
+        for piece, part in zip(pieces[1:], parts):
+            out = out + part + piece
+        return out
+
+    @staticmethod
+    def placeholders(template: str, parts) -> "Frag":
+        """A `{0} {1}` template over parts, each part's parameters laid down once per
+        placeholder in the order the placeholders appear -- SQLite's standard deviation
+        names its argument six times, and `days_between` tests its date three times."""
+        texts = [Frag.of(p).text for p in parts]
+        params: list = []
+        for m in re.finditer(r"\{(\d+)\}", template):
+            i = int(m.group(1))
+            if i < len(parts):
+                params.extend(Frag.of(parts[i]).params)
+        return Frag(template.format(*texts), params)
+
+    def __eq__(self, other) -> bool:
+        o = Frag.of(other) if isinstance(other, (Frag, str)) else None
+        return o is not None and self.text == o.text and self.params == o.params
+
+    def __hash__(self) -> int:
+        return hash((self.text, tuple(map(str, self.params))))
+
+    def __repr__(self) -> str:
+        return "Frag(%r, %r)" % (self.text, self.params)
 
 
 class Anchor:
@@ -72,7 +144,7 @@ class _ScalarAnchor(Anchor):
         super().__init__(None, [])
         self.ctx, self.calc_id = ctx, calc_id
 
-    def scalar(self) -> str:
+    def scalar(self) -> Frag:
         return self.ctx.use_calc(self.calc_id)
 
 
@@ -80,31 +152,42 @@ class _ScalarAnchor(Anchor):
 _AGG_CALL = re.compile(r"\b(SUM|COUNT|AVG|MIN|MAX|TOTAL)\s*\(")
 
 
-def distribute_over(sql: str, window: str) -> str:
+def distribute_over(sql: Frag, window: Frag) -> Frag:
     """Append `window` to every aggregate call in `sql`, innermost text left alone.
 
     For a dialect that spells an aggregate as an expression over other aggregates -- SQLite's
     standard deviation is SUM and COUNT -- the window form is each of those windowed, not the
     whole expression windowed. Parentheses are matched rather than counted so an argument
-    carrying its own calls (`SUM(CAST(x AS REAL) * x)`) closes in the right place.
+    carrying its own calls (`SUM(CAST(x AS REAL) * x)`) closes in the right place. The
+    window's parameters go down once per insertion, which the old one-list-per-clause
+    binding could not do: `WITHIN 1` on a SQLite standard deviation bound its constant
+    once and inserted it six times.
     """
-    out, i = [], 0
+    sql, window = Frag.of(sql), Frag.of(window)
+    text, params = sql.text, list(sql.params)
+    out, i = Frag(), 0
+
+    def segment(a, b):
+        """The text between two cuts, with the parameters its placeholders bind."""
+        piece = text[a:b]
+        n = piece.count("?")
+        taken, params[:n] = params[:n], []
+        return Frag(piece, taken)
+
     while True:
-        m = _AGG_CALL.search(sql, i)
+        m = _AGG_CALL.search(text, i)
         if m is None:
-            out.append(sql[i:])
-            return "".join(out)
+            return out + segment(i, len(text))
         depth, j = 0, m.end() - 1
-        while j < len(sql):
-            if sql[j] == "(":
+        while j < len(text):
+            if text[j] == "(":
                 depth += 1
-            elif sql[j] == ")":
+            elif text[j] == ")":
                 depth -= 1
                 if depth == 0:
                     break
             j += 1
-        out.append(sql[i:j + 1])
-        out.append(window)
+        out = out + segment(i, j + 1) + window
         i = j + 1
 
 
@@ -207,19 +290,7 @@ class Emitter:
     # existed can still be queried.
     AGGREGATE_SQL = {"fn.list": "json_group_array"}
 
-    @staticmethod
-    def template_uses(spec, distinct: bool) -> int:
-        """How many times an aggregate's template names its argument.
-
-        SQLite has no STDDEV, so it is spelled from SUM, SUM of squares and COUNT -- the
-        argument is emitted six times, and whatever parameters rendering it sank have to be
-        bound once per occurrence. One for everything else, including a DISTINCT aggregate,
-        which never takes the template path.
-        """
-        template = (spec or {}).get("sqlTemplate")
-        return template.count("{0}") if template and not distinct else 1
-
-    def aggregate_sql(self, fid: str, spec, src: str, distinct: bool, extra=()) -> str:
+    def aggregate_sql(self, fid: str, spec, src, distinct: bool, extra=()) -> Frag:
         """One aggregate call, honouring the dialect's spelling.
 
         `aggregate_name` gives the function's name; a few aggregates are not a name applied to
@@ -244,9 +315,9 @@ class Emitter:
                 "COUNT, and DISTINCT belongs to a single aggregate call. Aggregate a bag "
                 "that already yields each value once, or drop DISTINCT." % (name, name))
         if template:
-            return template.format(src, *extra)
-        return "%s(%s%s)" % (self.aggregate_name(fid, spec),
-                             "DISTINCT " if distinct else "", ", ".join([src] + list(extra)))
+            return Frag.placeholders(template, [src] + list(extra))
+        return (Frag("%s(%s" % (self.aggregate_name(fid, spec), "DISTINCT " if distinct else ""))
+                + Frag.join(", ", [Frag.of(src)] + [Frag.of(x) for x in extra]) + ")")
 
     def aggregate_name(self, fid: str, spec) -> str:
         if fid not in self.AGGREGATE_SQL and not spec:
@@ -502,35 +573,24 @@ class Context:
         self.em = em
         self.anchors: Dict[str, Anchor] = dict(outer)
         self.froms: List[str] = []
-        self.joins: List[Tuple[str, str, str]] = []      # (kind, table AS alias, condition)
-        self.where: List[str] = []
+        # Every clause is a list of fragments (a plain str is a fragment with no parameters);
+        # the statement is assembled from them in clause order at the end, and that is
+        # where the parameters fall into place.
+        self.joins: List[Tuple[str, object, object]] = []  # (kind, table AS alias, condition)
+        self.where: List[object] = []
         # `WITHIN` conditions cannot sit in WHERE -- SQL evaluates windows after it -- so they
         # are deferred to a query wrapped around this one, exactly as `THE FIRST n PER` does.
         self.window_calcs: Dict[str, str] = {}      # calc id -> the alias it is selected as
-        self.window_where: List[str] = []
-        self.p_window: list = []
+        self.window_where: List[object] = []
         # While a deferred condition is being rendered, every ordinary value in it is selected
         # by the inner query under an alias too: the wrapping query cannot see inner columns,
         # only what the subquery returns. None when not deferring.
-        # Keyed on the expression AND its parameters: `(nn + ?) / ?` bound [1, 2] and the
-        # same text bound [2, 2] are two different values, and keying on the text alone
-        # gave both the one alias -- `rk = "__c0" OR rk = "__c0"` -- so a median built as
-        # "rank n/2 or rank n/2 + 1" silently returned half its rows (an alien writer).
-        self._defer: Dict[tuple, str] = {}          # (expression, params) -> its alias
+        # Keyed on the fragment -- expression AND parameters: `(nn + ?) / ?` bound [1, 2]
+        # and the same text bound [2, 2] are two different values, and keying on the text
+        # alone gave both the one alias -- `rk = "__c0" OR rk = "__c0"` -- so a median built
+        # as "rank n/2 or rank n/2 + 1" silently returned half its rows (an alien writer).
+        self._defer: Dict[Frag, str] = {}           # inner expression -> its alias
         self._deferring = False                     # true only while one is being rendered
-        # Parameters are bound in the order their placeholders appear in the text, and the
-        # text is assembled out of order -- the SELECT list is rendered after the WHERE it
-        # follows, HAVING after both. Keeping one list per clause and concatenating in clause
-        # order makes the binding correct by construction; three separate ad-hoc corrections
-        # used to do it, and each was a silently-wrong-answer bug when it slipped.
-        self.p_select: list = []
-        self.p_join: list = []
-        self.p_where: list = []
-        self.p_group: list = []
-        self.p_having: list = []
-        self.p_order: list = []
-        self.p_limit: list = []
-        self._sink: list = self.p_where
         # Decorrelation (finding 15). An aggregate correlated to the enclosing row by an
         # equality -- `THE COUNT OF Post [has owner User: !u]` -- is a scalar subquery
         # re-run per outer row, which on a column with no index is (outer × inner) work:
@@ -541,11 +601,11 @@ class Context:
         self.decorrelate = False
         self.corr: List[Tuple[str, str]] = []      # (inner ref, outer ref)
         self.concept: Dict[str, str] = {}
-        self.calc_sql: Dict[str, Tuple[str, list]] = {}
+        self.calc_sql: Dict[str, Frag] = {}
         self.optional: set = set()      # fact nodes reached by an outer join
         self.join_keys: Dict[tuple, str] = {}   # functional join -> the alias already joined
-        self.groups: List[str] = []     # GROUP BY terms from in-place aggregates
-        self.having: List[str] = []     # conditions over those aggregates
+        self.groups: List[object] = []  # GROUP BY terms from in-place aggregates
+        self.having: List[object] = []  # conditions over those aggregates
         self.grouped_calcs: set = set()  # calculation ids rendered in place, not as subqueries
 
     # -- construction ------------------------------------------------------
@@ -593,7 +653,7 @@ class Context:
 
         for n in block.get("nodes", []):
             if n.get("restriction") and n["id"] in self.anchors:
-                self.restrict(self.anchors[n["id"]], n["restriction"])
+                self.where.extend(self.restrict(self.anchors[n["id"]], n["restriction"]))
 
         # Calculations first: a condition may name one.
         for calc in block.get("calculations", []):
@@ -616,19 +676,16 @@ class Context:
                     saved = {cid: self.calc_sql[cid] for cid in self.window_calcs
                              if cid in self.calc_sql}
                     for cid, alias in self.window_calcs.items():
-                        self.calc_sql[cid] = (alias, [])
+                        self.calc_sql[cid] = Frag(alias)
                     self._deferring = True
                     try:
-                        with self.binding(self.p_window):
-                            self.window_where.append(self.condition(part))
+                        self.window_where.append(self.condition(part))
                     finally:
                         self._deferring = False
                     self.calc_sql.update(saved)
                     continue
                 grouped = self._names_grouped(part)
-                with self.binding(self.p_having if grouped else self.p_where):
-                    text = self.condition(part)
-                (self.having if grouped else self.where).append(text)
+                (self.having if grouped else self.where).append(self.condition(part))
 
         # Each sub-block carries the FrSetOper that attached it, folded left to match the
         # grammar's associativity. Ignoring it and always ANDing turned OR OTHERWISE into
@@ -637,7 +694,8 @@ class Context:
         for sub in block.get("subBlocks", []):
             term = self.exists(sub, negated=sub.get("negated", False))
             expr = term if expr is None else \
-                "(%s %s %s)" % (expr, "OR" if sub.get("_frOp") == "or" else "AND", term)
+                Frag.fmt("(%s " + ("OR" if sub.get("_frOp") == "or" else "AND") + " %s)",
+                         expr, term)
         if expr is not None:
             self.where.append(expr)
 
@@ -733,10 +791,8 @@ class Context:
                 alias = self.join_keys.get(key) if key is not None else None
                 if alias is None:
                     alias = self.em.alias(self.em.table(target_table)["name"])
-                    with self.binding(self.p_join):
-                        cond = " AND ".join(
-                            "%s = %s" % (c.format(alias), ref)
-                            for c, ref in zip(join_cols, src_refs))
+                    cond = " AND ".join("%s = %s" % (c.format(alias), ref)
+                                        for c, ref in zip(join_cols, src_refs))
                     self.joins.append((kind, "%s AS %s" % (self.em.table_name(target_table),
                                                            alias), cond))
                     if key is not None:
@@ -1046,70 +1102,58 @@ class Context:
         for x, y in zip(ra, rb):
             self.where.append("%s = %s" % (x, y))
 
-    def restrict(self, anchor: Anchor, restriction):
-        col = anchor.scalar()
+    def restrict(self, anchor: Anchor, restriction) -> List[Frag]:
+        """The conditions a value restriction puts on the column, as fragments."""
+        col = Frag.of(anchor.scalar())
+        out = []
         if restriction.get("values"):
-            self.where.append("%s IN (%s)"
-                              % (col, ", ".join("?" for _ in restriction["values"])))
-            self._sink.extend(restriction["values"])
+            out.append(col + " IN (%s)" % ", ".join("?" for _ in restriction["values"])
+                       + Frag("", restriction["values"]))
         for r in restriction.get("ranges", []):
             if r.get("min") is not None:
-                self.where.append("%s >= ?" % col)
-                self._sink.append(r["min"])
+                out.append(col + Frag(" >= ?", [r["min"]]))
             if r.get("max") is not None:
-                self.where.append("%s <= ?" % col)
-                self._sink.append(r["max"])
+                out.append(col + Frag(" <= ?", [r["max"]]))
+        return out
 
     # -- values and conditions ---------------------------------------------
 
-    def count_source(self, v) -> str:
+    def count_source(self, v) -> Frag:
         """What to count. An entity or fact identified by several columns has no single
         column to count, but counting instances is exactly COUNT(*)."""
         if v.get("kind") == "node":
             anchor = self.anchors.get(v["node"])
             if anchor is not None and len(anchor.columns) > 1:
-                return "*"
+                return Frag("*")
         return self.value(v)
 
-    def refs_of(self, v) -> List[str]:
+    def refs_of(self, v) -> List[Frag]:
         """A value as the column(s) that carry it: an instance identified by several columns
         is all of them, in order -- what ORDER BY a Laboratory means."""
         if v["kind"] == "node":
             anchor = self.anchors.get(v["node"])
             if anchor is not None and len(anchor.columns) > 1:
-                return anchor.refs()
+                return [Frag(r) for r in anchor.refs()]
         return [self.value(v)]
 
-    def value(self, v) -> str:
+    def value(self, v) -> Frag:
         if v["kind"] == "node":
             anchor = self.anchors.get(v["node"])
             if anchor is None:
                 raise SqlError("node %s has no anchor" % v["node"])
-            ref = anchor.scalar()
+            ref = Frag.of(anchor.scalar())
             if self._deferring:
                 # exported by the inner query so the wrapping one can compare against it
-                return self._defer.setdefault((ref, ()), '"__c%d"' % len(self._defer))
+                return Frag(self._defer.setdefault(ref, '"__c%d"' % len(self._defer)))
             return ref
         if v["kind"] == "constant":
-            self._sink.append(_coerce(v))
-            return "?"
+            return Frag("?", [_coerce(v)])
         if v["kind"] == "calculation":
             return self.use_calc(v["calculation"])
         if v["kind"] == "conditional":
-            # Rendered in text order into whichever clause is being built, so the parameters
-            # bind where their placeholders are.
-            return "CASE WHEN %s THEN %s ELSE %s END" % (
-                self.condition(v["condition"]), self.value(v["then"]), self.value(v["else"]))
+            return Frag.fmt("CASE WHEN %s THEN %s ELSE %s END", self.condition(v["condition"]),
+                            self.value(v["then"]), self.value(v["else"]))
         raise SqlError("cannot emit value %r" % v.get("kind"))
-
-    @contextlib.contextmanager
-    def binding(self, sink):
-        """Collect parameters into `sink` while this clause's text is built."""
-        previous, self._sink = self._sink, sink
-        try:
-            yield
-        finally:
-            self._sink = previous
 
     @staticmethod
     def _conjuncts(cond):
@@ -1167,41 +1211,38 @@ class Context:
         walk(cond)
         return bool(found)
 
-    def condition(self, cond) -> str:
+    def condition(self, cond) -> Frag:
         kind = cond["kind"]
         if kind == "compare":
-            return "%s %s %s" % (self.value(cond["left"]), cond["op"], self.value(cond["right"]))
+            return Frag.fmt("%s " + cond["op"] + " %s", self.value(cond["left"]),
+                            self.value(cond["right"]))
         if kind == "logical":
             joiner = {"and": " AND ", "or": " OR "}.get(cond["op"])
             if joiner:
-                return "(%s)" % joiner.join(self.condition(o) for o in cond["operands"])
+                return "(" + Frag.join(joiner, [self.condition(o) for o in cond["operands"]]) + ")"
             # Both are chains, not strictly binary: the parser builds `A op B op C` as one
             # flat operand list, so folding is what keeps C from being dropped in silence.
             parts = [self.condition(o) for o in cond.get("operands", [])]
             if not parts:
                 raise SqlError("logical %r has no operands" % cond["op"])
             if cond["op"] == "implies":
-                return "(%s)" % parts[0] if len(parts) == 1 else \
-                    _fold(parts, lambda a, b: "(NOT (%s) OR (%s))" % (a, b))
+                return "(" + parts[0] + ")" if len(parts) == 1 else \
+                    _fold(parts, lambda a, b: Frag.fmt("(NOT (%s) OR (%s))", a, b))
             if cond["op"] == "iff":
                 # `parts` above already rendered the operands and collected their parameters;
                 # rendering them again here duplicated every bound value.
-                return "(%s)" % parts[0] if len(parts) == 1 else \
-                    _fold(parts, lambda a, b: "((%s) = (%s))" % (a, b))
+                return "(" + parts[0] + ")" if len(parts) == 1 else \
+                    _fold(parts, lambda a, b: Frag.fmt("((%s) = (%s))", a, b))
             if cond["op"] == "xor":
-                return "(%s)" % parts[0] if len(parts) == 1 else \
-                    _fold(parts, lambda a, b: "((%s) <> (%s))" % (a, b))
+                return "(" + parts[0] + ")" if len(parts) == 1 else \
+                    _fold(parts, lambda a, b: Frag.fmt("((%s) <> (%s))", a, b))
         if kind == "not":
-            return "NOT (%s)" % self.condition(cond["operand"])
+            return "NOT (" + self.condition(cond["operand"]) + ")"
         if kind == "exists":
             return self.exists(cond["block"])
         if kind == "restriction":
             anchor = self.anchors[cond["node"]]
-            saved = len(self.where)
-            self.restrict(anchor, cond["restriction"])
-            taken = self.where[saved:]
-            del self.where[saved:]
-            return "(%s)" % " AND ".join(taken)
+            return "(" + Frag.join(" AND ", self.restrict(anchor, cond["restriction"])) + ")"
         if kind == "setCompare":
             return self.set_compare(cond)
         if kind == "call":
@@ -1209,12 +1250,11 @@ class Context:
             return self.call(spec, cond["function"], cond.get("arguments", []))
         raise SqlError("cannot emit condition %r" % kind)
 
-    def exists(self, block, negated=False) -> str:
+    def exists(self, block, negated=False) -> Frag:
         sql, params = self.em.emit(_variant(block, _probe=True), self.anchors)
-        self._sink.extend(params)
-        return "%sEXISTS (%s)" % ("NOT " if negated else "", sql)
+        return Frag("%sEXISTS (%s)" % ("NOT " if negated else "", sql), params)
 
-    def set_compare(self, cond) -> str:
+    def set_compare(self, cond) -> Frag:
         """binding-sql92.md §5: emitted directly, not through a negation encoding."""
         left, right = cond["left"], cond["right"]
         op = cond["op"]
@@ -1226,32 +1266,32 @@ class Context:
                                      "source": node if isinstance(node, dict)
                                      else {"kind": "node", "node": node}}]
             sql, params = self.em.emit(block, self.anchors)
-            self._sink.extend(params)
+            frag = Frag(sql, params)
             if block.get("_limit") or block.get("_ordering"):
                 # In a compound SELECT, ORDER BY and LIMIT belong to the compound, not to
                 # the operand they follow. A bag with its own limit -- `(LIST ... THE FIRST
                 # 1)`, conquer-2026.md §8 -- has to be its own derived table.
-                return 'SELECT "v" FROM (%s)' % sql
-            return sql
+                return 'SELECT "v" FROM (' + frag + ")"
+            return frag
 
         def not_exists_except(a, b):
-            return "NOT EXISTS (%s EXCEPT %s)" % (bag(a), bag(b))
+            return Frag.fmt("NOT EXISTS (%s EXCEPT %s)", bag(a), bag(b))
 
         if op == "subset":
             return not_exists_except(left, right)
         if op == "superset":
             return not_exists_except(right, left)
         if op == "match":
-            return "(%s AND %s)" % (not_exists_except(left, right),
-                                    not_exists_except(right, left))
+            return Frag.fmt("(%s AND %s)", not_exists_except(left, right),
+                            not_exists_except(right, left))
         if op == "properSubset":
-            return "(%s AND NOT %s)" % (not_exists_except(left, right),
-                                        not_exists_except(right, left))
+            return Frag.fmt("(%s AND NOT %s)", not_exists_except(left, right),
+                            not_exists_except(right, left))
         if op == "properSuperset":
-            return "(%s AND NOT %s)" % (not_exists_except(right, left),
-                                        not_exists_except(left, right))
+            return Frag.fmt("(%s AND NOT %s)", not_exists_except(right, left),
+                            not_exists_except(left, right))
         if op == "disjoint":
-            return "NOT EXISTS (%s INTERSECT %s)" % (bag(left), bag(right))
+            return Frag.fmt("NOT EXISTS (%s INTERSECT %s)", bag(left), bag(right))
         raise SqlError("unknown set comparison %r" % op)
 
     # -- aggregates --------------------------------------------------------
@@ -1264,8 +1304,7 @@ class Context:
             # correlated on the keys, so section 14b's deduplication applies inside it. The
             # bag yields one figure per group; the enclosing GROUP BY takes it with MIN,
             # which of a constant is that constant, and the keys group the block as before.
-            text, params = self.calc_sql[calc["id"]]
-            self.calc_sql[calc["id"]] = ("MIN(%s)" % text, params)
+            self.calc_sql[calc["id"]] = "MIN(" + self.calc_sql[calc["id"]] + ")"
             self.grouped_calcs.add(calc["id"])
             self._group_terms(group)
 
@@ -1278,12 +1317,10 @@ class Context:
                 # GROUP BY list is deduplicated below -- so binding its parameters again
                 # per aggregate left more supplied than the statement uses, and every
                 # query with two grouped aggregates over a parameterised key failed with
-                # "Incorrect number of bindings supplied". Render into a scratch sink and
-                # keep the parameters only when the term is new.
-                scratch: List = []
-                with self.binding(scratch):
-                    term = self.value(key)
-                if term == "?":
+                # "Incorrect number of bindings supplied". A fragment carries its own, so
+                # a term already in the list is simply not added again.
+                term = self.value(key)
+                if term.text == "?":
                     # A constant key -- `1 AS g ... GROUPED BY g`, the writers' spelling of
                     # "over everything". Bound, `GROUP BY ?` groups by a constant; spelled
                     # into the text, as every scorer does, `GROUP BY 1` is SQL's ordinal for
@@ -1291,10 +1328,9 @@ class Context:
                     # functions are not allowed in the GROUP BY clause", from a query that
                     # ran under `./try`. A scalar subquery is the same constant and never an
                     # ordinal, on every dialect here.
-                    term = "(SELECT ?)"
+                    term = Frag("(SELECT ?)", term.params)
                 if term in self.groups:
                     continue
-                self.p_group.extend(scratch)
                 self.groups.append(term)
                 continue
             anchor = self.anchors.get(key)
@@ -1317,14 +1353,12 @@ class Context:
             # A grouped aggregate over the enclosing block (binding-sql92.md §4): the
             # aggregate is rendered in the SELECT list and the context nodes become GROUP BY.
             fn = self.em.aggregate_name(calc["function"], spec)
-            own_agg: list = []
             # RANK takes no argument: what would be its argument is what the window is
             # ordered by, and lowering moved it there.
             arg = calc["arguments"][0] if calc["arguments"] else None
-            with self.binding(own_agg):
-                src = "" if arg is None else (
-                    self.count_source(arg) if fn == "COUNT" else self.value(arg))
-                extra = [self.value(x) for x in calc["arguments"][1:]]
+            src = Frag() if arg is None else (
+                self.count_source(arg) if fn == "COUNT" else self.value(arg))
+            extra = [self.value(x) for x in calc["arguments"][1:]]
             if src == "*" and agg.get("distinct"):
                 raise SqlError("a distinct count needs a single column, but this instance is "
                                "identified by several; count one of its roles instead")
@@ -1336,37 +1370,29 @@ class Context:
                 fn = "MIN"
             text = self.em.aggregate_sql(calc["function"], spec, src,
                                          bool(agg.get("distinct")), extra)
-            # `own_agg` holds exactly what rendering `src` sank, so repeating it is safe
-            # where the template names the argument more than once.
-            uses = self.em.template_uses(spec, bool(agg.get("distinct")))
-            if uses > 1 and own_agg:
-                own_agg[:] = own_agg * uses
             if fn == "MIN" and agg.get("constant_in_group"):
-                text = "MIN(%s)" % src        # the pinned-value case above overrode `fn`
+                text = "MIN(" + src + ")"     # the pinned-value case above overrode `fn`
             if agg.get("window"):
                 # `WITHIN d` -- the partition without the collapse. Every row keeps its own
                 # identity and carries the group's figure beside it, which GROUP BY cannot do
-                # because it returns one row per group. The partition keys are rendered into
-                # the same clause as the aggregate, so their parameters bind with it.
-                partition = []
-                with self.binding(own_agg):
-                    for key in agg.get("context") or []:
-                        if isinstance(key, dict):
-                            partition.append(self.value(key))
-                            continue
-                        anchor = self.anchors.get(key)
-                        if anchor is not None:
-                            partition.extend(anchor.refs())
+                # because it returns one row per group.
+                partition: List[Frag] = []
+                for key in agg.get("context") or []:
+                    if isinstance(key, dict):
+                        partition.append(self.value(key))
+                        continue
+                    anchor = self.anchors.get(key)
+                    if anchor is not None:
+                        partition.extend(Frag(r) for r in anchor.refs())
                 if not partition:
                     raise SqlError("WITHIN needs a partition this query binds")
-                # Row-relative functions order the window. Their keys bind in the same clause
-                # as the call, after the partition keys, which is the order SQL reads them in.
-                order = ""
+                # Row-relative functions order the window, after the partition keys, which
+                # is the order SQL reads them in.
+                order = Frag()
                 if agg.get("order"):
-                    with self.binding(own_agg):
-                        order = " ORDER BY " + ", ".join(
-                            "%s %s" % (self.value(v), d.upper()) for v, d in agg["order"])
-                window = " OVER (PARTITION BY %s%s)" % (", ".join(partition), order)
+                    order = " ORDER BY " + Frag.join(", ", [
+                        self.value(v) + " " + d.upper() for v, d in agg["order"]])
+                window = " OVER (PARTITION BY " + Frag.join(", ", partition) + order + ")"
                 # A template-spelled aggregate is an *expression*, not a call, so `OVER`
                 # cannot hang off the end of it: SQLite answers "SQRT() may not be used as a
                 # window function". SQLite has no STDDEV, so the sample form is SUM and
@@ -1375,13 +1401,13 @@ class Context:
                 text = (distribute_over(text, window)
                         if (spec or {}).get("sqlTemplate") and not agg.get("distinct")
                         else text + window)
-                self.calc_sql[calc["id"]] = (text, own_agg)
+                self.calc_sql[calc["id"]] = text
                 self.window_calcs[calc["id"]] = '"__w%d"' % len(self.window_calcs)
                 node = calc.get("_result")
                 if node:
                     self.anchors[node] = _ScalarAnchor(self, calc["id"])
                 return
-            self.calc_sql[calc["id"]] = (text, own_agg)
+            self.calc_sql[calc["id"]] = text
             self.grouped_calcs.add(calc["id"])
             self._group_terms(agg.get("context") or [])
             node = calc.get("_result")
@@ -1392,13 +1418,10 @@ class Context:
         if inner is None:
             # A scalar calculation: rendered in place from its arguments. Section 6.3's
             # f(P1..Pn), and the reason `LIST a * 100 / b FROM ...` can be written at all.
-            # Resolve the arguments into a scratch list rather than the active clause: a
-            # calculation is BUILT here but USED wherever it is spliced, which may be a
-            # different clause. use_calc binds them at that point.
-            own: list = []
-            with self.binding(own):
-                sql = self.call(spec, calc["function"], calc.get("arguments", []))
-            self.calc_sql[calc["id"]] = (sql, own)
+            # A calculation is BUILT here but USED wherever it is spliced, which may be a
+            # different clause; the fragment carries its parameters to that point.
+            self.calc_sql[calc["id"]] = self.call(spec, calc["function"],
+                                                  calc.get("arguments", []))
             node = calc.get("_result")
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
@@ -1420,16 +1443,18 @@ class Context:
             distinct sum of squares), but a bag is a derived table, so the distinct is taken
             there instead -- the same values, once each, which is what DISTINCT meant.
             """
+            sql = Frag.of(sql)
             if distinct and ((spec or {}).get("sqlTemplate") or (spec or {}).get("sqlBagTemplate")
                              or extra_sql):
                 # ...and a second operand has the same problem: `group_concat(DISTINCT x, sep)`
                 # is refused by SQLite, so the distinct is taken in the derived table.
-                sql, distinct = "SELECT DISTINCT %s FROM (%s)" % (src, sql), False
+                sql, distinct = "SELECT DISTINCT %s FROM (" % src + sql + ")", False
             if (spec or {}).get("sqlBagTemplate") and src == '"v"':
                 # The dialect spells this aggregate only over a derived table: SQLite's
                 # median, the middle of the numbered bag. The bag's SQL is the template's
                 # `{bag}`, once, so its parameters bind once.
-                return spec["sqlBagTemplate"].replace("{bag}", sql)
+                before, after = spec["sqlBagTemplate"].split("{bag}", 1)
+                return before + sql + after
             if calc["function"] == "fn.list" and src == '"v"' and self._is_document(arg, block):
                 # SQLite keeps the JSON subtype inside one expression and drops it through
                 # a derived table, so a list gathered here holds each object as a quoted
@@ -1438,20 +1463,18 @@ class Context:
                 reparse = self.em.functions.get("fn.json", {}).get("sqlTemplate")
                 if reparse:
                     src = reparse.format(src)
-            return "(SELECT %s FROM (%s))" % (
-                self.em.aggregate_sql(calc["function"], spec, src, distinct, extra_sql), sql)
+            return ("(SELECT " + self.em.aggregate_sql(calc["function"], spec, src, distinct,
+                                                       extra_sql) + " FROM (" + sql + "))")
 
         sub = dict(inner)
         arg = calc["arguments"][0]
         # The second operand of an OBJECT or a joined LIST. A key is a value of the bag's
         # own rows and rides out of the derived table under a name of its own, beside "v";
-        # a separator is a constant, rendered into the aggregate call outside the bag,
-        # whose parameters therefore bind before the bag's.
-        extra_sql, extra_projections, pre = [], [], []
+        # a separator is a constant, rendered into the aggregate call outside the bag.
+        extra_sql, extra_projections = [], []
         for i, x in enumerate(calc["arguments"][1:]):
             if x.get("kind") == "constant":
-                with self.binding(pre):
-                    extra_sql.append(self.value(x))
+                extra_sql.append(self.value(x))
             else:
                 extra_projections.append({"id": "x%d" % i, "name": "__x%d" % i, "source": x})
                 extra_sql.append('"__x%d"' % i)
@@ -1459,74 +1482,63 @@ class Context:
             raise SqlError("%s cannot take a second operand" % self.em.aggregate_name(
                 calc["function"], spec))
 
-        if calc.get("_ordering") or calc.get("_limit"):
-            # A nested relation with an order and a cut -- "their three most recent orders".
-            # SQLite takes no ORDER BY inside an aggregate call and no LIMIT at all there, so
-            # the bag is ordered and trimmed as a derived table and gathered outside it.
-            sub["projections"] = [{"id": "p", "name": "v", "source": arg}] + extra_projections
-            sub["_ordering"] = calc.get("_ordering") or []
-            sub["_limit"] = calc.get("_limit")
-            sql, params = self.em.emit(sub, self.anchors)
-            if ' AS "v"' not in sql:
-                raise SqlError("an ordered or limited element gathers one column, but this "
-                               "instance is identified by several; gather one of its roles")
-            self.calc_sql[calc["id"]] = (bag_select('"v"', sql), pre + params)
-            node = calc.get("_result")
-            if node:
-                self.anchors[node] = _ScalarAnchor(self, calc["id"])
-            return
-
+        # Four of the five shapes a bag can take are one shape: project the value, and
+        # whatever else the aggregate needs beside it, emit the block as a derived table,
+        # and aggregate over that outside. They differ only in what rides along, and each
+        # used to be its own copy of the same twelve lines -- so every bag-shaped fix had to
+        # be made three or four times, and one was not: the ordered path dropped DISTINCT,
+        # so `THE DISTINCT LIST OF g ... ORDERED WITH g THE FIRST 2` gathered ["F","F"].
+        #
+        #   ordered        a nested relation with an order and a cut, "their three most
+        #                  recent orders": SQLite takes no ORDER BY inside an aggregate call
+        #                  and no LIMIT at all there, so the bag is ordered and trimmed as a
+        #                  derived table. The distinct is taken there too, before the cut,
+        #                  which is where SQL applies it.
+        #   grouped_inner  conquer-2026.md §7: an aggregate over a grouped block. `THE
+        #                  AVERAGE c IN Department d AND ALSO THE COUNT OF Employee [has
+        #                  Department d] GROUPED BY d AS c` -- AVG(COUNT(..)) is not SQL, so
+        #                  the grouped block is the derived table. The same when the thing
+        #                  aggregated is a group key: `THE COUNT OF d IN (... GROUPED BY d AS
+        #                  c WHERE c > 2)` counts the groups that pass, not the rows of the
+        #                  first group, which is what SELECT COUNT(d) ... GROUP BY d HAVING
+        #                  returned (finding 37).
+        #   dedupe         the block repeats the value and `dedupe` names what determines
+        #                  it: those ride along as keys, the rows are taken DISTINCT, and the
+        #                  aggregate outside adds each value exactly once (finding 79).
+        #   bag_only       a dialect that spells the aggregate only over a derived table
+        #                  (SQLite's median), or a DISTINCT with a second operand, which
+        #                  SQLite refuses as `GROUP_CONCAT(DISTINCT x, sep)`.
+        ordered = bool(calc.get("_ordering") or calc.get("_limit"))
         grouped_inner = any(
             isinstance(c.get("aggregation"), dict)
             and c["aggregation"].get("context") not in (None, "universal")
             for c in inner.get("calculations", []))
-        if grouped_inner:
-            # conquer-2026.md §7: an aggregate over a grouped block. `THE AVERAGE c IN
-            # Department d AND ALSO THE COUNT OF Employee [has Department d] GROUPED BY d AS
-            # c` -- c is grouped inside the inner block, so the inner block is rendered as
-            # it is (SELECT COUNT(..) AS v ... GROUP BY ...) and the outer aggregate ranges
-            # over that as a derived table. AVG(COUNT(..)) is not SQL. The same when the
-            # thing aggregated is a group key: `THE COUNT OF d IN (... GROUPED BY d AS c
-            # WHERE c > 2)` counts the groups that pass, not the rows of the first group --
-            # which is what SELECT COUNT(d) ... GROUP BY d HAVING ... returned (finding 37).
-            sub["projections"] = [{"id": "p", "name": "v", "source": arg}] + extra_projections
-            sql, params = self.em.emit(sub, self.anchors)
-            over = "*" if (fn == "COUNT" and ' AS "v"' not in sql) else '"v"'
-            self.calc_sql[calc["id"]] = (
-                bag_select(over, sql, distinct and over != "*"), pre + params)
-            node = calc.get("_result")
-            if node:
-                self.anchors[node] = _ScalarAnchor(self, calc["id"])
-            return
-        if agg.get("dedupe"):
-            # The block repeats the value, and `dedupe` names what determines it. Project
-            # those alongside the value, take DISTINCT rows, and aggregate outside: each value
-            # is then added exactly once. (lower.check_aggregate_locality, finding 79.)
+        dedupe = agg.get("dedupe") or []
+        bag_only = bool((spec or {}).get("sqlBagTemplate") or (distinct and extra_sql))
+        if ordered or grouped_inner or dedupe or bag_only:
             here = {n["id"] for n in inner.get("nodes", [])}
             keys = [{"id": "k%d" % i, "name": "__k%d" % i,
                      "source": {"kind": "node", "node": nid}}
-                    for i, nid in enumerate(agg["dedupe"]) if nid in here]
+                    for i, nid in enumerate(dedupe) if nid in here]
             sub["projections"] = keys + [{"id": "p", "name": "v", "source": arg}] \
                 + extra_projections
-            sub["distinct"] = True
-            dsql, dparams = self.em.emit(sub, self.anchors)
-            self.calc_sql[calc["id"]] = (bag_select('"v"', dsql, distinct), pre + dparams)
+            if keys or (ordered and distinct):
+                sub["distinct"] = True
+            if ordered:
+                sub["_ordering"] = calc.get("_ordering") or []
+                sub["_limit"] = calc.get("_limit")
+            sql, params = self.em.emit(sub, self.anchors)
+            if ordered and ' AS "v"' not in sql:
+                raise SqlError("an ordered or limited element gathers one column, but this "
+                               "instance is identified by several; gather one of its roles")
+            over = "*" if (grouped_inner and fn == "COUNT" and ' AS "v"' not in sql) else '"v"'
+            self.calc_sql[calc["id"]] = bag_select(
+                over, Frag(sql, params), distinct and over != "*" and not ordered)
             node = calc.get("_result")
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
             return
         sub["projections"] = [{"id": "p", "name": "v", "source": arg}]
-        if (spec or {}).get("sqlBagTemplate") or (distinct and extra_sql):
-            # Spelled only over the bag: the derived table is the whole point -- and a
-            # DISTINCT with a second operand takes its distinct there too, because
-            # `GROUP_CONCAT(DISTINCT x, sep)` is refused by SQLite.
-            sub["projections"] += extra_projections
-            sql, params = self.em.emit(sub, self.anchors)
-            self.calc_sql[calc["id"]] = (bag_select('"v"', sql, distinct), pre + params)
-            node = calc.get("_result")
-            if node:
-                self.anchors[node] = _ScalarAnchor(self, calc["id"])
-            return
         # The function's id travels with its name: the name is what most aggregates render
         # as, and the id is what finds the dialect's template for the few that do not.
         sub["_aggregate"] = (fn, distinct, calc["function"], calc["arguments"][1:])
@@ -1534,26 +1546,24 @@ class Context:
         if flat is not None:
             dsql, dparams, corr = flat
             alias = self.em.alias("agg")
-            with self.binding(self.p_join):
-                self._sink.extend(dparams)
-                cond = " AND ".join('%s."k%d" = %s' % (alias, i, outer_ref)
-                                    for i, (_, outer_ref) in enumerate(corr))
-            self.joins.append(("LEFT JOIN", "(%s) AS %s" % (dsql, alias), cond))
+            cond = " AND ".join('%s."k%d" = %s' % (alias, i, outer_ref)
+                                for i, (_, outer_ref) in enumerate(corr))
+            self.joins.append(("LEFT JOIN", Frag("(%s) AS %s" % (dsql, alias), dparams), cond))
             text = '%s."v"' % alias
             if fn == "COUNT":
                 text = "COALESCE(%s, 0)" % text      # a scalar COUNT of nothing is 0
             elif fn == "JSON_GROUP_ARRAY":
                 text = "COALESCE(%s, json_array())" % text     # ...and of nothing is empty
-            self.calc_sql[calc["id"]] = (text, [])
+            self.calc_sql[calc["id"]] = Frag(text)
             node = calc.get("_result")
             if node:
                 self.anchors[node] = _ScalarAnchor(self, calc["id"])
             return
         sql, params = self.em.emit(sub, self.anchors)
         # The parameters belong where the subquery's text lands, not where it was built:
-        # calculations are built before the conditions that name them, so binding them here
-        # would put them ahead of parameters whose placeholders come earlier in the SQL.
-        self.calc_sql[calc["id"]] = ("(%s)" % sql, params)
+        # calculations are built before the conditions that name them, and the fragment
+        # carries them to wherever it is spliced.
+        self.calc_sql[calc["id"]] = Frag("(%s)" % sql, params)
         node = calc.get("_result")
         if node:
             self.anchors[node] = _ScalarAnchor(self, calc["id"])
@@ -1577,16 +1587,11 @@ class Context:
         supplied` -- loudly, but wrong, and in five separate functions.
 
         Fixed here rather than at each call site, which is what the first two attempts did.
-        Each argument is rendered into its own parameter list, and the lists are laid down in
-        the order the template's placeholders appear -- which is the order `.format` puts them
-        in the SQL.
+        Each argument is a fragment, and `Frag.placeholders` lays its parameters down once
+        per placeholder, in the order the placeholders appear -- which is the order `.format`
+        puts them in the SQL.
         """
-        rendered, params = [], []
-        for a in arguments:
-            own: list = []
-            with self.binding(own):
-                rendered.append(self.value(a))
-            params.append(own)
+        rendered = [self.value(a) for a in arguments]
         template = (spec or {}).get("sqlTemplate")
         order = ([int(m) for m in re.findall(r"\{(\d+)\}", template)] if template
                  else list(range(len(rendered))))
@@ -1600,41 +1605,38 @@ class Context:
                 "%s takes %d argument(s) in this dialect and was given %d; nest the calls "
                 "if you need more" % (self.function_name(fid, spec), max(order) + 1,
                                       len(rendered)))
-        sql = self.render_call(spec, fid, rendered)
-        for i in order:
-            if i < len(params):
-                self._sink.extend(params[i])
-        return sql
+        return self.render_call(spec, fid, rendered)
 
     @staticmethod
     def function_name(fid, spec):
         return (spec or {}).get("name") or str(fid).split(".")[-1]
 
-    def render_call(self, spec, fid, args):
+    def render_call(self, spec, fid, args) -> Frag:
         """Infix for a two-argument operator, prefix for a one-argument one, else a call.
         `operatorSymbol` and the parameter list come from the model (model.md §3)."""
+        args = [Frag.of(a) for a in args]
         template = (spec or {}).get("sqlTemplate")
         if template:
             # model.md §3: the dialect's spelling, when it is not the function's name.
             try:
-                return template.format(*args)
+                return Frag.placeholders(template, args)
             except (IndexError, KeyError):
                 raise SqlError("function %s expects %d argument(s) for its SQL template %r"
                                % (fid, template.count("{"), template))
         symbol = (spec or {}).get("operatorSymbol")
         if symbol and len(args) == 2:
-            return "(%s %s %s)" % (args[0], symbol, args[1])
+            return Frag.fmt("(%s " + symbol + " %s)", args[0], args[1])
         if symbol and len(args) == 1:
-            return "(%s%s)" % (symbol, args[0])
+            return "(" + symbol + args[0] + ")"
         if symbol and len(args) > 2:
             # An associative operator folds. Without this, `concat(a, '-', b)` fell through to
             # a CONCAT() call, which SQLite before 3.44 does not have -- so a query that was
             # fine with two arguments failed with three, and the model's own `||` was ignored.
-            return "(%s)" % ((" %s " % symbol).join(args))
+            return "(" + Frag.join(" %s " % symbol, args) + ")"
         name = (spec or {}).get("name") or fid.split(".")[-1]
-        return "%s(%s)" % (name.upper(), ", ".join(args))
+        return name.upper() + "(" + Frag.join(", ", args) + ")"
 
-    def use_calc(self, cid: str) -> str:
+    def use_calc(self, cid: str) -> Frag:
         """Splice a calculation into the SQL, binding its parameters at that point.
 
         A nested block may name a calculation of an enclosing one -- `... AS hrs WHERE c
@@ -1645,7 +1647,7 @@ class Context:
         the text lands, not where the calculation was built."""
         for ctx in [self] + self.em._contexts[::-1]:
             if cid in ctx.calc_sql:
-                sql, params = ctx.calc_sql[cid]
+                frag = ctx.calc_sql[cid]
                 if self._deferring and cid not in self.window_calcs:
                     # A `WITHIN` condition may compare against an ordinary computed value --
                     # `THE COUNT OF r GROUPED BY ... AS c ... THE MAXIMUM c WITHIN st AS mx
@@ -1662,16 +1664,13 @@ class Context:
                     # writers hit it on three databases. Only on first sight of the
                     # expression: a repeat reuses the alias and splices nothing.
                     #
-                    # They are *held* rather than bound here, because a condition resolves
-                    # before the select list renders while its text is spliced in after the
-                    # projections. Binding on sight put them ahead of the projections' own,
-                    # so `(salary * 0.1)` and `2 * RANK() - 2` swapped values and the query
-                    # computed `salary * 2` and `2 * RANK() - 0.1`. Silent, and a fourth
-                    # writer found it. `extra` lays them down where the text goes.
-                    return self._defer.setdefault((sql, tuple(params)),
-                                                  '"__c%d"' % len(self._defer))
-                self._sink.extend(params)
-                return sql
+                    # The fragment is held, alias in hand, and laid down with the select
+                    # list where its text goes: binding on sight put its parameters ahead
+                    # of the projections' own, so `(salary * 0.1)` and `2 * RANK() - 2`
+                    # swapped values and the query computed `salary * 2` and `2 * RANK() -
+                    # 0.1`. Silent, and a fourth writer found it.
+                    return Frag(self._defer.setdefault(frag, '"__c%d"' % len(self._defer)))
+                return frag
         raise SqlError("this query names a computed value that is not in scope where it is "
                        "used; bind it with AS in the same part of the query that reads it")
 
@@ -1710,90 +1709,62 @@ class Context:
                        for p in block.get("projections", []))
 
     def render(self, block) -> Tuple[str, list]:
+        """Assemble the statement from the clauses `build` filled, in clause order. Every
+        piece is a fragment, so the parameters come out in text order without anyone
+        having to remember which clause a value was rendered for."""
         agg = block.get("_aggregate")
-        select_items = []
-        with self.binding(self.p_select):
-            if agg:
-                fn, distinct = agg[0], agg[1]
-                fid = agg[2] if len(agg) > 2 else None
-                extra_values = agg[3] if len(agg) > 3 else []
-                own_before = len(self.p_select)
-                source = block["projections"][0]["source"]
-                if fn == "JSON_GROUP_ARRAY":
-                    # an instance identified by several columns nests as all of them
-                    refs = self.refs_of(source)
-                    src = refs[0] if len(refs) == 1 else "json_array(%s)" % ", ".join(refs)
-                else:
-                    src = self.count_source(source) if fn == "COUNT" else self.value(source)
-                if src == "*" and distinct:
-                    raise SqlError("a distinct count needs a single column, but this "
-                                   "instance is identified by several; count one of its "
-                                   "roles instead")
-                spec = self.em.functions.get(fid) if fid else None
-                uses = self.em.template_uses(spec, distinct) if fid else 1
-                if uses > 1:
-                    # The argument is about to be emitted several times, so its parameters
-                    # have to be too. They were sunk into the enclosing select binding as
-                    # `src` rendered; take that tail back and lay it down once per use.
-                    sank = len(self.p_select) - own_before
-                    if sank:
-                        tail = self.p_select[own_before:]
-                        del self.p_select[own_before:]
-                        self.p_select.extend(tail * uses)
-                extra = [self.value(x) for x in extra_values]
-                select_items.append(
-                    self.em.aggregate_sql(fid, spec, src, distinct, extra) if fid
-                    else "%s(%s%s)" % (fn, "DISTINCT " if distinct else "", src))
-            elif block.get("_probe"):
-                select_items.append("1")
+        select_items: List[Frag] = []
+        if agg:
+            fn, distinct = agg[0], agg[1]
+            fid = agg[2] if len(agg) > 2 else None
+            extra_values = agg[3] if len(agg) > 3 else []
+            source = block["projections"][0]["source"]
+            if fn == "JSON_GROUP_ARRAY":
+                # an instance identified by several columns nests as all of them
+                refs = self.refs_of(source)
+                src = refs[0] if len(refs) == 1 else "json_array(" + Frag.join(", ", refs) + ")"
             else:
-                for p in block.get("projections", []):
-                    src = p["source"]
-                    anchor = self.anchors.get(src["node"]) if src["kind"] == "node" else None
-                    if anchor is not None and len(anchor.columns) > 1:
-                        # An instance identified by several columns is shown as all of
-                        # them: Laboratory as (ID, Date). One name per column, so a
-                        # derived type's CTE and a LIST both get a well-formed row.
-                        for ref, col in zip(anchor.refs(), anchor.columns):
-                            select_items.append("%s AS %s" % (
-                                ref, _quote_ident("%s_%s" % (p["name"], _ref_name(col)))))
-                        continue
-                    select_items.append("%s AS %s" % (self.value(src), _quote_ident(p["name"])))
+                src = self.count_source(source) if fn == "COUNT" else self.value(source)
+            if src == "*" and distinct:
+                raise SqlError("a distinct count needs a single column, but this "
+                               "instance is identified by several; count one of its "
+                               "roles instead")
+            spec = self.em.functions.get(fid) if fid else None
+            extra = [self.value(x) for x in extra_values]
+            select_items.append(
+                self.em.aggregate_sql(fid, spec, src, distinct, extra) if fid
+                else "%s(%s" % (fn, "DISTINCT " if distinct else "") + src + ")")
+        elif block.get("_probe"):
+            select_items.append(Frag("1"))
+        else:
+            for p in block.get("projections", []):
+                src = p["source"]
+                anchor = self.anchors.get(src["node"]) if src["kind"] == "node" else None
+                if anchor is not None and len(anchor.columns) > 1:
+                    # An instance identified by several columns is shown as all of
+                    # them: Laboratory as (ID, Date). One name per column, so a
+                    # derived type's CTE and a LIST both get a well-formed row.
+                    for ref, col in zip(anchor.refs(), anchor.columns):
+                        select_items.append(Frag("%s AS %s" % (
+                            ref, _quote_ident("%s_%s" % (p["name"], _ref_name(col))))))
+                    continue
+                select_items.append(self.value(src) + " AS " + _quote_ident(p["name"]))
         if not select_items:
-            select_items = ["1"]
+            select_items = [Frag("1")]
         if self.corr and agg:
-            select_items = ["%s AS \"k%d\"" % (ref, i) for i, (ref, _) in enumerate(self.corr)] \
-                + ["%s AS \"v\"" % select_items[0]]
+            select_items = [Frag("%s AS \"k%d\"" % (ref, i)) for i, (ref, _) in enumerate(self.corr)] \
+                + [select_items[0] + " AS \"v\""]
             self.groups.extend(ref for ref, _ in self.corr)
 
-        # Correlation with an enclosing block needs no clause of its own: the sub-block was
-        # built with the outer anchors in scope, so it already references their aliases.
-        distinct = (" DISTINCT" if block.get("distinct") and not agg
-                    and self.duplicates_possible(block) else "")
-        sql = "SELECT%s %s" % (distinct, ", ".join(select_items))
         froms, joins = list(self.froms), list(self.joins)
         if not froms and joins:
-            # Nothing to anchor the FROM: promote the first inner join, moving its condition
-            # to WHERE. Happens in a correlated sub-block, where every node it touches is
-            # anchored in the enclosing query.
+            # Nothing to anchor the FROM: promote the first join, moving its condition to
+            # WHERE. Happens in a correlated sub-block, where every node it touches is
+            # anchored in the enclosing query -- so even an outer join loses nothing here,
+            # because the row it would have kept is the enclosing one, which exists anyway.
             kind, table, cond = joins.pop(0)
             froms.append(table)
             self.where.insert(0, cond)
-        if froms or joins:
-            sql += " FROM " + ", ".join(froms)
-            for kind, table, cond in joins:
-                sql += " %s %s ON %s" % (kind, table, cond)
-        if self.where:
-            sql += " WHERE " + " AND ".join(self.where)
-        if self.groups:
-            seen, terms = set(), []
-            for g in self.groups:
-                if g not in seen:
-                    seen.add(g)
-                    terms.append(g)
-            sql += " GROUP BY " + ", ".join(terms)
-        if self.having:
-            sql += " HAVING " + " AND ".join(self.having)
         # Sort keys were resolved to values during lowering (lower.resolve_ordering), which
         # is the only place that can tell a mistyped key from a real one. Ordering by a value
         # the query does not list is legal -- see [P57], which sorts on the path head.
@@ -1816,14 +1787,13 @@ class Context:
             saved = {cid: self.calc_sql[cid] for cid in self.window_calcs
                      if cid in self.calc_sql}
             for cid, alias in self.window_calcs.items():
-                self.calc_sql[cid] = (alias, [])
+                self.calc_sql[cid] = Frag(alias)
             self._deferring = True
             try:
-                with self.binding(self.p_order):
-                    wrapped_order = [
-                        "%s %s%s" % (_quote_ident(v["name"]) if v.get("name") in projected
-                                     else ref, direction.upper(), _nulls(direction))
-                        for v, direction in ordering for ref in self.refs_of(v)]
+                wrapped_order = [
+                    (Frag(_quote_ident(v["name"])) if v.get("name") in projected else ref)
+                    + " %s%s" % (direction.upper(), _nulls(direction))
+                    for v, direction in ordering for ref in self.refs_of(v)]
             finally:
                 self._deferring = False
                 self.calc_sql.update(saved)
@@ -1831,83 +1801,84 @@ class Context:
             # The `WITHIN` values this query filters on are selected alongside the answer and
             # the filter applied outside, which is the only order SQL allows: WHERE runs before
             # a window function exists. Same wrap as `THE FIRST n PER` below.
-            extra = []
             for cid, alias in self.window_calcs.items():
-                text, params = self.calc_sql.get(cid, ("", []))
-                if text:
-                    extra.append("%s AS %s" % (text, alias))
-                    self.p_select.extend(params)
-            for (ref, params), alias in self._defer.items():
-                extra.append("%s AS %s" % (ref, alias))
-                self.p_select.extend(params)
-            if extra:
-                sql = sql.replace(" FROM ", ", %s FROM " % ", ".join(extra), 1) \
-                    if " FROM " in sql else sql + ", " + ", ".join(extra)
-            names = ", ".join(_quote_ident(p["name"]) for p in block.get("projections", []))
-            sql = "SELECT %s FROM (%s) WHERE %s" % (names or "*", sql,
-                                                    " AND ".join(self.window_where))
+                frag = self.calc_sql.get(cid)
+                if frag is not None and frag.text:
+                    select_items.append(frag + " AS " + alias)
+            for ref, alias in self._defer.items():
+                select_items.append(ref + " AS " + alias)
         ranked = limit is not None and not agg and (limit.get("per") is not None
                                                      or limit.get("ties"))
+        window = None
         if ranked:
-            # Two limits need a window rather than LIMIT, and they need the same one.
+            # Two limits need a window rather than LIMIT, and they need the same one:
+            # ROW_NUMBER numbers rows within each partition, RANK lets equal keys share a
+            # number, which is the whole difference between "one of the fastest" and "the
+            # fastest". The window goes in the SELECT list beside the answer.
+            per = self.value(limit["per"]) if limit.get("per") is not None else None
+            terms = [self.value(v) + " %s%s" % (direction.upper(), _nulls(direction))
+                     for v, direction in ordering]
+            over = Frag.join(" ", [x for x in (
+                ("PARTITION BY " + per) if per else None,
+                ("ORDER BY " + Frag.join(", ", terms)) if terms else None) if x is not None])
+            window = ("%s() OVER (" % ("RANK" if limit.get("ties") else "ROW_NUMBER")
+                      + over + ') AS "__rn"')
+            select_items.append(window)
+
+        # Correlation with an enclosing block needs no clause of its own: the sub-block was
+        # built with the outer anchors in scope, so it already references their aliases.
+        distinct = (" DISTINCT" if block.get("distinct") and not agg
+                    and self.duplicates_possible(block) else "")
+        sql = "SELECT%s " % distinct + Frag.join(", ", select_items)
+        if froms or joins:
+            sql = sql + " FROM " + Frag.join(", ", [Frag.of(f) for f in froms])
+            for kind, table, cond in joins:
+                sql = sql + " %s " % kind + table + " ON " + cond
+        if self.where:
+            sql = sql + " WHERE " + Frag.join(" AND ", [Frag.of(w) for w in self.where])
+        if self.groups:
+            terms = []
+            for g in self.groups:
+                if g not in terms:
+                    terms.append(Frag.of(g))
+            sql = sql + " GROUP BY " + Frag.join(", ", terms)
+        if self.having:
+            sql = sql + " HAVING " + Frag.join(" AND ", [Frag.of(h) for h in self.having])
+        if self.window_where:
+            # The wrapping query's WHERE is a clause of its own, after the whole inner
+            # query -- after its GROUP BY and HAVING, whose parameters a computed key binds.
+            names = ", ".join(_quote_ident(p["name"]) for p in block.get("projections", []))
+            sql = ("SELECT %s FROM (" % (names or "*") + sql + ") WHERE "
+                   + Frag.join(" AND ", [Frag.of(w) for w in self.window_where]))
+        if ranked:
             # conquer-2026.md §8's `THE FIRST n PER k` numbers rows within each partition;
             # `WITH TIES` ranks them so that equal keys share a number and all of them
-            # survive the cut. ROW_NUMBER and RANK differ in exactly that, which is the whole
-            # difference between "one of the fastest" and "the fastest". The query becomes a
-            # derived table carrying the number, and the outer query keeps what is within the
-            # limit. The window's ORDER BY sits in the SELECT list, so its parameters were
-            # bound with the select list's; the window itself is built here and spliced into
-            # the SELECT already rendered above.
-            with self.binding(self.p_select):
-                per = self.value(limit["per"]) if limit.get("per") is not None else None
-                terms = ["%s %s%s" % (self.value(v), direction.upper(), _nulls(direction))
-                         for v, direction in ordering]
-            over = " ".join(x for x in (("PARTITION BY " + per) if per else "",
-                                        ("ORDER BY " + ", ".join(terms)) if terms else "") if x)
-            window = '%s() OVER (%s) AS "__rn"' % (
-                "RANK" if limit.get("ties") else "ROW_NUMBER", over)
-            sql = sql.replace(" FROM ", ", %s FROM " % window, 1) if " FROM " in sql \
-                else sql + ", " + window
+            # survive the cut. The query becomes a derived table carrying the number, and the
+            # outer query keeps what is within the limit.
             names = ", ".join(_quote_ident(p["name"]) for p in block.get("projections", []))
-            sql = 'SELECT %s FROM (%s) WHERE "__rn" <= ?' % (names, sql)
-            self.p_limit.append(limit["count"] + (limit.get("offset") or 0))
+            sql = ("SELECT %s FROM (" % names + sql
+                   + Frag(') WHERE "__rn" <= ?', [limit["count"] + (limit.get("offset") or 0)]))
             if limit.get("offset"):
-                sql += ' AND "__rn" > ?'
-                self.p_limit.append(limit["offset"])
+                sql = sql + Frag(' AND "__rn" > ?', [limit["offset"]])
             if limit.get("ties"):
                 # The rank IS the ordering, and it survives into the outer query where the
                 # sort key may not have been projected. Rows sharing a rank are tied, so the
                 # order among them is arbitrary because they are equal.
-                sql += ' ORDER BY "__rn"'
+                sql = sql + ' ORDER BY "__rn"'
         else:
             if wrapped_order is not None:
-                sql += " ORDER BY " + ", ".join(wrapped_order)
+                sql = sql + " ORDER BY " + Frag.join(", ", wrapped_order)
             elif ordering and not agg:
-                with self.binding(self.p_order):
-                    terms = ["%s %s%s" % (ref, direction.upper(), _nulls(direction))
-                             for v, direction in ordering for ref in self.refs_of(v)]
-                sql += " ORDER BY " + ", ".join(terms)
-
+                sql = sql + " ORDER BY " + Frag.join(", ", [
+                    ref + " %s%s" % (direction.upper(), _nulls(direction))
+                    for v, direction in ordering for ref in self.refs_of(v)])
             # The limit is not part of the algebra (model.md §4.1): it trims an already-ordered
             # result, so it is emitted last and applies to the outermost block only.
             if limit is not None:
-                sql += " LIMIT ?"
-                self.p_limit.append(limit["count"])
+                sql = sql + Frag(" LIMIT ?", [limit["count"]])
                 if limit.get("offset"):
-                    sql += " OFFSET ?"
-                    self.p_limit.append(limit["offset"])
-        # Clause order is text order: SELECT, then the join conditions, then WHERE, then
-        # HAVING, then ORDER BY, then LIMIT. Nothing has to remember to splice.
-        #
-        # The wrapping query's WHERE is a clause of its own and its text lands after the
-        # whole inner query -- after the inner GROUP BY and HAVING. It used to be folded into
-        # the inner WHERE's list, which is the same thing only while nothing after the inner
-        # WHERE binds a parameter. A computed group key does: `substr(d, 1, 7) AS ym ...
-        # GROUPED BY ym ... WHERE rk <= 3` grouped by `SUBSTR(d, 3, 1)` and kept ranks up to
-        # 7, one plausible row where there are three. Silent; a writer found it by
-        # disbelieving the row.
-        return (sql, self.p_select + self.p_join + self.p_where + self.p_group
-                + self.p_having + self.p_window + self.p_order + self.p_limit)
+                    sql = sql + Frag(" OFFSET ?", [limit["offset"]])
+        return sql.text, sql.params
 
 
 class UnionFind:

@@ -794,12 +794,15 @@ class Normaliser:
                      None)
             if c is not None and self.is_grouped(c):
                 name = self.calc_name(inner, c["id"])
-                return "%s %s%s IN (%s)" % (word, name, tail, self.nested(inner))
-        # an expression: it is computed alongside the path and named, then aggregated
+                return "%s %s%s IN (%s)%s" % (word, name, tail, self.nested(inner), trim)
+        # an expression: it is computed alongside the path and named, then aggregated --
+        # and still ordered and cut as it was written; the trim was dropped here and the
+        # round trip of `THE LIST OF (s * 2) IN ... ORDERED WITH s DESCENDING THE FIRST 2`
+        # gathered everything.
         expr = self.value(inner, arg)
         name = self.fresh()
-        return "%s %s%s IN (%s AND ALSO %s AS %s)" % (word, name, tail, self.nested(inner),
-                                                     expr, name)
+        return "%s %s%s IN (%s AND ALSO %s AS %s)%s" % (word, name, tail, self.nested(inner),
+                                                       expr, name, trim)
 
     def grouped_aggregate(self, block, calc, over: Optional[str] = None) -> str:
         """[V29]: THE COUNT OF x GROUPED BY n1, ..., nl AS name. `over` is the text of a

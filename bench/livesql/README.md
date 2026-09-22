@@ -164,7 +164,9 @@ want the dumps.
 
 22 September. The 18 models the 180-question run was written against
 (`work/models-sqlite-tier/`) were built by hand and the command was recorded nowhere. It was
-recovered by rebuilding until all 18 came out byte for byte:
+recovered by rebuilding until all 18 came out byte for byte -- and since finding 160 every
+model records the command that built it in its `_comment` (`Built by reverse/reverse.py
+with: ...`), so this cannot happen again:
 
     for f in data/sqlite_tier/*_template.sqlite; do
       python3 ../../reverse/reverse.py "$f" -o work/models-sqlite-tier \
@@ -176,6 +178,9 @@ recovered by rebuilding until all 18 came out byte for byte:
 No `--infer-json`: the documents stay opaque and every writer reaches into them with
 `jsonPath`, which three of them independently named as the listing's biggest gap. That is
 what `work/models-sqlite-tier-json/` adds (see *The document stays reachable* above).
+
+A model now records the flags it was built with, in its `_comment` (`Built by
+reverse/reverse.py with: ...`), so this paragraph need never be reconstructed again.
 
 `work/models-sqlite-tier-ident/` is the same command plus `--infer-identifiers` (finding
 156). It differs by 3 uniqueness constraints and 7 `terms` lists, the mapping is identical,

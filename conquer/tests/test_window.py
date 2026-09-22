@@ -199,6 +199,17 @@ CASES = [
      "AND ALSO THE COUNT OF e GROUPED BY g AS c AND ALSO THE SUM OF s GROUPED BY g AS t",
      rows("SELECT COUNT(*), SUM(salary) FROM employee WHERE salary IS NOT NULL")),
 
+    # A template-spelled aggregate under WITHIN is each of its inner aggregates windowed
+    # (`distribute_over`), and with `WITHIN 1` the window carries a constant: six insertions,
+    # so six parameters, in text order between the aggregate's own. The one-list-per-clause
+    # binding sank the constant once; a fragment lays it down per insertion.
+    ("a windowed standard deviation on SQLite binds its constant partition once per call",
+     "LIST n, sd FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+     "AND ALSO THE STANDARD DEVIATION OF s WITHIN 1 AS sd",
+     rows("SELECT emp_name, SQRT((SUM(CAST(salary AS REAL) * salary) OVER () "
+          "- SUM(CAST(salary AS REAL)) OVER () * SUM(salary) OVER () / COUNT(salary) OVER ()) "
+          "/ (COUNT(salary) OVER () - 1)) FROM employee WHERE salary IS NOT NULL")),
+
     # -- the refusals ------------------------------------------------------------------------
     # A window over rows that GROUPED BY has collapsed. SQL runs the window after the
     # collapse, over one arbitrary row per group, so the rank was always 1 and `WHERE rk =
@@ -214,6 +225,21 @@ CASES = [
      "LIST d, m, a FROM %s AND ALSO THE AVERAGE s WITHIN d AS a AND ALSO "
      "THE COUNT OF n GROUPED BY d AS m" % DEPT,
      refuses("GROUPED BY in the same query has collapsed them")),
+
+    # The partition of a window beside GROUPED BY. A partition by a row-level value the
+    # group does not fix partitions one arbitrary row per group, silently; one by something
+    # a key *determines* -- the department, when the key is its code -- is one partition
+    # and correct, and the model's uniqueness constraints are what tell the two apart.
+    ("a window beside GROUPED BY may not partition by a value the group does not fix",
+     "LIST d, c, r FROM Employee e has Department has DepartmentCode d AND ALSO has "
+     "EmployeeName n AND ALSO THE COUNT OF e GROUPED BY d AS c "
+     "AND ALSO THE RANK OF c WITHIN n AS r",
+     refuses("GROUPED BY in the same query does not fix")),
+
+    ("but may partition by what the key identifies",
+     "LIST d, c, r FROM Employee e has Department dep has DepartmentCode d "
+     "AND ALSO THE COUNT OF e GROUPED BY d AS c AND ALSO THE RANK OF c WITHIN dep AS r",
+     rows("SELECT dept_code, COUNT(*), 1 FROM employee GROUP BY dept_code")),
 
     # A window over a window: `LAG(LAG(x) OVER (..)) OVER (..)` is a "misuse of window
     # function" at the database, after the query looked fine. Nested THE PREVIOUS was a

@@ -86,6 +86,10 @@ class Finding:
     preferred: bool = False         # the best-scoring target for this column
     values: Optional[List[str]] = None   # value-domain: the values the population holds;
                                         # column-type: the one type they are stored as
+    # A value read from inside a document rather than from the column itself: the JSON
+    # keys down to it (rule 12). `columns[0]` is then the document column. A miner that
+    # reads by expression rather than by name -- the domain miner -- runs over both.
+    path: Optional[List[str]] = None
 
     @property
     def corroborated(self) -> bool:
@@ -369,6 +373,46 @@ def _dirt(conn, tables, out: Analysis) -> None:
 
 
 # -- value domains ----------------------------------------------------------------------
+#
+# A domain is mined from a *readable*: a catalogue column, or a path inside a document that
+# rule 12 opened. The two differ only in the expression that reads them -- `"col"` against
+# `json_extract("col", '$.a.b')` -- and every guard below is the same for both. Until
+# finding 159 the second kind had a miner of its own, a near copy of this one that skipped
+# the sentinel stripping and the ratio guard by accident, because a path is not a column of
+# the catalogue and nothing column-wise ever saw it.
+
+_JSON_BARE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _json_path_literal(steps: Sequence[str]) -> Optional[str]:
+    """The JSONPath the emitter spells for these keys, or None where none can be spelled --
+    `conquer/sql.py` bracket-quotes a step that is not a bare identifier and refuses a
+    quote or a backslash, and the domain has to be read exactly as a query will read it."""
+    steps = [str(k) for k in steps]
+    if any(not k or "'" in k or '"' in k or "\\" in k for k in steps):
+        return None
+    return "$" + "".join(("." + k) if _JSON_BARE.match(k) else '."%s"' % k for k in steps)
+
+
+def _distinct_values(conn, table: str, expr: str):
+    """`(rows holding a value, distinct values, the values)` for a readable, or None when
+    the population does not enumerate: fewer than two values, more than the ceiling, or
+    values too long to be codes. One query to count, one to list, and the second only
+    when the first says listing is worth it."""
+    try:
+        held, distinct = conn.execute("SELECT COUNT(%s), COUNT(DISTINCT %s) FROM %s"
+                                      % (expr, expr, _t(table))).fetchone()
+        if not 2 <= distinct <= DOMAIN_MAX_VALUES:
+            return None
+        rows = conn.execute("SELECT DISTINCT %s FROM %s WHERE %s IS NOT NULL ORDER BY 1"
+                            % (expr, _t(table), expr)).fetchall()
+    except sqlite3.Error:
+        return None
+    values = [r[0] for r in rows if r[0] is not None]
+    if not values or any(len(str(v)) > DOMAIN_MAX_LENGTH for v in values):
+        return None
+    return held, distinct, values
+
 
 def _value_domains(conn, tables, out: Analysis) -> None:
     """A column whose population holds a handful of distinct values: ORM's value constraint,
@@ -389,25 +433,38 @@ def _value_domains(conn, tables, out: Analysis) -> None:
         for col in t.columns:
             if t.is_key(col.name) or (t.name, col.name) in referencing:
                 continue
-            try:
-                distinct = conn.execute(
-                    "SELECT COUNT(DISTINCT %s) FROM %s" % (_q([col.name]), _t(t.name))
-                ).fetchone()[0]
-            except sqlite3.Error:
+            found = _distinct_values(conn, t.name, _q([col.name]))
+            if found is None:
                 continue
-            if not 2 <= distinct <= DOMAIN_MAX_VALUES:
-                continue
-            try:
-                rows = conn.execute(
-                    "SELECT DISTINCT %s FROM %s WHERE %s IS NOT NULL ORDER BY 1"
-                    % (_q([col.name]), _t(t.name), _q([col.name]))).fetchall()
-            except sqlite3.Error:
-                continue
-            values = [str(r[0]) for r in rows if r[0] is not None]
-            if not values or any(len(v) > DOMAIN_MAX_LENGTH for v in values):
-                continue
+            _, distinct, values = found
             out.findings.append(Finding("value-domain", t.name, [col.name], n,
-                                        distinct=distinct, values=values))
+                                        distinct=distinct, values=[str(v) for v in values]))
+
+
+def _document_domains(conn, model: dict, out: Analysis) -> None:
+    """The same miner over the paths rule 12 opened, which are in the model's mapping and
+    not in the catalogue. The population is the rows holding a value at the path: a key
+    absent from most documents is judged on the documents that have it."""
+    columns = {c["id"]: c for c in model["mapping"]["columns"]}
+    tables = {t["id"]: t["name"] for t in model["mapping"]["tables"]}
+    seen = set()
+    for rm in model["mapping"]["roleMap"]:
+        if len(rm["columns"]) != 1:
+            continue
+        col = columns.get(rm["columns"][0])
+        if not col or not col.get("path") or col["id"] in seen:
+            continue
+        seen.add(col["id"])
+        path = _json_path_literal(col["path"])
+        if path is None:
+            continue
+        table = tables[col["table"]]
+        found = _distinct_values(conn, table, "json_extract(%s, '%s')" % (_q([col["name"]]), path))
+        if found is None:
+            continue
+        held, distinct, values = found
+        out.findings.append(Finding("value-domain", table, [col["name"]], held,
+                                    distinct=distinct, values=values, path=list(col["path"])))
 
 
 # -- two more of ORM's constraint kinds, read off the population -----------------------
@@ -2018,12 +2075,17 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
     and two columns sharing a name do not share a population. Where that happens the domain is
     reported and not applied, because a union would assert values a column never holds and
     picking one would assert a column's values of the other.
+
+    A domain mined inside a document (`Finding.path`) is applied the same way and reported
+    on its own line, naming the path, because the value type it lands on was made by rule 12
+    and nothing else in the report says where its values live.
     """
     player = {r["id"]: r["player"] for c in model.get("concepts", []) for r in c.get("roles", [])}
     concepts = {c["id"]: c for c in model.get("concepts", [])}
     columns = {c["id"]: c for c in model["mapping"]["columns"]}
     tables = {t["id"]: t for t in model["mapping"]["tables"]}
-    # value type -> the (table, column) pairs that reach it
+    # value type -> the (table, column, path) triples that reach it; a column read whole
+    # has no path
     reached: Dict[str, set] = {}
     for rm in model["mapping"]["roleMap"]:
         cid = player.get(rm["role"])
@@ -2032,17 +2094,19 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
         for col in rm.get("columns", []):
             c = columns.get(col)
             if c:
-                reached.setdefault(cid, set()).add((tables[c["table"]]["name"], c["name"]))
+                reached.setdefault(cid, set()).add(
+                    (tables[c["table"]]["name"], c["name"],
+                     tuple(c["path"]) if c.get("path") else None))
 
-    applied, shared, stripped, loosened = 0, [], [], []
+    applied, shared, stripped, loosened, inside = 0, [], [], [], []
     for f in analysis.of_kind("value-domain"):
         if not f.significant:
             continue
-        here = (f.table, f.columns[0])
-        for cid, pairs in reached.items():
-            if here not in pairs:
+        here = (f.table, f.columns[0], tuple(f.path) if f.path else None)
+        for cid, triples in reached.items():
+            if here not in triples:
                 continue
-            if len(pairs) > 1:
+            if len(triples) > 1:
                 shared.append("%s.%s (%s)" % (f.table, f.columns[0], concepts[cid]["name"]))
                 continue
             if concepts[cid].get("restriction"):
@@ -2074,14 +2138,19 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
                             loosened.append(owner["name"])
             if not values:
                 continue                      # nothing left but sentinels: no domain at all
-            if name in ("integer", "real"):
+            if f.path is None and name in ("integer", "real"):
+                # a column's values were mined as text; a path's keep the storage class
+                # json_extract gave them, which is what a filter is compared against
                 cast = int if name == "integer" else float
                 try:
                     values = [cast(v) for v in values]
                 except (TypeError, ValueError):
                     pass
             concepts[cid]["restriction"] = {"values": values}
-            applied += 1
+            if f.path is not None:
+                inside.append((f, concepts[cid]["name"], values))
+            else:
+                applied += 1
     if applied:
         report.refine("rule 6b", "population", "%d value constraints applied" % applied,
                       "Each value type reached by exactly one column, and whose column holds "
@@ -2117,6 +2186,19 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
                       "constraint to tell them apart."
                       % summarise(sorted(set(shared)), limit=8),
                       "Split the value type, or declare the CHECK on the column that needs it.")
+
+
+    for f, vtname, values in inside:
+        path = _json_path_literal(f.path)
+        report.refine("rule 6b", "population",
+                      "%s.%s %s (%s)" % (f.table, f.columns[0], path, vtname),
+                      "%d distinct value(s) over %d rows inside the document: %s. Recorded "
+                      "as the value domain of the fact type rule 12 derived for this path, "
+                      "so the listing says how the code is spelled." % (
+                          len(values), f.rows, ", ".join(repr(v) for v in values[:6])
+                          + (" ..." if len(values) > 6 else "")),
+                      "Seen, not permitted: a value absent from today's documents may still "
+                      "be valid.")
 
 
 def shared_domains(analysis: Analysis) -> Dict[tuple, List[tuple]]:
@@ -2219,6 +2301,22 @@ def apply_alternate_keys(analysis: Analysis, model: dict, report) -> int:
     return len(applied)
 
 
+def apply_document_domains(conn: sqlite3.Connection, model: dict, report) -> int:
+    """Rule 6b for the fact types rule 12 derived: a value domain per document path.
+
+    The paths are in the model's mapping and not in the catalogue, so `analyse` never sees
+    them: every value type rule 12 made came out with no domain -- `TreatmentbasicEngagement`
+    listed beside `TreatmentbasicStatus` and saying nothing about how its codes are spelled,
+    and a mental-health writer probed each one with `./try`. Mined by the same miner as a
+    column's domain, over the same JSONPath the emitter spells for a query, and applied by
+    the same applier; only the population is different, and it is where the values live.
+    """
+    out = Analysis()
+    _document_domains(conn, model, out)
+    apply_domains(out, model, report)
+    return len(out.findings)
+
+
 def report_quality(analysis: Analysis, report) -> None:
     """Put the data-quality profile on the derivation report.
 
@@ -2310,6 +2408,27 @@ def report_into(analysis: Analysis, report) -> None:
     heuristic and guess. Those three are claims about the *schema*, which does not change when
     somebody inserts a row. This one is a claim about the data, and it can go stale.
     """
+    # One function per finding kind, called in the order the report has always listed
+    # them: the report sorts refinements by confidence and rule and is stable within
+    # a rule, so the order here is the order a reader sees.
+    _report_inclusion(analysis, report)
+    _report_inclusion_1to1(analysis, report)
+    _report_value_domain(analysis, report)
+    _report_unique(analysis, report)
+    _report_junk(analysis, report)
+    _report_violated(analysis, report)
+    _report_exclusion(analysis, report)
+    _report_alternate_key(analysis, report)
+    _report_aggregate(analysis, report)
+    _report_dependency(analysis, report)
+    _report_equality(analysis, report)
+    _report_ring(analysis, report)
+    _report_computed(analysis, report)
+    _report_comparison(analysis, report)
+    _report_never_null(analysis, report)
+
+
+def _report_inclusion(analysis: Analysis, report) -> None:
     proposed = [f for f in analysis.of_kind("inclusion") if f.preferred]
     rejected = [f for f in analysis.of_kind("inclusion") if not f.preferred]
 
@@ -2339,6 +2458,8 @@ def report_into(analysis: Analysis, report) -> None:
             "Run `python3 reverse/population.py DB` to see them all, if the proposals above "
             "missed something you expected.")
 
+
+def _report_inclusion_1to1(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("inclusion-1to1"):
         report.refine(
             "rule 9e", "population",
@@ -2352,6 +2473,8 @@ def report_into(analysis: Analysis, report) -> None:
             "anything else. If it is real, rule 7 will read it once the foreign key is "
             "declared.")
 
+
+def _report_value_domain(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("value-domain"):
         report.refine(
             "rule 6b", "population", "%s.%s in {%s}"
@@ -2367,6 +2490,8 @@ def report_into(analysis: Analysis, report) -> None:
             "rule 6 will read it as sound instead."
             + ("" if f.significant else " This population is too small to rely on."))
 
+
+def _report_unique(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("unique"):
         report.refine(
             "rule 9b", "population", "%s (%s)" % (f.table, ", ".join(f.columns)),
@@ -2377,6 +2502,8 @@ def report_into(analysis: Analysis, report) -> None:
             "uniqueness."
             + ("" if f.significant else " This population is too small to rely on."))
 
+
+def _report_junk(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("junk"):
         report.refine(
             "rule 11", "population", f.table,
@@ -2390,6 +2517,8 @@ def report_into(analysis: Analysis, report) -> None:
             "thing in their own right: move the fact types onto the fact and delete the entity "
             "type. If the business really does name this concept, keep it and rename it.")
 
+
+def _report_violated(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("violated"):
         report.refine(
             "rule 9v", "refuted",
@@ -2402,6 +2531,8 @@ def report_into(analysis: Analysis, report) -> None:
             "Either the data is wrong or the constraint is. Worth knowing before the model "
             "is trusted: the derivation believed the declaration.")
 
+
+def _report_exclusion(analysis: Analysis, report) -> None:
     # Pairwise is how it is mined and groups are what a modeller acts on: four pair entries
     # for `given_name, family_name` against `trading_as, abn` say one thing, that this table
     # holds two subtypes. Columns joined by "filled together at least once" are one group;
@@ -2436,6 +2567,8 @@ def report_into(analysis: Analysis, report) -> None:
             "discriminator. Write the refutation down as a `violation` query on the "
             "constraint, and `conquer.py --constraints` will keep asking as the data grows.")
 
+
+def _report_alternate_key(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("alternate-key"):
         report.refine(
             "rule 5b", "population", "%s (%s)" % (f.table, ", ".join(f.columns)),
@@ -2455,6 +2588,8 @@ def report_into(analysis: Analysis, report) -> None:
             "If it is one domain, merge the value types and let both roles play it -- then a "
             "query author cannot ask for a spelling that belongs to the other column.")
 
+
+def _report_aggregate(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("aggregate"):
         report.refine(
             "rule 9k", "population", "%s.%s = %s" % (f.table, f.columns[0], f.values[0]),
@@ -2465,6 +2600,8 @@ def report_into(analysis: Analysis, report) -> None:
             "then it cannot drift. Keep the column; the mapping still reads it."
             % f.target_table)
 
+
+def _report_dependency(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("dependency"):
         report.refine(
             "rule 9h", "population", "%s (%s -> %s)" % (f.table, f.columns[0], f.columns[1]),
@@ -2478,6 +2615,8 @@ def report_into(analysis: Analysis, report) -> None:
             "which says something false about the business."
             % (f.columns[0], f.columns[0], f.columns[1], f.table))
 
+
+def _report_equality(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("equality"):
         report.refine(
             "rule 9z", "population", "%s (%s, %s)" % (f.table, f.columns[0], f.columns[1]),
@@ -2487,6 +2626,8 @@ def report_into(analysis: Analysis, report) -> None:
             "Confirm it. The difference it states is between 'may be absent' and 'may be half "
             "recorded', and only the second is a bug waiting to happen.")
 
+
+def _report_ring(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("ring"):
         report.refine(
             "rule 9g", "population", "%s.%s" % (f.table, f.columns[0]),
@@ -2496,6 +2637,8 @@ def report_into(analysis: Analysis, report) -> None:
             "Confirm it. Acyclic is the one worth having: it is what says a reporting line "
             "terminates, and it is what a recursive derivation rule needs in order to.")
 
+
+def _report_computed(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("computed"):
         report.refine(
             "rule 9f", "population", "%s.%s = %s" % (f.table, f.columns[0], f.values[0]),
@@ -2507,6 +2650,8 @@ def report_into(analysis: Analysis, report) -> None:
             "derived one whose rule is `LIST x, %s FROM ...` -- and keep the column, since the "
             "mapping still reads it." % f.values[0])
 
+
+def _report_comparison(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("comparison"):
         report.refine(
             "rule 9y", "population", "%s (%s <= %s)" % (f.table, f.columns[0], f.columns[1]),
@@ -2516,6 +2661,8 @@ def report_into(analysis: Analysis, report) -> None:
             "Confirm it. A single later row refutes it, which is what makes it worth writing "
             "down as a `violation` query rather than trusting.")
 
+
+def _report_never_null(analysis: Analysis, report) -> None:
     for f in analysis.of_kind("never-null"):
         report.refine(
             "rule 9a", "population", "%s.%s" % (f.table, f.columns[0]),

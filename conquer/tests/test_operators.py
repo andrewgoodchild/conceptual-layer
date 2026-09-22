@@ -686,6 +686,33 @@ CASES = [
   same_as("SELECT (SELECT (SUM(CAST(salary AS REAL) * salary) "
           "- SUM(CAST(salary AS REAL)) * SUM(salary) / COUNT(salary)) / (COUNT(salary) - 1) "
           "FROM employee WHERE salary IS NOT NULL)")),
+ # OPTIONALLY before a bound head. B.2 puts it before the verb and `e OPTIONALLY has X`
+ # always parsed; three writers over two rounds wrote `OPTIONALLY e has X`, where English
+ # puts it, and were told OPTIONALLY was neither a type nor a variable.
+ ("PATH   OPTIONALLY before a bound head modifies the step after it",
+  "LIST n, m FROM Employee e has EmployeeName n AND ALSO OPTIONALLY e has manager Employee "
+  "OPTIONALLY has EmployeeName m",
+  same_as("SELECT e.emp_name, m.emp_name FROM employee e LEFT JOIN employee m "
+          "ON m.emp_nr = e.manager_nr")),
+ # The IN form took only a bound name as the aggregated value; an expression over what the
+ # path binds is read with forward references, as a projection is.
+ ("AGG    an expression as the aggregated value in the IN form",
+  "THE SUM OF round(s / 1000, 0) IN Employee has EmployeeSalary s",
+  same_as("SELECT SUM(ROUND(salary / 1000.0, 0)) FROM employee WHERE salary IS NOT NULL")),
+ ("AGG    and gathered, in the order asked for",
+  "LIST l FROM THE LIST OF (s * 2) IN Employee has EmployeeSalary s "
+  "ORDERED WITH s DESCENDING THE FIRST 2 AS l",
+  same_as("SELECT json_group_array(v) FROM (SELECT salary * 2 AS v FROM employee "
+          "WHERE salary IS NOT NULL ORDER BY salary DESC LIMIT 2)")),
+ # An ordered LIST of a value the enclosing block bound ranges over a copy of that block,
+ # and its sort key pointed at the original: "no such column: employ1.salary" from inside
+ # a derived table that had no employ1. Grounded with the argument now.
+ ("AGG    an ordered list of an outer-bound value sorts inside its own bag",
+  "LIST n, l FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "AND ALSO THE LIST OF s ORDERED WITH s DESCENDING THE FIRST 2 AS l",
+  same_as("SELECT emp_name, (SELECT json_group_array(v) FROM (SELECT salary AS v FROM "
+          "employee WHERE salary IS NOT NULL ORDER BY salary DESC LIMIT 2)) FROM employee "
+          "WHERE salary IS NOT NULL")),
  # The two aggregates that take a second operand, and the two spellings each has: grouped
  # in the enclosing query, or over a path of its own with IN (finding 158). The key of an
  # OBJECT is a value of the bag's rows, so in the IN form it is named before the path that
@@ -715,6 +742,14 @@ CASES = [
   "LIST l FROM THE DISTINCT LIST OF g SEPARATED BY ', ' IN Employee has EmployeeGender g AS l",
   same_as("SELECT group_concat(v, ', ') FROM (SELECT DISTINCT gender AS v FROM employee "
           "WHERE gender IS NOT NULL)")),
+ # The ordered bag path was its own copy of the bag machinery and never applied DISTINCT:
+ # `THE DISTINCT LIST OF g ... THE FIRST 2` gathered ["F","F"]. One bag path now, and the
+ # distinct is taken in the derived table, before the cut, which is where SQL applies it.
+ ("AGG    a distinct list that is ordered and cut is distinct first",
+  "LIST l FROM THE DISTINCT LIST OF g IN Employee has EmployeeGender g "
+  "ORDERED WITH g ASCENDING THE FIRST 2 AS l",
+  same_as("SELECT json_group_array(v) FROM (SELECT DISTINCT gender AS v FROM employee "
+          "WHERE gender IS NOT NULL ORDER BY gender ASC LIMIT 2)")),
  ("AGG    and over a path of its own, in the order asked for",
   "LIST l FROM THE LIST OF n SEPARATED BY ' | ' IN Employee has EmployeeName n "
   "ORDERED WITH n DESCENDING AS l",

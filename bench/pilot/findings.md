@@ -4943,3 +4943,137 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      header; a DEFINE's value type is named for the variable, not the concept, which the
      primer's one example leaves ambiguous; and JSON-derived value types carry no value
      domains in the listing.
+
+159. **The seven frictions left after finding 158, each run down: five were real, one was a crash the primer had been steering writers into, one was documentation.**
+
+     Finding 158 closed with a list of what writers were still reporting. Taken in order.
+
+     *1. `AND ALSO OPTIONALLY e has X` did not parse* -- three writers, two rounds. B.2 puts
+     OPTIONALLY before the verb and `e OPTIONALLY has X` always worked; before a bound head,
+     where English puts it, the parser read OPTIONALLY as a name. `_at_verb` had always
+     skipped the word before an implicit head, which is why the primer's own example
+     parsed. Both orders now mean the same thing. What it does *not* change is the primer's
+     rule that OPTIONALLY covers one step: `OPTIONALLY e has manager Employee has
+     EmployeeName m` still drops the employees with no manager at the second step, and the
+     emitter folds the pointless outer join into an inner one -- which is what my first test
+     reference got wrong.
+
+     *2. No `THE NEXT`, no window offset.* Not built. `THE PREVIOUS` reaches one row back and
+     a DEFINE reaches two; a LEAD is a LAG along the reversed key, which writers have found
+     for themselves. Left as it is, deliberately: the three writers who wanted it wanted an
+     offset of four, and that is a different feature than a NEXT.
+
+     *3. `THE LIST OF <expr> IN <path>`, and an ordered `THE LIST OF` of an outer-bound
+     value.* Two defects. The `IN` form's B.2 detection required `<variable> IN`; an
+     expression is now read with forward references, as a projection is, and kept only if
+     `IN` follows, so `THE SUM OF round(s / 1000, 0) IN Employee has EmployeeSalary s` says
+     what it looks like. The second was a real miscompile that had failed loudly:
+     `ground_aggregate` mirrors the enclosing block into the bag and repoints the argument
+     at the copy, but the sort keys resolved before the mirror kept pointing at the original
+     -- "no such column: employ1.salary" from inside a derived table that had no employ1.
+     The keys and the second operand are grounded with the argument now.
+
+     *4. JSON-derived value types had no value domains.* `apply_domains` reads what
+     `_domains` mined per column, and a path inside a document is not a column of the
+     catalogue, so every fact type rule 12 made came out saying nothing about how its codes
+     are spelled -- `AssessmentbasicAnxietyGad7Severity` listed beside a column that shows
+     `'Mild', 'Moderate', 'Severe'`. `apply_document_domains` reads each path with the same
+     JSONPath the emitter spells for a query, so the domain is exactly what a filter is
+     compared against. 107 of the tier's 358 document fact types have one now; the mental
+     writer who probed each with `./try` would have had eleven of fourteen in the listing.
+
+     *5. A listed expression's column header was its token stream* -- `round ( s / 1000 ,
+     1 )`. Named the way it was written. The one change in this round that touches recorded
+     SQL: 44 of the 2,175 corpus queries changed, every one in a column alias and nothing
+     else, verified by diffing the statements with the aliases blanked; the baseline is
+     rewritten.
+
+     *6. The primer's DEFINE example left the derived type's naming ambiguous.* It is the
+     variable's name, capitalised, not the concept's -- `n` gives `BusyN` -- and a
+     definition with several values is walked by each variable's own name as the verb, `d
+     has c StatC c AND ALSO d has t StatT t`, which the mental writer discovered from an
+     error message. Written down.
+
+     *7. The partition of a window beside `GROUPED BY` was not checked.* Finding 157's
+     refusal covered the window's argument and order, and left the partition alone because
+     a partition by something the key *determines* -- `GROUPED BY d` and `WITHIN dep`, a
+     department's code and the department -- is one partition and correct, and telling that
+     apart from a partition by an arbitrary row's value needs the model. It has the model:
+     a partition node passes if a group key reaches it along steps that cannot fan out
+     (a fact's player is one per role; a functional role is entered once; the reverse
+     directions likewise), read off the uniqueness constraints the way the locality check
+     reads them, and only where they are known. `THE COUNT OF e GROUPED BY d ... THE RANK
+     OF c WITHIN n` is refused; `WITHIN dep` and `WITHIN 1` are not.
+
+     **And the one that was not on the list.** Every writer this round reported `WITHIN 1`
+     crashing `./try`, the form finding 158 had just put in the primer. Not the parse: the
+     verbaliser, which `--check` runs, joined the group keys as strings and had therefore
+     crashed on every computed group key ever written, `GROUPED BY round(s, 0)` included.
+     Nobody had reported it because nobody had written one under `--check` until the primer
+     told them to. It spells them now, and the verbaliser suite pins both.
+
+     Suite 30 of 30 with twelve new checks; the tier scores 82 and 72 as before, since none
+     of the seven was a wrong answer. Nothing here was measured blind: each of these is
+     effort a writer spent, not a point they lost, and the previous round's measurement was
+     that the difference between those two is real.
+
+160. **The review: five places the week's defects pointed at, simplified, with the corpus as the net.**
+
+     Not a benchmark round. Finding 159 closed with a ranking of the code by where this
+     week's silent defects had come from, and this is that ranking worked through. The
+     gate for every step was the same: 30 suites, and the 2,175 recorded queries compiling
+     to the same SQL text *and the same parameter list* as before -- the corpus baseline
+     compares both, which is what makes a refactor of the emitter checkable at all.
+
+     **1. `sql.py`: text and parameters travel together.** Four of the week's silent
+     defects were one mechanism: parameters bound in a different order from where their
+     `?` landed, because text was assembled in one clause while its values were sunk into
+     another's list. The eight per-clause lists, `_sink`, `binding()` and the two "lay the
+     tail down N times" hacks are gone. Every renderer returns a `Frag` -- text with its
+     parameters -- composed with `+`, so a fragment spliced into another clause carries its
+     values with it and the statement's parameter list is the text order by construction.
+     49 sink references became none; `render` assembles the clauses once at the end. The
+     five bag emission sites, each its own copy of "project the value, emit the derived
+     table, aggregate outside", are one path plus the flat one.
+
+     Two bugs the structure exposed, both pinned: the ordered bag path never applied
+     DISTINCT, so `THE DISTINCT LIST OF g ... ORDERED WITH g THE FIRST 2` gathered
+     `["F","F"]`; and a template-spelled aggregate under `WITHIN` inserted the window six
+     times but bound its constant once -- `WITHIN 1` on a SQLite standard deviation was
+     "Incorrect number of bindings". And one fix of mine the suite refused: promoting a
+     LEFT JOIN to FROM in a correlated sub-block loses nothing, because the row it would
+     keep is the enclosing one. Reverted, reason in the comment. Corpus: 2,175 unchanged.
+
+     **2. `lower.py`: one answer to "what does this fix".** `check_aggregate_locality` was
+     308 lines with eight closures implementing functional determination, and my
+     `check_window_over_groups` had re-implemented the union-find and the reach because
+     they could not be reached. `Determination` is built once per block and both checks
+     read it; 308 -> 186 lines, the second check lost its private copies.
+
+     **3. `reverse.py`: the passes declare their order.** `main` was 308 lines of hand-wired
+     flags in a sequence whose order mattered and existed nowhere else -- which is how the
+     tier's build command came to be recovered by trial. `PASSES` lists each pass with its
+     flag and what it needs before it; `run_passes` walks the list and raises on a missing
+     edge; and every model now records the command that built it in `_comment`. Four
+     data-reading flags had no "needs a SQLite file" check and reached
+     `sqlite3.connect(None)`; the check is derived from the same list now.
+
+     **4. `population.py`: a column is a column or a path.** The domain miner reads either,
+     so the document-domain pass is the same code as the column one -- and the unification
+     found that the document paths had been skipping the ratio guard and never reporting
+     the sentinels they stripped. Three tier reports gain that line; no model changes.
+     `report_into` is fifteen reporters called in the old order. The never-null check and
+     the profiler were left column-only, deliberately: making them path-aware means
+     mapping-driven readables for the whole analysis, which is a larger change than a
+     review.
+
+     **5. `derive.py`: one table.** The function library had two mechanisms for a dialect's
+     spelling -- a patch dict and per-row name lookups. It is one row per function with the
+     spellings beside it, and three kinds of spelling (a template, a name, a bag template).
+     Identical output for all three dialects, entry by entry.
+
+     Items 3-5 were done by a fork of the session, in parallel, against the same gates:
+     18 tier models and 11 BIRD models rebuilt identical modulo the new build record, the
+     suite, the corpus. LiveSQLBench 72 recorded and 82 merged, unmoved, as they should be:
+     nothing here was meant to change an answer, and the two bugs it found were in shapes
+     no recorded answer had written.

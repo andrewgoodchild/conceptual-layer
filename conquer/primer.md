@@ -146,7 +146,8 @@ LIST n, p FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s
 ```
 
 **9e — `THE LIST OF x GROUPED BY g`** gathers rather than reduces: the values come back as
-one JSON array per group instead of multiplying the rows. `THE DISTINCT LIST OF` drops
+one JSON array per group instead of multiplying the rows. The `IN` form takes an expression
+too: `THE LIST OF (s * 2) IN Employee has EmployeeSalary s ORDERED WITH s DESCENDING`. `THE DISTINCT LIST OF` drops
 repeats. `THE LIST OF x SEPARATED BY ', '` joins them as one string instead of an array;
 `THE OBJECT OF v BY k` gathers `{k: v, ...}`, one JSON object keyed by k.
 ```conquer
@@ -198,7 +199,8 @@ THE COUNT OF Employee [has EmployeeGender: 'F'] * 100 / THE COUNT OF Employee
 -- 1 row
 ```
 
-**11 — `OPTIONALLY` is an outer join.** Reading a role normally REQUIRES it, so a row whose
+**11 — `OPTIONALLY` is an outer join.** It goes before the verb or before a bound head --
+`e OPTIONALLY has X` and `OPTIONALLY e has X` mean the same thing. Reading a role normally REQUIRES it, so a row whose
 salary is NULL is dropped. Use `OPTIONALLY` whenever you project something that may be absent.
 ```conquer
 LIST n, s FROM Employee has EmployeeName n AND ALSO OPTIONALLY has EmployeeSalary s
@@ -365,8 +367,11 @@ LIST c, nm FROM Employee has Department has DepartmentCode c AND ALSO has Employ
 ```
 Each row is the busiest department's code beside one of its employees.
 A definition's reading is its name (`has Busy`) and its value type is the definition's name
-followed by the projected name (`BusyN`). Key it on whatever the answer lists -- an entity or
-a value type will both do.
+followed by the **variable** you listed, capitalised -- `n` gives `BusyN`; it is the
+variable's name, not the concept's. A definition that lists several values is walked by
+each variable's own name as the verb: `DEFINE Stat ::= LIST d, c, t FROM ...` is reached by
+`d has c StatC c AND ALSO d has t StatT t` (`has Stat StatC c` also reaches the first). Key
+it on whatever the answer lists -- an entity or a value type will both do.
 
 **A denotation on an entity compares against its identifier**, which is often a surrogate id.
 `has Superpower: 'Death Touch'` matches nothing if Superpower is identified by a number. Check

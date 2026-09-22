@@ -329,6 +329,23 @@ def main(argv=None):
     # either, but the sample form *is* a closed expression in SUM and COUNT, so the dialect
     # now spells it out rather than refusing. Both blind writers on the LiveSQLBench arm
     # wrote those moments by hand, identically, which is the argument for doing it for them.
+    # A listed expression is named by its text, and the text was the token stream with a
+    # space between every token: `round ( s / 1000 , 1 )` was every writer's column header.
+    name = "a listed expression is named the way it was written"
+    if not (args.only and args.only.lower() not in name.lower()):
+        q = parser_mod.parse(model, "LIST n, round(s / 1000, 1), (s * 2) * (3), "
+                                    "(THE COUNT OF Employee WHERE (s > 1)) FROM Employee "
+                                    "has EmployeeName n AND ALSO has EmployeeSalary s")
+        labels = [label for label, _ in q.projections]
+        if labels == ["n", "round(s / 1000, 1)", "(s * 2) * (3)",
+                      "(THE COUNT OF Employee WHERE (s > 1))"]:
+            passed += 1
+            if args.verbose:
+                print("ok    %-52s %s" % (name, labels[1]))
+        else:
+            failed += 1
+            print("FAIL  %s\n        %r" % (name, labels))
+
     # No dialect lacks the median any more -- SQLite spells it over the bag since finding
     # 158 -- so the principle is checked against a model with the function taken out.
     name = "an aggregate the dialect lacks is refused, not emitted"

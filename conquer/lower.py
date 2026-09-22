@@ -1068,18 +1068,27 @@ class Lowering:
         ordering, extra = [], []
         with self.rebinding(ast.path):
             _, it = self.lower(inner, ast.path)
-            if ast.over:
+            if isinstance(ast.over, str):
                 if ast.over not in self.vars:
                     raise ParseError("%r IN names an attribute the path does not bind"
                                      % ast.over)
                 it = self.vars[ast.over]
+            elif ast.over is not None:
+                # `THE LIST OF (s * 2) IN <path>`: an expression over what the path bound,
+                # computed in the bag and aggregated there.
+                it = self.scalar(inner, ast.over)
             # while the aggregate's own names are still bound: a sort key inside THE LIST OF
             # names what the aggregated path bound, not what the query around it did
             if ast.ordering:
                 ordering = resolve_ordering(self, ast.ordering, inner, it, it)
             # ...and so does the key of an OBJECT: a value of the bag's own rows
             extra = self.agg_extra(inner, ast)
-        it = self.ground_aggregate(inner, block, it)
+        # The sort keys and the second operand are grounded with the argument: a bag over
+        # a value the enclosing block bound is a copy of that block, and every reference
+        # into it has to point at the copy. The ordering did not, so `THE LIST OF s ORDERED
+        # WITH s` at the top level ranged over the copy and sorted by the original -- "no
+        # such column: employ1.salary" from inside a derived table that had no employ1.
+        it, ordering, extra = self.ground_aggregate(inner, block, it, ordering, extra)
         calc = {"id": self.fresh("calc"), "function": "fn." + self.agg_function(ast),
                 "arguments": [as_value(it)] + extra,
                 "aggregation": {"context": "universal", "distinct": ast.distinct},
@@ -1435,7 +1444,7 @@ class Lowering:
                 continue
             inner["conditions"].append(repoint(remap_nodes(cond, idmap)))
 
-    def ground_aggregate(self, inner, outer, it):
+    def ground_aggregate(self, inner, outer, it, ordering=(), extra=()):
         """Give an ungrouped aggregate a bag of its own to range over.
 
         `THE AVERAGE (k - a)` aggregates an expression over variables the *enclosing* block
@@ -1453,16 +1462,19 @@ class Lowering:
         Nothing to do when the path walked somewhere of its own, which is the common case.
         """
         own = {n["id"] for n in inner["nodes"]}
-        wanted = {nid for nid in self._nodes_named(inner["calculations"]) | self._nodes_named(it)
+        also = [v for v, _ in ordering] + list(extra)
+        wanted = {nid for nid in (self._nodes_named(inner["calculations"])
+                                  | self._nodes_named(it) | self._nodes_named(also))
                   if nid not in own}
         if not wanted:
-            return it
+            return it, ordering, extra
 
         idmap = self.mirror_block(outer, inner)
         inner["calculations"] = [remap_nodes(c, idmap) for c in inner["calculations"]]
-        if isinstance(it, str):
-            return idmap.get(it, it)
-        return remap_nodes(it, idmap)
+        it = idmap.get(it, it) if isinstance(it, str) else remap_nodes(it, idmap)
+        ordering = [(remap_nodes(v, idmap), d) for v, d in ordering]
+        extra = [remap_nodes(x, idmap) for x in extra]
+        return it, ordering, extra
 
     @staticmethod
     def _nodes_named(thing):
@@ -1964,7 +1976,7 @@ def _lower_query(self, query, block):
             block["_limit"]["per"] = per_value
     check_rooted(block, refuse=lo.refuse)
     check_projections(block, refuse=lo.refuse)
-    check_window_over_groups(block, refuse=lo.refuse)
+    check_window_over_groups(block, refuse=lo.refuse, lex=lo.lex)
     regroup_bag_only(block, lo)
     check_aggregate_locality(block, lo.lex, refuse=lo.refuse, regroup=lo.regroup_grouped)
     return head, tail
@@ -2008,7 +2020,173 @@ def regroup_bag_only(block, lo):
             regroup_bag_only(calc["_block"], lo)
 
 
-def check_window_over_groups(block, refuse):
+class Determination:
+    """What the model says fixes what, over a block and the blocks enclosing it.
+
+    Both checks below ask the same question of a block -- given some nodes a group or a
+    window holds fixed, what else is fixed, and which steps therefore cannot multiply --
+    and each used to answer it with its own copy of the union-find, the reach map and the
+    walks. Built once per block: the unifications as a union-find (unified nodes are one
+    instance), how each node was reached (`up`, `up_step`), this block's own fan-out steps,
+    and which node fills which role of each fact node. The walks read the model's
+    uniqueness constraints through `lex.is_functional` and `lex.uniqueness`, which is why
+    none of this runs where the model declares none (`lex.uniqueness_known`).
+    """
+
+    def __init__(self, block, lex, ancestry=()):
+        self.block, self.lex = block, lex
+        self.scope = list(ancestry) + [block]
+        self._parent: Dict[str, str] = {}
+        for b in self.scope:
+            for u in b.get("unifications", []):
+                for other in u["nodes"][1:]:
+                    self.union(u["nodes"][0], other)
+        # How each node was reached, over the whole enclosing scope: a sub-block's path
+        # starts at one of its parent's nodes, so a chain that stops at the block boundary
+        # is not a chain.
+        self.up: Dict[str, str] = {}
+        self.up_step: Dict[str, dict] = {}
+        for b in self.scope:
+            for st in b.get("steps", []):
+                self.up.setdefault(self.find(st["to"]), self.find(st["from"]))
+                self.up_step.setdefault(self.find(st["to"]), st)
+        # ...but only this block's own steps multiply this block's own rows. A fan-out
+        # inside a sub-block is under an EXISTS, which matches without joining.
+        self.own = block.get("steps", [])
+        self.fanout = [st for st in self.own
+                       if st["kind"] == "enter" and not lex.is_functional(st["role"])]
+        # which nodes fill which role of each fact node this block reaches, either way round
+        self.fills: Dict[Tuple[str, str], str] = {}
+        for st in self.own:
+            if st["kind"] == "enter":
+                self.fills[(self.find(st["to"]), st["role"])] = self.find(st["from"])
+            else:
+                self.fills[(self.find(st["from"]), st["role"])] = self.find(st["to"])
+
+    def find(self, x):
+        parent = self._parent
+        while parent.get(x, x) != x:
+            parent[x] = parent.get(parent[x], parent[x])
+            x = parent[x]
+        return x
+
+    def union(self, a, b):
+        ra, rb = self.find(a), self.find(b)
+        if ra != rb:
+            self._parent[ra] = rb
+
+    def chain(self, nid):
+        """Every node on the way back from `nid` to the head, functional or not."""
+        seen, x = set(), self.find(nid)
+        while x is not None and x not in seen:
+            seen.add(x)
+            x = self.up.get(x)
+        return seen
+
+    def determinants(self, nid):
+        """What the model says fixes this value: the chain back from it through steps that
+        are functional -- leaving a fact node, or entering one on a unique role -- and no
+        further. `chain` walks to the head regardless, and that put the fanning source in
+        the set: `THE SUM OF Employee has Project has ProjectPriority` counted a priority
+        once per employee (17, not 9), because Employee was "keyed" by ancestry alone. The
+        reference interpreter found it on a generated query (conquer-2026 section 14b)."""
+        lex, find, up_step = self.lex, self.find, self.up_step
+        seen, x = set(), find(nid)
+        st = up_step.get(x)
+        seen.add(x)
+        if st is not None and st["kind"] == "exit":
+            # x plays a role of the fact node above it. That node fixes x, and the object
+            # that entered it on a unique role owns the value: Department for a budget,
+            # Project for a priority. Assignment, entered from Employee on a non-unique
+            # role, owns nothing -- one project has many assignments -- so nothing is keyed
+            # and the value stays P's bag. The owner is the *nearest* such node, on purpose:
+            # Employee determines its department's budget too (one department each), but
+            # "each budget once" means once per department, which is where the reference
+            # interpreter and section 14b put it and where `THE SUM OF Employee has
+            # Department has DepartmentBudget` = 3,600,000 comes from.
+            fact = find(st["from"])
+            into = up_step.get(fact)
+            if into is not None and into["kind"] == "enter" and lex.is_functional(into["role"]):
+                seen.add(fact)
+                seen.add(find(into["from"]))
+        elif st is not None and lex.is_functional(st["role"]):
+            seen.add(find(st["from"]))          # a fact node entered on a unique role
+        return seen
+
+    def settled(self, keyed):
+        """The fan-out steps whose fact instance the group already pins, and everything that
+        follows from them. Run to a fixed point: pinning Assignment pins the Project it
+        leads to, which may pin the next one."""
+        lex, find = self.lex, self.find
+        keyed, accepted = set(keyed), set()
+        while True:
+            grew = False
+            for st in self.fanout:
+                if st["id"] in accepted:
+                    continue
+                node = find(st["to"])
+                if not any(all(self.fills.get((node, r)) in keyed for r in seq)
+                           for seq in lex.uniqueness(lex.role_owner[st["role"]])):
+                    continue
+                accepted.add(st["id"])
+                keyed.add(node)
+                grew = True
+            for st in self.own:                  # what a pinned row leads to is pinned too
+                if find(st["from"]) in keyed and find(st["to"]) not in keyed \
+                        and (st["kind"] == "exit" or lex.is_functional(st["role"])):
+                    keyed.add(find(st["to"]))
+                    grew = True
+            if not grew:
+                return keyed, accepted
+
+    def pins(self, nid):
+        """What a group key fixes: itself, and -- while the node plays a unique role in the
+        fact above it, as an identifier does -- that fact and the object it belongs to.
+        `settled` then adds what those lead to functionally. Read strictly, so a department
+        code does not pin the employee the path came through (finding 117)."""
+        lex, find = self.lex, self.find
+        seen, x = set(), find(nid)
+        while x is not None and x not in seen:
+            seen.add(x)
+            st = self.up_step.get(x)
+            if st is None or st["kind"] != "exit" or not lex.is_functional(st["role"]):
+                break
+            fact = find(st["from"])
+            seen.add(fact)
+            x = self.up.get(fact)
+        return seen
+
+    def roots(self):
+        find = self.find
+        targets = {find(st["to"]) for st in self.block.get("steps", [])}
+        return [find(n["id"]) for n in self.block.get("nodes", [])
+                if find(n["id"]) not in targets]
+
+    def fixes(self, nodes):
+        """Every node the given ones fix, walking this block's steps both ways along the
+        ones that cannot fan out: forward, a fact's player is one per role and a functional
+        role is entered once; backward, a fact is reached from a player that plays a unique
+        role in it, and a player from its fact always. What a window may partition by."""
+        lex, find = self.lex, self.find
+        reach = {find(n) for n in nodes}
+        edges = []
+        for st in self.own:
+            a, b, functional = find(st["from"]), find(st["to"]), lex.is_functional(st["role"])
+            if st["kind"] == "exit" or functional:
+                edges.append((a, b))
+            if st["kind"] == "enter" or functional:
+                edges.append((b, a))
+        grew = True
+        while grew:
+            grew = False
+            for a, b in edges:
+                if a in reach and b not in reach:
+                    reach.add(b)
+                    grew = True
+        return reach
+
+
+def check_window_over_groups(block, refuse, lex=None):
     """Refuse a window over rows that GROUPED BY has already collapsed.
 
     `THE RANK OF s WITHIN d AS rk AND ALSO THE AVERAGE s GROUPED BY d AS m WHERE rk = 1`
@@ -2022,8 +2200,11 @@ def check_window_over_groups(block, refuse):
     AND ALSO THE RANK OF c WITHIN one` ranks the counts, and SQL computes RANK() OVER
     (ORDER BY COUNT(..)) over the groups exactly as written. So the rule is what the window
     reads: its argument and its order must be a group key or a grouped aggregate, or built
-    from those. The partition is not checked -- WITHIN something the key determines is
-    correct and this cannot tell -- and the argument is where the silence was.
+    from those. The partition is checked more loosely: WITHIN something the key
+    *determines* is correct (`GROUPED BY d` and `WITHIN dep`, the department's code and the
+    department, are one partition), so a partition node passes if a group key reaches it
+    along functional steps -- which needs the model's uniqueness constraints, so it runs
+    only where they are known, as the locality check does.
     """
     calcs = block.get("calculations", [])
     by_id = {c["id"]: c for c in calcs}
@@ -2102,8 +2283,23 @@ def check_window_over_groups(block, refuse):
                     return hit
         return None
 
+    known = getattr(lex, "uniqueness_known", False) if lex is not None else False
+    det = Determination(block, lex) if known else None
+    reach, find = (det.fixes(fixed_nodes), det.find) if known else (set(), None)
     for w in windows:
         agg = w["aggregation"]
+        if known:
+            for key in agg.get("context") or []:
+                nid = key if isinstance(key, str) else None
+                if isinstance(key, dict) and key.get("kind") == "node":
+                    nid = key["node"]
+                if nid is not None and find(nid) not in reach:
+                    func = w["function"].rsplit(".", 1)[-1]
+                    refuse("%s ... WITHIN partitions the rows by a value that GROUPED BY in "
+                           "the same query does not fix, so the window would partition one "
+                           "arbitrary row of each group. Partition by a group key, or by "
+                           "something a key determines, or put the window in a DEFINE."
+                           % WINDOW_WORDS.get(func, "THE %s OF" % func.upper()))
         reads = list(w.get("arguments", [])) + [v for v, _ in agg.get("order", [])]
         for thing in reads:
             if isinstance(thing, list):
@@ -2248,132 +2444,10 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=(), regrou
     if not getattr(lex, "uniqueness_known", False):
         return
 
-    scope = list(ancestry) + [block]
-    parent: Dict[str, str] = {}
-
-    def find(x):
-        while parent.get(x, x) != x:
-            parent[x] = parent.get(parent[x], parent[x])
-            x = parent[x]
-        return x
-
-    def union(a, b):
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[ra] = rb
-
-    for b in scope:
-        for u in b.get("unifications", []):
-            for other in u["nodes"][1:]:
-                union(u["nodes"][0], other)
-
-    # How each node was reached, over the whole enclosing scope: a sub-block's path starts at
-    # one of its parent's nodes, so a chain that stops at the block boundary is not a chain.
-    up: Dict[str, str] = {}
-    up_step: Dict[str, dict] = {}
-    for b in scope:
-        for st in b.get("steps", []):
-            up.setdefault(find(st["to"]), find(st["from"]))
-            up_step.setdefault(find(st["to"]), st)
-
-    # ...but only this block's own steps multiply this block's own rows. A fan-out inside a
-    # sub-block is under an EXISTS, which matches without joining.
-    own = block.get("steps", [])
-    fanout = [st for st in own
-              if st["kind"] == "enter" and not lex.is_functional(st["role"])]
-    # No early return here. A block with no fan-out of its own still *contains* blocks that
-    # have one: a whole-query aggregate's block hangs off a calculation of a step-less outer
-    # block, and returning here meant that inner block was never walked at all. The local
-    # tests below are skipped when `fanout` is empty; the descent is not.
-
-    # which nodes fill which role of each fact node this block reaches, either way round
-    fills: Dict[Tuple[str, str], str] = {}
-    for st in own:
-        if st["kind"] == "enter":
-            fills[(find(st["to"]), st["role"])] = find(st["from"])
-        else:
-            fills[(find(st["from"]), st["role"])] = find(st["to"])
-
-    def chain(nid):
-        seen, x = set(), find(nid)
-        while x is not None and x not in seen:
-            seen.add(x)
-            x = up.get(x)
-        return seen
-
-    def determinants(nid):
-        """What the model says fixes this value: the chain back from it through steps that
-        are functional -- leaving a fact node, or entering one on a unique role -- and no
-        further. `chain` walks to the head regardless, and that put the fanning source in
-        the set: `THE SUM OF Employee has Project has ProjectPriority` counted a priority
-        once per employee (17, not 9), because Employee was "keyed" by ancestry alone. The
-        reference interpreter found it on a generated query (conquer-2026 section 14b)."""
-        seen, x = set(), find(nid)
-        st = up_step.get(x)
-        seen.add(x)
-        if st is not None and st["kind"] == "exit":
-            # x plays a role of the fact node above it. That node fixes x, and the object
-            # that entered it on a unique role owns the value: Department for a budget,
-            # Project for a priority. Assignment, entered from Employee on a non-unique
-            # role, owns nothing -- one project has many assignments -- so nothing is keyed
-            # and the value stays P's bag. The owner is the *nearest* such node, on purpose:
-            # Employee determines its department's budget too (one department each), but
-            # "each budget once" means once per department, which is where the reference
-            # interpreter and section 14b put it and where `THE SUM OF Employee has
-            # Department has DepartmentBudget` = 3,600,000 comes from.
-            fact = find(st["from"])
-            into = up_step.get(fact)
-            if into is not None and into["kind"] == "enter" and lex.is_functional(into["role"]):
-                seen.add(fact)
-                seen.add(find(into["from"]))
-        elif st is not None and lex.is_functional(st["role"]):
-            seen.add(find(st["from"]))          # a fact node entered on a unique role
-        return seen
-
-    def settled(keyed):
-        """The fan-out steps whose fact instance the group already pins, and everything that
-        follows from them. Run to a fixed point: pinning Assignment pins the Project it
-        leads to, which may pin the next one."""
-        keyed, accepted = set(keyed), set()
-        while True:
-            grew = False
-            for st in fanout:
-                if st["id"] in accepted:
-                    continue
-                node = find(st["to"])
-                if not any(all(fills.get((node, r)) in keyed for r in seq)
-                           for seq in lex.uniqueness(lex.role_owner[st["role"]])):
-                    continue
-                accepted.add(st["id"])
-                keyed.add(node)
-                grew = True
-            for st in own:                       # what a pinned row leads to is pinned too
-                if find(st["from"]) in keyed and find(st["to"]) not in keyed \
-                        and (st["kind"] == "exit" or lex.is_functional(st["role"])):
-                    keyed.add(find(st["to"]))
-                    grew = True
-            if not grew:
-                return keyed, accepted
-
-    def pins(nid):
-        """What a group key fixes: itself, and -- while the node plays a unique role in the
-        fact above it, as an identifier does -- that fact and the object it belongs to.
-        `settled` then adds what those lead to functionally. Read strictly, so a department
-        code does not pin the employee the path came through (finding 117)."""
-        seen, x = set(), find(nid)
-        while x is not None and x not in seen:
-            seen.add(x)
-            st = up_step.get(x)
-            if st is None or st["kind"] != "exit" or not lex.is_functional(st["role"]):
-                break
-            fact = find(st["from"])
-            seen.add(fact)
-            x = up.get(fact)
-        return seen
-
-    def roots_of():
-        targets = {find(st["to"]) for st in block.get("steps", [])}
-        return [find(n["id"]) for n in block.get("nodes", []) if find(n["id"]) not in targets]
+    d = Determination(block, lex, ancestry)
+    scope, find, fanout = d.scope, d.find, d.fanout
+    chain, determinants, settled, pins, roots_of = (
+        d.chain, d.determinants, d.settled, d.pins, d.roots)
 
     def test(calc, value_only=False):
         """Is this aggregate computed over rows *this* block multiplies?

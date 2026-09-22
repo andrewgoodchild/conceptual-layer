@@ -184,94 +184,31 @@ _JSON_UNSPELLABLE = re.compile(r"""['"\\]""")
 # core/model.md §3: the function table is model data, not grammar, so a model that means to
 # be queried has to carry one. Reverse engineering emits the standard library; a modeller can
 # add to it. `isAggregate` is derived from a parameter being a bag, exactly as §3 says.
-# core/model.md section 3: a function's SQL spelling is model data. Everything below is
-# written for SQLite, which is what `--db` speaks; a dialect is a patch over that, and only
-# the entries that actually differ appear. Measured on 344 recorded queries (finding 83), the
-# SQL-92 the emitter produces needs no dialect at all -- these are the functions, not the
-# shape of the statement.
-# A dialect maps a function name to its SQL template, or to _ABSENT when the dialect simply
-# does not have it.
-_ABSENT = object()
+#
+# One table, function by dialect. Each row is written for SQLite, which is what `--db`
+# speaks, and names the dialects that spell it differently; a dialect that is not named
+# spells it the SQLite way. Measured on 344 recorded queries (finding 83), the SQL-92 the
+# emitter produces needs no dialect at all -- these are the functions, not the shape of the
+# statement. This used to be two mechanisms, a patch dictionary per dialect and per-name
+# lookups in the row, and the second grew every time a function needed a name rather than
+# a template on one engine; it was the first thing a review of the file asked for.
+#
+# A spelling is one of: a template with `{0}` `{1}` placeholders; `Name("pow")`, a call
+# by another name; `Bag("...")`, a template over the derived table an aggregate ranges over
+# (`{bag}` is its SQL) for the one aggregate SQLite can only spell that way; or `ABSENT`,
+# which leaves the function out of the model so the parser says the name is not a
+# function here, rather than the database saying "no such function" after the query
+# looked fine. An empty spelling is a call by the function's own name.
+ABSENT = object()
+_ABSENT = ABSENT                       # the older name, kept for the tests that use it
 
-DIALECTS = {
-    # SQLite has no STDDEV or VARIANCE aggregate, but it has SUM and COUNT, and the sample
-    # forms are a closed expression in those. Spelled out rather than declared absent,
-    # because a writer who cannot say `THE STANDARD DEVIATION` writes the moments by hand --
-    # both blind writers on the LiveSQLBench arm did, identically -- and a language that
-    # makes them do that is worse than the SQL they are being compared against.
-    #
-    # The sum-of-squares form, not Welford: it is one pass and one expression, which is what
-    # a template can be. It loses precision when the mean is large relative to the spread;
-    # SQLite's REAL is a double, so that matters only at around 15 significant figures.
-    # `median` stays absent: it is an ordered-set aggregate and no closed form exists.
-    "sqlite": {
-        # No ordered-set aggregate, but a bag is a derived table, and the middle of a
-        # numbered derived table is a closed form. Spelled over the *bag*, not the column:
-        # `{bag}` is the SQL of the derived table, and the emitter substitutes it where the
-        # aggregate ranges over one. Average of the middle one or two, which is the median
-        # of an even count as well as an odd one. In place beside GROUP BY it cannot be
-        # said this way, and the emitter re-lowers a grouped median into a bag of its own.
-        "median": {"bag": '(SELECT AVG("v") FROM (SELECT "v", ROW_NUMBER() OVER (ORDER BY '
-                          '"v") AS "__rn", COUNT(*) OVER () AS "__n" FROM ({bag})) WHERE '
-                          '"__rn" IN (("__n" + 1) / 2, ("__n" + 2) / 2))'},
-        "variance": "((SUM(CAST({0} AS REAL) * {0}) - SUM(CAST({0} AS REAL)) * "
-                    "SUM({0}) / COUNT({0})) / (COUNT({0}) - 1))",
-        "stddev": "SQRT((SUM(CAST({0} AS REAL) * {0}) - SUM(CAST({0} AS REAL)) * "
-                  "SUM({0}) / COUNT({0})) / (COUNT({0}) - 1))",
-    },
-    "duckdb": {
-        "median": "median({0})",
-        "join": "STRING_AGG({0}, {1})",
-        "stddev": "stddev_samp({0})",
-        "variance": "var_samp({0})",
-        # json_extract returns JSON; the _string form returns the scalar.
-        "jsonPath": "json_extract_string({0}, {1})",
-        "list": "list({0})",
-        "instr": "INSTR({0}, {1})",
-        "like": "({0} ILIKE {1})",
-        "starts_with": "({0} ILIKE {1} || '%')",
-        "contains": "({0} ILIKE '%' || {1} || '%')",
-        "ends_with": "({0} ILIKE '%' || {1})",
-        "year": "CAST(EXTRACT(YEAR FROM {0}) AS INTEGER)",
-        "month": "CAST(EXTRACT(MONTH FROM {0}) AS INTEGER)",
-        "day": "CAST(EXTRACT(DAY FROM {0}) AS INTEGER)",
-        "today": "CURRENT_DATE",
-        "days_between": "DATE_DIFF('day', {1}, {0})",
-    },
-    "postgresql": {
-        "median": "percentile_cont(0.5) WITHIN GROUP (ORDER BY {0})",
-        "join": "STRING_AGG({0}, {1})",
-        "object": "jsonb_object_agg({1}, {0})",
-        "stddev": "stddev_samp({0})",
-        "variance": "var_samp({0})",
-        # No DOUBLE: Postgres spells 64-bit float DOUBLE PRECISION, and `CAST(x AS DOUBLE)`
-        # is a syntax error rather than a wrong answer -- which is the better failure, but
-        # still a failure.
-        "castNumber": "CAST({0} AS DOUBLE PRECISION)",
-        "castInteger": "CAST({0} AS BIGINT)",
-        "divide": "(CAST({0} AS DOUBLE PRECISION) / {1})",
-        "div": "CAST(({0} / {1}) AS BIGINT)",
-        # jsonb_path_query_first returns jsonb; `#>> '{}'` is how it becomes text. The braces
-        # are doubled because the template is applied with str.format.
-        "jsonPath": "(jsonb_path_query_first({0}, {1}::jsonpath) #>> '{{}}')",
-        "list": "json_agg({0})",
-        # No INSTR. POSITION takes its arguments the other way round.
-        "instr": "POSITION({1} IN {0})",
-        # ILIKE is PostgreSQL's case-insensitive LIKE, which is what ConQuer's four string
-        # predicates mean on every backend (finding 130).
-        "like": "({0} ILIKE {1})",
-        "starts_with": "({0} ILIKE {1} || '%')",
-        "contains": "({0} ILIKE '%' || {1} || '%')",
-        "ends_with": "({0} ILIKE '%' || {1})",
-        # round(double precision, integer) does not exist; only round(numeric, integer).
-        "round": "ROUND(CAST({0} AS numeric), {1})",
-        "year": "CAST(EXTRACT(YEAR FROM {0}) AS INTEGER)",
-        "month": "CAST(EXTRACT(MONTH FROM {0}) AS INTEGER)",
-        "day": "CAST(EXTRACT(DAY FROM {0}) AS INTEGER)",
-        "today": "CURRENT_DATE",
-        "days_between": "(CAST({0} AS date) - CAST({1} AS date))",
-    },
-}
+
+class Name(str):
+    """A spelling that is a call by this name, not a template."""
+
+
+class Bag(str):
+    """A spelling that is a template over the bag's SQL, not over a column."""
 
 
 LENIENT = ("CASE WHEN {N} GLOB '[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]*' "
@@ -289,177 +226,220 @@ def lenient(n: int) -> str:
     return LENIENT.replace("{N}", "{%d}" % n)
 
 
+def _fn(name, spell="", symbol=None, boolean=False, params=("a", "b"), bag=(), **dialects):
+    """One row: how every dialect spells `name`, unless a keyword names one that differs."""
+    return {"name": name, "symbol": symbol, "boolean": boolean, "params": params, "bag": bag,
+            "spell": dict({"sqlite": spell}, **dialects)}
+
+
+# ILIKE is PostgreSQL's case-insensitive LIKE, which is what ConQuer's four string predicates
+# mean on every backend (finding 130). Case is ConQuer's to define, not the backend's:
+# SQLite's LIKE ignores ASCII case and PostgreSQL's does not, so these answered differently
+# per backend; and the reference interpreter implemented them with Python's case-sensitive
+# `startswith`, so the compiler and its own oracle disagreed wherever case differed. Pinned
+# to case-insensitive, which is what SQLite and `reference._like` already do; `=` remains
+# the exact test.
+_ILIKE = dict(duckdb="({0} ILIKE {1})", postgresql="({0} ILIKE {1})")
+_EXTRACT = {p: "CAST(EXTRACT(%s FROM {0}) AS INTEGER)" % p for p in ("YEAR", "MONTH", "DAY")}
+
+# SQLite has no STDDEV or VARIANCE aggregate, but it has SUM and COUNT, and the sample forms
+# are a closed expression in those. Spelled out rather than declared absent, because a
+# writer who cannot say `THE STANDARD DEVIATION` writes the moments by hand -- both blind
+# writers on the LiveSQLBench arm did, identically -- and a language that makes them do that
+# is worse than the SQL they are being compared against. The sum-of-squares form, not
+# Welford: it is one pass and one expression, which is what a template can be. It loses
+# precision when the mean is large relative to the spread; SQLite's REAL is a double, so
+# that matters only at around 15 significant figures.
+_MOMENTS = ("(SUM(CAST({0} AS REAL) * {0}) - SUM(CAST({0} AS REAL)) * SUM({0}) / COUNT({0})) "
+            "/ (COUNT({0}) - 1)")
+
+FUNCTIONS = [
+    # arithmetic (section 6.3 scalar expressions). Division is REAL: a ratio of two counts
+    # is a ratio, and SQL-92's integer truncation was the target's rule rather than a
+    # conceptual one -- core/conquer-2026.md §1. `div` is the integer kind, for the rare
+    # case that wants it.
+    _fn("add", symbol="+"), _fn("subtract", symbol="-"), _fn("multiply", symbol="*"),
+    # DOUBLE, not REAL: SQLite gives both 64-bit affinity, but DuckDB follows Postgres
+    # where REAL is float32 -- so `CAST(.. AS REAL)` silently computed every percentage to
+    # seven digits there (66.66666412353516 against 66.66666666666667). One word, and it
+    # is the only portability defect in 12 queries run against both engines. No DOUBLE in
+    # Postgres either: it spells 64-bit float DOUBLE PRECISION, and `CAST(x AS DOUBLE)` is
+    # a syntax error rather than a wrong answer -- the better failure, but still a failure.
+    _fn("divide", "(CAST({0} AS DOUBLE) / {1})", symbol="/",
+        postgresql="(CAST({0} AS DOUBLE PRECISION) / {1})"),
+    _fn("div", "CAST(({0} / {1}) AS INTEGER)", postgresql="CAST(({0} / {1}) AS BIGINT)"),
+    _fn("negate", symbol="-", params=("a",)),
+    # Reading a value out of a JSON document (rule 12). Two arguments: the column and a
+    # JSONPath. SQLite's json_extract preserves storage class, DuckDB's json_extract and
+    # PostgreSQL's jsonb_path_query_first return text, so `sql.py` casts on top of this
+    # to the type the mapping column declares. The path placeholder is NOT quoted: both
+    # callers pass an expression. Rule 12 hands in a quoted literal it built, and a user
+    # writing `jsonPath(doc, '$.x')` reaches this through `render_call`, which has already
+    # rendered the argument to a bind marker. Quoting it here made that
+    # `json_extract(col, '?')` -- a literal question mark with a parameter left over -- so
+    # no user-written jsonPath had ever run. jsonb_path_query_first returns jsonb; `#>> '{}'`
+    # is how it becomes text, with the braces doubled for str.format.
+    _fn("jsonPath", "json_extract({0}, {1})",
+        duckdb="json_extract_string({0}, {1})",
+        postgresql="(jsonb_path_query_first({0}, {1}::jsonpath) #>> '{{}}')"),
+    # A path read hands back text in DuckDB and PostgreSQL, so a numeric one has to be
+    # cast or `latitude > 9` compares '26.0325' to '9'. The type name is the dialect's,
+    # which is why these are functions rather than a literal in the emitter.
+    _fn("castNumber", "CAST({0} AS DOUBLE)", params=("a",),
+        postgresql="CAST({0} AS DOUBLE PRECISION)"),
+    _fn("castInteger", "CAST({0} AS INTEGER)", params=("a",), postgresql="CAST({0} AS BIGINT)"),
+    # Building a document, for the questions that ask for one: 5 of LiveSQLBench's 180
+    # SQLite tasks want a JSON array of objects in a column, and two writers spelled the
+    # objects with `concat` and eleven quote marks apiece -- and lost, because a string
+    # that looks like an object is gathered as a string. `jsonObject(k1, v1, k2, v2, ...)`
+    # takes any even number of arguments; `render_call` emits a plain call for a function
+    # with neither symbol nor template, which is the variadic form every dialect has.
+    _fn("jsonObject", Name("json_object"), params=("key", "value"),
+        postgresql=Name("jsonb_build_object")),
+    # ...and text that already is a document, re-read as one. SQLite keeps the JSON
+    # subtype inside an expression and drops it through a derived table, which is where
+    # a `THE LIST OF` bag lives: the objects come out as quoted strings. `THE LIST OF
+    # jsonObject(...)` reparses on its own (sql.py); text built any other way says so.
+    _fn("json", "json({0})", params=("a",), postgresql="({0})::jsonb"),
+    # group functions (section 6.6)
+    _fn("count", params=("bag",), bag=("bag",)),
+    _fn("sum", params=("bag",), bag=("bag",)),
+    _fn("min", params=("bag",), bag=("bag",)),
+    _fn("max", params=("bag",), bag=("bag",)),
+    _fn("avg", params=("bag",), bag=("bag",)),
+    # Dispersion. A benchmark writer needing a standard deviation computed it as
+    # `sqrt((avg(a*a) - avg(a)^2) * n/(n-1))` out of three more aggregates, which is the
+    # same shape as finding 99's median: askable in the question, unsayable in the
+    # language (finding 148). PostgreSQL and DuckDB have both; SQLite spells the moments.
+    _fn("stddev", "SQRT(%s)" % _MOMENTS, params=("bag",), bag=("bag",),
+        duckdb="stddev_samp({0})", postgresql="stddev_samp({0})"),
+    _fn("variance", "(%s)" % _MOMENTS, params=("bag",), bag=("bag",),
+        duckdb="var_samp({0})", postgresql="var_samp({0})"),
+    # the one group function whose result is a bag: it gathers rather than reduces, so
+    # `EACH` can hand back LISA-D's nested relation instead of multiplying the rows
+    # (conquer/lower.py fans_out). SQLite spells it json_group_array.
+    _fn("list", Name("json_group_array"), params=("bag",), bag=("bag",),
+        duckdb="list({0})", postgresql="json_agg({0})"),
+    # The two aggregates that take a second operand, which the language could not say
+    # until `THE LIST OF x SEPARATED BY ', '` and `THE OBJECT OF v BY k` (finding 158):
+    # a string joined with a separator, and a document keyed by a value. Three writers
+    # asked for the first; alien_5's gold is the second, and the twelve golds that
+    # gather anything gather one of these two or `THE LIST OF`.
+    _fn("join", Name("group_concat"), params=("bag", "separator"), bag=("bag",),
+        duckdb="STRING_AGG({0}, {1})", postgresql="STRING_AGG({0}, {1})"),
+    _fn("object", "json_group_object({1}, {0})", params=("bag", "key"), bag=("bag",),
+        postgresql="jsonb_object_agg({1}, {0})"),
+    # a small library so a model can express what real questions ask. round(double
+    # precision, integer) does not exist in Postgres; only round(numeric, integer).
+    _fn("abs", params=("a",)),
+    _fn("round", params=("a", "digits"), postgresql="ROUND(CAST({0} AS numeric), {1})"),
+    # Roots and powers. Their absence was not a small gap: a benchmark writer needing an
+    # escape velocity implemented Newton-Raphson inline, six iterations of it, and a
+    # four-iteration version of the same trick overflowed SQLite's parser because every
+    # `AS` binding is inlined textually. SQLite has had these since 3.35 with the math
+    # extension, which is on by default; PostgreSQL and DuckDB spell `power` as `pow` too.
+    _fn("sqrt", params=("a",)), _fn("power", Name("pow"), params=("a", "b")),
+    _fn("ln", params=("a",)), _fn("exp", params=("a",)),
+    _fn("length", params=("a",)), _fn("lower", params=("a",)), _fn("upper", params=("a",)),
+    _fn("substr", params=("a", "start", "count")),
+    _fn("concat", symbol="||"),
+    # No INSTR in Postgres. POSITION takes its arguments the other way round.
+    _fn("instr", "INSTR({0}, {1})", postgresql="POSITION({1} IN {0})"),
+    _fn("replace", params=("a", "b", "c")),
+    # The gaps a survey of 660 LiveSQLBench gold statements found, weighted by how many
+    # of them use each one. `coalesce` is in 627 of the 660 -- more than any other
+    # function in the corpus, ours or theirs -- and every one of these is portable
+    # across all three dialects.
+    _fn("coalesce", "COALESCE({0}, {1})"),
+    _fn("nullif", "NULLIF({0}, {1})"),
+    _fn("trim", "TRIM({0})", params=("a",)),
+    _fn("ltrim", "LTRIM({0})", params=("a",)),
+    _fn("rtrim", "RTRIM({0})", params=("a",)),
+    # log10 specifically: `ln(x)/ln(10)` is what a writer had to spell instead, and a
+    # knowledge base that defines an index as a log ratio is asking for it by name.
+    # Spelled as the engine's own LOG10, not as a ratio of natural logs: the ratio is
+    # off in the fifteenth digit (75.4479188025793 against 75.4479188025794), and a
+    # figure inside a JSON column is compared as text, where no rounding reaches it.
+    # SQLite has had log10 since 3.35 with the math functions sqrt and power already
+    # rely on; PostgreSQL and DuckDB have always had it.
+    _fn("log10", "LOG10({0})", params=("a",)),
+    # greatest/least over two values. SQLite spells them MAX/MIN, which are also the
+    # aggregate names, so the template is the honest place to keep them apart.
+    _fn("greatest", "MAX({0}, {1})"),
+    _fn("least", "MIN({0}, {1})"),
+    # patterns (conquer-2026.md §5). `like` is SQL's; the other three are what a question
+    # actually says -- "District Name starts with 'Riverside'".
+    _fn("like", "({0} LIKE {1})", boolean=True, **_ILIKE),
+    _fn("starts_with", "({0} LIKE {1} || '%')", boolean=True,
+        duckdb="({0} ILIKE {1} || '%')", postgresql="({0} ILIKE {1} || '%')"),
+    _fn("contains", "({0} LIKE '%' || {1} || '%')", boolean=True,
+        duckdb="({0} ILIKE '%' || {1} || '%')", postgresql="({0} ILIKE '%' || {1} || '%')"),
+    _fn("ends_with", "({0} LIKE '%' || {1})", boolean=True,
+        duckdb="({0} ILIKE '%' || {1})", postgresql="({0} ILIKE '%' || {1})"),
+    # dates (conquer-2026.md §6). SQLite has no YEAR(); it has strftime. Lenient on the
+    # shape of the text: see LENIENT above. A date that is already ISO passes through the
+    # ELSE untouched, so nothing that worked before changes.
+    _fn("year", "CAST(strftime('%%Y', %s) AS INTEGER)" % lenient(0), params=("a",),
+        duckdb=_EXTRACT["YEAR"], postgresql=_EXTRACT["YEAR"]),
+    _fn("month", "CAST(strftime('%%m', %s) AS INTEGER)" % lenient(0), params=("a",),
+        duckdb=_EXTRACT["MONTH"], postgresql=_EXTRACT["MONTH"]),
+    _fn("day", "CAST(strftime('%%d', %s) AS INTEGER)" % lenient(0), params=("a",),
+        duckdb=_EXTRACT["DAY"], postgresql=_EXTRACT["DAY"]),
+    _fn("today", "date('now')", params=(), duckdb="CURRENT_DATE", postgresql="CURRENT_DATE"),
+    _fn("days_between", "(julianday(%s) - julianday(%s))" % (lenient(0), lenient(1)),
+        duckdb="DATE_DIFF('day', {1}, {0})",
+        postgresql="(CAST({0} AS date) - CAST({1} AS date))"),
+    # The median. A benchmark writer asked for one, could not say it, and reported the
+    # AVERAGE instead -- 0.4485 where the median is 0.4097 (finding 99). DuckDB and
+    # PostgreSQL both have it. SQLite has no ordered-set aggregate, but a bag is a derived
+    # table, and the middle of a numbered derived table is a closed form: spelled over the
+    # *bag*, not the column, as the average of the middle one or two, which is the median
+    # of an even count as well as an odd one. In place beside GROUP BY it cannot be said
+    # this way, and the emitter re-lowers a grouped median into a bag of its own.
+    _fn("median", Bag('(SELECT AVG("v") FROM (SELECT "v", ROW_NUMBER() OVER (ORDER BY "v") '
+                      'AS "__rn", COUNT(*) OVER () AS "__n" FROM ({bag})) WHERE "__rn" IN '
+                      '(("__n" + 1) / 2, ("__n" + 2) / 2))'),
+        params=("bag",), bag=("bag",),
+        duckdb="median({0})", postgresql="percentile_cont(0.5) WITHIN GROUP (ORDER BY {0})"),
+    # Row-relative, and window-only. Every dialect here has had window functions for
+    # years -- SQLite since 3.25 -- so unlike `median` these are not a dialect question.
+    # `THE RANK OF x WITHIN g` orders the window by x descending, so rank 1 is the
+    # largest; `THE PREVIOUS x BY t WITHIN g` orders it by t.
+    _fn("rank", params=("bag",), bag=("bag",)),
+    # (rank - 1) / (rows - 1): where a row stands as a fraction of its partition, which
+    # is what a knowledge base means by "percentile ranking" and what three writers
+    # built from a rank and a count by hand.
+    _fn("percent_rank", params=("bag",), bag=("bag",)),
+    _fn("lag", params=("bag",), bag=("bag",)),
+]
+
+DIALECTS = ("sqlite", "duckdb", "postgresql")
+
+
 def standard_functions(dialect: str = "sqlite") -> List[dict]:
     if dialect not in DIALECTS:
         raise ValueError("unknown dialect %r; known: %s"
                          % (dialect, ", ".join(sorted(DIALECTS))))
-    patch = DIALECTS[dialect]
-
-    def fn(name, symbol=None, boolean=False, params=("a", "b"), bag=(), template=None,
-           sqlname=None):
-        template = patch.get(name, template)
-        if template is _ABSENT:
-            # The dialect does not have this function at all. Leaving it out of the model is
-            # the honest report: the parser then says the name is not a function here, rather
-            # than the database saying "no such function" after the query looked fine.
-            return None
-        # A dialect may spell an aggregate only over a bag -- SQLite's median -- and says so
-        # with `{"bag": ...}`: a template over the derived table rather than the column.
-        bag_template = template.get("bag") if isinstance(template, dict) else None
-        if isinstance(template, dict):
-            template = template.get("column")
-        return {"id": "fn." + name, "name": sqlname or name,
-                **({"operatorSymbol": symbol} if symbol else {}),
-                **({"sqlTemplate": template} if template else {}),
-                **({"sqlBagTemplate": bag_template} if bag_template else {}),
-                "isBoolean": boolean,
-                "isAggregate": bool(bag),
-                "parameters": [{"name": p, "bagInput": p in bag} for p in params]}
-
-    return [f for f in [
-        # arithmetic (section 6.3 scalar expressions). Division is REAL: a ratio of two counts
-        # is a ratio, and SQL-92's integer truncation was the target's rule rather than a
-        # conceptual one -- core/conquer-2026.md §1. `div` is the integer kind, for the rare
-        # case that wants it.
-        fn("add", "+"), fn("subtract", "-"), fn("multiply", "*"),
-        # DOUBLE, not REAL: SQLite gives both 64-bit affinity, but DuckDB follows Postgres
-        # where REAL is float32 -- so `CAST(.. AS REAL)` silently computed every percentage to
-        # seven digits there (66.66666412353516 against 66.66666666666667). One word, and it
-        # is the only portability defect in 12 queries run against both engines.
-        fn("divide", "/", template="(CAST({0} AS DOUBLE) / {1})"),
-        fn("div", template="CAST(({0} / {1}) AS INTEGER)"),
-        fn("negate", "-", params=("a",)),
-        # Reading a value out of a JSON document (rule 12). Two arguments: the column and a
-        # JSONPath. SQLite's json_extract preserves storage class, DuckDB's json_extract and
-        # PostgreSQL's jsonb_path_query_first return text, so `sql.py` casts on top of this
-        # to the type the mapping column declares. The spelling differs per dialect and so
-        # lives here, in the model, next to `divide` -- core/model.md section 3.
-        #   DuckDB       json_extract({0}, {1})
-        #   PostgreSQL   (jsonb_path_query_first({0}, {1}::jsonpath) #>> '{{}}')
-        # The path placeholder is NOT quoted: both callers pass an expression. Rule 12 hands
-        # in a quoted literal it built, and a user writing `jsonPath(doc, '$.x')` reaches
-        # this through `render_call`, which has already rendered the argument to a bind
-        # marker. Quoting it here made that `json_extract(col, '?')` -- a literal question
-        # mark with a parameter left over -- so no user-written jsonPath had ever run.
-        fn("jsonPath", params=("a", "b"), template="json_extract({0}, {1})"),
-        # A path read hands back text in DuckDB and PostgreSQL, so a numeric one has to be
-        # cast or `latitude > 9` compares '26.0325' to '9'. The type name is the dialect's,
-        # which is why these are functions rather than a literal in the emitter.
-        fn("castNumber", params=("a",), template="CAST({0} AS DOUBLE)"),
-        fn("castInteger", params=("a",), template="CAST({0} AS INTEGER)"),
-        # Building a document, for the questions that ask for one: 5 of LiveSQLBench's 180
-        # SQLite tasks want a JSON array of objects in a column, and two writers spelled the
-        # objects with `concat` and eleven quote marks apiece -- and lost, because a string
-        # that looks like an object is gathered as a string. `jsonObject(k1, v1, k2, v2, ...)`
-        # takes any even number of arguments; `render_call` emits a plain call for a function
-        # with neither symbol nor template, which is the variadic form every dialect has.
-        # Spelled per dialect by name alone: SQLite and DuckDB agree, PostgreSQL does not.
-        fn("jsonObject", params=("key", "value"),
-           sqlname={"postgresql": "jsonb_build_object"}.get(dialect, "json_object")),
-        # ...and text that already is a document, re-read as one. SQLite keeps the JSON
-        # subtype inside an expression and drops it through a derived table, which is where
-        # a `THE LIST OF` bag lives: the objects come out as quoted strings. `THE LIST OF
-        # jsonObject(...)` reparses on its own (sql.py); text built any other way says so.
-        fn("json", params=("a",),
-           template={"postgresql": "({0})::jsonb"}.get(dialect, "json({0})")),
-        # group functions (section 6.6)
-        fn("count", params=("bag",), bag=("bag",)),
-        fn("sum", params=("bag",), bag=("bag",)),
-        fn("min", params=("bag",), bag=("bag",)),
-        fn("max", params=("bag",), bag=("bag",)),
-        fn("avg", params=("bag",), bag=("bag",)),
-        # Dispersion. A benchmark writer needing a standard deviation computed it as
-        # `sqrt((avg(a*a) - avg(a)^2) * n/(n-1))` out of three more aggregates, which is the
-        # same shape as finding 99's median: askable in the question, unsayable in the
-        # language. SQLite has neither; PostgreSQL and DuckDB have both.
-        fn("stddev", params=("bag",), bag=("bag",)),
-        fn("variance", params=("bag",), bag=("bag",)),
-        # the one group function whose result is a bag: it gathers rather than reduces, so
-        # `EACH` can hand back LISA-D's nested relation instead of multiplying the rows
-        # (conquer/lower.py fans_out). SQLite spells it json_group_array.
-        fn("list", params=("bag",), bag=("bag",), sqlname="json_group_array"),
-        # The two aggregates that take a second operand, which the language could not say
-        # until `THE LIST OF x SEPARATED BY ', '` and `THE OBJECT OF v BY k` (finding 158):
-        # a string joined with a separator, and a document keyed by a value. Three writers
-        # asked for the first; alien_5's gold is the second, and the twelve golds that
-        # gather anything gather one of these two or `THE LIST OF`.
-        fn("join", params=("bag", "separator"), bag=("bag",), sqlname="group_concat"),
-        fn("object", params=("bag", "key"), bag=("bag",), template="json_group_object({1}, {0})"),
-        # a small library so a model can express what real questions ask
-        fn("abs", params=("a",)), fn("round", params=("a", "digits")),
-        # Roots and powers. Their absence was not a small gap: a benchmark writer needing an
-        # escape velocity implemented Newton-Raphson inline, six iterations of it, and a
-        # four-iteration version of the same trick overflowed SQLite's parser because every
-        # `AS` binding is inlined textually. SQLite has had these since 3.35 with the math
-        # extension, which is on by default; PostgreSQL and DuckDB spell `power` as `pow` too.
-        fn("sqrt", params=("a",)), fn("power", params=("a", "b"), sqlname="pow"),
-        fn("ln", params=("a",)), fn("exp", params=("a",)),
-        fn("length", params=("a",)), fn("lower", params=("a",)), fn("upper", params=("a",)),
-        fn("substr", params=("a", "start", "count")),
-        fn("concat", "||"),
-        fn("instr", template="INSTR({0}, {1})"),
-        fn("replace", params=("a", "b", "c")),
-        # The gaps a survey of 660 LiveSQLBench gold statements found, weighted by how many
-        # of them use each one. `coalesce` is in 627 of the 660 -- more than any other
-        # function in the corpus, ours or theirs -- and every one of these is portable
-        # across all three dialects, which is why they are here rather than in DIALECTS.
-        fn("coalesce", params=("a", "b"), template="COALESCE({0}, {1})"),
-        fn("nullif", params=("a", "b"), template="NULLIF({0}, {1})"),
-        fn("trim", params=("a",), template="TRIM({0})"),
-        fn("ltrim", params=("a",), template="LTRIM({0})"),
-        fn("rtrim", params=("a",), template="RTRIM({0})"),
-        # log10 specifically: `ln(x)/ln(10)` is what a writer had to spell instead, and a
-        # knowledge base that defines an index as a log ratio is asking for it by name.
-        # Spelled as the engine's own LOG10, not as a ratio of natural logs: the ratio is
-        # off in the fifteenth digit (75.4479188025793 against 75.4479188025794), and a
-        # figure inside a JSON column is compared as text, where no rounding reaches it.
-        # SQLite has had log10 since 3.35 with the math functions sqrt and power already
-        # rely on; PostgreSQL and DuckDB have always had it.
-        fn("log10", params=("a",), template="LOG10({0})"),
-        # greatest/least over two values. SQLite spells them MAX/MIN, which are also the
-        # aggregate names, so the template is the honest place to keep them apart.
-        fn("greatest", params=("a", "b"), template="MAX({0}, {1})"),
-        fn("least", params=("a", "b"), template="MIN({0}, {1})"),
-        # patterns (conquer-2026.md §5). `like` is SQL's; the other three are what a question
-        # actually says -- "District Name starts with 'Riverside'".
-        fn("like", boolean=True, template="({0} LIKE {1})"),
-        # Case is ConQuer's to define, not the backend's. SQLite's LIKE ignores ASCII case and
-        # PostgreSQL's does not, so these answered differently per backend; and the reference
-        # interpreter implemented them with Python's case-sensitive `startswith`, so the
-        # compiler and its own oracle disagreed wherever case differed (finding 130). Pinned
-        # to case-insensitive, which is what SQLite and `reference._like` already do and what
-        # ILIKE gives the others; `=` remains the exact test.
-                fn("starts_with", boolean=True, template="({0} LIKE {1} || '%')"),
-        fn("contains", boolean=True, template="({0} LIKE '%' || {1} || '%')"),
-        fn("ends_with", boolean=True, template="({0} LIKE '%' || {1})"),
-        # dates (conquer-2026.md §6). SQLite has no YEAR(); it has strftime.
-        # Lenient on the shape of the text: see LENIENT above. A date that is already ISO
-        # passes through the ELSE untouched, so nothing that worked before changes.
-        fn("year", params=("a",),
-           template="CAST(strftime('%%Y', %s) AS INTEGER)" % lenient(0)),
-        fn("month", params=("a",),
-           template="CAST(strftime('%%m', %s) AS INTEGER)" % lenient(0)),
-        fn("day", params=("a",),
-           template="CAST(strftime('%%d', %s) AS INTEGER)" % lenient(0)),
-        fn("today", params=(), template="date('now')"),
-        fn("days_between", template="(julianday(%s) - julianday(%s))" % (lenient(0), lenient(1))),
-        # The median. A benchmark writer asked for one, could not say it, and reported the
-        # AVERAGE instead -- 0.4485 where the median is 0.4097 (finding 99). DuckDB and
-        # PostgreSQL both have it; SQLite has no median and no percentile, and the LIMIT/OFFSET
-        # trick that computes one is not a scalar aggregate and cannot be a template. So it is
-        # absent there, and absent loudly.
-        fn("median", params=("bag",), bag=("bag",)),
-        # Row-relative, and window-only. Every dialect here has had window functions for
-        # years -- SQLite since 3.25 -- so unlike `median` these are not a dialect question.
-        # `THE RANK OF x WITHIN g` orders the window by x descending, so rank 1 is the
-        # largest; `THE PREVIOUS x BY t WITHIN g` orders it by t.
-        fn("rank", params=("bag",), bag=("bag",)),
-        # (rank - 1) / (rows - 1): where a row stands as a fraction of its partition, which
-        # is what a knowledge base means by "percentile ranking" and what three writers
-        # built from a rank and a count by hand.
-        fn("percent_rank", params=("bag",), bag=("bag",)),
-        fn("lag", params=("bag",), bag=("bag",)),
-    ] if f is not None]
+    out = []
+    for row in FUNCTIONS:
+        spell = row["spell"].get(dialect, row["spell"]["sqlite"])
+        if spell is ABSENT:
+            continue
+        # A dialect that renames the call keeps no template; one that gives a template
+        # keeps the SQLite name, which is what the emitter falls back to for the bare call.
+        base = row["spell"]["sqlite"]
+        name = spell if isinstance(spell, Name) else (
+            base if isinstance(base, Name) else row["name"])
+        template = spell if (spell and not isinstance(spell, (Name, Bag))) else None
+        out.append({"id": "fn." + row["name"], "name": str(name),
+                    **({"operatorSymbol": row["symbol"]} if row["symbol"] else {}),
+                    **({"sqlTemplate": template} if template else {}),
+                    **({"sqlBagTemplate": str(spell)} if isinstance(spell, Bag) else {}),
+                    "isBoolean": row["boolean"],
+                    "isAggregate": bool(row["bag"]),
+                    "parameters": [{"name": p, "bagInput": p in row["bag"]}
+                                   for p in row["params"]]})
+    return out
 
 
 # --------------------------------------------------------------------------- report

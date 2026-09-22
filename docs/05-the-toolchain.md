@@ -81,14 +81,16 @@ python3 reverse/reverse.py DB.sqlite -o out/ -n name
 | `--infer-fks` | apply foreign keys guessed from column names (rule 9) |
 | `--infer-keys` | apply keys and references recovered from the data (rules 9b, 9c) |
 | `--infer-domains` | apply value constraints the data supports, and types for undeclared columns |
-| `--infer-json` | recover the schema inside JSON columns (rule 12): one fact type per value of a record-shaped document, mapped to a path, beside the document itself |
+| `--infer-json` | recover the schema inside JSON columns (rule 12): one fact type per value of a record-shaped document, mapped to a path, beside the document itself; with `--infer-domains`, each path's value domain too |
 | `--infer-identifiers` | state the second identifiers the data supports (rule 5c): adds to the model, changes nothing in it |
 | `--prefer-referenced-keys` | identify a type by the column every foreign key names, where that is not the primary key (rule 1d): *changes* the model |
 | `--ignore-names` | score references on the shape of the data alone |
 
 The division is deliberate: everything that *reads the data* is opt-in, because a population
 can refute a constraint outright but can only ever make one plausible. See
-[4 — Reverse engineering](04-reverse-engineering.md).
+[4 — Reverse engineering](04-reverse-engineering.md). The passes run in a declared order
+(`PASSES` in `reverse.py`), and every model records the flags it was built with in its
+`_comment`, so a rebuild is reproducible from the model alone.
 
 ## Model + query → SQL → rows
 

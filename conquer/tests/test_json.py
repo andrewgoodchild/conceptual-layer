@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import sqlite3
+import tempfile
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -327,6 +328,36 @@ def main(argv=None):
         have = any(c["name"] == want for c in model["concepts"] if c["kind"] == "value")
         passed, failed = (passed + 1, failed) if have else (passed, failed + 1)
         print(("ok    %-64s" % name) if have else ("FAIL  %s\n        no value type %r" % (name, want)))
+
+    # A value domain inside a document. `apply_domains` reads what `_domains` mined per
+    # column, and a path is not a column, so every fact type rule 12 derived came out with
+    # no domain and a writer probed each one with ./try. Its own fixture: the domain miner
+    # wants a population, and the three circuits above are not one.
+    name = "a document path with a handful of values gets a value domain"
+    if not args.only or args.only.lower() in name.lower():
+        dpath = tempfile.mktemp(suffix=".sqlite")
+        dconn = sqlite3.connect(dpath)
+        dconn.execute("CREATE TABLE reading (id INTEGER PRIMARY KEY, doc TEXT)")
+        for i in range(60):
+            dconn.execute("INSERT INTO reading VALUES (?, ?)", (i, json.dumps(
+                {"quality": ["Low", "Medium", "High"][i % 3], "grip%": 80 + i,
+                 "status": "" if i % 10 == 0 else "ok"})))
+        dconn.commit()
+        cat = catalog_mod.from_sqlite(dpath)
+        shapes = jsonshape.read(dconn, cat)
+        dmodel, dreport = derive_mod.derive(cat, json_shapes=shapes)
+        import population as pop
+        n = pop.apply_document_domains(dconn, dmodel, dreport)
+        by_name = {c["name"]: c for c in dmodel["concepts"] if c["kind"] == "value"}
+        quality = (by_name.get("ReadingQuality") or {}).get("restriction", {}).get("values")
+        grip = (by_name.get("ReadingGrip") or {}).get("restriction")
+        status = (by_name.get("ReadingStatus") or {}).get("restriction", {}).get("values")
+        ok = quality == ["High", "Low", "Medium"] and grip is None and status == ["ok"]
+        passed, failed = (passed + 1, failed) if ok else (passed, failed + 1)
+        print(("ok    %-64s %d domain(s)" % (name, n)) if ok else
+              "FAIL  %s\n        quality %r, grip %r, status %r" % (name, quality, grip, status))
+        dconn.close()
+        os.remove(dpath)
 
     # Finding 91: twin documents, checked on their own fixture.
     twin = build_twin()

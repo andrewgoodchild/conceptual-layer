@@ -119,6 +119,251 @@ def render_report(report, source, model=None) -> str:
     return "\n".join(lines)
 
 
+# -- the passes ---------------------------------------------------------------------------
+#
+# Each population pass says which flag asks for it, what it reads, and what has to have run
+# before it. `run_passes` walks them in this order and checks the `after` edges, so a rule
+# that must see the catalogue before the analysis (1d), or the domains before the document
+# domains (6b'), or the key rewrite before the partitions (7b), says so once, here, and not
+# by its position in a three-hundred-line function. The order of the list is the order the
+# report has always been written in; the edges are the reasons for it.
+#
+# What this buys beyond legibility is the build record: the flags a model was built with go
+# into its `_comment`, because the SQLite tier's eighteen models were built by hand and the
+# command existed nowhere, and it had to be recovered by rebuilding until the bytes matched
+# (finding 156, `bench/livesql/README.md`).
+
+class Build:
+    """Everything a pass may read or write, in the order the passes fill it."""
+
+    def __init__(self, args, cat, source):
+        self.args, self.cat, self.source = args, cat, source
+        self.conn = None                 # the data, opened only if a pass reads it
+        self.analysis = None
+        self.keys, self.refs, self.mandatory, self.referenced = [], [], [], []
+        self.json_shapes, self.absorb = {}, {}
+        self.model, self.report = None, None
+        self.ran = set()
+
+    def data(self):
+        if self.conn is None:
+            import sqlite3
+            self.conn = sqlite3.connect(self.args.sqlite)
+            self.conn.text_factory = lambda b: b.decode("utf-8", "replace")
+        return self.conn
+
+
+def _pop():
+    import population as population_mod          # noqa: E402  (after sys.path is set)
+    return population_mod
+
+
+def _referenced_keys(b):
+    # First, and on the catalogue: everything after this -- the analysis, the partitions,
+    # the derivation -- should see the key the schema actually uses.
+    b.referenced = _pop().prefer_referenced_keys(b.data(), b.cat)
+
+
+def _analyse(b):
+    pop = _pop()
+    if b.args.infer_keys:
+        # Rule 9c rides with --infer-keys rather than --infer-fks, and the division is
+        # what each reads rather than what each finds: 9b and 9c both read the *data* to
+        # recover a schema nobody declared, while rule 9 is a name heuristic that needs
+        # no data at all. It matters because 9c changes the model rather than adding to
+        # it -- `tags.WikiPostId` stops being a value and becomes a reference to Post,
+        # which is truer and breaks every query written for the old shape. That is a
+        # migration, not a free upgrade, and it should be asked for.
+        b.analysis, b.keys, b.refs = pop.recover(b.data(), b.cat,
+                                                 ignore_names=b.args.ignore_names)
+    else:
+        b.analysis = pop.analyse(b.data(), b.cat, ignore_names=b.args.ignore_names)
+
+
+def _mandatory(b):
+    b.mandatory = _pop().apply_mandatory(b.analysis, b.cat)
+
+
+def _json(b):
+    import jsonshape
+    b.json_shapes = jsonshape.read(b.data(), b.cat)
+
+
+def _partitions(b):
+    b.absorb = {child: parent for child, parent, _, _, covers
+                in _pop().partitions(b.data(), b.cat) if covers}
+
+
+def _derive(b):
+    a = b.args
+    glossary = None
+    if a.glossary:
+        glossary = names_mod.read_glossary(a.glossary)
+    elif a.expand_names:
+        glossary = {}
+    b.model, b.report = derive_mod.derive(b.cat, infer_undeclared_fks=a.infer_fks,
+                                          json_shapes=b.json_shapes, dialect=a.dialect,
+                                          absorb=b.absorb, merge_domains=a.merge_domains,
+                                          glossary=glossary)
+    report, pop = b.report, _pop()
+    for table, cols, target, score, signals in b.refs:
+        report.refine("rule 9c", "population", "%s.%s -> %s" % (table, ", ".join(cols), target),
+                      "No foreign key is declared, but every value is present in %s's key "
+                      "and the shape of the match says reference rather than coincidence: %s. "
+                      "Applied because --infer-keys asked for it. Rule 9 reads a column's "
+                      "*name*; this reads its values, which is the half Rostin et al. (2009) "
+                      "and Zhang et al. (VLDB 2010) showed carries most of the signal."
+                      % (target, ", ".join(pop.SIGNAL_PROSE.get(x, x) for x in signals)),
+                      "Confirm it. Containment is not reference, and a wrong join answers a "
+                      "different question without saying so.")
+    for table, col, evidence in b.mandatory:
+        report.refine("rule 9a", "population", "%s.%s" % (table, col),
+                      "Declared nullable and never null in %s, so the role is mandatory in "
+                      "this draft. Applied because --infer-mandatory asked for it; Bird's "
+                      "Step 9 (3.9-a) mines it and nothing used to apply it." % evidence,
+                      "Confirm it. A single later insert with this column empty refutes it, "
+                      "and a mandatory role that is wrong rejects data the business accepts.")
+    for table, key, col, referrers, evidence in b.referenced:
+        report.refine("rule 1d", "population", "%s (%s, not %s)" % (table, col, key),
+                      "The declared key %s is referenced by nothing, and %s -- %s -- is what "
+                      "every foreign key into this table names (%s). The rest of the schema "
+                      "knows an instance by %s, so this draft identifies it that way and "
+                      "keeps %s as a second identifier. Applied because "
+                      "--prefer-referenced-keys asked for it."
+                      % (key, col, evidence, ", ".join(referrers), col, key),
+                      "Confirm which one the business means by the thing's id. A surrogate "
+                      "beside a business key looks exactly like this -- and so does a "
+                      "business key beside a synchronisation id, where the declared key was "
+                      "right all along.")
+    for table, cols, evidence in b.keys:
+        report.refine("rule 9b", "population", "%s (%s)" % (table, ", ".join(cols)),
+                      "No primary key is declared, and %s has no duplicate values (%s) and "
+                      "is named like an identifier, so it is the one this draft uses. "
+                      "Applied because --infer-keys asked for it: without a key rule 1 reads "
+                      "no shape at all and the table derives to nothing."
+                      % (", ".join(cols), evidence),
+                      "Confirm and declare the key. Uniqueness in the current population is "
+                      "not uniqueness, and a wrong identifier is a wrong identity in every "
+                      "query that walks this table.")
+
+
+def _domains(b):
+    # types first: a domain mined from an integer column has integer values, and applying
+    # it as text is what made `DriveId: '1'` match nothing
+    _pop().apply_column_types(b.analysis, b.model, b.report)
+    _pop().apply_domains(b.analysis, b.model, b.report)
+
+
+def _document_domains(b):
+    # ...and the paths rule 12 opened, which no column-wise miner sees
+    _pop().apply_document_domains(b.data(), b.model, b.report)
+
+
+def _constraints(b):
+    _pop().apply_constraints(b.analysis, b.model, b.report)
+
+
+def _enforced(b):
+    _pop().apply_enforced(b.analysis, b.model, b.report)
+
+
+def _identifiers(b):
+    _pop().apply_alternate_keys(b.analysis, b.model, b.report)
+
+
+def _profile(b):
+    _pop().report_quality(b.analysis, b.report)
+    _pop().apply_quality(b.analysis, b.model, b.report)
+
+
+def _report_analysis(b):
+    _pop().report_into(b.analysis, b.report)
+
+
+# (name, the flag(s) that select it -- None for always, a tuple for all-of --, what must
+#  have run before it, whether it reads the data, the pass)
+PASSES = [
+    ("referenced-keys", "prefer_referenced_keys", (), True, _referenced_keys),
+    ("analyse", "*", ("referenced-keys",), True, _analyse),
+    ("mandatory", "infer_mandatory", ("analyse",), False, _mandatory),
+    ("json", "infer_json", ("referenced-keys",), True, _json),
+    ("partitions", "infer_partitions", ("referenced-keys",), True, _partitions),
+    ("derive", None, ("analyse", "mandatory", "json", "partitions"), False, _derive),
+    ("domains", "infer_domains", ("derive", "analyse"), False, _domains),
+    ("document-domains", ("infer_domains", "infer_json"), ("domains", "json"), True,
+     _document_domains),
+    ("constraints", "infer_constraints", ("derive", "analyse"), False, _constraints),
+    ("enforced", "infer_enforced", ("derive", "analyse"), False, _enforced),
+    ("identifiers", ("infer_keys", "|", "infer_identifiers"), ("derive", "analyse"), False,
+     _identifiers),
+    ("profile", "profile", ("derive", "analyse"), False, _profile),
+    ("report", "analyse_data", ("derive", "analyse"), False, _report_analysis),
+]
+
+# The wording each data flag refuses a catalogue fixture with. Four of the data passes had
+# no check at all and reached sqlite3.connect(None) -- a TypeError, with --json.
+NEEDS_DATA = {
+    "prefer_referenced_keys": "a referenced column is only a key if the rows say so",
+    "infer_keys": "it reads the data, not just the catalog",
+    "infer_domains": "it reads the data, not just the catalog",
+    "analyse_data": "it reads the data, not just the catalog",
+}
+
+
+def selected(args, flag) -> bool:
+    if flag is None:
+        return True
+    if isinstance(flag, tuple):
+        if "|" in flag:
+            return any(getattr(args, f) for f in flag if f != "|")
+        return all(getattr(args, f) for f in flag)
+    if flag == "*":
+        # The analysis runs for whoever needs it: a pass that reads the data, or one that
+        # reads the analysis and says so with an `after` edge.
+        return any(selected(args, f) for n, f, after, reads, _ in PASSES
+                   if f not in (None, "*") and (reads or "analyse" in after))
+    return bool(getattr(args, flag))
+
+
+def _flags_of(flag):
+    return [f for f in (flag if isinstance(flag, tuple) else (flag,)) if f not in (None, "*", "|")]
+
+
+def run_passes(b, parser):
+    """Run the selected passes in list order, checking each one's `after` edges."""
+    a = b.args
+    if not a.sqlite:
+        for n, flag, after, reads, _ in PASSES:
+            if not (reads or "analyse" in after):
+                continue
+            for f in _flags_of(flag):
+                if getattr(a, f):
+                    why = NEEDS_DATA.get(f, "it reads the data")
+                    parser.error("--%s needs a SQLite file; %s" % (f.replace("_", "-"), why))
+    for name, flag, after, _, run in PASSES:
+        if not selected(a, flag):
+            continue
+        for dep in after:
+            dep_flag = next(f for n, f, _, _, _ in PASSES if n == dep)
+            if selected(a, dep_flag) and dep not in b.ran:
+                raise RuntimeError("pass %r needs %r to have run first" % (name, dep))
+        run(b)
+        b.ran.add(name)
+    if b.conn is not None:
+        b.conn.commit()
+    b.model["_comment"].append("Built by reverse/reverse.py with: " + build_flags(a))
+
+
+def build_flags(args) -> str:
+    """The command line that reproduces this model, minus where it came from and went to."""
+    out = ["--dialect " + args.dialect]
+    for key, value in sorted(vars(args).items()):
+        if key in ("sqlite", "json", "dsn", "out", "name", "dialect", "schema") or not value:
+            continue
+        out.append("--%s" % key.replace("_", "-") + ("" if value is True else " " + str(value)))
+    return " ".join(out)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -276,129 +521,10 @@ def main(argv=None):
         cat, source = catalog_mod.from_dbapi(conn, args.schema), args.dsn
         default_name = args.schema
 
-    if args.analyse_data and not args.sqlite:
-        p.error("--analyse-data needs a SQLite file; it reads the data, not just the catalog")
-    if args.infer_domains and not args.sqlite:
-        p.error("--infer-domains needs a SQLite file; it reads the data, not just the catalog")
-    if args.infer_constraints and not args.sqlite:
-        p.error("--infer-constraints needs a SQLite file; it reads the data")
-    if args.infer_keys and not args.sqlite:
-        p.error("--infer-keys needs a SQLite file; it reads the data, not just the catalog")
-    if args.infer_enforced and not args.sqlite:
-        p.error("--infer-enforced needs a SQLite file; it reads the data")
-    if args.infer_identifiers and not args.sqlite:
-        p.error("--infer-identifiers needs a SQLite file; it reads the data")
-    if args.prefer_referenced_keys and not args.sqlite:
-        p.error("--prefer-referenced-keys needs a SQLite file; a referenced column is only "
-                "a key if the rows say so")
-
     name = args.name or default_name
-    analysis, keys, refs, mandatory, referenced = None, [], [], [], []
-    json_shapes, absorb = {}, {}
-    glossary = None
-    if args.glossary:
-        glossary = names_mod.read_glossary(args.glossary)
-    elif args.expand_names:
-        glossary = {}
-    reads_data = (args.analyse_data or args.infer_domains or args.infer_keys
-                  or args.infer_mandatory or args.infer_json or args.infer_constraints
-                  or args.infer_enforced or args.profile or args.infer_partitions
-                  or args.infer_identifiers or args.prefer_referenced_keys)
-    if reads_data:
-        import sqlite3
-        import population as population_mod
-        data_conn = sqlite3.connect(args.sqlite)
-        data_conn.text_factory = lambda b: b.decode("utf-8", "replace")
-        if args.prefer_referenced_keys:
-            # First, and on the catalogue: everything after this -- the analysis, the
-            # partitions, the derivation -- should see the key the schema actually uses.
-            referenced = population_mod.prefer_referenced_keys(data_conn, cat)
-        if args.infer_keys:
-            # Rule 9c rides with --infer-keys rather than --infer-fks, and the division is
-            # what each reads rather than what each finds: 9b and 9c both read the *data* to
-            # recover a schema nobody declared, while rule 9 is a name heuristic that needs
-            # no data at all. It matters because 9c changes the model rather than adding to
-            # it -- `tags.WikiPostId` stops being a value and becomes a reference to Post,
-            # which is truer and breaks every query written for the old shape. That is a
-            # migration, not a free upgrade, and it should be asked for.
-            analysis, keys, refs = population_mod.recover(
-                data_conn, cat, ignore_names=args.ignore_names)
-        else:
-            analysis = population_mod.analyse(data_conn, cat, ignore_names=args.ignore_names)
-        if args.infer_mandatory:
-            mandatory = population_mod.apply_mandatory(analysis, cat)
-        if args.infer_json:
-            import jsonshape
-            json_shapes = jsonshape.read(data_conn, cat)
-        if args.infer_partitions:
-            absorb = {child: parent for child, parent, _, _, covers
-                      in population_mod.partitions(data_conn, cat) if covers}
-
-    model, report = derive_mod.derive(cat, infer_undeclared_fks=args.infer_fks,
-                                      json_shapes=json_shapes, dialect=args.dialect,
-                                      absorb=absorb, merge_domains=args.merge_domains,
-                                      glossary=glossary)
-    for table, cols, target, score, signals in refs:
-        report.refine("rule 9c", "population", "%s.%s -> %s" % (table, ", ".join(cols), target),
-                      "No foreign key is declared, but every value is present in %s's key "
-                      "and the shape of the match says reference rather than coincidence: %s. "
-                      "Applied because --infer-keys asked for it. Rule 9 reads a column's "
-                      "*name*; this reads its values, which is the half Rostin et al. (2009) "
-                      "and Zhang et al. (VLDB 2010) showed carries most of the signal."
-                      % (target, ", ".join(population_mod.SIGNAL_PROSE.get(x, x)
-                                          for x in signals)),
-                      "Confirm it. Containment is not reference, and a wrong join answers a "
-                      "different question without saying so.")
-    for table, col, evidence in mandatory:
-        report.refine("rule 9a", "population", "%s.%s" % (table, col),
-                      "Declared nullable and never null in %s, so the role is mandatory in "
-                      "this draft. Applied because --infer-mandatory asked for it; Bird's "
-                      "Step 9 (3.9-a) mines it and nothing used to apply it." % evidence,
-                      "Confirm it. A single later insert with this column empty refutes it, "
-                      "and a mandatory role that is wrong rejects data the business accepts.")
-
-    for table, key, col, referrers, evidence in referenced:
-        report.refine("rule 1d", "population", "%s (%s, not %s)" % (table, col, key),
-                      "The declared key %s is referenced by nothing, and %s -- %s -- is what "
-                      "every foreign key into this table names (%s). The rest of the schema "
-                      "knows an instance by %s, so this draft identifies it that way and "
-                      "keeps %s as a second identifier. Applied because "
-                      "--prefer-referenced-keys asked for it."
-                      % (key, col, evidence, ", ".join(referrers), col, key),
-                      "Confirm which one the business means by the thing's id. A surrogate "
-                      "beside a business key looks exactly like this -- and so does a "
-                      "business key beside a synchronisation id, where the declared key was "
-                      "right all along.")
-
-    for table, cols, evidence in keys:
-        report.refine("rule 9b", "population", "%s (%s)" % (table, ", ".join(cols)),
-                      "No primary key is declared, and %s has no duplicate values (%s) and "
-                      "is named like an identifier, so it is the one this draft uses. "
-                      "Applied because --infer-keys asked for it: without a key rule 1 reads "
-                      "no shape at all and the table derives to nothing."
-                      % (", ".join(cols), evidence),
-                      "Confirm and declare the key. Uniqueness in the current population is "
-                      "not uniqueness, and a wrong identifier is a wrong identity in every "
-                      "query that walks this table.")
-
-    if reads_data:
-        with data_conn:
-            if args.infer_domains:
-                # types first: a domain mined from an integer column has integer values, and
-                # applying it as text is what made `DriveId: '1'` match nothing
-                population_mod.apply_column_types(analysis, model, report)
-                population_mod.apply_domains(analysis, model, report)
-            if args.infer_constraints:
-                population_mod.apply_constraints(analysis, model, report)
-            if args.infer_enforced:
-                population_mod.apply_enforced(analysis, model, report)
-            if args.infer_keys or args.infer_identifiers:
-                population_mod.apply_alternate_keys(analysis, model, report)
-            if args.profile:
-                population_mod.report_quality(analysis, report)
-                population_mod.apply_quality(analysis, model, report)
-            if args.analyse_data:
-                population_mod.report_into(analysis, report)
+    ctx = Build(args, cat, source)
+    run_passes(ctx, p)
+    model, report = ctx.model, ctx.report
     model["id"] = name
     model["name"] = "%s (draft, reverse engineered)" % name
 

@@ -453,6 +453,22 @@ _TOKEN_RE = re.compile(r"""
 """, re.VERBOSE)
 
 
+def _tidy(tokens) -> str:
+    """Tokens back into text a reader would write: `round(s / 1000, 1)`, not
+    `round ( s / 1000 , 1 )`. A listed expression is named by its text, and the spaced
+    form was every writer's column header."""
+    out, prev = "", ""
+    for tok in tokens:
+        # `(` sticks to a function name -- lowercase, as every library function is spelled
+        # -- and not to a keyword: `round(`, `starts_with(`, but `WHERE (` and `IN (`.
+        call = tok == "(" and prev[:1].isalpha() and prev.islower()
+        if out and tok not in (",", ")") and not out.endswith("(") and not call:
+            out += " "
+        out += tok
+        prev = tok
+    return out
+
+
 def tokenize(text: str) -> List[Token]:
     out, i = [], 0
     while i < len(text):
@@ -964,7 +980,7 @@ class Parser:
                     raise
                 except ParseError:
                     return None
-                label = " ".join(t.text for t in self.toks[start:self.i])
+                label = _tidy(t.text for t in self.toks[start:self.i])
                 items.append((label, None if isinstance(expr, VarRef) else expr))
                 if self.peek() and self.peek().kind == "punct" and self.peek().text == ",":
                     self.i += 1
@@ -1178,6 +1194,27 @@ class Parser:
                     and t.text.casefold() not in self.lex.by_name:
                 over = t.text
                 self.i += 2
+            elif t is not None and ((t.kind == "punct" and t.text == "(")
+                                    or (t.kind == "word" and nxt is not None
+                                        and nxt.kind == "punct" and nxt.text == "("
+                                        and t.text.casefold() not in self.lex.by_name)):
+                # `THE LIST OF (s * 2) IN <path>`, `THE SUM OF round(s, 0) IN <path>`: the
+                # aggregated value is an expression over what the path binds. Read with
+                # forward references, as a projection is, and kept only if IN follows --
+                # `(Employee has ...)` is a parenthesised path, not an expression.
+                save = self.i
+                self.forward_refs = True
+                try:
+                    candidate = self.parse_scalar()
+                except ParseError:
+                    candidate = None
+                finally:
+                    self.forward_refs = False
+                if candidate is not None and not isinstance(candidate, (VarRef, TypeSpec)) \
+                        and self.try_phrase("IN"):
+                    over = candidate
+                else:
+                    self.i = save
             elif t is not None and t.kind == "word" and nxt is not None \
                     and t.text.casefold() not in self.lex.by_name \
                     and ((func == "object" and nxt.kind == "word" and nxt.text.upper() == "BY")
@@ -1297,6 +1334,15 @@ class Parser:
             return Aggregate(func, inner, distinct, group, windowed, over, ordering, limit,
                              order_key, extra, direction)
 
+        # `OPTIONALLY e has X`: the prefix before a bound head, modifying the step after it.
+        # B.2 puts OPTIONALLY in front of the verb, and `e OPTIONALLY has X` has always
+        # parsed; three blind writers over two rounds put it in front of the head instead,
+        # which is where English puts it, and got "'OPTIONALLY' is neither a type nor a
+        # variable". Both orders now mean the same thing.
+        lead_optional = False
+        if self.at_phrase("OPTIONALLY") and not self._at_verb():
+            self.try_phrase("OPTIONALLY")
+            lead_optional = True
         parts = [ImplicitHead() if self._at_verb() and not self._starts_descriptor()
                  else self.parse_atom()]
         while True:
@@ -1307,7 +1353,8 @@ class Parser:
             if self.peek() and self.peek().kind == "punct" and self.peek().text == "[":
                 parts.append(Filter(self.parse_atom()))
                 continue
-            optional = self.try_phrase("OPTIONALLY") is not None
+            optional = (self.try_phrase("OPTIONALLY") is not None) or lead_optional
+            lead_optional = False
             verb = self.match_verb()
             if verb is None:
                 self.i = save
