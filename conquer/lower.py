@@ -1032,8 +1032,8 @@ class Lowering:
                                 ast.func.upper()))
             # A key is a node the path reaches or a computed value bound with AS (or
             # written in place); either groups the block.
-            calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,
-                    "arguments": [as_value(it)],
+            calc = {"id": self.fresh("calc"), "function": "fn." + self.agg_function(ast),
+                    "arguments": [as_value(it)] + self.agg_extra(block, ast),
                     "aggregation": {"context": [c if isinstance(c, dict) else as_node(c)
                                                 for c in context],
                                     "distinct": ast.distinct,
@@ -1045,8 +1045,9 @@ class Lowering:
             # value being ranked, descending, so rank 1 is the largest; LAG orders by the key
             # the query gave it. Neither means anything without an order, which is why the
             # parser refuses them outside WITHIN.
-            if ast.func == "rank":
-                calc["aggregation"]["order"] = [(as_value(it), "desc")]
+            if ast.func in ("rank", "percent_rank"):
+                calc["aggregation"]["order"] = [(as_value(it), getattr(ast, "direction", None)
+                                                 or "desc")]
                 calc["arguments"] = []
             elif ast.func == "lag":
                 key = getattr(ast, "order_key", None)
@@ -1064,7 +1065,7 @@ class Lowering:
         # aggregates side by side may both say `[has EmployeeSalary s]` without the second
         # reaching into the first's block. Names bound further out stay visible, which is
         # what `!d` correlation relies on.
-        ordering = []
+        ordering, extra = [], []
         with self.rebinding(ast.path):
             _, it = self.lower(inner, ast.path)
             if ast.over:
@@ -1076,9 +1077,11 @@ class Lowering:
             # names what the aggregated path bound, not what the query around it did
             if ast.ordering:
                 ordering = resolve_ordering(self, ast.ordering, inner, it, it)
+            # ...and so does the key of an OBJECT: a value of the bag's own rows
+            extra = self.agg_extra(inner, ast)
         it = self.ground_aggregate(inner, block, it)
-        calc = {"id": self.fresh("calc"), "function": "fn." + ast.func,
-                "arguments": [as_value(it)],
+        calc = {"id": self.fresh("calc"), "function": "fn." + self.agg_function(ast),
+                "arguments": [as_value(it)] + extra,
                 "aggregation": {"context": "universal", "distinct": ast.distinct},
                 "_block": inner}
         if ordering:
@@ -1092,6 +1095,23 @@ class Lowering:
         v = {"kind": "calculation", "calculation": calc["id"]}
         self.agg_names[calc["id"]] = ast.func
         return v, v
+
+    @staticmethod
+    def agg_function(ast) -> str:
+        """`THE LIST OF x SEPARATED BY s` is a join, not a list: the same bag, rendered as
+        text. Everything else keeps the name the keyword table gave it."""
+        if ast.func == "list" and getattr(ast, "extra", None) is not None:
+            return "join"
+        return ast.func
+
+    def agg_extra(self, block, ast) -> list:
+        """The aggregate's second operand, lowered beside the bag it applies to: the key of
+        an OBJECT, the separator of a joined LIST. Empty for every other aggregate."""
+        extra = getattr(ast, "extra", None)
+        if extra is None:
+            return []
+        value, _ = self.lower(block, extra)
+        return [as_value(value)]
 
     def lower_confluence(self, block, conf, head):
         """§6.5. Attach each side path at its junction with an outer join; return the gathered
@@ -1944,8 +1964,159 @@ def _lower_query(self, query, block):
             block["_limit"]["per"] = per_value
     check_rooted(block, refuse=lo.refuse)
     check_projections(block, refuse=lo.refuse)
+    check_window_over_groups(block, refuse=lo.refuse)
+    regroup_bag_only(block, lo)
     check_aggregate_locality(block, lo.lex, refuse=lo.refuse, regroup=lo.regroup_grouped)
     return head, tail
+
+
+def regroup_bag_only(block, lo):
+    """A grouped aggregate the dialect can spell only over a derived table is re-lowered
+    into a bag of its own, correlated on its keys -- the route finding 117 built for values
+    a group repeats, taken here for a different reason. SQLite has no median; the middle of
+    a numbered derived table is one (`sqlBagTemplate`), and `THE MEDIAN x GROUPED BY g` in
+    place beside GROUP BY has no derived table to number. Regrouped, the bag yields one
+    figure per group and the enclosing GROUP BY takes it with MIN, exactly as it does for a
+    repeated value. Windowed medians have no such route and are refused with the reason.
+    """
+    functions = {f["id"]: f for f in lo.lex.model.get("functions", [])}
+    for calc in list(block.get("calculations", [])):
+        agg = calc.get("aggregation")
+        spec = functions.get(calc.get("function"))
+        if not isinstance(agg, dict) or calc.get("_block") is not None or not spec:
+            continue
+        # A DISTINCT aggregate with a second operand -- `THE DISTINCT LIST OF g SEPARATED
+        # BY ', '` -- is `group_concat(DISTINCT g, ', ')`, which SQLite refuses ("DISTINCT
+        # aggregates must have exactly one argument"). Over a bag the distinct is taken in
+        # the derived table and the separator applied outside it, so it goes that way too.
+        distinct_pair = agg.get("distinct") and len(calc.get("arguments", [])) > 1
+        if not distinct_pair and (not spec.get("sqlBagTemplate") or spec.get("sqlTemplate")):
+            continue
+        what = ("a DISTINCT %s with a separator" if distinct_pair
+                else "%s") % calc["function"].split(".")[-1]
+        if agg.get("window"):
+            lo.refuse("this dialect spells %s only over a bag, and a WITHIN window is not one. "
+                      "Take it GROUPED BY and read it back beside the rows, or in a DEFINE."
+                      % what)
+        if not isinstance(agg.get("context"), list) or not lo.regroup_grouped(block, calc):
+            lo.refuse("this dialect spells %s only over a bag, and this query gives it no "
+                      "keys to correlate one on" % what)
+    for sub in block.get("subBlocks", []):
+        regroup_bag_only(sub, lo)
+    for calc in block.get("calculations", []):
+        if calc.get("_block") is not None:
+            regroup_bag_only(calc["_block"], lo)
+
+
+def check_window_over_groups(block, refuse):
+    """Refuse a window over rows that GROUPED BY has already collapsed.
+
+    `THE RANK OF s WITHIN d AS rk AND ALSO THE AVERAGE s GROUPED BY d AS m WHERE rk = 1`
+    reads as "rank the salaries in each department, keep the top one, average it". SQL runs
+    the window *after* GROUP BY, over one row per department carrying one arbitrary salary,
+    so every rank is 1, the filter keeps every group, and the answer is the plain group
+    means -- returned without a word. A LiveSQLBench writer built a median that way and
+    got the mean back.
+
+    A window over the *grouped* figure is fine and used: `THE COUNT OF e GROUPED BY d AS c
+    AND ALSO THE RANK OF c WITHIN one` ranks the counts, and SQL computes RANK() OVER
+    (ORDER BY COUNT(..)) over the groups exactly as written. So the rule is what the window
+    reads: its argument and its order must be a group key or a grouped aggregate, or built
+    from those. The partition is not checked -- WITHIN something the key determines is
+    correct and this cannot tell -- and the argument is where the silence was.
+    """
+    calcs = block.get("calculations", [])
+    by_id = {c["id"]: c for c in calcs}
+    grouped, windows = [], []
+    for c in calcs:
+        agg = c.get("aggregation")
+        if not isinstance(agg, dict) or c.get("_block") is not None:
+            continue
+        if agg.get("window") or c["function"].rsplit(".", 1)[-1] in WINDOW_ONLY:
+            windows.append(c)
+        elif isinstance(agg.get("context"), list):
+            grouped.append(c)
+
+    def names_window(thing, seen=()):
+        """Does this value read another window of the same block, at any depth?"""
+        if isinstance(thing, dict) and thing.get("kind") == "calculation":
+            cid = thing.get("calculation")
+            if cid in seen or cid not in by_id:
+                return False
+            if by_id[cid] in windows:
+                return True
+            return names_window(by_id[cid].get("arguments", []), seen + (cid,))
+        if isinstance(thing, dict):
+            return any(names_window(v, seen) for v in thing.values()
+                       if isinstance(v, (dict, list)))
+        if isinstance(thing, list):
+            return any(names_window(v, seen) for v in thing)
+        return False
+
+    for w in windows:
+        # A window over a window. SQL computes every window of a SELECT over the same rows
+        # at once, so `LAG(LAG(x) OVER (..)) OVER (..)` is a "misuse of window function" at
+        # the database -- after the query looked fine. A crypto writer nested THE PREVIOUS
+        # to reach two rows back and found out at run time; the twenty-four-deep DEFINE
+        # chain in finding 152 is the same want. The definition is the spelling that works:
+        # its window is computed in a derived table and the query's window runs over that.
+        agg = w["aggregation"]
+        reads = list(w.get("arguments", [])) + [v for v, _ in agg.get("order", [])] \
+            + [k for k in (agg.get("context") or []) if isinstance(k, dict)]
+        if any(names_window(r) for r in reads):
+            func = w["function"].rsplit(".", 1)[-1]
+            word = WINDOW_WORDS.get(func, "THE %s ... WITHIN" % func.upper())
+            refuse("%s here reads a value another WITHIN computes, and SQL computes every "
+                   "window of one query over the same rows at once -- a window cannot read "
+                   "another. Name the inner one in a DEFINE and window over that: "
+                   "`DEFINE Prev ::= LIST k, p FROM ... THE PREVIOUS x BY k WITHIN g AS p` "
+                   "and then `... has Prev PrevP p AND ALSO THE PREVIOUS p BY k WITHIN g`."
+                   % word)
+    if not grouped or not windows:
+        return
+    fixed_nodes, fixed_calcs = set(), {c["id"] for c in grouped}
+    for c in grouped:
+        for key in c["aggregation"]["context"]:
+            if isinstance(key, dict) and key.get("kind") == "calculation":
+                fixed_calcs.add(key["calculation"])
+            else:
+                fixed_nodes |= {key} if isinstance(key, str) else Lowering._nodes_named(key)
+
+    def row_level(thing, seen=()):
+        """A node the group did not fix, reached by this value; None if there is none."""
+        if isinstance(thing, str):
+            return None if thing in fixed_nodes else thing
+        if not isinstance(thing, dict):
+            return None
+        if thing.get("kind") == "node":
+            return None if thing["node"] in fixed_nodes else thing["node"]
+        if thing.get("kind") == "calculation":
+            cid = thing.get("calculation")
+            if cid in fixed_calcs or cid in seen or cid not in by_id:
+                return None
+            return row_level(by_id[cid].get("arguments", []), seen + (cid,))
+        for v in thing.values():
+            if isinstance(v, (dict, list)):
+                hit = row_level(v, seen)
+                if hit:
+                    return hit
+        return None
+
+    for w in windows:
+        agg = w["aggregation"]
+        reads = list(w.get("arguments", [])) + [v for v, _ in agg.get("order", [])]
+        for thing in reads:
+            if isinstance(thing, list):
+                thing = {"kind": "list", "items": thing}
+            if row_level(thing) is not None:
+                func = w["function"].rsplit(".", 1)[-1]
+                word = WINDOW_WORDS.get(func, "THE %s ... WITHIN" % func.upper())
+                refuse("%s reads rows, and GROUPED BY in the same query has collapsed them "
+                       "to one per group: the window would run over one arbitrary row of "
+                       "each group and rank or lag nothing. Either window a grouped value "
+                       "(`THE COUNT OF e GROUPED BY d AS c AND ALSO THE RANK OF c WITHIN "
+                       "one`), or put the row-level window and its filter in a DEFINE and "
+                       "aggregate over that (primer section 9f)." % word)
 
 
 Lowering.lower_query = _lower_query
@@ -2040,6 +2211,10 @@ def check_rooted(block, refuse, ancestry=()):
 # with duplicates in it -- so a path that fans out cannot make them wrong. Every other group
 # function counts each duplicate.
 FANOUT_SAFE = {"min", "max"}
+# The row-relative functions: a window and nothing else, whatever the aggregation says.
+WINDOW_ONLY = ("rank", "percent_rank", "lag")
+WINDOW_WORDS = {"rank": "THE RANK OF", "percent_rank": "THE PERCENT RANK OF",
+                "lag": "THE PREVIOUS"}
 
 
 def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=(), regroup=None):
@@ -2265,7 +2440,7 @@ def check_aggregate_locality(block, lex, refuse, ancestry=(), ranging=(), regrou
         context = agg.get("context")
         # WITHIN reports the group's figure beside every row and the row-relative functions
         # order a window; neither is a bag to re-lower. They keep the reading below.
-        windowed = agg.get("window") or func in ("rank", "lag")
+        windowed = agg.get("window") or func in WINDOW_ONLY
         keys = context if isinstance(context, list) else []
         if (keys or context == "universal") and func not in ("count",) and not value_only \
                 and not windowed and calc.get("_block") is None:

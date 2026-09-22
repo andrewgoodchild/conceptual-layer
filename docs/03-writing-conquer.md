@@ -296,8 +296,8 @@ what the compiler thinks you wrote. `--sql-only` prints the SQL without running 
 
 ## What is not there
 
-No update sublanguage (the report has none). No median or other ordered aggregate, no `LAG`,
-no `NTILE`. The full list of what was added beyond the 1994 report — real division, a scalar
+No update sublanguage (the report has none). No `NTILE`, no `LEAD`, no window offset
+(`THE PREVIOUS` reaches one row back; a `DEFINE` reaches two). The full list of what was added beyond the 1994 report — real division, a scalar
 conditional, date functions, `THE FIRST n`, `DEFINE` — is in
 [`core/conquer-2026.md`](../core/conquer-2026.md), and the full supported-syntax table is in
 [`conquer/README.md`](../conquer/README.md).

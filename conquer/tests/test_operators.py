@@ -656,9 +656,12 @@ CASES = [
  ("CALL   trim",
   "LIST x FROM Employee has EmployeeName n AND ALSO trim(n) AS x",
   same_as("SELECT TRIM(emp_name) FROM employee")),
+ # The engine's own LOG10, not LN(x)/LN(10): the ratio differs from it in the fifteenth
+ # digit, and a figure inside a JSON column is compared as text, where nothing rounds
+ # (LiveSQLBench news_2, finding 157).
  ("CALL   log10, which a writer had to spell as ln(x)/ln(10)",
   "LIST x FROM Employee has EmployeeSalary s AND ALSO log10(s) AS x",
-  same_as("SELECT LN(salary) / LN(10) FROM employee WHERE salary IS NOT NULL")),
+  same_as("SELECT LOG10(salary) FROM employee WHERE salary IS NOT NULL")),
  ("CALL   greatest and least take two values, not a bag",
   "LIST x, y FROM Employee has EmployeeSalary s AND ALSO greatest(s, 100000) AS x "
   "AND ALSO least(s, 100000) AS y",
@@ -671,7 +674,8 @@ CASES = [
  # same tier, wrote the identical thing. A language that makes two people derive the sample
  # standard deviation is worse than the SQL it is being compared against, so the dialect now
  # spells it: one pass, one expression, exact against an independent computation to nine
- # places. `median` stays absent -- it is an ordered-set aggregate with no closed form.
+ # places. The median took longer: an ordered-set aggregate has no closed form over a
+ # column, but it has one over a bag, and the bag paths below spell it (finding 158).
  ("CALL   the standard deviation, which SQLite has no aggregate for",
   "LIST v FROM THE STANDARD DEVIATION OF EmployeeSalary AS v",
   same_as("SELECT (SELECT SQRT((SUM(CAST(salary AS REAL) * salary) "
@@ -682,6 +686,40 @@ CASES = [
   same_as("SELECT (SELECT (SUM(CAST(salary AS REAL) * salary) "
           "- SUM(CAST(salary AS REAL)) * SUM(salary) / COUNT(salary)) / (COUNT(salary) - 1) "
           "FROM employee WHERE salary IS NOT NULL)")),
+ # The two aggregates that take a second operand, and the two spellings each has: grouped
+ # in the enclosing query, or over a path of its own with IN (finding 158). The key of an
+ # OBJECT is a value of the bag's rows, so in the IN form it is named before the path that
+ # binds it, like a projection. `SEPARATED BY` keeps THE LIST OF's own ORDERED WITH.
+ ("AGG    an object keyed by a value, grouped",
+  "LIST d, o FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeName n "
+  "AND ALSO has EmployeeSalary s AND ALSO THE OBJECT OF s BY n GROUPED BY d AS o",
+  same_as("SELECT dept_code, json_group_object(emp_name, salary) FROM employee "
+          "WHERE salary IS NOT NULL GROUP BY dept_code")),
+ ("AGG    and over a path of its own",
+  "THE OBJECT OF s BY n IN Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  same_as("SELECT json_group_object(emp_name, salary) FROM employee WHERE salary IS NOT NULL")),
+ ("AGG    a list joined as text, grouped",
+  "LIST d, l FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeName n "
+  "AND ALSO THE LIST OF n SEPARATED BY ', ' GROUPED BY d AS l",
+  same_as("SELECT dept_code, group_concat(emp_name, ', ') FROM employee GROUP BY dept_code")),
+ # `GROUP_CONCAT(DISTINCT x, sep)` is refused by SQLite ("DISTINCT aggregates must have
+ # exactly one argument"), so a distinct join takes its distinct in a derived table --
+ # regrouped into a bag when grouped, as a median is. A news writer had to drop DISTINCT.
+ ("AGG    a distinct list joined as text, grouped",
+  "LIST d, l FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeGender g "
+  "AND ALSO THE DISTINCT LIST OF g SEPARATED BY ', ' GROUPED BY d AS l",
+  same_as("SELECT dept_code, (SELECT group_concat(v, ', ') FROM (SELECT DISTINCT gender AS v "
+          "FROM employee e2 WHERE e2.dept_code = e.dept_code AND gender IS NOT NULL)) "
+          "FROM employee e GROUP BY dept_code")),
+ ("AGG    and over a path of its own",
+  "LIST l FROM THE DISTINCT LIST OF g SEPARATED BY ', ' IN Employee has EmployeeGender g AS l",
+  same_as("SELECT group_concat(v, ', ') FROM (SELECT DISTINCT gender AS v FROM employee "
+          "WHERE gender IS NOT NULL)")),
+ ("AGG    and over a path of its own, in the order asked for",
+  "LIST l FROM THE LIST OF n SEPARATED BY ' | ' IN Employee has EmployeeName n "
+  "ORDERED WITH n DESCENDING AS l",
+  same_as("SELECT group_concat(emp_name, ' | ') FROM (SELECT emp_name FROM employee "
+          "ORDER BY emp_name DESC)")),
  ("CALL   and grouped, where the aggregate is rendered in the SELECT list instead",
   "LIST g, v FROM Employee has EmployeeGender g AND ALSO has EmployeeSalary s "
   "AND ALSO THE STANDARD DEVIATION OF s GROUPED BY g AS v",

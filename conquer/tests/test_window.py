@@ -146,7 +146,98 @@ CASES = [
      rows("SELECT emp_name FROM (SELECT e.emp_name AS emp_name, RANK() OVER "
           "(PARTITION BY e.dept_code ORDER BY e.salary DESC) AS r " + JOIN + ") WHERE r = 1")),
 
+    # The wrapping WHERE is a clause of its own, and its text lands after the inner GROUP BY.
+    # Its parameters were folded into the inner WHERE's list, which is the same order only
+    # while nothing after the inner WHERE binds anything -- and a computed group key does.
+    # `GROUPED BY substr(name, 1, 1)` executed as `SUBSTR(name, 2, 1)` with the filter as
+    # `r <= 1`: plausible rows, no error. Found on LiveSQLBench's cross_db by a writer who
+    # disbelieved a single row where four months had been three a moment before. The values
+    # here are chosen so that every misbinding changes the answer.
+    ("a rank over a computed group key can be filtered on, parameters and all",
+     "LIST k, a, r FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+     "AND ALSO substr(n, 1, 1) AS k AND ALSO THE AVERAGE s GROUPED BY k AS a "
+     "AND ALSO 1 AS one AND ALSO THE RANK OF a WITHIN one AS r WHERE r <= 2",
+     rows("SELECT k, a, r FROM (SELECT substr(emp_name, 1, 1) AS k, AVG(salary) AS a, "
+          "RANK() OVER (ORDER BY AVG(salary) DESC) AS r FROM employee "
+          "WHERE salary IS NOT NULL GROUP BY substr(emp_name, 1, 1)) WHERE r <= 2")),
+
+    # A `WITHIN` value sorted on under the wrap. The condition path swapped each window for
+    # its alias while rendering; the ordering path rendered the expression, which named the
+    # inner query's tables from outside: "no such column: depart2.dept_code", projected or
+    # not. A credit writer worked round it by sorting on `(a * 1.0) AS ord`.
+    ("a filter on one WITHIN value sorts by another that is projected",
+     "LIST n, a FROM %s AND ALSO THE AVERAGE s WITHIN d AS a "
+     "AND ALSO THE RANK OF s WITHIN d AS rk WHERE rk = 1 ORDERED WITH a DESCENDING" % DEPT,
+     rows("SELECT emp_name, a FROM (SELECT e.emp_name, AVG(e.salary) OVER (PARTITION BY "
+          "e.dept_code) AS a, RANK() OVER (PARTITION BY e.dept_code ORDER BY e.salary DESC) "
+          "AS rk " + JOIN + ") WHERE rk = 1 ORDER BY a DESC")),
+
+    ("and by one that is not",
+     "LIST n FROM %s AND ALSO THE AVERAGE s WITHIN d AS a "
+     "AND ALSO THE RANK OF s WITHIN d AS rk WHERE rk = 1 ORDERED WITH a DESCENDING" % DEPT,
+     rows("SELECT emp_name FROM (SELECT e.emp_name, AVG(e.salary) OVER (PARTITION BY "
+          "e.dept_code) AS a, RANK() OVER (PARTITION BY e.dept_code ORDER BY e.salary DESC) "
+          "AS rk " + JOIN + ") WHERE rk = 1 ORDER BY a DESC")),
+
+    # Two deferred expressions that differ only in a parameter. The alias table was keyed
+    # on the text, so `(nn + ?) / ?` bound [1, 2] and bound [2, 2] shared "__c0" and the
+    # filter read `rk = c OR rk = c`: a median spelled as "rank n/2 or n/2 + 1" returned
+    # half its rows, silently. An alien writer caught it in their own row count.
+    ("two filters on a WITHIN value that differ only by a constant are two filters",
+     "LIST n FROM Employee e has EmployeeSalary s AND ALSO has EmployeeName n "
+     "AND ALSO 1 AS g AND ALSO THE RANK OF s WITHIN g AS rk "
+     "AND ALSO THE COUNT OF e WITHIN g AS nn WHERE rk = div(nn + 1, 2) OR rk = div(nn + 2, 2)",
+     rows("SELECT emp_name FROM (SELECT emp_name, RANK() OVER (ORDER BY salary DESC) AS rk, "
+          "COUNT(*) OVER () AS nn FROM employee WHERE salary IS NOT NULL) "
+          "WHERE rk = (nn + 1) / 2 OR rk = (nn + 2) / 2")),
+
+    # A constant group key. Bound, `GROUP BY ?` is a constant; spelled into the text as
+    # every scorer does, `GROUP BY 1` is the ordinal of the first output column -- an
+    # aggregate, which SQL refuses. A query that ran under ./try failed at the scorer.
+    ("a constant group key is never an ordinal",
+     "LIST c, t FROM Employee e has EmployeeSalary s AND ALSO 1 AS g "
+     "AND ALSO THE COUNT OF e GROUPED BY g AS c AND ALSO THE SUM OF s GROUPED BY g AS t",
+     rows("SELECT COUNT(*), SUM(salary) FROM employee WHERE salary IS NOT NULL")),
+
     # -- the refusals ------------------------------------------------------------------------
+    # A window over rows that GROUPED BY has collapsed. SQL runs the window after the
+    # collapse, over one arbitrary row per group, so the rank was always 1 and `WHERE rk =
+    # 1` kept every group: a credit writer built a median this way and got the mean back,
+    # with no error. Refused -- but a window over the *grouped* figure is the shape the
+    # cross_db writer used correctly, and the case above this section keeps it.
+    ("a row-level window beside a GROUPED BY aggregate is refused",
+     "LIST d, m FROM %s AND ALSO THE RANK OF s WITHIN d AS rk "
+     "AND ALSO THE AVERAGE s GROUPED BY d AS m WHERE rk = 1" % DEPT,
+     refuses("GROUPED BY in the same query has collapsed them")),
+
+    ("even unfiltered, since the window would be computed over one row per group",
+     "LIST d, m, a FROM %s AND ALSO THE AVERAGE s WITHIN d AS a AND ALSO "
+     "THE COUNT OF n GROUPED BY d AS m" % DEPT,
+     refuses("GROUPED BY in the same query has collapsed them")),
+
+    # A window over a window: `LAG(LAG(x) OVER (..)) OVER (..)` is a "misuse of window
+    # function" at the database, after the query looked fine. Nested THE PREVIOUS was a
+    # crypto writer's route to two rows back; refused at compile time, naming the DEFINE
+    # that does it.
+    ("a previous of a previous is refused, naming the DEFINE that works",
+     "LIST n, pp FROM %s AND ALSO THE PREVIOUS s BY n WITHIN d AS p "
+     "AND ALSO THE PREVIOUS p BY n WITHIN d AS pp" % DEPT,
+     refuses("a window cannot read another")),
+
+    ("a rank of a rank is refused the same way",
+     "LIST n, rr FROM %s AND ALSO THE RANK OF s WITHIN d AS r "
+     "AND ALSO THE RANK OF r WITHIN d AS rr" % DEPT,
+     refuses("a window cannot read another")),
+
+    ("and the DEFINE the refusal names does reach two rows back",
+     "DEFINE Prev ::= LIST n, p FROM %s AND ALSO THE PREVIOUS s BY n WITHIN d AS p\n"
+     "LIST n, pp FROM Employee has EmployeeName n AND ALSO has Department has "
+     "DepartmentCode d AND ALSO n has Prev PrevP p AND ALSO THE PREVIOUS p BY n WITHIN d "
+     "AS pp" % DEPT,
+     rows("SELECT emp_name, LAG(p) OVER (PARTITION BY dept_code ORDER BY emp_name) FROM "
+          "(SELECT e.emp_name, e.dept_code, LAG(e.salary) OVER (PARTITION BY e.dept_code "
+          "ORDER BY e.emp_name) AS p " + JOIN + ")")),
+
     ("a rank GROUPED BY is refused",
      "LIST d, r FROM %s AND ALSO THE RANK OF s GROUPED BY d AS r" % DEPT,
      refuses("needs WITHIN and not GROUPED BY")),
@@ -163,10 +254,49 @@ CASES = [
      "LIST n, r FROM %s AND ALSO THE RANK OF s AS r" % DEPT,
      refuses("needs WITHIN")),
 
-    # -- the median, and what the model does not declare --------------------------------------
-    ("this model has no median, and says so rather than emitting one",
+    # -- the median on SQLite (finding 158) ---------------------------------------------------
+    # No ordered-set aggregate, but a bag is a derived table and the middle of a numbered
+    # one is a closed form: the dialect carries it as `sqlBagTemplate`. Six salaries, so
+    # the median is the mean of the third and fourth; grouped, the aggregate is re-lowered
+    # into a correlated bag (the finding 117 route) because in place beside GROUP BY there
+    # is no derived table to number.
+    ("a median over a bag is the middle of the numbered bag",
      "THE MEDIAN s IN Employee has EmployeeSalary s",
-     refuses("declares no median")),
+     rows("SELECT (101500 + 164000) / 2.0")),
+
+    ("and a grouped median is regrouped into a bag of its own",
+     "LIST d, m FROM %s AND ALSO THE MEDIAN s GROUPED BY d AS m" % DEPT,
+     rows("SELECT 'ENG', 172000.0 UNION ALL SELECT 'HR', 88000.0 "
+          "UNION ALL SELECT 'SALES', 99750.0")),
+
+    ("a filtered median is the middle of what passed: five values, the third",
+     "LIST m FROM THE MEDIAN s IN Employee has EmployeeSalary s WHERE s > 90000 AS m",
+     rows("SELECT 164000.0")),
+
+    ("a windowed median has no bag to be spelled over, and says so",
+     "LIST n, m FROM %s AND ALSO THE MEDIAN s WITHIN d AS m" % DEPT,
+     refuses("only over a bag")),
+
+    # -- percent rank, and the direction of a rank (finding 158) ------------------------------
+    # (rank - 1) / (rows - 1), ordered the way THE RANK OF is: descending, so 0 is the
+    # largest. `ASCENDING` turns either round. `WITHIN 1` is one partition, the whole
+    # query -- the normal form always printed it that way and the parser refused to read
+    # it back, so writers bound `1 AS one`.
+    ("percent rank is the rank as a fraction of the partition, descending by default",
+     "LIST n, p FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+     "AND ALSO THE PERCENT RANK OF s WITHIN 1 AS p",
+     rows("SELECT emp_name, PERCENT_RANK() OVER (ORDER BY salary DESC) FROM employee "
+          "WHERE salary IS NOT NULL")),
+
+    ("and ascending when asked",
+     "LIST n, p FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+     "AND ALSO THE PERCENT RANK OF s ASCENDING WITHIN 1 AS p",
+     rows("SELECT emp_name, PERCENT_RANK() OVER (ORDER BY salary ASC) FROM employee "
+          "WHERE salary IS NOT NULL")),
+
+    ("a rank can be ascending too, and WITHIN 1 needs no bound constant",
+     "LIST n, r FROM %s AND ALSO THE RANK OF s ASCENDING WITHIN 1 AS r" % DEPT,
+     rows("SELECT e.emp_name, RANK() OVER (ORDER BY e.salary ASC) " + JOIN)),
 
     # -- roots and powers (finding 100) -------------------------------------------------------
     ("a root is a function",
@@ -271,8 +401,14 @@ def main(argv=None):
             failed += 1
             print("FAIL  %s\n        expected a refusal naming %r, got SQL" % (name, want))
             continue
+        # Every scorer this project reports through spells the parameters into the text
+        # (the sqlite3 binary, LiveSQLBench's harness): run the cases that way too, or a
+        # bound `GROUP BY ?` passes here and an inlined `GROUP BY 1` fails there.
+        inlined = sql
+        for v in params:
+            inlined = inlined.replace("?", repr(v) if isinstance(v, str) else str(v), 1)
         try:
-            got = sorted(conn.execute(sql, params).fetchall(), key=str)
+            got = sorted(conn.execute(inlined).fetchall(), key=str)
             truth = sorted(conn.execute(want).fetchall(), key=str)
         except sqlite3.Error as e:
             failed += 1

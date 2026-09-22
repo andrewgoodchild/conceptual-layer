@@ -145,10 +145,62 @@ and `fn.jsonPath` carries the spelling (`json_extract` for SQLite and DuckDB,
 every derived fact type; `python3 execute_probe.py` runs the emitted extraction against the
 three sample rows each dump carries.
 
+**The document stays reachable as a document** (22 September). Rule 12 used to replace the
+opaque value type with the fact types inside it, so a query written before the expansion --
+`jsonPath(c, '$.autopay')` -- stopped compiling after it. 50 of the 180 recorded SQLite-tier
+answers are written that way, and they are the control arm of every comparison; a rebuild
+that broke them would have measured the breakage. The column is now derived both ways: the
+fact types, and the opaque value with a `description` naming them, which the listing prints
+under *Defined terms* so a writer is sent to the fact types rather than to `jsonPath`. The
+recorded arm scores the same 71 against the expanded models
+(`work/models-sqlite-tier-json/`, the identification build plus `--infer-json`).
+
 **The 41 paths that did not resolve** are dominated by keys that are plainly optional --
 `address.province`, `phone.extension`, `permits -> conditions.revocation_reason`. Three rows
 cannot tell "absent because optional" from "wrongly declared", which is one more reason to
 want the dumps.
+
+## The SQLite tier's models, and the flags that build them
+
+22 September. The 18 models the 180-question run was written against
+(`work/models-sqlite-tier/`) were built by hand and the command was recorded nowhere. It was
+recovered by rebuilding until all 18 came out byte for byte:
+
+    for f in data/sqlite_tier/*_template.sqlite; do
+      python3 ../../reverse/reverse.py "$f" -o work/models-sqlite-tier \
+              -n "$(basename "$f" _template.sqlite)" \
+              --infer-domains --infer-enforced --infer-partitions \
+              --merge-domains --profile --expand-names
+    done
+
+No `--infer-json`: the documents stay opaque and every writer reaches into them with
+`jsonPath`, which three of them independently named as the listing's biggest gap. That is
+what `work/models-sqlite-tier-json/` adds (see *The document stays reachable* above).
+
+`work/models-sqlite-tier-ident/` is the same command plus `--infer-identifiers` (finding
+156). It differs by 3 uniqueness constraints and 7 `terms` lists, the mapping is identical,
+and the recorded answers score the same 71 against either. The answers written against it
+are in `work/pilot-sqlite-ident/`, beside the recorded arm rather than over it:
+
+    python3 score_sqlite.py --arm work/pilot-sqlite-ident/conquer \
+            --model-dir work/models-sqlite-tier-ident          # credit 6, cross_db 7, crypto 3
+
+`work/models-sqlite-tier-json/` adds `--infer-json` on top (finding 157): 41 documents in
+12 databases become 358 fact types beside the documents themselves, and the function table
+spells `log10` natively. The recorded arm scores 72 against these (news_8 flips on the
+`log10`). The six databases written against them are in `work/pilot-sqlite-json/`:
+
+    python3 score_sqlite.py --arm work/pilot-sqlite-json/conquer \
+            --model-dir work/models-sqlite-tier-json   # news 7, crypto 4, virtual 2, museum 3, alien 1, mental 3
+
+Merging the three arms -- json where it ran, then ident, then recorded -- scores **82 of
+180** here and **77** through the official harness, which strips the `DISTINCT` our
+DEFINE bodies rely on and checks order on tied keys. The recorded arm is 71 on both.
+
+`work/pilot-sqlite-lang/` is a fourth round on news, crypto and mental against the same
+models rebuilt with the language additions of finding 158 (`THE OBJECT OF v BY k`, `THE
+LIST OF x SEPARATED BY s`, `THE PERCENT RANK OF`, `THE MEDIAN` on SQLite, `WITHIN 1`).
+The writers used every one of them where it applied and scored exactly as round 2 did.
 
 ## Files
 

@@ -2628,3 +2628,61 @@ def partitions(conn: sqlite3.Connection, catalog, tables=None) -> List[tuple]:
         covers = bool(parent_n) and child_n >= parent_n * COVERAGE
         out.append((table.name, parent.name, child_n, parent_n, covers))
     return out
+
+
+def prefer_referenced_keys(conn: sqlite3.Connection, catalog, tables=None) -> List[tuple]:
+    """Identify an instance by the column the rest of the schema refers to it by.
+
+    Rule 1 takes the primary key as the reference scheme, and nearly always that is also the
+    column every foreign key points at. Where it is not, the schema is saying two different
+    things: `orders` declares `orderspivot`, a row number nothing mentions, and three tables
+    reference `orders.recordvault`. An order is known everywhere outside its own table by its
+    vault code, a question asking for "the order ID" means the vault code, and the model
+    answered with the row number (LiveSQLBench crypto_4).
+
+    So: a single-column primary key that no foreign key references, beside exactly one other
+    column that foreign keys do. A foreign key must reference a candidate key -- PostgreSQL
+    refuses one that does not -- but SQLite checks nothing and a quarter of declared foreign
+    keys are contradicted by their rows, so the claim is verified rather than assumed: never
+    null, never repeated. Where it holds, the catalogue is rewritten before the derivation,
+    which is the whole change -- the referenced column becomes the key, the declared key
+    becomes a UNIQUE column beside it, and rule 5 states it as the second identifier it is.
+
+    It changes the model rather than adding to it, like rules 7b and 9c: a bare `Order` now
+    lists vault codes. And it is not always what an author means. BIRD's `cards` is keyed by
+    `id` and referenced by `uuid`, and its questions asking for a card's id mean `id`. Opt-in
+    for both reasons. Returns (table, declared key, referenced column, referrers, evidence).
+    """
+    applied = []
+    every = list(tables or catalog.tables)
+    targets: Dict[str, Dict[str, List[str]]] = {}
+    for t in every:
+        for fk in t.foreign_keys:
+            if len(fk.columns) == 1 and len(fk.ref_columns or []) == 1 and fk.ref_columns[0]:
+                targets.setdefault(fk.ref_table.casefold(), {}).setdefault(
+                    fk.ref_columns[0].casefold(), []).append("%s.%s" % (t.name, fk.columns[0]))
+    for t in every:
+        if t.is_view or len(t.primary_key) != 1 or t.fk_for(t.primary_key[0]) is not None:
+            continue
+        referenced = targets.get(t.name.casefold(), {})
+        key = t.primary_key[0]
+        if key.casefold() in referenced or len(referenced) != 1:
+            continue                # the key is what is referenced, or the references disagree
+        col = t.column(next(iter(referenced)))
+        if col is None or t.fk_for(col.name) is not None:
+            continue
+        try:
+            n, d, nulls = conn.execute(
+                "SELECT COUNT(*), COUNT(DISTINCT %s), SUM(%s IS NULL) FROM %s"
+                % (_q([col.name]), _q([col.name]), _t(t.name))).fetchone()
+        except sqlite3.Error:
+            continue
+        if not n or d != n or nulls:
+            continue
+        t.primary_key = [col.name]
+        col.nullable = False
+        if not any([c.casefold() for c in u] == [key.casefold()] for u in t.uniques):
+            t.uniques.append([key])
+        applied.append((t.name, key, col.name, referenced[col.name.casefold()],
+                        "%d distinct over %d rows, none absent" % (d, n)))
+    return applied

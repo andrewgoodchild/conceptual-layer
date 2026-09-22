@@ -205,7 +205,15 @@ DIALECTS = {
     # SQLite's REAL is a double, so that matters only at around 15 significant figures.
     # `median` stays absent: it is an ordered-set aggregate and no closed form exists.
     "sqlite": {
-        "median": _ABSENT,
+        # No ordered-set aggregate, but a bag is a derived table, and the middle of a
+        # numbered derived table is a closed form. Spelled over the *bag*, not the column:
+        # `{bag}` is the SQL of the derived table, and the emitter substitutes it where the
+        # aggregate ranges over one. Average of the middle one or two, which is the median
+        # of an even count as well as an odd one. In place beside GROUP BY it cannot be
+        # said this way, and the emitter re-lowers a grouped median into a bag of its own.
+        "median": {"bag": '(SELECT AVG("v") FROM (SELECT "v", ROW_NUMBER() OVER (ORDER BY '
+                          '"v") AS "__rn", COUNT(*) OVER () AS "__n" FROM ({bag})) WHERE '
+                          '"__rn" IN (("__n" + 1) / 2, ("__n" + 2) / 2))'},
         "variance": "((SUM(CAST({0} AS REAL) * {0}) - SUM(CAST({0} AS REAL)) * "
                     "SUM({0}) / COUNT({0})) / (COUNT({0}) - 1))",
         "stddev": "SQRT((SUM(CAST({0} AS REAL) * {0}) - SUM(CAST({0} AS REAL)) * "
@@ -213,6 +221,7 @@ DIALECTS = {
     },
     "duckdb": {
         "median": "median({0})",
+        "join": "STRING_AGG({0}, {1})",
         "stddev": "stddev_samp({0})",
         "variance": "var_samp({0})",
         # json_extract returns JSON; the _string form returns the scalar.
@@ -231,6 +240,8 @@ DIALECTS = {
     },
     "postgresql": {
         "median": "percentile_cont(0.5) WITHIN GROUP (ORDER BY {0})",
+        "join": "STRING_AGG({0}, {1})",
+        "object": "jsonb_object_agg({1}, {0})",
         "stddev": "stddev_samp({0})",
         "variance": "var_samp({0})",
         # No DOUBLE: Postgres spells 64-bit float DOUBLE PRECISION, and `CAST(x AS DOUBLE)`
@@ -292,9 +303,15 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
             # the honest report: the parser then says the name is not a function here, rather
             # than the database saying "no such function" after the query looked fine.
             return None
+        # A dialect may spell an aggregate only over a bag -- SQLite's median -- and says so
+        # with `{"bag": ...}`: a template over the derived table rather than the column.
+        bag_template = template.get("bag") if isinstance(template, dict) else None
+        if isinstance(template, dict):
+            template = template.get("column")
         return {"id": "fn." + name, "name": sqlname or name,
                 **({"operatorSymbol": symbol} if symbol else {}),
                 **({"sqlTemplate": template} if template else {}),
+                **({"sqlBagTemplate": bag_template} if bag_template else {}),
                 "isBoolean": boolean,
                 "isAggregate": bool(bag),
                 "parameters": [{"name": p, "bagInput": p in bag} for p in params]}
@@ -330,6 +347,21 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         # which is why these are functions rather than a literal in the emitter.
         fn("castNumber", params=("a",), template="CAST({0} AS DOUBLE)"),
         fn("castInteger", params=("a",), template="CAST({0} AS INTEGER)"),
+        # Building a document, for the questions that ask for one: 5 of LiveSQLBench's 180
+        # SQLite tasks want a JSON array of objects in a column, and two writers spelled the
+        # objects with `concat` and eleven quote marks apiece -- and lost, because a string
+        # that looks like an object is gathered as a string. `jsonObject(k1, v1, k2, v2, ...)`
+        # takes any even number of arguments; `render_call` emits a plain call for a function
+        # with neither symbol nor template, which is the variadic form every dialect has.
+        # Spelled per dialect by name alone: SQLite and DuckDB agree, PostgreSQL does not.
+        fn("jsonObject", params=("key", "value"),
+           sqlname={"postgresql": "jsonb_build_object"}.get(dialect, "json_object")),
+        # ...and text that already is a document, re-read as one. SQLite keeps the JSON
+        # subtype inside an expression and drops it through a derived table, which is where
+        # a `THE LIST OF` bag lives: the objects come out as quoted strings. `THE LIST OF
+        # jsonObject(...)` reparses on its own (sql.py); text built any other way says so.
+        fn("json", params=("a",),
+           template={"postgresql": "({0})::jsonb"}.get(dialect, "json({0})")),
         # group functions (section 6.6)
         fn("count", params=("bag",), bag=("bag",)),
         fn("sum", params=("bag",), bag=("bag",)),
@@ -346,6 +378,13 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         # `EACH` can hand back LISA-D's nested relation instead of multiplying the rows
         # (conquer/lower.py fans_out). SQLite spells it json_group_array.
         fn("list", params=("bag",), bag=("bag",), sqlname="json_group_array"),
+        # The two aggregates that take a second operand, which the language could not say
+        # until `THE LIST OF x SEPARATED BY ', '` and `THE OBJECT OF v BY k` (finding 158):
+        # a string joined with a separator, and a document keyed by a value. Three writers
+        # asked for the first; alien_5's gold is the second, and the twelve golds that
+        # gather anything gather one of these two or `THE LIST OF`.
+        fn("join", params=("bag", "separator"), bag=("bag",), sqlname="group_concat"),
+        fn("object", params=("bag", "key"), bag=("bag",), template="json_group_object({1}, {0})"),
         # a small library so a model can express what real questions ask
         fn("abs", params=("a",)), fn("round", params=("a", "digits")),
         # Roots and powers. Their absence was not a small gap: a benchmark writer needing an
@@ -371,7 +410,12 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         fn("rtrim", params=("a",), template="RTRIM({0})"),
         # log10 specifically: `ln(x)/ln(10)` is what a writer had to spell instead, and a
         # knowledge base that defines an index as a log ratio is asking for it by name.
-        fn("log10", params=("a",), template="(LN({0}) / LN(10))"),
+        # Spelled as the engine's own LOG10, not as a ratio of natural logs: the ratio is
+        # off in the fifteenth digit (75.4479188025793 against 75.4479188025794), and a
+        # figure inside a JSON column is compared as text, where no rounding reaches it.
+        # SQLite has had log10 since 3.35 with the math functions sqrt and power already
+        # rely on; PostgreSQL and DuckDB have always had it.
+        fn("log10", params=("a",), template="LOG10({0})"),
         # greatest/least over two values. SQLite spells them MAX/MIN, which are also the
         # aggregate names, so the template is the honest place to keep them apart.
         fn("greatest", params=("a", "b"), template="MAX({0}, {1})"),
@@ -410,6 +454,10 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
         # `THE RANK OF x WITHIN g` orders the window by x descending, so rank 1 is the
         # largest; `THE PREVIOUS x BY t WITHIN g` orders it by t.
         fn("rank", params=("bag",), bag=("bag",)),
+        # (rank - 1) / (rows - 1): where a row stands as a fraction of its partition, which
+        # is what a knowledge base means by "percentile ranking" and what three writers
+        # built from a rank and a count by hand.
+        fn("percent_rank", params=("bag",), bag=("bag",)),
         fn("lag", params=("bag",), bag=("bag",)),
     ] if f is not None]
 
@@ -898,12 +946,14 @@ class Deriver:
         `Circuit has City` and never learns that a JSON column was involved; the path lives
         in the mapping, where every other dialect-specific thing already lives.
 
-        A *map* and a *bag* are reported and left alone. Returns True when the column was
-        expanded, so the caller knows not to make the opaque fact type as well.
+        A *map* and a *bag* are reported and left alone. Returns the fact types made, so the
+        caller can put their names on the opaque value type it goes on to make: the column
+        stays reachable as the document it is, because 50 of the 180 recorded LiveSQLBench
+        answers read one with `jsonPath`, and the listing then says what is inside it.
         """
         verdict = self.json_shapes.get((table.name, col.name))
         if verdict is None:
-            return False
+            return []
         shape, fields, why = verdict
         where = "%s.%s" % (table.name, col.name)
         if shape == "map":
@@ -915,7 +965,7 @@ class Deriver:
                 "schema out of one sample. Left as an opaque value." % why,
                 "Model it by hand as a fact type over the key, or normalise the column out. "
                 "The mapping cannot express it yet: reading it needs an unnest, not a path.")
-            return False
+            return []
         if shape != "record" or not fields:
             self.report.refine(
                 "rule 12", "heuristic", where,
@@ -923,7 +973,7 @@ class Deriver:
                 "value, which is what the catalogue declared." % why,
                 "Nothing to do unless the column really does have a schema, in which case "
                 "the sample did not show it.")
-            return False
+            return []
 
         # A step the emitter cannot spell must not become a fact type. Deriving one makes the
         # model assert a fact no query can ever read -- it fails at execution with a JSONPath
@@ -946,7 +996,7 @@ class Deriver:
                 "rule that quotes them itself.")
         fields = spellable
         if not fields:
-            return False
+            return []
 
         ident = self.identifying_columns(table)
         # A document often repeats a column the table already has -- `funds.strategytype`
@@ -1008,7 +1058,7 @@ class Deriver:
             "Check the readings and the types against the documents. A key that is absent "
             "from most rows reads as an optional role here, which may understate a real "
             "mandatory one, or overstate a key that is simply rare.")
-        return True
+        return made
 
     def infer_foreign_keys(self):
         """Rule 9, applied on request (--infer-fks).
@@ -1317,15 +1367,21 @@ class Deriver:
                 continue
 
             # Rule 12 first: a document column with a record inside it becomes several fact
-            # types rather than one opaque value.
-            if self.json_shapes and self.expand_documents(table, eid, ename, col):
-                continue
+            # types, one per value -- and then, below, the opaque value as well, so that a
+            # query which reads the document with `jsonPath` still can, and so the listing
+            # can say beside the document which fact types its values became.
+            inside = self.expand_documents(table, eid, ename, col) if self.json_shapes else []
 
             # Rule 2: a non-key, non-FK column is a binary fact type to a value type.
             label = self.label_for(col.name, table.name)
             restriction = self.restriction_of(restrictions.get(col.name.casefold()))
             vt = self.value_type(ename + label, col.data_type, restriction,
                                  source=col.name)
+            if inside:
+                self.by_id[vt]["description"] = (
+                    "A JSON document. Its values are fact types of their own -- %s -- and a "
+                    "query reads those; the document itself is here for a path they do not "
+                    "cover." % ", ".join(inside))
             ft = self.fact_type(
                 "%sHas%s" % (ename, label),
                 [{"_slot": ename.lower(), "player": eid,
@@ -1640,6 +1696,7 @@ class Deriver:
                 continue
             self.entity_of[child] = root
             self.identity_columns[child] = self.identity_columns.get(at, [])
+            self.alias_identifier(root, child)
             self.report.refine(
                 "rule 7b", "population", "%s -> %s" % (child, self.by_id[root]["name"]),
                 "Every instance of %s is in this table, so it is not a subtype of it but a "
@@ -1649,6 +1706,32 @@ class Deriver:
                 "Confirm it. A subtype that happens to hold every instance today looks "
                 "exactly like this, and absorbing one loses the distinction the schema was "
                 "drawing. Queries written against the separate type will need rewriting.")
+
+    def alias_identifier(self, root: str, child: str):
+        """An absorbed partition's key is the root's identifier under another name: say so.
+
+        Absorbing `expenses_and_assets` into CoreRecord keeps its columns and drops its key,
+        because `expemplref` holds `coreregistry`'s value and a second fact type for it would
+        say nothing. But the *word* went with it. The mapping still knows the identity is
+        spelled six ways; the vocabulary knew one, so a question or a definition that says
+        `expemplref` matched no concept at all -- and the gold of every credit question names
+        the customer by whichever partition's key was in front of its author. Vocabulary, not
+        a name: `terms` only ever widen what a matcher accepts.
+        """
+        table = self.catalog.table(child)
+        roles = self.identity_roles.get(root) or []
+        if table is None or len(table.primary_key) != 1 or len(roles) != 1:
+            return                      # a composite identity has no one value type to alias
+        fact = next((c for c in self.concepts if c["kind"] == "fact"
+                     and any(r["id"] == roles[0] for r in c["roles"])), None)
+        if fact is None:
+            return
+        vt = self.by_id.get(next(r["player"] for r in fact["roles"] if r["id"] != roles[0]))
+        if vt is None or vt["kind"] != "value":
+            return
+        key = table.primary_key[0]
+        vt["terms"] = sorted(set(vt.get("terms", [])) | {key.casefold()}
+                             | {w.casefold() for w in words(key) if len(w) > 1})
 
     def make_subtype(self, table: Table, extra):
         sub = self.entity_of.get(table.name.casefold())

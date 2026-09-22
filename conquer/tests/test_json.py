@@ -198,6 +198,43 @@ CASES = [
      "LIST k, t FROM Circuit has CircuitLocationCountry k AND ALSO "
      "has CircuitCoordinatesLatitude lat AND ALSO THE COUNT OF lat GROUPED BY k AS t",
      rows([("Bahrain", 1), ("Spain", 1), ("Turkey", 1)])),
+
+    # Building a document rather than reading one. Five of LiveSQLBench's 180 SQLite tasks
+    # want "a JSON array of objects" in a column, and both writers who met one spelled the
+    # object with `concat` and eleven quote marks -- and lost, because the gathered value
+    # was a string that looked like an object. `jsonObject` is the variadic call every
+    # dialect has; SQLite renders it exactly as its own json_object does, which is what
+    # the gold is compared against byte for byte.
+    ("a query can build an object, and a list of them gathers objects, not strings",
+     "LIST k, l FROM Circuit has CircuitLocationCountry k AND ALSO has CircuitName n "
+     "AND ALSO has CircuitGrip g AND ALSO jsonObject('name', n, 'grip', g) AS o "
+     "AND ALSO THE LIST OF o GROUPED BY k AS l",
+     rows([("Bahrain", '[{"name":"Bahrain International Circuit","grip":88}]'),
+           ("Spain", '[{"name":"Circuit de Barcelona-Catalunya","grip":91}]'),
+           ("Turkey", '[{"name":"Istanbul Park","grip":79}]')])),
+
+    ("an object nests, and a conditional inside it is a value like any other",
+     "LIST o FROM Circuit has CircuitName n AND ALSO has CircuitGrip g "
+     "AND ALSO jsonObject('name', n, 'surface', jsonObject('grip', g, "
+     "'band', if(g > 85, 'high', 'low'))) AS o",
+     rows([('{"name":"Bahrain International Circuit","surface":{"grip":88,"band":"high"}}',),
+           ('{"name":"Circuit de Barcelona-Catalunya","surface":{"grip":91,"band":"high"}}',),
+           ('{"name":"Istanbul Park","surface":{"grip":79,"band":"low"}}',)])),
+
+    # Text that already is a document is re-read as one with `json`, because SQLite gathers
+    # it as a string otherwise: the shape both writers were in.
+    ("text built by hand is gathered as a document once json() says it is one",
+     "LIST k, l FROM Circuit has CircuitLocationCountry k AND ALSO has CircuitGrip g "
+     "AND ALSO concat('{\"grip\": ', g, '}') AS t AND ALSO json(t) AS j "
+     "AND ALSO THE LIST OF j GROUPED BY k AS l",
+     rows([("Bahrain", '[{"grip":88}]'), ("Spain", '[{"grip":91}]'),
+           ("Turkey", '[{"grip":79}]')])),
+
+    ("and without it, as the string it is",
+     "LIST k, l FROM Circuit has CircuitLocationCountry k AND ALSO has CircuitGrip g "
+     "AND ALSO concat('{\"grip\": ', g, '}') AS t AND ALSO THE LIST OF t GROUPED BY k AS l",
+     rows([("Bahrain", '["{\\"grip\\": 88}"]'), ("Spain", '["{\\"grip\\": 91}"]'),
+           ("Turkey", '["{\\"grip\\": 79}"]')])),
 ]
 
 TWIN_CASES = [

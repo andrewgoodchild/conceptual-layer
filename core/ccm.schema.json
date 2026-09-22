@@ -482,6 +482,10 @@
     "sqlTemplate": {
      "type": "string",
      "description": "How the target dialect spells a call: '{0}', '{1}' are the arguments. Takes precedence over operatorSymbol and the bare name."
+    },
+    "sqlBagTemplate": {
+     "type": "string",
+     "description": "For an aggregate the dialect can spell only over a derived table, not over a column: '{bag}' is the SQL of the bag the aggregate ranges over, whose one column is \"v\". SQLite's median. Where the aggregate stands in place beside GROUP BY, the emitter re-lowers it into a bag of its own so this can apply."
     }
    }
   },

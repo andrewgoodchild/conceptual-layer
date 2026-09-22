@@ -184,6 +184,13 @@ class Aggregate:
     # functions carry one: a SUM does not care what order its bag was in, and a LAG is nothing
     # without it. conquer-2026 section 11.
     order_key: object = None
+    # A second operand that is not the bag: `THE OBJECT OF v BY k` keys each value, `THE LIST
+    # OF x SEPARATED BY ', '` joins the values as text. The bag is still the one thing
+    # aggregated; this is a scalar rendered beside it (conquer-2026 section 13).
+    extra: object = None
+    # `THE RANK OF x ASCENDING`: which way the window is ordered. None is the function's
+    # default -- descending, so rank 1 is the largest and percent rank 0 is the largest.
+    direction: Optional[str] = None
 
 
 @dataclass
@@ -396,7 +403,13 @@ AGGREGATES = {"THE COUNT OF": ("count", False), "THE DISTINCT COUNT OF": ("count
               # aggregate can say. Both are window-only -- `GROUPED BY` returns one row per
               # group and there is nothing left to be relative to.
               "THE RANK OF": ("rank", False), "THE PREVIOUS": ("lag", False),
-              "THE LIST OF": ("list", False), "THE DISTINCT LIST OF": ("list", True)}
+              # Where a row stands as a fraction of its partition: (rank - 1) / (rows - 1),
+              # the PERCENT_RANK every knowledge base here means by "percentile ranking".
+              "THE PERCENT RANK OF": ("percent_rank", False),
+              "THE LIST OF": ("list", False), "THE DISTINCT LIST OF": ("list", True),
+              # A document keyed by a value: `THE OBJECT OF v BY k` is {k: v, ...}. The one
+              # gathering shape THE LIST OF could not spell (LiveSQLBench alien_5).
+              "THE OBJECT OF": ("object", False)}
 LOGIC = {"AND": "and", "OR": "or", "EXCLUSIVE OR": "xor", "IMPLIES": "implies",
          "IFF": "iff", "&": "and", "|": "or", "||": "xor", "=>": "implies", "<=>": "iff"}
 
@@ -407,6 +420,7 @@ PHRASES = sorted(
     | set(UNLOWERED)
     | {"LIST", "FROM", "WHERE", "NOT", "SOME", "DISTINCT", "ONLY", "ORDERED WITH", "ORDERED",
        "ASCENDING", "DESCENDING", "GROUPED BY", "WITHIN", "EACH", "AS", "VIA", "OPTIONALLY",
+       "SEPARATED BY",
        "THE FIRST", "THE TOP", "AFTER", "THEN", "ELSE", "PER", "WITH TIES", "DEFINE",
        "THE", "A", "AN", "AND"},
     key=lambda p: (-len(p.split()), -len(p)))
@@ -803,6 +817,15 @@ class Parser:
         self.i = save
         return got is not None
 
+    def at_phrase_at(self, ahead: int, *phrases) -> bool:
+        """`at_phrase`, looking `ahead` tokens past the current one."""
+        save = self.i
+        self.i += ahead
+        try:
+            return self.at_phrase(*phrases)
+        finally:
+            self.i = save
+
     def expect_punct(self, ch):
         t = self.peek()
         if t is None or t.kind != "punct" or t.text != ch:
@@ -888,6 +911,16 @@ class Parser:
         if self.try_phrase("LIST"):
             save = self.i
             items = self._try_projection_list()
+            if items is not None and self.at_phrase("AS"):
+                # `LIST round(x, 2) AS y FROM ...`: SQL's habit, and the projection list has
+                # no place for a name -- names are bound in the path, where the value is
+                # computed. Backing up and reading the whole thing as a path said "'n' is
+                # neither a type nor a variable", which two writers each spent a round trip
+                # on. Say what is wrong where it is wrong.
+                raise ParseError(
+                    "LIST cannot name a column with AS. Bind the expression in the path and "
+                    "list the name: `LIST n, k FROM ... AND ALSO round(s / 1000, 1) AS k` "
+                    "(near %r)" % self._context())
             if items is not None and self.try_phrase("FROM"):
                 projections = items
             elif items is not None and len(items) > 1 \
@@ -1138,13 +1171,36 @@ class Parser:
             func, distinct = AGGREGATES[agg]
             # B.2: <group function> [ <variable> 'IN' ] <information descriptor>. The
             # variable names the attribute aggregated -- the `a` of GSum(P, X, a).
-            over = None
+            over, extra_first = None, None
             t, nxt = self.peek(), self.peek(1)
             if t is not None and t.kind == "word" and nxt is not None \
                     and nxt.kind == "word" and nxt.text.upper() == "IN" \
                     and t.text.casefold() not in self.lex.by_name:
                 over = t.text
                 self.i += 2
+            elif t is not None and t.kind == "word" and nxt is not None \
+                    and t.text.casefold() not in self.lex.by_name \
+                    and ((func == "object" and nxt.kind == "word" and nxt.text.upper() == "BY")
+                         or (func == "list" and self.at_phrase_at(1, "SEPARATED BY"))):
+                # `THE OBJECT OF v BY k IN <path>`, `THE LIST OF n SEPARATED BY ', ' IN
+                # <path>`: the variable, then the second operand, then IN. The key names
+                # what the path binds, and the path comes after it -- a forward reference,
+                # like a name in a projection list. Only when IN does follow: `THE OBJECT
+                # OF s BY n GROUPED BY d` is the grouped form, read the ordinary way.
+                save = self.i
+                self.i += 1
+                self.try_phrase("BY", "SEPARATED BY")
+                self.forward_refs = True
+                try:
+                    candidate = self.parse_scalar()
+                except ParseError:
+                    candidate = None
+                finally:
+                    self.forward_refs = False
+                if candidate is not None and self.try_phrase("IN"):
+                    over, extra_first = t.text, candidate
+                else:
+                    self.i = save
             inner = self.parse_path()
             # B.2: the operand is an information descriptor, so section 6.4's Fr operators
             # belong to it -- `THE COUNT OF Patient BUT NOT has PatientDescription` counts
@@ -1170,13 +1226,28 @@ class Parser:
             # `THE PREVIOUS x BY t` -- the order the window runs in. Required there and
             # accepted nowhere else: ranking is by the value being ranked, and every other
             # aggregate is order-blind.
-            order_key = None
-            if func == "lag":
+            order_key, extra, direction = None, extra_first, None
+            if extra is not None:
+                pass                                  # written before IN, already read
+            elif func == "lag":
                 if not self.try_phrase("BY"):
                     raise ParseError(
                         "THE PREVIOUS needs the order it is previous in -- "
                         "`THE PREVIOUS v BY y WITHIN f`. Without a key there is no previous row")
                 order_key = self.parse_scalar()
+            elif func == "object":
+                if not self.try_phrase("BY"):
+                    raise ParseError(
+                        "THE OBJECT OF needs the key each value is filed under -- "
+                        "`THE OBJECT OF v BY k GROUPED BY g` is {k: v, ...}")
+                extra = self.parse_scalar()
+            elif func == "list" and self.try_phrase("SEPARATED BY"):
+                # `THE LIST OF n SEPARATED BY ', '`: the same bag, joined as text rather
+                # than gathered as an array. Lowering renames the function.
+                extra = self.parse_scalar()
+            elif func in ("rank", "percent_rank"):
+                direction = self.try_phrase("ASCENDING", "DESCENDING")
+                direction = direction.lower()[:-6] if direction else None    # asc / desc
             group, windowed = [], False
             if self.at_phrase("WITHIN"):
                 windowed = True
@@ -1195,9 +1266,14 @@ class Parser:
                                      and nxt.text not in (",", ")"))):
                         group.append(t.text)          # a bound name: GROUPED BY d
                         self.i += 1
-                    elif t.kind == "word" or (t.kind == "punct" and t.text == "("):
+                    elif t.kind == "word" or (t.kind == "punct" and t.text == "(") \
+                            or t.kind == "number":
                         # A computed key -- GROUPED BY year(d) -- groups by the value of
                         # the expression. MetricFlow's time dimension, in section 6.3's terms.
+                        # A number is a constant key: `WITHIN 1` is one partition, the
+                        # whole query, which is what a global rank is within. The normal
+                        # form printed it that way and the parser refused to read it back,
+                        # so writers bound `1 AS one` and wrote `WITHIN one`.
                         group.append(self.parse_scalar())
                     else:
                         break
@@ -1209,15 +1285,17 @@ class Parser:
                 raise ParseError("WITHIN needs the partition it is within -- "
                                  "`THE COUNT OF e WITHIN d`. For a whole-query total, "
                                  "leave it off entirely")
-            if func in ("rank", "lag") and not windowed:
+            if func in ("rank", "percent_rank", "lag") and not windowed:
+                word = {"rank": "THE RANK OF", "percent_rank": "THE PERCENT RANK OF",
+                        "lag": "THE PREVIOUS"}[func]
                 raise ParseError(
                     "%s is what a row is against the other rows of its partition, so it needs "
-                    "WITHIN and not GROUPED BY -- `THE %s v WITHIN g`. GROUPED BY returns one "
-                    "row per group, and there is nothing left for it to be relative to"
-                    % ("THE RANK OF" if func == "rank" else "THE PREVIOUS",
-                       "RANK OF" if func == "rank" else "PREVIOUS ... BY t"))
+                    "WITHIN and not GROUPED BY -- `%s v WITHIN g`, or `WITHIN 1` for the "
+                    "whole query. GROUPED BY returns one row per group, and there is nothing "
+                    "left for it to be relative to"
+                    % (word, word if func != "lag" else "THE PREVIOUS ... BY t"))
             return Aggregate(func, inner, distinct, group, windowed, over, ordering, limit,
-                             order_key)
+                             order_key, extra, direction)
 
         parts = [ImplicitHead() if self._at_verb() and not self._starts_descriptor()
                  else self.parse_atom()]

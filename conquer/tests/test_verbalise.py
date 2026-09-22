@@ -55,6 +55,17 @@ CASES = [
   says("List, side by side: the number of each Employee ; the number of each Department")),
  ("a plain path reads as a sentence",
   "Employee has EmployeeName", says("each Employee has EmployeeName")),
+ # A computed key -- `GROUPED BY round(s, 0)`, `WITHIN 1` -- was joined into the sentence
+ # as a string and crashed `--check` on every one ever written. Two LiveSQLBench writers
+ # found it on `WITHIN 1`, the whole-query partition the primer had just started to name.
+ ("a computed group key is spelled in the sentence",
+  "LIST c FROM Employee has EmployeeSalary s AND ALSO has EmployeeName n "
+  "AND ALSO THE COUNT OF n GROUPED BY round(s / 100000, 0) AS c",
+  says("grouped by round(s / 100000, 0)")),
+ ("and so is a constant partition",
+  "LIST n, r FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s "
+  "AND ALSO THE RANK OF s WITHIN 1 AS r",
+  says("partitioned by 1")),
 
  ("LIST names the columns first",
   "LIST n FROM Employee has EmployeeName n", says("List n for each Employee")),

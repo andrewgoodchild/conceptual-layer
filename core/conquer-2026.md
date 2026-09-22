@@ -197,10 +197,18 @@ a year-over-year comparison because a self-join on `y2 = y - 1` drops the earlie
 `LAG` would keep it with a null. A third wanted a rank column and had the rows in rank order
 with no way to number them.
 
-**Change.** Two functions, each carrying the order its window runs in:
+**Change.** Three functions, each carrying the order its window runs in:
 
-    THE RANK OF x WITHIN g        ->  RANK() OVER (PARTITION BY g ORDER BY x DESC)
-    THE PREVIOUS x BY t WITHIN g  ->  LAG(x)  OVER (PARTITION BY g ORDER BY t ASC)
+    THE RANK OF x WITHIN g          ->  RANK() OVER (PARTITION BY g ORDER BY x DESC)
+    THE PERCENT RANK OF x WITHIN g  ->  PERCENT_RANK() OVER (PARTITION BY g ORDER BY x DESC)
+    THE PREVIOUS x BY t WITHIN g    ->  LAG(x)  OVER (PARTITION BY g ORDER BY t ASC)
+
+`ASCENDING` after the ranked value turns either rank the other way up (`THE RANK OF x
+ASCENDING WITHIN g`), and `WITHIN 1` -- a constant, so one partition -- is the whole query,
+which is what a global rank is within. The percent rank is (rank - 1) / (rows - 1): where a
+row stands as a fraction of its partition, which is what a knowledge base means by
+"percentile ranking", and what three blind writers built from a rank and a count by hand
+before it existed (finding 158).
 
 `THE FIRST n PER` borrows the query's `ORDERED WITH`, and that is right for a top-n: a cut and
 a sort want the same order. A rank and a lag do not. You rank *by* the value and lag *along* a
@@ -213,6 +221,10 @@ same discipline as §22's aggregate locality: a query that is well formed and me
 a reason, not an answer.
 
 `THE STANDARD DEVIATION` and `THE VARIANCE` (item 35, sample rather than population, spelled `THE STDDEV` and `THE VARIANCE OF` as well) sit on exactly the same terms as the median: DuckDB and PostgreSQL have them, SQLite has neither, and a model built for SQLite leaves them out so naming one is refused rather than emitted. A benchmark writer needing a standard deviation built one from three other aggregates -- `sqrt((avg(a*a) - avg(a)^2) * n/(n-1))` -- which is correct and is the sort of thing a query language exists to make unnecessary (finding 148).
+
+That was the position until finding 158. SQLite spells the dispersion now, and the median too: an ordered-set aggregate has no closed form over a *column*, but it has one over a *bag* -- the mean of the middle one or two rows of the numbered derived table -- and a bag is what the compiler already builds for an aggregate over a path of its own. The model carries it as `sqlBagTemplate` beside `sqlTemplate` (model.md §3). In place beside `GROUP BY` there is no derived table to number, so a grouped median is re-lowered into a correlated bag of its own, the route §14b built for a value a group repeats; a windowed median has no such route and is refused with the reason.
+
+**Two aggregates that take a second operand.** `THE LIST OF x SEPARATED BY ', '` joins the bag as one string (`group_concat`, `string_agg`); `THE OBJECT OF v BY k` gathers `{k: v, ...}`, one document keyed by a value (`json_group_object`, `jsonb_object_agg`). Both take the grouped form and the `IN` form, and in the `IN` form the second operand is written before the path that binds it, as a projection is: `THE OBJECT OF s BY n IN Employee has EmployeeName n AND ALSO has EmployeeSalary s`. Three blind writers asked for the first; the second is the one gathering shape `THE LIST OF` could not spell, and LiveSQLBench alien_5's gold is it.
 
 `THE MEDIAN` (item 30) belongs here too, and is the one function whose *existence* is a
 dialect question rather than its spelling.
@@ -565,7 +577,7 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 | 26 a bracket keeps its disjunction | **done** — `[A] [B OR OTHERWISE C]` meant `(A AND B) OR C`. Finding 48, the half of finding 41 that fix did not reach |
 | 28 `WITHIN`: the partition without the collapse | **done** — `THE SUM OF s WITHIN d` is `GROUPED BY d`'s partition reported *beside* every row rather than instead of them: `OVER (PARTITION BY …)`. A window function in one keyword, and the reason a grouped figure and its rows can sit on one line. Finding 77 |
 | 29 row-relative functions | **done** — `THE RANK OF x WITHIN g` and `THE PREVIOUS x BY t WITHIN g`. What a row is *against the other rows of its partition*, which no aggregate can say. Both window-only: `GROUPED BY` returns one row per group and leaves nothing to be relative to, and a previous row without an order is not a previous row. Finding 104 |
-| 30 `THE MEDIAN`, where the dialect has one | **done** — the middle value, not the mean. DuckDB has `median`, PostgreSQL `percentile_cont(0.5) WITHIN GROUP`, and SQLite has neither a median nor a percentile, so a model built for SQLite leaves `fn.median` out and asking for one is refused by name. The first function whose *existence* is a dialect question rather than its spelling. Finding 103 |
+| 30 `THE MEDIAN`, where the dialect has one | **done** — the middle value, not the mean. DuckDB has `median`, PostgreSQL `percentile_cont(0.5) WITHIN GROUP`, and SQLite had neither a median nor a percentile, so a model built for SQLite left `fn.median` out and asking for one was refused by name. The first function whose *existence* is a dialect question rather than its spelling. Finding 103. Since finding 158 SQLite spells it too, over the bag (`sqlBagTemplate`), and a grouped median is regrouped into a bag of its own |
 | 31 roots and powers | **done** — `sqrt`, `power`, `ln`, `exp`. Their absence was not small: a benchmark writer needing an escape velocity implemented Newton-Raphson inline, six iterations, and a longer version overflowed SQLite's parser because every `AS` binding is inlined textually. Finding 100 |
 | 32 a dialect is the function table, not the statement | **done** — `DIALECTS` in `reverse/derive.py`, selected with `--dialect`; twelve entries for PostgreSQL, fewer for DuckDB. Finding 83 measured the *statement* as portable (302 of 344 answers identical between SQLite and DuckDB); the differences live in the function library, where `DOUBLE` is `DOUBLE PRECISION`, `round(double, int)` does not exist, and `INSTR` is `POSITION(… IN …)` with its arguments reversed. Finding 92 |
 | 33 a value inside a document is an ordinary fact type | **done** — rule 12. A `jsonb` column is a catalogue that stopped short; where its keys are stable it becomes one fact type per leaf, mapped to a *path* in the relational mapping rather than to a column. The query language gained nothing: `Circuit has CircuitLocationCity` never mentions JSON. Where the keys are data rather than roles (`{'clay': 15, 'quartz': 60}`) it is a fact type whose key plays a role, is detected, and is deliberately not derived — reading it needs an unnest, not a path. Findings 87–94 |
@@ -574,6 +586,8 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 | 36 P, evaluated | **done** — `conquer/reference.py`, a reference interpreter over the 1992 core, and two harnesses that run it beside the compiler. 0 unknown differences on ~100 recorded queries; two stated departures, §14. Finding 106 |
 | 37 a projection fan-out is a caution | **done** — finding 58: the one real fan trap in 143 authoring attempts multiplied a *projection* six-fold and compiled in silence, because item 22 guards aggregates. `--explain` now cautions when two or more `AND ALSO` branches from one head each reach many per head, names what each reaches, and says the fix: continue the second branch from the first, or gather one with `THE LIST OF`. A single fanning branch is often the point and stays silent |
 | 12 §6.11 derivation rules, and the recursion the report parked | **done** — derived fact types and subtypes as rules in the model, walked like readings, emitted as CTEs, `WITH RECURSIVE` when self-referential, verbalised `… IFF …`. The semantic layer proper: a metric is a derived fact type |
+| 38 percent rank, a rank's direction, `WITHIN 1` | **done** — `THE PERCENT RANK OF x WITHIN g` is (rank - 1) / (rows - 1); `ASCENDING` after the value turns either rank the other way up; `WITHIN 1` is one partition, the whole query, which the normal form always printed and the parser refused to read back. Three LiveSQLBench writers built the percent rank from a rank and a count by hand. Finding 158 |
+| 39 an aggregate with a second operand | **done** — `THE LIST OF x SEPARATED BY ', '` (`group_concat`, `string_agg`) and `THE OBJECT OF v BY k` (`json_group_object`, `jsonb_object_agg`), grouped or over a path of their own, where the second operand is written before the path that binds it. The model's function table already admitted a second parameter; the grammar could not say it. Finding 158 |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect
 spelling, so the emitter knows nothing about division or dates.

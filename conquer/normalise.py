@@ -66,7 +66,8 @@ SET_CMP_WORDS = {"subset": "WHICH ARE ALL IN", "superset": "THAT INCLUDES ALL",
                  "properSuperset": "IS A PROPER SUPERSET OF", "disjoint": "IS DISJOINT FROM"}
 AGG_WORDS = {"count": "THE COUNT OF", "sum": "THE SUM OF", "min": "THE MINIMUM",
              "max": "THE MAXIMUM", "avg": "THE AVERAGE", "median": "THE MEDIAN",
-             "stddev": "THE STANDARD DEVIATION", "variance": "THE VARIANCE"}
+             "stddev": "THE STANDARD DEVIATION", "variance": "THE VARIANCE",
+             "object": "THE OBJECT OF"}
 DISTINCT_AGG_WORDS = {"count": "THE DISTINCT COUNT OF", "sum": "THE DISTINCT SUM OF",
                       "list": "THE DISTINCT LIST OF"}
 FR_WORDS = {"and": "AND ALSO", "or": "OR OTHERWISE"}
@@ -772,22 +773,33 @@ class Normaliser:
             if calc["_limit"].get("offset"):
                 trim += " AFTER %d" % calc["_limit"]["offset"]
         arg = calc["arguments"][0]
+        # The two-operand aggregates write their second operand after the bag's name and
+        # before IN: `THE OBJECT OF v BY k IN (...)`, `THE LIST OF n SEPARATED BY ', ' IN
+        # (...)`. The key of an OBJECT is a value of the bag's rows, so it has to be spelled
+        # against the inner block, and the linear form has no name to hang it on.
+        tail = ""
+        if fn == "object" and len(calc["arguments"]) > 1:
+            tail = " BY " + self.value(inner, calc["arguments"][1])
+        elif fn == "join" and len(calc["arguments"]) > 1:
+            word = "THE DISTINCT LIST OF" if agg.get("distinct") else "THE LIST OF"
+            tail = " SEPARATED BY " + self.value(inner, calc["arguments"][1])
         nid = node_source(arg)
-        if nid is not None and self.linear(inner):
+        if nid is not None and self.linear(inner) and not tail:
             return "%s %s%s" % (word, self.nested(inner, terminal=nid), trim)
         if nid is not None:
             name = self.ensure_name(inner, nid)
-            return "%s %s IN (%s)%s" % (word, name, self.nested(inner), trim)
+            return "%s %s%s IN (%s)%s" % (word, name, tail, self.nested(inner), trim)
         if arg.get("kind") == "calculation":
             c = next((c for c in inner.get("calculations", []) if c["id"] == arg["calculation"]),
                      None)
             if c is not None and self.is_grouped(c):
                 name = self.calc_name(inner, c["id"])
-                return "%s %s IN (%s)" % (word, name, self.nested(inner))
+                return "%s %s%s IN (%s)" % (word, name, tail, self.nested(inner))
         # an expression: it is computed alongside the path and named, then aggregated
         expr = self.value(inner, arg)
         name = self.fresh()
-        return "%s %s IN (%s AND ALSO %s AS %s)" % (word, name, self.nested(inner), expr, name)
+        return "%s %s%s IN (%s AND ALSO %s AS %s)" % (word, name, tail, self.nested(inner),
+                                                     expr, name)
 
     def grouped_aggregate(self, block, calc, over: Optional[str] = None) -> str:
         """[V29]: THE COUNT OF x GROUPED BY n1, ..., nl AS name. `over` is the text of a
@@ -806,12 +818,22 @@ class Normaliser:
         # its argument and names the key it is previous in with BY. Spelled any other way
         # they do not parse -- the reference found `THE LAG OF` here, which nothing reads.
         order = agg.get("order") or []
-        if fn == "rank" and order:
-            return "THE RANK OF %s WITHIN %s AS %s" % (self.value(block, order[0][0]), keys, name)
+        if fn in ("rank", "percent_rank") and order:
+            # descending is the default and is not written; ascending is
+            direction = " ASCENDING" if order[0][1] == "asc" else ""
+            return "%s %s%s WITHIN %s AS %s" % (
+                "THE RANK OF" if fn == "rank" else "THE PERCENT RANK OF",
+                self.value(block, order[0][0]), direction, keys, name)
         arg = over if over is not None else self.atom(block, arguments[0])
         if fn == "lag" and order:
             return "THE PREVIOUS %s BY %s WITHIN %s AS %s" % (
                 arg, self.value(block, order[0][0]), keys, name)
+        # The two-operand aggregates carry their second operand in the text, after the bag.
+        if fn == "object" and len(arguments) > 1:
+            arg += " BY " + self.value(block, arguments[1])
+        elif fn == "join" and len(arguments) > 1:
+            word = "THE DISTINCT LIST OF" if agg.get("distinct") else "THE LIST OF"
+            arg += " SEPARATED BY " + self.value(block, arguments[1])
         # `WITHIN` is the same partition without the collapse, and reading it back as
         # GROUPED BY changes the answer -- the round-trip test caught exactly that, comparing
         # 6 rows against 3.

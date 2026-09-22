@@ -106,11 +106,182 @@ def unmapped_tables(model, conn):
     return [t["name"] for t in want if t["name"] not in here]
 
 
+def identification(model):
+    """What names an instance of each entity type, and every column that value is stored in.
+
+    `{entity id: {"by", "stored", "referenced", "also"}}`: the preferred identifier as names;
+    the keys that *are* the identity (the entity's own table, and any vertical partition
+    absorbed into it); the columns elsewhere that refer to it; and the other values that
+    identify it, each with whatever refers to an instance by that value instead.
+
+    All of it was already in the model and none of it was shown. LiveSQLBench's credit
+    questions ask for "customer IDs"; `CoreRecord` has `coreregistry`, the key six tables
+    carry under six names, and `clientref`, a code nothing references. The listing printed
+    both as `CoreRecord has ...`, a writer took the one named for clients, and five answers
+    with every figure right were wrong. cross_db's writer did the same with a `flowtag` that
+    is not even unique. The reference scheme is the first thing an ORM diagram shows and the
+    one thing this listing never said.
+    """
+    concepts = {c["id"]: c for c in model.get("concepts", [])}
+    owner, player = {}, {}
+    for c in model.get("concepts", []):
+        for r in c.get("roles", []) if c["kind"] == "fact" else []:
+            owner[r["id"]], player[r["id"]] = c, r["player"]
+    mapping = model.get("mapping") or {}
+    table = {t["id"]: t["name"] for t in mapping.get("tables", [])}
+    column = {c["id"]: c for c in mapping.get("columns", [])}
+    placed = {m["concept"]: m for m in mapping.get("conceptMap", [])}
+
+    def spell(cols):
+        """One key, as one entry: `t.c`, or `t.(a, b)` where it takes several columns --
+        two columns of one key are one spelling of the identity, not two."""
+        cols = [column[c] for c in cols if c in column and not column[c].get("isRowId")]
+        if not cols:
+            return []
+        names = [c["name"] for c in cols]
+        return ["%s.%s" % (table.get(cols[0]["table"], "?"),
+                           names[0] if len(names) == 1 else "(%s)" % ", ".join(names))]
+
+    def other(role_id):
+        fact = owner.get(role_id)
+        rest = [r for r in fact["roles"] if r["id"] != role_id] if fact else []
+        return rest[0] if fact and len(fact["roles"]) == 2 else None
+
+    out = {c["id"]: {"by": [], "stored": [], "referenced": [], "also": []}
+           for c in model.get("concepts", []) if c["kind"] == "entity"}
+    preferred = {}                       # entity -> the fact types of its reference scheme
+    for eid, entry in out.items():
+        for rid in concepts[eid].get("identifier") or []:
+            far = other(rid)
+            if far is not None:
+                entry["by"].append(concepts.get(far["player"], {}).get("name", far["player"]))
+                preferred.setdefault(eid, set()).add(owner[rid]["id"])
+
+    by_value = {}           # a column holding a value -> (entity it is a fact about, value type)
+    elsewhere = {}          # the same column -> what refers to an instance by it
+    for rm in mapping.get("roleMap", []):
+        rid, fact = rm["role"], owner.get(rm["role"])
+        if fact is None:
+            continue
+        who = concepts.get(player[rid], {})
+        if who.get("kind") == "value":
+            far = other(rid)
+            if far is not None and far["player"] in out and len(rm["columns"]) == 1:
+                by_value[rm["columns"][0]] = (far["player"], who["name"])
+        elif who.get("id") in out:
+            entry, at = out[who["id"]], placed.get(fact["id"], {})
+            if rm.get("references"):
+                # a foreign key onto a column that is not the identifier: it refers to the
+                # instance, but by the *other* value (`legalities.uuid -> cards.uuid`)
+                elsewhere.setdefault(tuple(rm["references"]), []).extend(spell(rm["columns"]))
+            elif at.get("table") == rm["table"] and \
+                    at.get("identifyingColumns") == rm["columns"]:
+                # the key of the table the fact lives in *is* this instance
+                entry["stored"] += [s for s in spell(rm["columns"]) if s not in entry["stored"]]
+            else:
+                entry["referenced"] += [s for s in spell(rm["columns"])
+                                        if s not in entry["referenced"]]
+
+    unique = {}
+    for k in model.get("constraints", []):
+        seqs = k.get("roleSequences", [])
+        if k["kind"] == "uniqueness" and len(seqs) == 1 and len(seqs[0]) == 1:
+            unique[seqs[0][0]] = k
+    seen = set()
+    for rid in unique:
+        far, who = other(rid), concepts.get(player.get(rid), {})
+        if far is None or who.get("kind") != "value" or far["player"] not in out \
+                or owner[rid]["id"] in preferred.get(far["player"], ()):
+            continue
+        cols = next((tuple(rm["columns"]) for rm in mapping.get("roleMap", [])
+                     if rm["role"] == rid), ())
+        out[far["player"]]["also"].append((who["name"], elsewhere.get(cols, []), True))
+        seen.add(cols)
+    for cols, referrers in elsewhere.items():
+        # referenced and not known to be unique: still what other tables call the instance
+        if cols not in seen and len(cols) == 1 and cols[0] in by_value:
+            eid, name = by_value[cols[0]]
+            out[eid]["also"].append((name, referrers, False))
+    return out
+
+
+def _article(name):
+    """`a` or `an`, well enough for type names: `an Order`, `a User`, `an Update`."""
+    low = name[:1].lower()
+    if low in "aeio" or (low == "u" and name[1:2].lower() in "nmp"):
+        return "an " + name
+    return "a " + name
+
+
+def _some(items, limit=6):
+    """A list short enough to read: the first few, and how many were left out."""
+    items = list(items)
+    if len(items) <= limit:
+        return ", ".join(items)
+    return "%s, and %d more" % (", ".join(items[:limit]), len(items) - limit)
+
+
+def describe_identification(identified, shown):
+    """The identification section of the listing, for the entity types in `shown`."""
+    lines = []
+    for c in sorted(shown, key=lambda c: c["name"]):
+        entry = identified.get(c["id"])
+        if entry is None or c.get("supertypes"):
+            continue                    # a subtype is identified as its supertype is
+        if not entry["by"]:
+            lines.append("  %-28s (no identifier: no key is declared, so there is no value "
+                         "to name an instance by)" % c["name"])
+            continue
+        used = [(n, r, u) for n, r, u in entry["also"] if r]
+        if not entry["referenced"] and len(used) == 1:
+            # The declared key is referenced by nothing and one other value is what every
+            # foreign key holds. Two writers read the ordinary form of this line as a
+            # contradiction -- headed by a key the next clause says nobody uses -- so it
+            # leads with the value the schema uses, and says which is which.
+            name, referrers, _ = used[0]
+            lines.append("  %-28s %s -- what the rest of the schema names %s by: %s hold%s "
+                         "it. Asked for its id, list this."
+                         % (c["name"], name, _article(c["name"]),
+                            _some(referrers, 4), "s" if len(referrers) == 1 else ""))
+            lines.append("  %-28s   %s is the declared key, and nothing refers to %s by it."
+                         % ("", " + ".join(entry["by"]), _article(c["name"])))
+            for other, _, unique in entry["also"]:
+                if other != name and unique:
+                    lines.append("  %-28s   also unique: %s -- a third identifier, with its "
+                                 "own values" % ("", other))
+            continue
+        lines.append("  %-28s %s" % (c["name"], " + ".join(entry["by"])))
+        where = []
+        if len(entry["stored"]) > 1:
+            where.append("one value, stored as " + _some(entry["stored"]))
+        if entry["referenced"]:
+            where.append("other tables refer to it as " + _some(entry["referenced"], 4))
+        if where:
+            lines.append("  %-28s   %s" % ("", "; ".join(where)))
+        for name, referrers, unique in entry["also"]:
+            said = ("also unique: %s -- a second identifier, with its own values" % name
+                    if unique else "also named by %s" % name)
+            if referrers:
+                said += ", which is what %s hold%s" % (_some(referrers, 4),
+                                                      "s" if len(referrers) == 1 else "")
+                if not entry["referenced"]:
+                    said += "; nothing refers to %s" % " + ".join(entry["by"])
+            elif not entry["referenced"] and len(entry["stored"]) < 2:
+                pass                    # neither is referred to: nothing to tell them apart by
+            else:
+                said += "; nothing refers to %s by it" % _article(c["name"])
+            lines.append("  %-28s   %s" % ("", said))
+    return lines
+
+
 def describe(model, question=None):
     """What the schema lets you say. With a question, only the part of it that question is
     about -- `link.py`, which keeps every table the answer needs for 94% of BIRD's questions
     while dropping three quarters of the model."""
     hidden = 0
+    # before the view is narrowed: what refers to a type is a fact about the whole schema,
+    # and the narrowing drops the fact types that say it
+    identified = identification(model)
     if question:
         import link as link_mod
         keep = link_mod.Linker(model).relevant(question)
@@ -147,6 +318,17 @@ def describe(model, question=None):
                 shown += ", and %d more" % (len(vals) - 10)
             lines.append("  %-28s %s" % (c["name"], shown))
         lines.append("")
+    # Above the domains and the readings: which value names a thing is the first decision an
+    # answer makes and the one a writer cannot recover from the readings, where the
+    # identifier is one `has` among a hundred.
+    naming = describe_identification(
+        identified, [c for c in model["concepts"] if c["kind"] == "entity"])
+    if naming:
+        lines += ["Identification (the value that names an instance. Asked for a thing's id, "
+                  "this is the value that answers it, unless the question names another. The "
+                  "columns listed beside a value all hold that value, whatever they are "
+                  "called):", ""]
+        lines += naming + [""]
     subs = [c for c in model["concepts"]
             if c["kind"] != "fact" and c.get("supertypes") and not c.get("derivation")]
     if subs:

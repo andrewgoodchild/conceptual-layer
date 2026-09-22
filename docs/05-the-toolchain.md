@@ -81,6 +81,9 @@ python3 reverse/reverse.py DB.sqlite -o out/ -n name
 | `--infer-fks` | apply foreign keys guessed from column names (rule 9) |
 | `--infer-keys` | apply keys and references recovered from the data (rules 9b, 9c) |
 | `--infer-domains` | apply value constraints the data supports, and types for undeclared columns |
+| `--infer-json` | recover the schema inside JSON columns (rule 12): one fact type per value of a record-shaped document, mapped to a path, beside the document itself |
+| `--infer-identifiers` | state the second identifiers the data supports (rule 5c): adds to the model, changes nothing in it |
+| `--prefer-referenced-keys` | identify a type by the column every foreign key names, where that is not the primary key (rule 1d): *changes* the model |
 | `--ignore-names` | score references on the shape of the data alone |
 
 The division is deliberate: everything that *reads the data* is opt-in, because a population
@@ -96,7 +99,7 @@ python3 conquer/conquer.py MODEL.ccm.json --db DB.sqlite "Employee has EmployeeN
 | flag | what it does |
 |---|---|
 | `--primer` | the one-page language primer and the working method — with `--schema --for "…"`, the whole prompt an LLM needs to write ConQuer here. The method is worth about six points, [measured](07-what-we-measured.md#the-largest-lever-is-how-you-ask) |
-| `--schema` | what the model lets you say: types, readings, verb parts, value domains |
+| `--schema` | what the model lets you say: types, what identifies each one and every column that value is stored in, readings, verb parts, value domains |
 | `--schema --for "…"` | only the part of the model a question is about — schema linking, measured in [7](07-what-we-measured.md#schema-linking-the-lever-the-leaderboards-agree-on) |
 | `--db` | the database to run against — refused if the model does not describe it, since a model is bound to one physical schema and a *partly* overlapping database would otherwise return wrong rows |
 | `--sql-only` | print the SQL and stop |

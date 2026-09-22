@@ -192,6 +192,8 @@ Function
   operatorSymbol : string?           // infix when binary, prefix when unary
   sqlTemplate    : string?           // "{0}" "{1}" placeholders; when present, how the
                                      // target dialect spells it. Wins over the symbol.
+  sqlBagTemplate : string?           // an aggregate the dialect spells only over a derived
+                                     // table: "{bag}" is the bag's SQL, its column is "v"
   isBoolean      : boolean           // usable as a condition
   isAggregate    : boolean           // some parameter has bagInput
   parameters     : [{ name: string, bagInput: boolean }]

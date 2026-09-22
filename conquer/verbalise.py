@@ -392,7 +392,14 @@ class Verbaliser:
             finally:
                 self._in_aggregate = was_in_aggregate
             if ast.group_by:
-                self.out.sentence.append(", grouped by " + ", ".join(ast.group_by))
+                # A key is a bound name or a computed value -- `GROUPED BY year(d)`,
+                # `WITHIN 1` -- and joining the list as strings crashed `--check` on every
+                # computed key ever written (two LiveSQLBench writers, on `WITHIN 1`).
+                self.out.sentence.append(", %s by " % ("partitioned" if ast.windowed
+                                                        else "grouped")
+                                         + ", ".join(k if isinstance(k, str)
+                                                     else self.scalar_words(k)
+                                                     for k in ast.group_by))
             grain = self.cname(here) if here else "the last thing reached"
             self.out.note(CAUTION, "checks",
                 "The %s is computed over every row the path reaches. Its grain is %s: one "

@@ -179,6 +179,26 @@ def main(argv=None):
                         "become fact types on the parent entity type and the compiler still "
                         "emits the join. Changes the model rather than adding to it, like "
                         "rule 9c, so it is opt-in: queries naming the separate type break.")
+    p.add_argument("--infer-identifiers", action="store_true",
+                   help="read the data and state the second identifiers it supports: a "
+                        "column beside the key that is never null, never repeats and reads "
+                        "as a code (`CU338528`) gets a uniqueness constraint on its value "
+                        "role, which is how ORM says a value identifies. Without it the "
+                        "model says the same about `clientref` as about a column that "
+                        "merely happens to be single-valued, and the schema listing cannot "
+                        "tell an author there are two ids to choose between. Adds to the "
+                        "model and changes nothing in it; deontic, because it is a claim "
+                        "about today's rows. Also applied by --infer-keys. SQLite only.")
+    p.add_argument("--prefer-referenced-keys", action="store_true",
+                   help="read the data and, where a table's primary key is referenced by "
+                        "nothing while every foreign key into the table names one other "
+                        "column, identify the entity type by that column: it is what the "
+                        "rest of the schema calls an instance, and the declared key is a "
+                        "row number. Verified against the rows before it is believed. "
+                        "Changes the model rather than adding to it, like rules 7b and 9c, "
+                        "so it is opt-in -- a bare entity lists the other column -- and it "
+                        "is not always what an author means: BIRD's `cards` is keyed by "
+                        "`id`, referenced by `uuid`, and asked about by `id`. SQLite only.")
     p.add_argument("--expand-names", action="store_true",
                    help="write out the abbreviations in column names before they become "
                         "concept names. `observstation` is an observation station, which is "
@@ -266,9 +286,14 @@ def main(argv=None):
         p.error("--infer-keys needs a SQLite file; it reads the data, not just the catalog")
     if args.infer_enforced and not args.sqlite:
         p.error("--infer-enforced needs a SQLite file; it reads the data")
+    if args.infer_identifiers and not args.sqlite:
+        p.error("--infer-identifiers needs a SQLite file; it reads the data")
+    if args.prefer_referenced_keys and not args.sqlite:
+        p.error("--prefer-referenced-keys needs a SQLite file; a referenced column is only "
+                "a key if the rows say so")
 
     name = args.name or default_name
-    analysis, keys, refs, mandatory = None, [], [], []
+    analysis, keys, refs, mandatory, referenced = None, [], [], [], []
     json_shapes, absorb = {}, {}
     glossary = None
     if args.glossary:
@@ -277,12 +302,17 @@ def main(argv=None):
         glossary = {}
     reads_data = (args.analyse_data or args.infer_domains or args.infer_keys
                   or args.infer_mandatory or args.infer_json or args.infer_constraints
-                  or args.infer_enforced or args.profile or args.infer_partitions)
+                  or args.infer_enforced or args.profile or args.infer_partitions
+                  or args.infer_identifiers or args.prefer_referenced_keys)
     if reads_data:
         import sqlite3
         import population as population_mod
         data_conn = sqlite3.connect(args.sqlite)
         data_conn.text_factory = lambda b: b.decode("utf-8", "replace")
+        if args.prefer_referenced_keys:
+            # First, and on the catalogue: everything after this -- the analysis, the
+            # partitions, the derivation -- should see the key the schema actually uses.
+            referenced = population_mod.prefer_referenced_keys(data_conn, cat)
         if args.infer_keys:
             # Rule 9c rides with --infer-keys rather than --infer-fks, and the division is
             # what each reads rather than what each finds: 9b and 9c both read the *data* to
@@ -327,6 +357,19 @@ def main(argv=None):
                       "Confirm it. A single later insert with this column empty refutes it, "
                       "and a mandatory role that is wrong rejects data the business accepts.")
 
+    for table, key, col, referrers, evidence in referenced:
+        report.refine("rule 1d", "population", "%s (%s, not %s)" % (table, col, key),
+                      "The declared key %s is referenced by nothing, and %s -- %s -- is what "
+                      "every foreign key into this table names (%s). The rest of the schema "
+                      "knows an instance by %s, so this draft identifies it that way and "
+                      "keeps %s as a second identifier. Applied because "
+                      "--prefer-referenced-keys asked for it."
+                      % (key, col, evidence, ", ".join(referrers), col, key),
+                      "Confirm which one the business means by the thing's id. A surrogate "
+                      "beside a business key looks exactly like this -- and so does a "
+                      "business key beside a synchronisation id, where the declared key was "
+                      "right all along.")
+
     for table, cols, evidence in keys:
         report.refine("rule 9b", "population", "%s (%s)" % (table, ", ".join(cols)),
                       "No primary key is declared, and %s has no duplicate values (%s) and "
@@ -349,7 +392,7 @@ def main(argv=None):
                 population_mod.apply_constraints(analysis, model, report)
             if args.infer_enforced:
                 population_mod.apply_enforced(analysis, model, report)
-            if args.infer_keys:
+            if args.infer_keys or args.infer_identifiers:
                 population_mod.apply_alternate_keys(analysis, model, report)
             if args.profile:
                 population_mod.report_quality(analysis, report)

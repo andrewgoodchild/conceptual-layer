@@ -82,6 +82,9 @@ echo
 python3 "$root/conquer/tests/test_mapping.py"
 
 echo
+python3 "$root/conquer/tests/test_identification.py"
+
+echo
 python3 "$root/conquer/tests/test_derived.py" \
         --model "$work/company.ccm.json" --db "$work/company.sqlite"
 

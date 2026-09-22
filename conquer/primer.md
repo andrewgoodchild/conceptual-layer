@@ -119,22 +119,42 @@ runs either way, so nothing will tell you which one you wrote.
 **9b3 — dispersion**: `THE STANDARD DEVIATION` and `THE VARIANCE`, sample not population,
 on the same terms as `THE MEDIAN` below — present only where the target dialect has them.
 
-**9c — `THE MEDIAN`** is the middle value, not the mean, and exists only where the target
-dialect has one: DuckDB and PostgreSQL do, SQLite has neither a median nor a percentile. A
-model built for SQLite leaves it out and says so rather than emitting a call no engine runs.
+**9c — `THE MEDIAN`** is the middle value, not the mean: of an even count, the mean of the
+two middle values. On SQLite it is spelled over the bag, so it takes `GROUPED BY` or the
+`IN` form but not `WITHIN`.
+```conquer
+LIST d, m FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeSalary s
+   AND ALSO THE MEDIAN s GROUPED BY d AS m
+-- 3 rows
+```
 
 **9d — row-relative**: `THE RANK OF x WITHIN g` is x's rank in its partition, 1 for the
-largest; `THE PREVIOUS x BY t WITHIN g` is x from the row before, in t's order. Both need
-`WITHIN`, never `GROUPED BY` — a group returns one row and leaves nothing to be relative to.
+largest; `THE PERCENT RANK OF x WITHIN g` is the same rank as a fraction of the partition,
+0 for the largest and 1 for the smallest; `THE PREVIOUS x BY t WITHIN g` is x from the row
+before, in t's order. All need `WITHIN`, never `GROUPED BY` — a group returns one row and
+leaves nothing to be relative to. `WITHIN 1` is one partition: the whole query. Add
+`ASCENDING` after the value to rank the other way up (`THE RANK OF x ASCENDING WITHIN 1`).
 ```conquer
 LIST n, r FROM Employee has EmployeeName n AND ALSO has Department has DepartmentCode d
    AND ALSO has EmployeeSalary s AND ALSO THE RANK OF s WITHIN d AS r
 -- 6 rows
 ```
+```conquer
+LIST n, p FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s
+   AND ALSO THE PERCENT RANK OF s ASCENDING WITHIN 1 AS p
+-- 6 rows
+```
 
 **9e — `THE LIST OF x GROUPED BY g`** gathers rather than reduces: the values come back as
 one JSON array per group instead of multiplying the rows. `THE DISTINCT LIST OF` drops
-repeats.
+repeats. `THE LIST OF x SEPARATED BY ', '` joins them as one string instead of an array;
+`THE OBJECT OF v BY k` gathers `{k: v, ...}`, one JSON object keyed by k.
+```conquer
+LIST d, s, o FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeName n
+   AND ALSO has EmployeeSalary sal AND ALSO THE LIST OF n SEPARATED BY ', ' GROUPED BY d AS s
+   AND ALSO THE OBJECT OF sal BY n GROUPED BY d AS o
+-- 3 rows
+```
 ```conquer
 LIST d, l FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeGender g
    AND ALSO THE DISTINCT LIST OF g GROUPED BY d AS l
@@ -223,7 +243,9 @@ LIST n FROM DISTINCT Employee has EmployeeName n
 -- 6 rows
 ```
 
-**17 — a scalar conditional.** Also `if(s > 100000, 'high', 'low')`.
+**17 — a scalar conditional.** Also `if(s > 100000, 'high', 'low')`. There is no boolean
+value: a yes/no column asked for "as a boolean" is `if(c, 1, 0)`, which is what SQL's `TRUE`
+and `FALSE` are on SQLite -- not the words `'True'` and `'False'`.
 ```conquer
 LIST IF s > 100000 THEN 'high' ELSE 'low' FROM Employee has EmployeeSalary s
 -- 6 rows
@@ -256,7 +278,22 @@ contains ends_with` (all four ignore case; `=` is the exact test) · `if(cond, a
 `jsonPath(doc, '$.field')` reads one field out of a document-valued type, and nests
 (`'$.a.b'`, `'$.items[0]'`). Reach for it before picking a document apart with `substr`
 and `instr`: a writer who did not know it existed spelled one field as
-`substr(p, instr(p, '"propvalue": ') + 13, 20)`.
+`substr(p, instr(p, '"propvalue": ') + 13, 20)`. Better still, look first: where the
+listing's *Defined terms* say a value type is "a JSON document", its values are already
+fact types of their own (`has SocialcommunityNetworkFollcount fc`), typed as the data is,
+and a query reads those -- the document is there only for a path they do not cover.
+
+**19c — building a document.** `jsonObject('k1', v1, 'k2', v2, ...)` makes an object, any
+even number of arguments, nesting as a value (`jsonObject('a', 1, 'b', jsonObject(...))`);
+`THE LIST OF obj GROUPED BY g` gathers objects into an array. Do not spell an object with
+`concat` and quote marks: it gathers as a *string* that looks like an object. Text that
+already is a document is re-read as one with `json(t)`.
+```conquer
+LIST d, l FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeName n
+   AND ALSO has EmployeeSalary s AND ALSO jsonObject('name', n, 'salary', s) AS o
+   AND ALSO THE LIST OF o GROUPED BY d AS l
+-- 3 rows
+```
 ```conquer
 LIST n, y FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s
    AND ALSO round(log10(coalesce(s, 1)), 2) AS y
@@ -335,6 +372,12 @@ a value type will both do.
 `has Superpower: 'Death Touch'` matches nothing if Superpower is identified by a number. Check
 the listing: denote by the identifier it shows, otherwise step to the named value —
 `has Superpower has SuperpowerPowerName: 'Death Touch'`.
+
+**Asked for a thing's id, list its identifier — not the value whose name sounds most like the
+question.** The listing's *Identification* section says which value that is. A type often has
+several id-shaped values (a registry code, a client reference, a tag); only one of them is what
+every other table calls the instance, and that is the one "its ID" means unless the question
+names another. The rows come back the same either way and the answer is wrong in every row.
 
 **Every branch after `AND ALSO` continues from the head**, not from the last thing named. To
 continue from the last thing, keep stepping: `has Department has DepartmentCode d`.

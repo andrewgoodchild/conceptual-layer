@@ -49,7 +49,9 @@ INTERNAL = {"jsonPath", "castNumber", "castInteger"}
 #  phrase and not the function. `stddev` and `variance` joined the list when SQLite stopped
 #  declaring them absent: they are `THE STANDARD DEVIATION` and `THE VARIANCE` to a writer.
 BY_KEYWORD = {"count", "sum", "min", "max", "avg", "list", "median", "rank", "lag",
-              "stddev", "variance"}
+              "stddev", "variance",
+              # THE PERCENT RANK OF, THE OBJECT OF ... BY, THE LIST OF ... SEPARATED BY
+              "percent_rank", "object", "join"}
 
 
 def phrases():

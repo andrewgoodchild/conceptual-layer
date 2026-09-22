@@ -165,7 +165,9 @@ def main(argv=None):
         print("execution accuracy: %d of %d = %.0f%%" % (counts["ok"], n, 100.0 * counts["ok"] / n))
         report_abstention(args, counts, n, abstained, gt, qs)
     if args.verbose:
-        for m in misses[:30]:
+        # every miss, not the first thirty: the list is what a comparison against another
+        # scorer reads, and a cap hid two thirds of it
+        for m in misses:
             print("   %-16s %-28s %s" % m)
     return 0
 

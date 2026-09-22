@@ -4647,3 +4647,299 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      180 shipped answers was written in the shapes these three break -- the insider writer
      shipped the wrapper precisely because the unwrapped form gave them a number they did
      not believe.
+
+156. **Nine answers with every figure right were wrong in the first column, and the listing never said which column that was.**
+
+     The SQL arm beats the ConQuer arm on 17 of the 180. Read against gold, nine of the
+     seventeen are one mistake: asked for a thing's id, the writer listed the wrong
+     id-shaped value, and every other column of every row was correct.
+
+         credit_1,2,3,5,9   `CoreRecordClientRef` (CU...) where gold means `coreregistry` (CS...)
+         cross_db_1,3,8     `DataflowFlowTag` -- 952 distinct over 999 rows, not even unique
+         crypto_4           `OrderSpivot`, the declared key, where gold means `recordvault`
+
+     The other eight are not this and are not fixed by it: JSON spelt as strings (news_2,
+     alien_7), a cast (virtual_4), the grain of an average (virtual_3, insider_7), two
+     dangling references a join drops (museum_6), and two not yet read (news_9, disaster_1).
+
+     **The cause was not the model and not the compiler. It was one surface.** The model had
+     `coreregistry` as CoreRecord's preferred identifier all along. `--schema` printed it as
+     `CoreRecord has CoreRecordCoreregistry`, one `has` among 115, directly beside
+     `CoreRecord has CoreRecordClientRef`, and a writer asked about *customers* took the
+     one named for *clients*. The primer has said "check the listing: denote by the
+     identifier it shows" since it shipped on 15 September. It showed none. The reference scheme is the
+     first thing an ORM diagram draws and the one thing the listing never said.
+
+     The SQL writer had no such choice to make. credit is six 1:1 tables chained by their
+     keys -- rule 7b rightly absorbs them into one entity type -- and `expenses_and_assets`
+     has exactly one id-shaped column, `expemplref`. Whoever reads that table cannot pick
+     wrong. Absorbing the partitions put both identifiers on one type and dropped the five
+     spellings that would have said which one the schema itself uses.
+
+     *What changed.* `--schema` gained an **Identification** section, above the domains and
+     the readings, computed from the mapping that was already there:
+
+         CoreRecord    CoreRecordCoreregistry
+                         one value, stored as core_record.coreregistry,
+                         bank_and_transactions.bankexpref, ... expenses_and_assets.expemplref
+                         also unique: CoreRecordClientRef -- a second identifier, with its
+                         own values; nothing refers to a CoreRecord by it
+         Dataflow      DataflowRecordRegistry
+                         other tables refer to it as dataprofile.flowsign,
+                         riskmanagement.flowlink, securityprofile.flowkey
+
+     Three things feed it. An absorbed partition's key is now vocabulary (`terms`) on the
+     root's identifier, so `expemplref` matches something. `--infer-identifiers` applies the
+     alternate keys finding 151 mined, without `--infer-keys` and the model-changing rules
+     that ride with it -- it adds a deontic uniqueness constraint and changes nothing. And a
+     column that foreign keys reference is shown with who holds it, whether or not it is the
+     key. Rebuilt, the 18 models differ from the recorded ones by 3 constraints and 7
+     `terms` lists; the mapping is identical and all 180 recorded answers score exactly as
+     before.
+
+     **Measured blind: 8 of 30 became 16 of 30, and the tier 71 became 79.** Three fresh
+     writers, one per database, all ten questions each so a regression would show; the brief
+     said nothing about identifiers. The control is the recorded arm: same questions, same
+     knowledge base, the old listing.
+
+         credit     2 -> 6    +1,2,3,5,9   -10
+         cross_db   4 -> 7    +1,3,8
+         crypto     2 -> 3    +4
+
+     All nine flipped and nothing else moved but credit_10. Two writers said why unprompted:
+     "the listing says nothing refers to a CoreRecord by ClientRef", and "`OrderRecordvault`,
+     the OB... key other tables hold, not the surrogate". One writer per cell, so the +8 is a
+     count of nine named questions changing for a stated reason, not a rate.
+
+     **credit_10 is the benchmark contradicting itself, and it proves the diagnosis.** Six
+     credit questions ask for the "customer ID". Five golds never touch `core_record` and
+     project the partition key, CS.... credit_10's gold starts from `core_record`, where
+     `clientref` is in front of its author, and projects CU.... credit_5 and credit_10 ask
+     in the same words and mean different columns. No reading of the question wins all six:
+     the identifier wins five, the old choice won one. The gold author used whichever id the
+     table in hand happened to carry -- which is what was suspected, shown from the side
+     that costs us a point.
+
+     *Rule 1d, and why it is opt-in.* crypto's `orders` declares `orderspivot`, a row
+     number nothing references, while three tables reference `orders.recordvault`. The
+     listing reports that faithfully and a writer called it "self-contradictory: it names
+     OrderSpivot as the identifier, then says nothing refers to it". The contradiction is
+     the model's. `--prefer-referenced-keys` resolves it: a single-column key referenced by
+     nothing, beside exactly one column that is, verified never null and never repeated,
+     becomes the reference scheme -- as a rewrite of the catalogue before the derivation,
+     so nothing downstream knows. It fires on 2 of this tier's 175 tables and on 2 of
+     BIRD's, and BIRD is why it is never assumed: `cards` is keyed by `id`, referenced by
+     `uuid`, and asked about by `id`. It was **not needed for the score** -- the listing
+     alone flipped crypto_4 -- and the recorded answers score the same against either model.
+
+     *And a silent defect, found by a writer who disbelieved one row.* A filter on a
+     `WITHIN` value wraps the query, and the wrapper's parameters were folded into the inner
+     WHERE's list. That is text order only while nothing after the inner WHERE binds a
+     parameter, and a computed group key does: `substr(d, 1, 7) AS ym ... GROUPED BY ym ...
+     WHERE rk <= 3` executed as `GROUP BY SUBSTR(d, 3, 1)` with `rk <= 7` -- one plausible
+     row where there are three. `sql.py` keeps one parameter list per clause precisely so
+     that binding follows text order by construction; this clause had never been given its
+     list's place in that order. One line. The regression test fails without it, and the
+     2,175-query corpus is unchanged.
+
+     Writers also reported, unverified: a `GROUPED BY` beside a `WITHIN` filter returning
+     the unfiltered means (credit); `ORDERED WITH` on a `WITHIN` aggregate emitting an
+     inner alias out of scope (credit); nested `THE PREVIOUS` compiling to `LAG(LAG())`
+     and failing at run time rather than being refused (crypto). And, from all three, the
+     same complaint about this listing: a document-valued type shows none of its fields, so
+     every `jsonPath` was found by dumping a row. These models were built without
+     `--infer-json`.
+
+     **What this says about the 17.** The estimate was "about 8, from the identifier fix".
+     It was 9, less the one gold takes back. But the mechanism was simpler than the one
+     proposed: not what *preferred* should mean -- it already meant the right thing in eight
+     of nine -- but that nobody was told what it was.
+
+157. **The eight that were not identifiers, three reported defects and three more, and the listing finally opens the documents: 79 -> 82.**
+
+     Finding 156 left eight of the seventeen SQL-arm wins unexplained, three writer-reported
+     compiler defects unverified, and one complaint from all three writers: a document-valued
+     type shows none of its fields. Each, in turn.
+
+     **The eight, read against gold and against the official harness.** Three are not
+     misses at all. LiveSQLBench's own `ex_base` rounds every float to two places
+     (disaster_1: ours and gold differ in the fifteenth digit from associating a product
+     differently), compares `49.0` equal to `49` (virtual_4), and -- this one matters --
+     strips the word DISTINCT from *both* statements before running them, including the
+     `SELECT DISTINCT` inside our section-14b deduplication bag (virtual_3). Under the
+     harness our per-fan average silently becomes gold's per-row one, and passes. Our own
+     scorer is stricter than the leaderboard on all three, and finding 154 was classified
+     against ours. Two are the gold counting join rows where the definition names
+     entities: news_9's "total recommendations" is 56 at position 11 where 55 distinct
+     recommendations exist (RCTR is defined as clicks / recommendations), and virtual_3
+     under our own semantics -- four fans hold two memberships each, 14b counts each fan's
+     points once, gold counts them twice. Two are the writer's: museum_6 has no dangling
+     references after all -- two readings carry a NULL in one of the two measures, `has`
+     requires both and gold's `OR` does not, the OPTIONALLY trap the primer already names;
+     insider_7 averaged per (transaction, behaviour) row where gold averages per trader
+     and includes the one trader with no transactions. That leaves news_2 and alien_7,
+     which asked for a JSON array of objects, and both writers had spelled the object with
+     `concat` and eleven quote marks: it gathers as a string that looks like an object.
+
+     *`jsonObject(k, v, ...)` and `json(text)`.* Ten of the 180 golds build a document;
+     writers hand-spelled eight of them. The variadic call every dialect has, rendered as
+     the engine's own `json_object` so the bytes match; `THE LIST OF` re-reads an object
+     gathered through a derived table, where SQLite drops the JSON subtype. And `log10`
+     is now the engine's `LOG10`, not `LN(x)/LN(10)`: the ratio is off in the fifteenth
+     digit, and a figure inside a JSON column is text, where no rounding reaches it. That
+     alone flipped a *recorded* answer (news_8) -- the recorded arm scores 72 against the
+     rebuilt models.
+
+     **The three reported defects: two real, one made into a refusal.**
+
+     *`GROUPED BY` beside a `WITHIN` filter returned the unfiltered means.* **SILENT.**
+     `THE RANK OF s WITHIN d AS rk AND ALSO THE AVERAGE s GROUPED BY d AS m WHERE rk = 1`
+     reads as "rank within each department, keep the top, average"; SQL runs the window
+     after GROUP BY, over one arbitrary row per group, so every rank is 1 and the filter
+     keeps everything. The credit writer built a median this way and got the mean. Now
+     refused where the window reads a row-level value -- a window over the *grouped*
+     figure (`THE RANK OF c WITHIN one` over a per-group count, the cross_db writer's
+     shape) is correct SQL and stays.
+
+     *`ORDERED WITH` on a `WITHIN` value under a filter wrap: "no such column".* Loud. The
+     condition path swaps each window for its alias while rendering; the ordering path
+     rendered the expression, naming the inner tables from outside. Same swap.
+
+     *Nested `THE PREVIOUS` compiled to `LAG(LAG())` and failed at run time.* Now refused
+     at compile time, naming the DEFINE that reaches two rows back -- the same want as
+     finding 152's twenty-four-deep chain, and the message shows the two-line spelling.
+
+     **And three more, found by this round's writers.** Every one silent or scorer-only:
+
+       * Two deferred expressions differing only in a parameter shared one alias. The
+         table was keyed on the SQL text, so `(nn + ?) / ?` bound [1, 2] and bound [2, 2]
+         were "the same", and `rk = div(nn+1,2) OR rk = div(nn+2,2)` executed as `rk = c OR
+         rk = c`: a median returned half its rows. Keyed on the parameters too.
+       * A constant group key -- `1 AS g ... GROUPED BY g`, the writers' idiom for "over
+         everything" -- rendered as `GROUP BY ?`. Bound, a constant; spelled into the text
+         as both scorers do, `GROUP BY 1` is the ordinal of the first output column, an
+         aggregate. Ran under `./try`, failed at the scorer. Rendered as `(SELECT ?)`, a
+         constant on every dialect and never an ordinal; and the window suite now inlines
+         its parameters the way the scorers do, or it could not have caught this.
+       * `LIST round(x, 2) AS y FROM ...` backed the parser up and read the whole thing as
+         a path, so the message named the first variable, which was fine. Two writers
+         each spent a round trip on it; it now says what is wrong where it is wrong.
+
+     One report did not reproduce: "`THE AVERAGE x GROUPED BY g` emitted `MIN(x)` when g
+     came from a DEFINE". Both shapes that show `MIN` are correct by construction -- the
+     regroup route wraps a bag that computes `AVG("v")` in `MIN(...)`, and the direct
+     form fires only where the keys provably pin the value (finding 145's guard). Without
+     the writer's query I cannot rule out a third shape; recorded, not closed.
+
+     **The documents.** Rule 12 (`--infer-json`) had never been run on this tier, because
+     it *replaced* the opaque value type with the fact types inside it, and 50 of the 180
+     recorded answers read a document with `jsonPath` -- the control arm of every
+     comparison. The column is now derived both ways: the fact types, and the opaque
+     value with a `description` naming them, which the listing prints under *Defined
+     terms*. 41 documents across 12 databases became 358 fact types; the mapping of every
+     recorded answer is untouched and the recorded arm scores 72 against the new models.
+     virtual_4 is the proof of what the typing buys: `has SocialcommunityNetworkFollcount
+     fc` returns `3462`, where `castNumber(jsonPath(...))` returned `3462.0` and lost.
+
+     **Measured blind, six fresh writers against the recorded arm:**
+
+         news       5 -> 7    +2, +8      (jsonObject; log10)
+         crypto     2 -> 4    +2, +4      (document fields; the identification line)
+         virtual    1 -> 2    +4          (typed document fields)
+         museum     3 -> 3
+         alien      1 -> 1               alien_7: wrote 'True'/'False' for a boolean
+         mental     4 -> 3    -10         one writer, one reading; noise
+
+     Merged with finding 156's credit and cross_db runs and the recorded answers for the
+     other ten databases, and scored against the expanded models: **82 of 180**, from 71.
+     Through LiveSQLBench's own harness the same arm scores **77**, from 71. The five it
+     takes back are the harness rewriting our SQL: `remove_distinct` strips the `SELECT
+     DISTINCT` that every DEFINE body carries and that news_7 collapses a window with, so
+     the CTE multiplies and the answer moves (mental_3, mental_7, news_7); and it checks
+     order on tied sort keys (robot_1, robot_4), which finding 154 had called fragility
+     and which the leaderboard counts. Both numbers are recorded; 77 is the comparable one.
+
+     *What the round did not fix, and why.* alien_5 wants `json_group_object`, an object
+     keyed by a value, and the language has no two-argument aggregate to say it. alien_7
+     is the writer's `'True'`; the primer now says a boolean is `if(c, 1, 0)`. news_9 and
+     virtual_3 are the gold's. A `WITHIN` partition by a value the group key determines
+     is still not checked, and an ordered `THE LIST OF` bound at the top level rather than
+     in `IN` form still names an outer alias -- both pre-existing, neither hit here. Three
+     writers again asked for a percent rank, a median on SQLite and a string-joining
+     aggregate, in that order.
+
+158. **The four things writers kept asking for: an object keyed by a value, a joined string, a percent rank, and a median on SQLite. All four said, and the score did not move.**
+
+     Every round of blind writers on this tier has ended the same way: three or four of them
+     name the same missing forms, then report having built each one by hand. Finding 157
+     listed the four still open. They share less than they seem to, and that is what made
+     them tractable in one round:
+
+     *Two aggregates that take a second operand.* The model's function table has admitted
+     a second parameter since it was written (`parameters: [bag, separator]`); the grammar
+     had no way to say it. `THE LIST OF x SEPARATED BY ', '` joins the bag as one string
+     (`group_concat`, `string_agg`); `THE OBJECT OF v BY k` gathers `{k: v, ...}`
+     (`json_group_object`, `jsonb_object_agg`). Both take the grouped form and the `IN`
+     form, and in the `IN` form the second operand is written before the path that binds it
+     -- `THE OBJECT OF s BY n IN Employee has EmployeeName n AND ALSO has EmployeeSalary s`
+     -- as a projection is, because the key is a value of the bag's own rows. `THE PREVIOUS
+     x BY t` had already shown the shape. A DISTINCT with a separator is
+     `group_concat(DISTINCT x, sep)`, which SQLite refuses ("DISTINCT aggregates must have
+     exactly one argument"), so it takes its distinct in the derived table instead.
+
+     *A percent rank, and the direction of a rank.* `THE PERCENT RANK OF x WITHIN g` is
+     (rank - 1) / (rows - 1), ordered as `THE RANK OF` is, descending, so 0 is the largest.
+     `ASCENDING` after the value turns either rank the other way up. And `WITHIN 1` -- a
+     constant, so one partition, the whole query -- now parses: the normal form had always
+     printed it and the key parser accepted a word but not a number, which is why every
+     writer bound `1 AS one`.
+
+     *A median on SQLite.* An ordered-set aggregate has no closed form over a column,
+     which is what finding 103 established and why SQLite declared it absent. It has one
+     over a *bag*: the mean of the middle one or two rows of the numbered derived table --
+     `ROW_NUMBER() OVER (ORDER BY v)` against `COUNT(*) OVER ()`, rows (n+1)/2 and
+     (n+2)/2 -- and a bag is what the compiler already builds for an aggregate over a path
+     of its own. The model carries it as `sqlBagTemplate` beside `sqlTemplate`, a template
+     over the bag's SQL rather than the column. In place beside `GROUP BY` there is no
+     derived table to number, so a grouped median is re-lowered into a correlated bag of
+     its own, the route finding 117 built for a value a group repeats and finding 155
+     corrected; the enclosing GROUP BY takes the one figure with MIN, as it does there. A
+     windowed median has no such route and is refused with the reason.
+
+     **Measured blind, three fresh writers on the three databases whose golds use one of
+     these:**
+
+         news      7 -> 7    used SEPARATED BY (news_4), PERCENT RANK ASCENDING (news_6)
+         crypto    4 -> 4    used PERCENT RANK ASCENDING (crypto_6)
+         mental    3 -> 3    used THE MEDIAN (mental_7)
+
+     All four forms were reached for in exactly the questions they were built for, and the
+     three of those questions that were right stayed right -- because the round-2 writers
+     had already got news_6, crypto_6 and mental_7 by hand, from a rank and a count, or
+     from an offset into a sorted DEFINE. What the forms bought was the hand-building:
+     crypto_6 shed 92 characters and news_6 its arithmetic. news_4 stays wrong for a reason
+     upstream of its string (the grouping reads `Other` where gold reads `Professional`).
+     alien_5, the question `THE OBJECT OF` was built for, now produces gold's object byte
+     for byte -- and stays wrong on its average, where gold divides `DoppShiftHz` by 1000 as
+     integers and truncates, the class finding d9943b5 measured at 38 formulas. The tier
+     scores **82 of 180** before and after, and 2,175 recorded queries compile to the same
+     SQL.
+
+     That is the finding, and it is the same one as finding 156's: a writer who can build
+     a percent rank from a rank and a count will, and score the same; the form saves them
+     the derivation and the risk of getting it wrong. It costs points only where the
+     hand-built version *was* wrong -- and on this sample none of the three was.
+
+     **Two defects the round found, both older than the forms.** Every writer reported
+     the first: `WITHIN 1` crashed `./try`. Not the new parse -- the *verbaliser*, which
+     `--check` runs, joined the group keys as strings and had therefore crashed on every
+     computed key ever written (`GROUPED BY round(s, 0)` too); it now spells them. The
+     second: the normal form of a DISTINCT joined list dropped its DISTINCT, and the
+     round-trip test in the operator suite caught it before any writer could.
+
+     *Reported again, not yet addressed:* `AND ALSO OPTIONALLY e has X` does not parse
+     (three writers, two rounds; `e OPTIONALLY has X` does, and neither does when the step
+     is a DEFINE's); a `LIST` of an unbound expression gets the expression as its column
+     header; a DEFINE's value type is named for the variable, not the concept, which the
+     primer's one example leaves ambiguous; and JSON-derived value types carry no value
+     domains in the listing.

@@ -56,6 +56,12 @@ QUERY_CASES = [
   "Employee reaches Employee by 'has manager', 'is manager of'"),
  ("a function the model does not define",
   "LIST wibble(s) FROM Employee has EmployeeSalary s", ParseError, "no function"),
+ # SQL's habit. The projection list stopped at AS, FROM was not next, and the parser backed
+ # up and read `n, round(...) AS k FROM ...` as a path -- so the message named `n`, which
+ # was fine, and two LiveSQLBench writers each spent a round trip on it.
+ ("naming a listed column with AS, which belongs in the path",
+  "LIST n, round(s, 1) AS k FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s",
+  ParseError, "LIST cannot name a column with AS"),
 
  # ambiguity, which must be reported rather than silently resolved
  ("a verb with several readings from the same head",
@@ -323,10 +329,13 @@ def main(argv=None):
     # either, but the sample form *is* a closed expression in SUM and COUNT, so the dialect
     # now spells it out rather than refusing. Both blind writers on the LiveSQLBench arm
     # wrote those moments by hand, identically, which is the argument for doing it for them.
+    # No dialect lacks the median any more -- SQLite spells it over the bag since finding
+    # 158 -- so the principle is checked against a model with the function taken out.
     name = "an aggregate the dialect lacks is refused, not emitted"
     if not (args.only and args.only.lower() not in name.lower()):
+        without = dict(model, functions=[f for f in model["functions"] if f["id"] != "fn.median"])
         try:
-            driver.transpile(model, "LIST v FROM THE MEDIAN OF EmployeeSalary AS v")
+            driver.transpile(without, "LIST v FROM THE MEDIAN OF EmployeeSalary AS v")
             failed += 1
             print("FAIL  %s\n        it compiled against a SQLite model" % name)
         except (SqlError, parser_mod.ParseError) as e:
