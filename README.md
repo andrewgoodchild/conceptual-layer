@@ -1,7 +1,8 @@
 # conceptual-layer
 
-**A description of what your database means, derived from the database itself, for the
-people and agents who query it — with the measurements of what it is worth.**
+**A description of what your database means — derived from the database, checked against
+its rows, written in sentences — for the people and agents who query it. With the
+measurements of what that is worth.**
 
 ```
 Fund               identified by FundProductnum
@@ -12,69 +13,88 @@ CaseStatus         holds 'Certified', 'certified', 'CERTIFIED' (a filter must sp
 NetWorth           Client has NetWorth IFF ... assets minus liabilities (a definition, as a sentence)
 ```
 
-A schema says how data is *stored*. It does not say which of three id-shaped columns is the
-one a person means by "the customer", what is inside an undocumented JSON column, that a
-status is spelled three ways, or what *net worth* means here. Text-to-SQL systems paper over
-that gap with prompts; this repository writes the missing knowledge down, as a model it
-builds from the database and checks against the rows, and hands it to whoever is writing
-the query.
+## What a conceptual layer is
 
-## What it is
+A database schema records how data is *stored*: tables, columns, types, the keys someone
+remembered to declare. It says nothing about what the data *means* — which of three
+id-shaped columns is the one a person means by "the customer", whether an order has one
+customer or many, what is inside a JSON column nobody documented, that a status is spelled
+three ways, what *net worth* means in this business.
 
-**A conceptual model**, in [Object-Role Modeling](docs/01-conceptual-models.md): the business
-as *facts* rather than tables — `Employee has EmployeeSalary`, `each Employee has at most one
-Department`, `Client has NetWorth IFF ...` — in sentences a domain expert can read and
-reject. It carries what a schema cannot: what identifies each thing, which relationships are
-one-to-many, what a derived term means, what the values are actually like.
+A **conceptual layer** is that missing description, kept as a model above the tables. It
+describes the domain as *facts* — `Employee has EmployeeSalary`, `each Employee has at most
+one Department`, `Client has NetWorth IFF …` — with what identifies each thing, which
+relationships are one-to-many, what the derived terms mean, and what the values are actually
+like. Every fact reads as a sentence, so a domain expert can check it without reading SQL,
+and a query writer — human or agent — can be handed exactly the part of it a question
+needs. The modelling method is [Object-Role Modeling](docs/01-conceptual-models.md), which
+has done this since the 1980s; what is new here is deriving the layer from a real database
+and measuring what it is worth.
 
-**Derived, not authored.** The reverse engineer builds the model from the catalogue and the
-data: keys and references where none are declared, value domains, identifiers, the schema
-inside JSON columns, and the places the rows contradict their own documentation
-([4](docs/04-reverse-engineering.md)). You refine it; you do not start from a blank file.
+## How it relates to a semantic layer, and how it differs
 
-**Delivered to whoever is asking.** `describe_schema`, narrowed to a question, in the model's
-sentences or with the table, column, JSON field and foreign key beside each entry for a SQL
-writer; through the CLI, or through the [MCP server](mcp/README.md) to any agent.
+Semantic layers — Malloy, MetricFlow, LookML, Cube — are the same idea one level down:
+definitions written once, above the tables, so every query uses the same *revenue* and the
+same join path. They are the nearest relatives of this work, and a conceptual model can
+generate one: a derived fact type *is* a metric definition, with its grain stated.
 
-**And a query language on top, if you want one checked.** ConQuer (H. A. Proper's 1994
-report, on Halpin's ORM) writes a query as a path through the model's sentences; the
-compiler supplies the joins, reads the query back in English, and refuses the fan trap that
-double-counts. Three engines from one query: SQLite, DuckDB, PostgreSQL.
+The differences are what the conceptual layer adds.
 
-## Beside the semantic layers you know
+- **Derived, not authored.** A semantic layer is a file someone writes. This one is
+  reverse-engineered from the schema *and the data* — keys and references where none are
+  declared, value domains, identifiers, the schema inside JSON columns, the places the rows
+  contradict the documentation — and then refined. You start from a draft, not a blank file.
+- **Facts, not measures.** A semantic layer defines measures and dimensions over tables it
+  takes as given. A conceptual layer describes the things themselves: what identifies a
+  customer, that an assignment has one employee and one project, which values are optional.
+  Measures follow from that; the reverse is not true.
+- **Sentences, checkable by the people who know the business** — not YAML, not a DSL. The
+  same sentences are what a query writer is shown.
+- **Queries can be checked against it.** Because the model knows the cardinalities, a query
+  that is well-formed and wrong — the fan trap that double-counts — can be refused with the
+  reason, and any query read back in English before it runs.
+  [`bench/malloy-probe`](bench/malloy-probe) puts this beside Malloy's approach.
+- **Measured.** Blind writers, control arms, a corpus of 2,175 recorded queries, 163 findings
+  with what each cost. Semantic layers are sold; this one is measured, and the measurements
+  include the ones that went against it.
 
-Malloy, MetricFlow, LookML and Cube define measures and joins by hand, in their own files,
-for their own query engines. This one differs in three ways. The layer is *derived* from the
-schema and the rows and then refined, not written from scratch. It speaks in *sentences* —
-identification, cardinality, definitions — that a person who has never seen SQL can check.
-And it was *measured*: blind writers, control arms, a corpus of 2,175 recorded queries, 163
-findings with what each cost. [`bench/malloy-probe`](bench/malloy-probe) puts the two
-approaches to the fan trap side by side.
+## The pieces
 
-## What the measurements say
+| | | |
+|---|---|---|
+| **The model** | ORM facts, constraints, definitions and a relational mapping in one JSON file (CCM), validated by a schema and verbalised into controlled English (FORML). Exports to NORMA's `.orm`. | [1](docs/01-conceptual-models.md), [2](docs/02-modelling-in-orm.md), [`core/`](core/) |
+| **Reverse engineering** | Builds the model from any SQLite or PostgreSQL database: the catalogue for structure, the rows for what is not declared — keys and foreign keys (94% and 81% recall on BIRD's schemas with theirs stripped, at 97–100% precision), value domains, identifiers, JSON schema, profiling cautions — with a refinement report of what it guessed. | [4](docs/04-reverse-engineering.md), [`reverse/`](reverse/) |
+| **The description** | What a writer is shown: `--schema`, narrowed to a question, in the model's sentences or with table, column, JSON field and foreign key beside each entry for a SQL writer. | [5](docs/05-the-toolchain.md) |
+| **Querying, two ways** | *SQL*, written by the person or agent with the description beside them. Or *ConQuer* — H. A. Proper's 1994 conceptual query language — a path through the model's sentences, compiled to SQL for SQLite, DuckDB or PostgreSQL, read back in English, refused when the model says it would multiply what it sums. | [3](docs/03-writing-conquer.md), [6](docs/06-inside-the-compiler.md), [`conquer/`](conquer/) |
+| **The MCP server** | The description and both runners for any agent: `describe_schema`, `run_sql`, `run_query`, `explain_query`, `build_model`, and a brief. Read-only. | [`mcp/`](mcp/README.md) |
+| **The CLI, the diagram, the examples** | Every piece is a command with no dependencies; the model renders as an ORM diagram in the browser; Chinook and Northwind run end to end against reference SQL. | [5](docs/05-the-toolchain.md), [`render/`](render/), [`examples/`](examples/) |
+| **The measurements** | The benchmark harnesses, every writer's answers, and the findings. | [7](docs/07-what-we-measured.md), [`bench/`](bench/) |
+
+## What it is worth, measured
 
 Every claim was tested with blind writers on public text-to-SQL benchmarks, with control
-arms; the numbers are in [7 — What we measured](docs/07-what-we-measured.md).
+arms; [7 — What we measured](docs/07-what-we-measured.md) has the numbers and the method.
 
-- **Written-down definitions are worth about +8 points** to a writer — in ConQuer *and* in
-  plain SQL, given the same sentences. The model is the place to keep them.
-- **Saying what identifies a thing and what is inside the documents was worth +11 of 180**
-  on LiveSQLBench, to writers who had nothing but the model's listing: every one of those
+- **Written-down definitions are worth about +8 points** to a query writer — in plain SQL as
+  much as in ConQuer, given the same sentences. The layer is the place to keep them.
+- **Saying what identifies a thing and what is inside the documents was worth +11 of 180** on
+  LiveSQLBench, to writers who had nothing but the model's description: every one of those
   questions had the right figures already, in the wrong column.
-- **The query language is worth nothing measurable over SQL**, three times running: BIRD 71
-  against 70, LiveSQLBench's SQLite tier 82 against 85, its PostgreSQL tier 20 against 21 —
-  at about 1.5× the tokens over a session, for the primer to read and the listing to search.
-- **Re-stating the schema does not help a SQL writer who has the DDL.** With the DDL, the
-  knowledge base *and* the description in relational terms, SQL writers scored 19 of 48
-  against 21 without it, returning the same rows on 23 of their misses. What they used was
-  the JSON paths and which column other tables refer to a thing by; what they asked for and
-  did not get was the profiling — domains, nulls, three spellings of a status — because
-  those models were built without it. That experiment is open (finding 163).
+- **The query language is worth nothing measurable over SQL** — BIRD 71 against 70, the
+  SQLite tier 82 against 85, the PostgreSQL tier 20 against 21 — at about 1.5× the tokens
+  over a session. ConQuer is here for a query you want checked and read back, not for points.
+- **Re-stating the schema does not help a writer who has the DDL.** SQL writers given the
+  DDL, the knowledge base *and* the description scored 19 of 48 against 21 without it,
+  returning the same rows on 23 of their misses. What they used was the JSON paths and which
+  column other tables refer to a thing by; what they asked for and did not get was the
+  profiling — domains, nulls, the three spellings — because those models were built without
+  it. That is the open experiment (finding 163).
 - **About a third of the benchmark gold is wrong**, in ways every arm hits identically. The
-  ceiling is the benchmark's.
+  ceiling on these benchmarks is the benchmark's.
 
-So the layer's measured value is in what people wrote down and what the rows say, delivered
-to the writer — not in the language, and not in the structure said twice.
+So the layer earns its keep with what people wrote down and what the rows say, delivered to
+the writer at the moment of asking — not with a new language, and not with the structure
+said twice.
 
 ## Try it
 
@@ -103,7 +123,7 @@ compiler](docs/06-inside-the-compiler.md) · [What we measured](docs/07-what-we-
 ```
 core/          the model format: spec, JSON Schema, shared index, validator, verbalisation
 reverse/       relational catalogue and data -> the model, .orm export, refinement report
-conquer/       the description (--schema), and the query language -> SQL, --explain, --normalise
+conquer/       the description (--schema), the query language -> SQL, --explain, --normalise
 mcp/           the description and the runners as an MCP server
 render/        model -> an ORM diagram in the browser
 examples/      Chinook and Northwind, end to end, checked against reference SQL
