@@ -21,6 +21,7 @@ import collections
 import glob
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 
@@ -81,6 +82,31 @@ def build(db, with_json=True, dialect="postgresql"):
         declared = json.load(open(cat.replace(".json", ".jsonfields.json")))
         shapes = jsonshape.from_fields(
             {tuple(k.split("|", 1)): v for k, v in declared.items()})
+        # The declaration names the fields; the copy `load.py` makes holds the rows. Read
+        # the documents there and let the population type what the gloss did not: a
+        # stellar mass whose gloss did not lead with REAL was declared text, and a text
+        # mass projects as '1.05' against the gold's 1.05 (finding 162). The data types a
+        # field only when it has seen a value; a declared type stands where it has not.
+        copy = os.path.join(WORK, "db", "%s.sqlite" % db)
+        if os.path.exists(copy):
+            conn = sqlite3.connect("file:%s?mode=ro" % copy, uri=True)
+            try:
+                seen = jsonshape.read(conn, catalog_mod.from_json(cat))
+            finally:
+                conn.close()
+            for key, (shape, fields, why) in seen.items():
+                if shape != "record":
+                    continue
+                typed = {tuple(f["path"]): f["dataType"] for f in fields
+                         if f["dataType"] != "text"}
+                if key not in shapes:
+                    shapes[key] = (shape, fields, why)
+                    continue
+                merged = [dict(f, dataType=typed.get(tuple(f["path"]), f["dataType"]))
+                          for f in shapes[key][1]]
+                known = {tuple(f["path"]) for f in merged}
+                merged += [f for f in fields if tuple(f["path"]) not in known]
+                shapes[key] = ("record", merged, shapes[key][2] + "; typed from the rows")
     # LiveSQLBench runs on PostgreSQL, and the dialect seam is not cosmetic: `derive`
     # defaults to SQLite, which spells division `CAST(x AS DOUBLE)` (a *syntax error* on
     # Postgres, not a wrong answer), reads documents with `json_extract` (which Postgres does

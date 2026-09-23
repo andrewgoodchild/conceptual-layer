@@ -273,7 +273,7 @@ has neither) the model spells them from `SUM` and `COUNT`. `THE MEDIAN OF x` is 
 available -- it is an ordered-set aggregate with no closed form, so a SQLite model refuses it
 rather than emit SQL that does not run.
 
-**19b — the scalar library.** `abs round sqrt power ln exp log10` · `length lower upper
+**19b — the scalar library.** `abs round floor ceil sqrt power ln exp log10` · `length lower upper
 substr instr replace trim ltrim rtrim concat` · `coalesce nullif greatest least` ·
 `year month day today days_between` · `castNumber castInteger` · `like starts_with
 contains ends_with` (all four ignore case; `=` is the exact test) · `if(cond, a, b)` ·

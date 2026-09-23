@@ -5136,3 +5136,72 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      `conquer.py --dsn` runs a query on a PostgreSQL server, read-only, so a ConQuer arm
      can be pointed at one; parameters are bound client-side because the server cannot
      type `(SELECT $1)`, which is how a constant group key is spelled.
+
+162. **The large tier, both arms written fresh for PostgreSQL: SQL 21 of 48, ConQuer 20 of 48, at one and a half times the tokens; five defects from the writers' hands, fixed.**
+
+     Twelve blind Opus writers, one per (arm, database): the six databases and forty-eight
+     questions of finding 161's sample, both arms on the server. The SQL arm had the
+     PostgreSQL DDL and the container's `psql`; the ConQuer arm the tier model's listing,
+     the primer and `conquer.py --dsn`; both the knowledge base and the same brief as the
+     SQLite tier, the engine named to the SQL writers. `pilot.py --tier large-pg` built the
+     directories; `work/pilot-pg/` keeps the answers, the sample and the cost ledger.
+
+     **Strict scorer: SQL 21, ConQuer 20** (19 before the fixes below). Both right on 17.
+     SQL alone on 4: a threshold read strictly, a "known" filter read narrowly, tie order
+     under a rounded sort key, "completed" read as has-a-position. ConQuer alone on 3: the
+     regression population, fifteen years kept where the SQL writer kept ten, and the
+     typed mass below. Neither on 24 -- and on 14 of those the two arms return *identical
+     rows*: the same reading of an ambiguous question, scored wrong against a gold that
+     reads it another way (lower-cased text on four, a label's wording, a code kept as
+     text, formulas). Per database the arms are within one of each other everywhere. The
+     recorded ConQuer arm, written earlier against the SQLite copies and re-scored on the
+     server, is 19: the language's answers did not need the engine named.
+
+     **Cost.** The SQL arm spent 640k tokens, 250 tool calls and 41 minutes on its 48; the
+     ConQuer arm 946k, 347 and 76 minutes -- 1.48x the tokens, 1.86x the time; per writer
+     90-126k against 122-176k. The SQLite tier measured the *prompt* at 60% larger; this is
+     the whole conversation, and the extra is the primer to read and the listing to search
+     and the more tries before the rows look right, not the answer itself, which is shorter.
+
+     **What the writers found, fixed before the final score:**
+
+     - *A computed group key grouped by what it read.* Finding 161's GROUP BY completion
+       took the nodes a computed key mentions as fixed by it; `if(contains(b, 'kep'),
+       'kepler', 'v') AS g ... GROUPED BY g` grouped by `b` as well and gave nine rows for
+       two. Two writers hit it within the hour of it shipping and both worked round it
+       with a DEFINE. Only a key that is a node fixes anything now.
+     - *`least` and `greatest` spelled as SQLite's two-argument MIN/MAX* failed on the
+       server; the variadic names now, on PostgreSQL and DuckDB. `floor` and `ceil` added.
+       `div` and `castInteger` truncate on PostgreSQL as they do on SQLite -- its CAST to
+       BIGINT rounds, and a writer who read "integer division" got 4 for 7/2.
+     - *`year()` over a date kept as text* was `EXTRACT(YEAR FROM text)`, and `days_between`
+       cast `21/12/2023` under a month-first DateStyle. PostgreSQL reads the three lenient
+       spellings SQLite does, through a regex over the value's text; a real date column
+       passes through unharmed. The labor writer had parsed the dates with `substr`.
+     - *A condition over an expression of a grouped aggregate went to WHERE* -- `WHERE
+       pct > 15` with `pct` computed from a grouped count -- because the classifier read
+       only direct references. `_names_any` follows calculations to what they are built
+       on, for HAVING and for the window wrap alike; this was wrong on every engine.
+     - *Document fields typed text.* The tier builder took field types from the first word
+       of the shipped gloss, so a stellar mass whose gloss did not lead with REAL was text
+       and projected as `'1.05'` against the gold's `1.05`. `build.py` now classifies each
+       document column against the rows in the SQLite copies and lets the data type what
+       the gloss did not: 411 real value types in planets_data where there were fewer.
+
+     **Reported, reproduced, open:** a DEFINE that reaches an entity through a foreign key
+     onto a non-identifier column carries the referencing column in its CTE (the ticker)
+     and is joined on the identifier (`productnum`) -- `character varying = bigint`. And
+     reported, not reproduced or not defects: `THE SUM OF if(...)` parses `IF` as §7.5's
+     conditional descriptor (parenthesise it); a DEFINE with no aggregate "did not
+     register"; `!x` correlation only inside a denotation, so no inequality-correlated
+     running total and no running sum at all; `THE LIST OF x IN` will not sit beside
+     another value; the narrowed `./schema` view missed MTBF and MTTR for a question that
+     never says either word; `ORDERED ... ASCENDING` puts NULLS FIRST where the server's
+     default is last; counting a bracketed fan-out counts rows (documented; `THE DISTINCT
+     COUNT OF`); and the listing shows every flat column twice, once beside its document
+     twin. Every one is in the writers' reports under `work/pilot-pg/`.
+
+     What it says is what the SQLite tier said: with the same definitions in hand the two
+     languages land within a question of each other, on a tier where the gold disagrees
+     with both of them on fourteen of forty-eight, and the conceptual language costs more
+     to write in, not less.

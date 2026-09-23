@@ -242,7 +242,31 @@ def _fn(name, spell="", symbol=None, boolean=False, params=("a", "b"), bag=(), d
 # to case-insensitive, which is what SQLite and `reference._like` already do; `=` remains
 # the exact test.
 _ILIKE = dict(duckdb="({0} ILIKE {1})", postgresql="({0} ILIKE {1})")
+# PostgreSQL reads the same three lenient date spellings as SQLite (LENIENT below), through
+# a regex rather than GLOB, and over the text of the value so that a real date or
+# timestamp column passes through the ELSE branch unharmed. Without this `year()` on a
+# date kept as text was `EXTRACT(YEAR FROM text)`, an error, and `days_between` cast
+# `21/12/2023` to a date under the server's month-first DateStyle, which is a different
+# error; the labor_certification writer parsed the dates with substr instead (finding 162).
+_PG_LENIENT = ("CASE WHEN CAST({N} AS text) ~ '^[0-9]{{4}}/[0-9]{{2}}/[0-9]{{2}}' "
+               "THEN replace(substr(CAST({N} AS text), 1, 10), '/', '-') "
+               "WHEN CAST({N} AS text) ~ '^[0-9]{{2}}/[0-9]{{2}}/[0-9]{{4}}' "
+               "THEN substr(CAST({N} AS text), 7, 4) || '-' || substr(CAST({N} AS text), 4, 2) "
+               "|| '-' || substr(CAST({N} AS text), 1, 2) "
+               "WHEN CAST({N} AS text) ~ '^[0-9]/[0-9]{{2}}/[0-9]{{4}}' "
+               "THEN substr(CAST({N} AS text), 6, 4) || '-' || substr(CAST({N} AS text), 3, 2) "
+               "|| '-0' || substr(CAST({N} AS text), 1, 1) "
+               "ELSE CAST({N} AS text) END")
+
+
+def _pg_date(n: int) -> str:
+    """The value at placeholder n as a PostgreSQL date, read leniently."""
+    return "CAST(%s AS date)" % _PG_LENIENT.replace("{N}", "{%d}" % n)
+
+
 _EXTRACT = {p: "CAST(EXTRACT(%s FROM {0}) AS INTEGER)" % p for p in ("YEAR", "MONTH", "DAY")}
+_PG_EXTRACT = {p: "CAST(EXTRACT(%s FROM %s) AS INTEGER)" % (p, _pg_date(0))
+               for p in ("YEAR", "MONTH", "DAY")}
 
 # SQLite has no STDDEV or VARIANCE aggregate, but it has SUM and COUNT, and the sample forms
 # are a closed expression in those. Spelled out rather than declared absent, because a
@@ -269,7 +293,9 @@ FUNCTIONS = [
     # a syntax error rather than a wrong answer -- the better failure, but still a failure.
     _fn("divide", "(CAST({0} AS DOUBLE) / {1})", symbol="/",
         postgresql="(CAST({0} AS DOUBLE PRECISION) / {1})"),
-    _fn("div", "CAST(({0} / {1}) AS INTEGER)", postgresql="CAST(({0} / {1}) AS BIGINT)"),
+    # Integer division truncates, on every dialect. SQLite's CAST to INTEGER truncates;
+    # PostgreSQL's CAST to BIGINT *rounds* (3.5 -> 4), so it is spelled through TRUNC.
+    _fn("div", "CAST(({0} / {1}) AS INTEGER)", postgresql="CAST(TRUNC({0} / {1}) AS BIGINT)"),
     _fn("negate", symbol="-", params=("a",)),
     # Reading a value out of a JSON document (rule 12). Two arguments: the column and a
     # JSONPath. SQLite's json_extract preserves storage class, DuckDB's json_extract and
@@ -289,7 +315,8 @@ FUNCTIONS = [
     # which is why these are functions rather than a literal in the emitter.
     _fn("castNumber", "CAST({0} AS DOUBLE)", params=("a",),
         postgresql="CAST({0} AS DOUBLE PRECISION)"),
-    _fn("castInteger", "CAST({0} AS INTEGER)", params=("a",), postgresql="CAST({0} AS BIGINT)"),
+    _fn("castInteger", "CAST({0} AS INTEGER)", params=("a",),
+        postgresql="CAST(TRUNC(CAST({0} AS numeric)) AS BIGINT)"),        # truncates, as SQLite
     # Building a document, for the questions that ask for one: 5 of LiveSQLBench's 180
     # SQLite tasks want a JSON array of objects in a column, and two writers spelled the
     # objects with `concat` and eleven quote marks apiece -- and lost, because a string
@@ -371,8 +398,12 @@ FUNCTIONS = [
     _fn("log10", "LOG10({0})", params=("a",)),
     # greatest/least over two values. SQLite spells them MAX/MIN, which are also the
     # aggregate names, so the template is the honest place to keep them apart.
-    _fn("greatest", "MAX({0}, {1})"),
-    _fn("least", "MIN({0}, {1})"),
+    # SQLite spells these as its two-argument MIN/MAX; PostgreSQL and DuckDB have the
+    # variadic names, and a model that carried SQLite's spelling made `least` fail at run
+    # time on the server -- the sports_events writer nested `if` instead (finding 162).
+    _fn("greatest", "MAX({0}, {1})", postgresql=Name("greatest"), duckdb=Name("greatest")),
+    _fn("least", "MIN({0}, {1})", postgresql=Name("least"), duckdb=Name("least")),
+    _fn("floor", params=("a",)), _fn("ceil", params=("a",)),
     # patterns (conquer-2026.md §5). `like` is SQL's; the other three are what a question
     # actually says -- "District Name starts with 'Riverside'".
     _fn("like", "({0} LIKE {1})", boolean=True, **_ILIKE),
@@ -386,15 +417,15 @@ FUNCTIONS = [
     # shape of the text: see LENIENT above. A date that is already ISO passes through the
     # ELSE untouched, so nothing that worked before changes.
     _fn("year", "CAST(strftime('%%Y', %s) AS INTEGER)" % lenient(0), params=("a",),
-        duckdb=_EXTRACT["YEAR"], postgresql=_EXTRACT["YEAR"]),
+        duckdb=_EXTRACT["YEAR"], postgresql=_PG_EXTRACT["YEAR"]),
     _fn("month", "CAST(strftime('%%m', %s) AS INTEGER)" % lenient(0), params=("a",),
-        duckdb=_EXTRACT["MONTH"], postgresql=_EXTRACT["MONTH"]),
+        duckdb=_EXTRACT["MONTH"], postgresql=_PG_EXTRACT["MONTH"]),
     _fn("day", "CAST(strftime('%%d', %s) AS INTEGER)" % lenient(0), params=("a",),
-        duckdb=_EXTRACT["DAY"], postgresql=_EXTRACT["DAY"]),
+        duckdb=_EXTRACT["DAY"], postgresql=_PG_EXTRACT["DAY"]),
     _fn("today", "date('now')", params=(), duckdb="CURRENT_DATE", postgresql="CURRENT_DATE"),
     _fn("days_between", "(julianday(%s) - julianday(%s))" % (lenient(0), lenient(1)),
         duckdb="DATE_DIFF('day', {1}, {0})",
-        postgresql="(CAST({0} AS date) - CAST({1} AS date))"),
+        postgresql="(%s - %s)" % (_pg_date(0), _pg_date(1))),
     # The median. A benchmark writer asked for one, could not say it, and reported the
     # AVERAGE instead -- 0.4485 where the median is 0.4097 (finding 99). DuckDB and
     # PostgreSQL both have it. SQLite has no ordered-set aggregate, but a bag is a derived

@@ -262,6 +262,20 @@ one place the language is terser: 690 characters per answer against 755 for hand
 and a third of the SQL it compiles to. The reverse engineering and profiling are a one-time
 cost per database; they never appear in a prompt except as that larger listing.
 
+**The tier the benchmark is graded on says the same, for the whole conversation.** Large-v1
+is PostgreSQL, and nothing here had ever run on one: the recorded answers had run on SQLite
+copies, and the SQL arm's were SQLite dialect. With the dataset's dumps loaded into a server,
+both arms were written fresh — six databases, 48 questions, twelve blind writers — with the
+engine named to the SQL writers and the ConQuer writers told nothing (finding 162). **SQL 21
+of 48, ConQuer 20**, both right on 17, and on 14 of the 24 neither gets, the two arms return
+*identical* rows against a gold that read the question the other way. Per database they are
+within one everywhere. The cost this time is the writers' whole sessions: SQL 640k tokens
+and 41 minutes, ConQuer 946k and 76 — 1.5× the tokens, 1.9× the time — spent reading the
+primer, searching the listing and trying more before the rows looked right. What the server
+did find was the compiler's: eleven dialect defects the copies had hidden, from a comma-join
+PostgreSQL scopes differently to a `CAST` that rounds where SQLite's truncates, every one
+fixed before the score above (findings 161–162), and one still open.
+
 ## What this means if you are building with LLMs in 2026
 
 - **The definitions are the asset.** +8 points, to any writer, in any language. Where they live

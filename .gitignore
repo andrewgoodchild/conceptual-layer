@@ -73,6 +73,12 @@ bench/pilot/work/*/*/conquer-primer.md
 
 # LiveSQLBench Large-v1: the public release is fetched by bench/livesql/fetch.sh (6.7 MB),
 # and work/ is the models built from it. bench/livesql/README.md says how to restore both,
-# and how to request the gold, which is not public and must never be committed here.
+# and how to request the gold, which is not public and must never be committed here. What
+# is tracked under work/ is what the writers wrote -- each arm's answers, the sample and
+# the cost ledger -- and not the working directories `pilot.py` makes them from, which
+# copy the benchmark's questions, knowledge base and DDL.
 bench/livesql/data/
-bench/livesql/work/
+bench/livesql/work/*
+!bench/livesql/work/pilot*/
+bench/livesql/work/pilot*/*/*/*
+!bench/livesql/work/pilot*/*/*/answers*.json

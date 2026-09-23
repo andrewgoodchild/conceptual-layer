@@ -1186,46 +1186,46 @@ class Context:
             return out
         return [cond]
 
+    def _names_any(self, cond, targets) -> bool:
+        """Does this condition reach one of `targets` -- directly, or through a calculation
+        built on one? `WHERE pct > 15` over `round(c * 100 / t, 2) AS pct` with `c` grouped
+        names no aggregate itself, and reading only the direct references sent it to
+        WHERE: "aggregate functions are not allowed in WHERE", on every engine (finding
+        162). A calculation's arguments are followed, in this block and the enclosing
+        ones, each once."""
+        if not targets:
+            return False
+        seen = set()
+        contexts = [self] + self.em._contexts[::-1]
+
+        def walk(node):
+            if isinstance(node, dict):
+                if node.get("kind") == "calculation":
+                    cid = node.get("calculation")
+                    if cid in targets:
+                        return True
+                    if cid not in seen:
+                        seen.add(cid)
+                        for ctx in contexts:
+                            calc = getattr(ctx, "calc_by_id", {}).get(cid)
+                            if calc is not None:
+                                return walk(calc.get("arguments", []))
+                    return False
+                return any(walk(v) for v in node.values())
+            if isinstance(node, list):
+                return any(walk(v) for v in node)
+            return False
+
+        return walk(cond)
+
     def _names_window(self, cond) -> bool:
         """Does this condition mention a `WITHIN` aggregate? Those are computed after WHERE,
         so the condition belongs to a query wrapped around this one."""
-        if not self.window_calcs:
-            return False
-        found = []
-
-        def walk(node):
-            if isinstance(node, dict):
-                if node.get("kind") == "calculation" \
-                        and node.get("calculation") in self.window_calcs:
-                    found.append(True)
-                for v in node.values():
-                    walk(v)
-            elif isinstance(node, list):
-                for v in node:
-                    walk(v)
-
-        walk(cond)
-        return bool(found)
+        return self._names_any(cond, self.window_calcs)
 
     def _names_grouped(self, cond) -> bool:
         """Does this condition mention an aggregate grouped in the enclosing block?"""
-        if not self.grouped_calcs:
-            return False
-        found = []
-
-        def walk(node):
-            if isinstance(node, dict):
-                if node.get("kind") == "calculation" \
-                        and node.get("calculation") in self.grouped_calcs:
-                    found.append(True)
-                for v in node.values():
-                    walk(v)
-            elif isinstance(node, list):
-                for v in node:
-                    walk(v)
-
-        walk(cond)
-        return bool(found)
+        return self._names_any(cond, self.grouped_calcs)
 
     # -- what the model says a value is -------------------------------------
 

@@ -2217,7 +2217,15 @@ def note_group_fixed(block, lex, ancestry=()):
         else:
             continue                                  # a bag groups itself, below
         for key in (context if isinstance(context, list) else []):
-            keys |= {key} if isinstance(key, str) else Lowering._nodes_named(key)
+            # Only a key that IS a node fixes anything. A computed key -- `if(contains(b,
+            # 'kep'), 'kepler', 'v') AS g ... GROUPED BY g` -- is a function of the nodes
+            # it reads, not the other way round: two bands share one label, and grouping
+            # by `b` as well split the two groups into nine. A blind writer found that
+            # within the hour of it shipping (finding 162).
+            if isinstance(key, str):
+                keys.add(key)
+            elif isinstance(key, dict) and key.get("kind") == "node":
+                keys.add(key["node"])
     if keys:
         d = Determination(block, lex, ancestry)
         reach = d.fixes(keys)

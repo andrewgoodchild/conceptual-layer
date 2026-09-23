@@ -78,6 +78,26 @@ not run -- the public release ships three sample rows per table, which is not a 
 Testing 9c is the case for standing up the actual PostgreSQL dumps, and it is the single most
 valuable thing this corpus could tell us.
 
+## Both arms on the server
+
+With the dumps loaded (above), both arms were written fresh for PostgreSQL by twelve blind
+writers — the six databases and 48 questions `pilot.py` samples, `--tier large-pg` — and
+scored with `score_pg.py` (findings 161–162). The answers, the sample and the cost ledger are
+under `work/pilot-pg/`.
+
+| | of 48 | tokens | minutes |
+|---|---|---|---|
+| plain SQL, PostgreSQL DDL and the knowledge base | **21** | 640k | 41 |
+| ConQuer, the listing and the primer | **20** | 946k | 76 |
+| the recorded ConQuer arm, written against the SQLite copies, re-scored here | 19 | | |
+| the recorded SQL arm | — | | 28 of 48 use a function PostgreSQL does not have |
+
+Both right on 17; on 14 of the 24 neither gets, the two arms return identical rows. Before
+the score, the server exposed eleven dialect defects the SQLite copies had hidden — the
+templates for JSON paths, `round`, `least`, integer division and dates; a comma-join scoped
+differently; bare columns under GROUP BY; arithmetic on text; a HAVING classification that
+read only direct references — all fixed, one DEFINE defect open (finding 162).
+
 ## What we could attempt, and what we could not
 
 Of 480 tasks, **148 are Management** -- CRUD. The compiler emits SELECT and nothing else, so

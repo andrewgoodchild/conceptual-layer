@@ -71,11 +71,13 @@ control arms run; the numbers are in [7 — What we measured](docs/07-what-we-me
 
 - **On tidy schemas the language itself is worth nothing measurable.** BIRD: 71 against 70
   for plain SQL, p = 1.00, with run-to-run noise of three points.
-- **A strong SQL writer with the same knowledge base still leads**: 85 to 82 on LiveSQLBench's
-  SQLite tier. The layer closed most of a 14-point gap by improving what it *shows* the
-  writer; the query language did not close the rest.
+- **A strong SQL writer with the same knowledge base still leads, narrowly**: 85 to 82 on
+  LiveSQLBench's SQLite tier, 21 to 20 of 48 on its PostgreSQL tier. The layer closed most of
+  a 14-point gap by improving what it *shows* the writer; the query language did not close
+  the rest.
 - **It costs tokens rather than saving them.** A page of primer the SQL writer never needs and
-  a listing richer than the DDL: roughly 60% more prompt per question, before caching.
+  a listing richer than the DDL: roughly 60% more prompt per question, and half again the
+  tokens over a whole writing session.
 - **The refusals rarely fire on real writing.** Writers seldom produce the shapes they guard;
   what caught their mistakes was running the query and reading the rows.
 - **About a third of the benchmark gold is wrong**, in ways both languages hit identically —
