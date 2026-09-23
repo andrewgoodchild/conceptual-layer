@@ -1,7 +1,8 @@
 """ConQuer-92 surface parser.
 
-The grammar is the one transcribed in reference/conquer-92-grammar.{md,ebnf}, appendix B,
-and the keyword table there is reproduced below verbatim. The parser is schema-driven, as
+The grammar is appendix B of the report (transcribed as reference/conquer-92-grammar.{md,ebnf},
+kept locally; reference/conquer-2026-grammar.ebnf is the grammar as implemented), and the
+keyword table there is reproduced below verbatim. The parser is schema-driven, as
 appendix B requires: a mix-fix predicate verbalisation is only a verb part plus an
 information descriptor, and which fact type a verb part names can only be decided by looking
 at the schema and at what the path has reached so far.

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Restore the reference material that is downloaded rather than authored here.
-# The transcriptions and analysis notes in this folder ARE authored here and are versioned;
-# these two are not, so they are gitignored and fetched.
+# Restore the reference material that is downloaded rather than authored here. The analysis
+# notes in this folder are authored here and versioned; the sources they cite are not -- the
+# two below are fetched, and the transcription of the report is kept locally (README.md).
 #
 #   the report   H.A. Proper, ConQuer-92, Asymetrix Report 94-5 (arXiv:2105.11926)
 #   the metamodel  NORMA's ORM2Core.xsd and friends, zlib/libpng licence -- see

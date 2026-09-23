@@ -1,13 +1,33 @@
-# Reference material that is downloadable, not authored here. `reference/fetch.sh`
-# restores it; the URLs and licences are recorded in reference/orm-metamodel.md.
+# Written by someone else: fetched by script or kept locally, never distributed. Only this
+# project's own work is in the repository. reference/README.md says what each of these is,
+# where it comes from and under what terms; NOTICE records the terms.
 reference/2105.11926v1.pdf
+reference/THE12077.pdf
 reference/orm-metamodel/
+reference/conquer-92-*
+reverse/tests/scenarios/08-bird-drec-case-study.sql
 
-# Sample and benchmark data, all fetched by script
+# Sample and benchmark data, all fetched by script ...
 examples/db/
 examples/out/
 bench/bird/
 bench/models/
+# ... and the copies and listings of it the runs read: BIRD's questions and gold
+# (`bench/pilot/sample.py` rebuilds the sample from the download), the seventy-question hand
+# run whose records carry the questions, and each database's DDL, schema listing and FORML
+# (`bench/pilot/material.py` and `bench/ablation/models.py` regenerate them from the models).
+bench/pilot/questions.json
+bench/california.json
+bench/toxicology.json
+bench/results-california.json
+bench/results-toxicology.json
+bench/pilot/material/*.ddl.sql
+bench/pilot/material/*.schema.txt
+bench/pilot/material/*.schema-sem.txt
+bench/pilot/material/*.schema-refs-*.txt
+bench/pilot/material/*.forml.md
+bench/pilot/material/*.forml-full.md
+bench/pilot/material/*.forml-sem.md
 
 # Built fixtures and scratch output
 reverse/tests/*.sqlite
@@ -19,13 +39,16 @@ reverse/tests/.work/
 __pycache__/
 *.pyc
 .DS_Store
-reference/THE12077.pdf
 
 # Spider 2.0, cloned by hand for the probe (2 GB), plus the 435 MB of local databases it
 # does not carry and the models reverse engineered from them. bench/spider2-trial/README.md
-# says how to restore both.
+# says how to restore both. The trial's scratch directories are made from the clone by
+# build.py -- the tasks' questions, DDL and knowledge documents, and a `try` script with
+# absolute paths -- so only what was written here, answers.json, is tracked.
 bench/spider2/
 bench/spider2-models/
+bench/spider2-trial/work/*/*/*
+!bench/spider2-trial/work/*/*/answers.json
 
 # The pilot's scratch directories. `build.py` makes them from `questions.json` and
 # `material/`, and they hold absolute paths, so they are rebuilt rather than shipped. What
@@ -42,6 +65,9 @@ bench/pilot/work/*/*/*.ddl.sql
 bench/pilot/work/*/*/*.forml.md
 bench/pilot/work/*/*/*.forml-full.md
 bench/pilot/work/*/*/*.forml-sem.md
+bench/pilot/work/*/*/*.forml-abstract.md
+bench/pilot/work/*/*/*.forml-abstract-card.md
+bench/pilot/work/*/*/*.forml-nouniq.md
 bench/pilot/work/*/*/conquer-primer.md
 *.duckdb
 

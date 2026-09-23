@@ -21,10 +21,11 @@ the generated `.orm` against `ORM2Core.xsd`, render the diagram, then run the qu
 
 ## What the queries are checked against
 
-For **Chinook** the reference SQL is not ours: it comes from a published exercise set,
+For **Chinook** the questions are not ours: they are a published exercise set,
 [LucasMcL/15-sql_queries_02-chinook](https://github.com/LucasMcL/15-sql_queries_02-chinook),
-and the cases keep that set's numbering. A pass means the transpiler returned the same rows a
-human did, on questions written without any knowledge of this project.
+and the cases keep that set's numbering. The reference SQL beside each was written here for
+the columns the case asks for, so a pass means the transpiler returned the same rows as a
+hand-written answer to a question posed without any knowledge of this project.
 
 For **Northwind** the questions are the standard ones but the reference SQL was written here,
 so it is an independent second implementation rather than an external authority. That file

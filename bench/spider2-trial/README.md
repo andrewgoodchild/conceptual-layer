@@ -14,7 +14,10 @@ one was hiding.
 
 The Spider 2.0 clone (`bench/spider2/`, gitignored) carries DDL and sample JSON but **not the
 databases**: those are a separate 435 MB download named in `spider2-lite/README.md`, unzipped
-into `spider2-lite/resource/databases/spider2-localdb/`. Then:
+into `spider2-lite/resource/databases/spider2-localdb/`. `build.py` makes `work/<arm>/<db>/`
+from the clone -- the tasks' questions, the DDL, the knowledge documents a task names, and a
+`try` script -- and none of that is tracked, being Spider's; only the `answers.json` written
+here is. Then:
 
     python3 reverse/reverse.py <db>.sqlite -o bench/spider2-models -n <name> \
             --infer-keys --infer-fks --infer-domains

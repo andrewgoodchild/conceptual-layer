@@ -1,6 +1,7 @@
-# Chinook. Reference SQL from the published exercise set at
+# Chinook. The questions are the published exercise set at
 # https://github.com/LucasMcL/15-sql_queries_02-chinook (chinook-queries.sql), numbered as
-# there. Database: https://github.com/lerocha/chinook-database (Chinook_Sqlite.sqlite).
+# there; the reference SQL is this project's own answer to each, projected to the columns
+# the case asks for. Database: https://github.com/lerocha/chinook-database (Chinook_Sqlite.sqlite).
 # Model: reverse engineered by reverse/reverse.py, no hand editing.
 
 === 1. Customers who are not in the US

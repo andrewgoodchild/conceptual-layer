@@ -115,7 +115,7 @@ render/        model -> an ORM diagram in the browser
 examples/      Chinook and Northwind, end to end, checked against reference SQL
 bench/         the measurements, and the tooling that produced them
 docs/          the documentation
-reference/     primary sources and transcriptions -- evidence, never instructions
+reference/     the notes behind the design; the sources they cite are fetched or kept locally
 ```
 
 ## Status
@@ -133,7 +133,7 @@ here, which is unusual enough to be worth reading first.
 
 ## Licence
 
-Apache-2.0 for the code ([LICENSE](LICENSE)). The transcriptions of the 1994 report in
-`reference/` are CC BY 4.0, following the report itself; the analysis notes beside them are
-this repository's own. No benchmark data and no third-party schema is redistributed here — the
-fetch scripts get them from their own distributions. [NOTICE](NOTICE) has the full attribution.
+Apache-2.0 ([LICENSE](LICENSE)). Nothing written by anyone else is distributed here: the 1994
+report and its transcription, NORMA's schema, the benchmarks and every listing derived from
+them, and the sample databases are fetched by script or kept locally. [NOTICE](NOTICE) says
+where each comes from and under what terms.

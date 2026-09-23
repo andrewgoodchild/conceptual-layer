@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """One test per operator in the ConQuer-92 lexicon.
 
-The table below mirrors the keyword table in `reference/conquer-92-grammar.ebnf` line for
-line, so spec coverage is readable at a glance: every operator the report defines appears
+The table below mirrors the keyword table in appendix B of the report (transcribed locally as
+`reference/conquer-92-grammar.ebnf`) line for line, so spec coverage is readable at a glance: every operator the report defines appears
 here, with an assertion saying either what it computes or why it does not compile.
 
 That second kind matters as much as the first. Two operators were found wired to the wrong

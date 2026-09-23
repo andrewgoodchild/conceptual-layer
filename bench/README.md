@@ -446,6 +446,6 @@ rather than a wall; the gold SQL, which is what matters, was under my control ab
 | | |
 |---|---|
 | `harness.py` | Runs both arms and the gold query, compares result sets, reports by difficulty and by failure stage. |
-| `california.json`, `toxicology.json` | The 70 questions with both arms' answers, and a reason recorded for every question ConQuer cannot express. |
-| `results-*.json` | Scored output, including the SQL the transpiler produced. |
+| `california.json`, `toxicology.json` | The 70 questions with both arms' answers, and a reason recorded for every question ConQuer cannot express. Each record carries BIRD's question, evidence and gold, so these are kept locally, not distributed. |
+| `results-*.json` | Scored output, including the SQL the transpiler produced. Local for the same reason. |
 | `pilot/` | The blind three-arm run: sample, materials, every agent's answers, scorer, results at each stage, and the defects it found. |

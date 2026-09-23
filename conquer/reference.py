@@ -2,7 +2,8 @@
 
     P : PathExpr x (Attrs x TP) x P(Attrs) -> RA
 
-`reference/conquer-92-semantics-s6*.md` defines the meaning of a path expression as a
+Section 6 of the report (transcribed locally as `reference/conquer-92-semantics-s6*.md`;
+see reference/README.md) defines the meaning of a path expression as a
 translation to relational algebra over multisets, in which every expression denotes a
 relation with a head column `hd`, a tail column `tl`, and one further column per bound
 name. `lower.py` and `sql.py` are supposed to implement that translation. Nothing has ever

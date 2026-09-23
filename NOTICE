@@ -8,31 +8,25 @@ It also includes, or depends on, material under other terms. Each is listed
 below with what it is, where it came from, and what may be done with it.
 
 
-## Transcriptions of the ConQuer-92 report — CC BY 4.0
+## The ConQuer-92 report — not redistributed
 
-    reference/conquer-92-semantics-*.md
-    reference/conquer-92-grammar.{md,ebnf,json,yaml}
-
-These are transcriptions, with the mathematical notation restored, of
+    reference/2105.11926v1.pdf            (fetched by reference/fetch.sh)
+    reference/conquer-92-semantics-*.md   (kept locally)
+    reference/conquer-92-grammar.*        (kept locally)
 
     H. A. Proper, "ConQuer-92 — The revised report on the conceptual query
     language LISA-D", Asymetrix Report 94-5, University of Queensland, 1994.
     arXiv:2105.11926  https://arxiv.org/abs/2105.11926
 
-which its author distributes under the Creative Commons Attribution 4.0
-International licence (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).
-These files remain under that licence, not Apache-2.0.
-
-**Changes are marked.** Every transcription opens with a note saying which
-printed pages it covers and what was reconstructed rather than extracted: the
-source PDF embeds each mathematical symbol as a per-glyph bitmap, so formulas,
-subscripts and keywords were restored by reading the rendered page images
-against the text layer. Narrative prose is otherwise verbatim. The title page
-carries the word "Confidential"; that is the 1994 document's own marking, and
-the author has since published the report on arXiv under CC BY.
-
-`reference/fetch.sh` downloads the original PDF, which is not redistributed
-here.
+Its author distributes the report under CC BY 4.0. This project's page-by-page
+transcription of it, with the bitmap-embedded notation restored, is a copy of
+the report, and neither is in the repository: `reference/fetch.sh` downloads the
+PDF, and the transcription stays beside it on the machine it was made on. What
+is tracked is this project's own: the grammar as implemented
+(`reference/conquer-2026-grammar.ebnf`), the specification of what was added
+(`core/conquer-2026.md`), and `core/examples/presidents.ccm.json`, which
+encodes the report's running example in this project's model format so the
+compiler can be checked against the source.
 
 
 ## The ORM 2 metamodel schema — zlib/libpng licence
@@ -48,19 +42,44 @@ records the URL and the licence. Nothing here is a derivative of it.
 
 ## Benchmark data — not redistributed
 
-    bench/bird/       BIRD mini-dev      (fetched by bench/fetch.sh)
-    bench/spider2/    Spider 2.0         (cloned by hand; see bench/spider2-trial/README.md)
+    bench/bird/          BIRD mini-dev          (fetched by bench/fetch.sh)
+    bench/livesql/data/  LiveSQLBench Large-v1  (fetched by bench/livesql/fetch.sh; the
+                                                 gold is requested, never committed)
+    bench/spider2/       Spider 2.0             (cloned by hand; see bench/spider2-trial/README.md)
 
-Neither benchmark's questions, databases nor gold SQL are included here. The
-scripts fetch them from their own distributions, under their own terms:
+No benchmark's questions, databases, schemas nor gold SQL are included here,
+and nor are the files the runs derived from them: the pilot's sample of BIRD
+(`bench/pilot/questions.json`, rebuilt by `bench/pilot/sample.py`), the DDL,
+schema listings and FORML of BIRD's databases (`bench/pilot/material/<db>.*`,
+rebuilt by `bench/pilot/material.py` and `bench/ablation/models.py`), the
+Spider trial's working copies (rebuilt by `bench/spider2-trial/build.py`), and
+the seventy-question hand run (`bench/california.json`, `bench/toxicology.json`
+and their results), whose records carry the questions. The scripts fetch each
+benchmark from its own distribution, under its own terms:
 
-    BIRD        https://bird-bench.github.io/
-    Spider 2.0  https://github.com/xlang-ai/Spider2
+    BIRD          https://bird-bench.github.io/
+    LiveSQLBench  https://huggingface.co/datasets/birdsql/livesqlbench-large-v1
+    Spider 2.0    https://github.com/xlang-ai/Spider2
 
 What *is* included is this project's own record of what it did with them: the
 queries each writer produced (`bench/pilot/work/*/*/answers*.json`), every query
-tried (`attempts.jsonl`), and the scored results (`bench/pilot/results*.json`).
-Those are observations about the benchmarks, not copies of them.
+tried (`attempts.jsonl`), the modellers' definitions
+(`bench/pilot/work/semantic/`), and the scored results (`bench/pilot/results*.json`,
+`bench/ablation/work/`). Those are observations about the benchmarks, not copies
+of them.
+
+
+## Sample databases and exercise questions — fetched, not included
+
+    examples/db/chinook.sqlite   https://github.com/lerocha/chinook-database
+    examples/db/northwind.db     https://github.com/jpwhite3/northwind-SQLite3
+
+`examples/fetch.sh` downloads both. The Chinook cases in
+`conquer/tests/cases/chinook.cases` follow the numbering of a published exercise
+set (https://github.com/LucasMcL/15-sql_queries_02-chinook): the questions are
+that set's, and the reference SQL beside each ConQuer query was written here
+for the columns the case asks for. The Northwind cases and their reference SQL
+were written here.
 
 
 ## Method sources — cited, not included
@@ -71,7 +90,10 @@ is implemented.
 
     L. J. Bird, "Data Reverse Engineering: from a Relational Database System to
       a 3-Dimensional Conceptual Schema", PhD thesis, University of Queensland,
-      1997 — the rule numbering and Step 9's population analysis.
+      1997 — the rule numbering and Step 9's population analysis. The DREC
+      schema of her Appendix F.2, transcribed as a test fixture
+      (reverse/tests/scenarios/08-bird-drec-case-study.sql), is kept locally;
+      the scenario test skips it when absent.
     T. Halpin, K. Evans, P. Hallock, B. MacLean, "Database Modeling with
       Microsoft Visio for Enterprise Architects", 2003, ch. 8 — the reverse
       engineering chapter the rules are read against.

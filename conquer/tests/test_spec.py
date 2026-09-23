@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Does anything the compiler accepts go unrecorded in the documents?
 
-Three documents describe this language and none of them is generated from the code:
+Four documents describe this language and none of them is generated from the code:
 
-    reference/conquer-92-grammar.ebnf   ConQuer-92 as Proper published it, appendices A and B
-    core/conquer-2026.md               what this project added, and why
+    reference/conquer-2026-grammar.ebnf the grammar as implemented
+    core/conquer-2026.md               what this project added to ConQuer-92, and why
     conquer/primer.md                  the one page a query writer is given
+    reference/conquer-92-grammar.ebnf   ConQuer-92 as Proper published it -- a transcription
+                                       kept locally, so read when it is here
 
 A language grows by someone adding a keyword to a table in `parser.py`, and nothing has ever
 noticed when the documents did not follow. This is that check, as a test: every multi-word
@@ -71,7 +73,10 @@ def main(argv=None):
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
-    text = {k: open(v).read() for k, v in DOCS.items()}
+    text = {k: open(v).read() for k, v in DOCS.items() if os.path.exists(v)}
+    if "grammar" not in text:
+        print("note  the ConQuer-92 transcription is not here (kept locally): phrases are "
+              "checked against the 2026 grammar, the spec and the primer")
     passed = failed = 0
 
     for phrase in sorted(phrases()):

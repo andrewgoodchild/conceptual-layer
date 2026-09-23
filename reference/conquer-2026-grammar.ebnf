@@ -152,6 +152,14 @@ value_comparitor ::= '=' | '<>' | '!=' | '<' | '<=' | '>' | '>='
                    | 'IS LESS THAN' | 'IS LESS THAN OR EQUAL TO'
                    | 'IS GREATER THAN' | 'IS GREATER THAN OR EQUAL TO' ;
 
+(* The report's set comparisons (its sections 6.4 and 7.5). The first three compare a head
+   against a correlated path; the rest compare two whole head sets. `DOES NOT EQUAL` lowers
+   as the negation of a match, the model having no negated set operator. *)
+set_comparitor ::= 'WHICH ARE ALL IN' | 'THAT INCLUDES ALL' | 'MATCHING ALL'
+                 | 'IS A SUBSET OF' | 'IS A PROPER SUBSET OF'
+                 | 'IS A SUPERSET OF' | 'IS A PROPER SUPERSET OF'
+                 | 'EQUALS' | 'DOES NOT EQUAL' | 'IS DISJOINT FROM' | 'EXCLUDES' ;
+
 
 (* ==== Subqueries ==== *)
 
