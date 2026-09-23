@@ -61,8 +61,12 @@ control arms run; the numbers are in [7 — What we measured](docs/07-what-we-me
   recovers keys, references, value domains, identifiers and the schema inside JSON columns
   from the catalogue and the data, scored against the literature's benchmarks
   ([4](docs/04-reverse-engineering.md)).
-- **One query, three engines.** The dialect lives in the model's function table, so the same
-  ConQuer compiles for SQLite, DuckDB and PostgreSQL.
+- **One query, three engines — and this one was tested the hard way.** The dialect lives in
+  the model's function table, so the same ConQuer compiles for SQLite, DuckDB and PostgreSQL.
+  Forty-eight answers written against SQLite copies, re-run on the PostgreSQL server the
+  benchmark grades on, scored within one of answers written fresh for it (19 to 20 of 48).
+  The first time they ran there they also exposed eleven dialect defects, since fixed; the
+  claim is only as good as the last engine it was run on.
 - **Every query can be read back and refused.** `--explain` says what a query assumes;
   a fan trap, a window over collapsed rows, an aggregate over multiplied values are refused
   with the reason and the fix.
@@ -126,7 +130,7 @@ reference/     the notes behind the design; the sources they cite are fetched or
 Finished rather than abandoned: faithful to the report's grammar, ~2,150 assertions, property
 tests over generated queries, a round-trip proof that `--normalise` is a fixed point, a corpus
 of 2,175 recorded queries that must compile to the same SQL and parameters after every
-change, and 160 recorded findings with what each cost
+change, and 162 recorded findings with what each cost
 ([`bench/pilot/findings.md`](bench/pilot/findings.md)). It is **not** a production query
 engine — the emitted SQL is readable and correct, not fast — and no NORMA has ever opened a
 generated `.orm`.
