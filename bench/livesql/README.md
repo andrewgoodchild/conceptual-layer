@@ -89,6 +89,7 @@ under `work/pilot-pg/`.
 |---|---|---|---|
 | plain SQL, PostgreSQL DDL and the knowledge base | **21** | 640k | 41 |
 | ConQuer, the listing and the primer | **20** | 946k | 76 |
+| plain SQL, the DDL *and* the description in relational terms (`--arms sqlnar`, finding 163) | **19** | 730k | 58 |
 | the recorded ConQuer arm, written against the SQLite copies, re-scored here | 19 | | |
 | the recorded SQL arm | — | | 28 of 48 use a function PostgreSQL does not have |
 

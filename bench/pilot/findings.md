@@ -5205,3 +5205,55 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      languages land within a question of each other, on a tier where the gold disagrees
      with both of them on fourteen of forty-eight, and the conceptual language costs more
      to write in, not less.
+
+163. **The layer without the language: a SQL writer with the DDL and the description in relational terms scores 19 of 48 -- the plain SQL writer's 21, and the same wrong rows.**
+
+     The arm the reframing depended on. Six blind writers, the same 48 PostgreSQL questions
+     as findings 161-162, writing SQL with everything the SQL arm had -- the DDL, the
+     knowledge base, `psql` -- plus `./schema`: the conceptual description in relational
+     terms (`--schema --relational`), with the table, column, JSON field or foreign key
+     beside every entry. If the description is the product, this is the arm that shows it
+     working without ConQuer.
+
+     **It did not show that.** 19 of 48, against 21 for the same writers' colleagues with
+     the DDL alone and 20 for ConQuer. Sixteen questions all three arms get; on 24 none
+     does. Against the plain SQL arm: one gained (planets_data_4, the typed stellar mass),
+     three lost (two in sports_events, both judgement calls the description had no part in
+     -- "completed" read as a status code, points taken from the knowledge base's table
+     rather than the stored column). Per database the two SQL arms are identical except
+     there. And on 23 of the narrative arm's 29 misses it returned exactly the rows the
+     plain arm did: same reading of the question, same disagreement with the gold. Cost
+     730k tokens and 58 minutes -- 1.14x the plain arm, 0.77x ConQuer.
+
+     **What the writers said the description gave them**, all six, unprompted and alike:
+     the JSON field paths spelled out (`attorney_profile->'highest_court'->>'state'`), which
+     columns other tables refer to a thing by (Fund is keyed by `productnum` and referred to
+     by `tickersym` from five tables), that the DDL's declared foreign keys are a
+     cross-product of bogus single-column references and the description's are not, and
+     which tables are subtypes sharing a key. **And what it did not give them**, all six,
+     alike: the value domains and cautions the brief promised. The tier models were built
+     from the catalogue fixture (`build.py`), which runs no profiling pass, so the
+     description was structure, identification and documents only. Nothing said `statustag`
+     is spelled three ways, that 400 of 998 `mtbfh` are null, that 445 snapshots predate
+     their plant's go-live, that `revloss` is text with a dollar sign -- every one found by
+     probing, every one the kind of thing that decides an answer. Two also said the
+     narrowing dropped the tables the definition needed while surfacing distractors.
+
+     **What this says about the layer.** Put beside the earlier numbers it is consistent,
+     and it narrows the claim. The +8 (finding 47) was *definitions* -- hand-written, in
+     either language. The +11 (finding 156) was identification and documents *to a writer
+     who had no DDL*: the ConQuer listing was all they had, and the listing had not said
+     which of three id-shaped columns names a customer. A SQL writer has the DDL, sees the
+     key, and reads the JSON with `->>` after one probe; the structure re-stated in
+     sentences is not information to them. What the layer can carry that the DDL cannot is
+     what people wrote down (definitions) and what the rows say (domains, cautions,
+     contradictions of the documentation) -- and this arm had the first from the knowledge
+     base like every arm, and the second not at all. The experiment that is still open is
+     the profiled description: the tier's models rebuilt from the data with the flags the
+     SQLite tier used, and this arm run again. It is the one that would say whether the
+     description as a *product* moves a SQL writer, and it costs another six writers.
+
+     Tooling: `conquer.py --schema --relational` (`storage(model)` reads the mapping),
+     `pilot.py --arms sqlnar`, the answers and ledger under `work/pilot-pg/`, and
+     `mcp/server.py`, which offers the same description as `describe_schema(relational=
+     True)` beside `run_sql` -- the configuration this finding measured.

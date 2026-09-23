@@ -103,7 +103,9 @@ python3 conquer/conquer.py MODEL.ccm.json --db DB.sqlite "Employee has EmployeeN
 | `--primer` | the one-page language primer and the working method — with `--schema --for "…"`, the whole prompt an LLM needs to write ConQuer here. The method is worth about six points, [measured](07-what-we-measured.md#the-largest-lever-is-how-you-ask) |
 | `--schema` | what the model lets you say: types, what identifies each one and every column that value is stored in, readings, verb parts, value domains |
 | `--schema --for "…"` | only the part of the model a question is about — schema linking, measured in [7](07-what-we-measured.md#schema-linking-the-lever-the-leaderboards-agree-on) |
+| `--schema --relational` | the same description with where each thing is stored beside it — table and key, column, JSON field as `col->'a'->>'b'`, foreign key as `referencing -> key` — for a reader who will write SQL rather than ConQuer (finding 163 measured it) |
 | `--db` | the database to run against — refused if the model does not describe it, since a model is bound to one physical schema and a *partly* overlapping database would otherwise return wrong rows |
+| `--dsn` | a PostgreSQL URL instead of `--db`; read-only, with a two-minute statement limit (needs `psycopg`) |
 | `--sql-only` | print the SQL and stop |
 | `--show-sql` | print the SQL *and* the rows |
 | `--explain` | read the query back in English, with its assumptions and risks, without running |
@@ -114,6 +116,15 @@ python3 conquer/conquer.py MODEL.ccm.json --db DB.sqlite "Employee has EmployeeN
 | `--permissive` | do not refuse what is merely meaningless (see below) |
 | `--constraints` | run every constraint carrying a `violation` query and name the rows that break it |
 | `-f FILE`, `--repl`, `--json`, `--limit` | batch, interactive, machine-readable, row cap |
+
+## The same, for an agent
+
+[`mcp/server.py`](../mcp/README.md) offers the description and the runners over the Model
+Context Protocol: `describe_schema` (narrowed to a question, in the model's terms or
+relational), `explain_query`, `run_query`, `run_sql`, `build_model`, and a `writing_brief`
+prompt in ConQuer and SQL flavours. It is the pilot harness with a network interface — the
+two commands every blind writer in [7](07-what-we-measured.md) had — and its README says
+which configuration the numbers recommend.
 
 ## Refusals and `--permissive`
 

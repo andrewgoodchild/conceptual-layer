@@ -1,123 +1,110 @@
 # conceptual-layer
 
-**Describe a database as sentences about the business. Ask questions in those sentences. Get
-SQL you can check.**
+**A description of what your database means, derived from the database itself, for the
+people and agents who query it — with the measurements of what it is worth.**
 
 ```
-LIST n, t FROM Employee [has Assignment has AssignmentHours h] has EmployeeName n
-    AND ALSO has Department has DepartmentName: 'Engineering'
-    AND ALSO THE SUM OF h GROUPED BY n AS t
+Fund               identified by FundProductnum
+                   other tables refer to it as performance.productref, holdings.instrumentref,
+                   bond_allocations.fundlink — five of them by the ticker, not the key
+FundRiskMeasures   a JSON document; inside it: alpha_3y, alpha_5y, beta_3y, volatility_3y ...
+CaseStatus         holds 'Certified', 'certified', 'CERTIFIED' (a filter must spell one exactly)
+NetWorth           Client has NetWorth IFF ... assets minus liabilities (a definition, as a sentence)
 ```
 
-No table names, no join keys, no `ON` clauses — and the grouping names a value, not the
-columns that identify it. That question is written in the vocabulary of a *conceptual model*
-of the business, and this repository compiles it to SQL. It also builds
-the model for you by reading an existing database, and it contains the experiments that
-measured whether any of this helps a language model write better queries — including the
-results that say it does not.
+A schema says how data is *stored*. It does not say which of three id-shaped columns is the
+one a person means by "the customer", what is inside an undocumented JSON column, that a
+status is spelled three ways, or what *net worth* means here. Text-to-SQL systems paper over
+that gap with prompts; this repository writes the missing knowledge down, as a model it
+builds from the database and checks against the rows, and hands it to whoever is writing
+the query.
 
-## The problem this is aimed at
+## What it is
 
-Ask a language model for "revenue by active customer last quarter" and it will write
-plausible SQL against your schema. It will also silently decide what *active* means, join a
-one-to-many path twice and double the revenue, pick the wrong one of three columns that look
-like a customer id, and hand back a number nobody can check.
+**A conceptual model**, in [Object-Role Modeling](docs/01-conceptual-models.md): the business
+as *facts* rather than tables — `Employee has EmployeeSalary`, `each Employee has at most one
+Department`, `Client has NetWorth IFF ...` — in sentences a domain expert can read and
+reject. It carries what a schema cannot: what identifies each thing, which relationships are
+one-to-many, what a derived term means, what the values are actually like.
 
-None of those are model failures. A database schema records how data is *stored*; it says
-nothing about what the data *means*, which rows are one thing and which are many, or which
-column is the one a person means by "the customer". Text-to-SQL systems paper over that gap
-with prompts. This project writes the missing knowledge down instead.
+**Derived, not authored.** The reverse engineer builds the model from the catalogue and the
+data: keys and references where none are declared, value domains, identifiers, the schema
+inside JSON columns, and the places the rows contradict their own documentation
+([4](docs/04-reverse-engineering.md)). You refine it; you do not start from a blank file.
 
-## Two ideas, one page each
+**Delivered to whoever is asking.** `describe_schema`, narrowed to a question, in the model's
+sentences or with the table, column, JSON field and foreign key beside each entry for a SQL
+writer; through the CLI, or through the [MCP server](mcp/README.md) to any agent.
 
-**A conceptual model** (here, [Object-Role Modeling](docs/01-conceptual-models.md)) describes a
-domain as *facts* rather than tables: `Employee has EmployeeSalary`, `Employee works on
-Project`, `each Employee has at most one Department`. It carries what a schema cannot — what
-each thing is called, what identifies it, which relationships are one-to-many, what a derived
-term like *net worth* means — in sentences a domain expert can read and reject.
+**And a query language on top, if you want one checked.** ConQuer (H. A. Proper's 1994
+report, on Halpin's ORM) writes a query as a path through the model's sentences; the
+compiler supplies the joins, reads the query back in English, and refuses the fan trap that
+double-counts. Three engines from one query: SQLite, DuckDB, PostgreSQL.
 
-**ConQuer** is a query language over such a model: you write a *path* through its sentences,
-and the compiler produces the SQL. Because the model knows the cardinalities, the compiler can
-also refuse a query that is well-formed and wrong — the classic fan trap that double-counts —
-and read any query back to you in English before you run it.
+## Beside the semantic layers you know
 
-Both ideas are from the 1990s (H. A. Proper's 1994 ConQuer-92 report, on Halpin's ORM). The
-report promised an SQL back end and never delivered one; this is it, plus a reverse engineer
-that recovers a draft model from any SQLite or PostgreSQL database.
+Malloy, MetricFlow, LookML and Cube define measures and joins by hand, in their own files,
+for their own query engines. This one differs in three ways. The layer is *derived* from the
+schema and the rows and then refined, not written from scratch. It speaks in *sentences* —
+identification, cardinality, definitions — that a person who has never seen SQL can check.
+And it was *measured*: blind writers, control arms, a corpus of 2,175 recorded queries, 163
+findings with what each cost. [`bench/malloy-probe`](bench/malloy-probe) puts the two
+approaches to the fan trap side by side.
 
-## What it buys you, measured
+## What the measurements say
 
-Every claim below was tested with blind writers on public text-to-SQL benchmarks, with the
-control arms run; the numbers are in [7 — What we measured](docs/07-what-we-measured.md).
+Every claim was tested with blind writers on public text-to-SQL benchmarks, with control
+arms; the numbers are in [7 — What we measured](docs/07-what-we-measured.md).
 
-- **Written-down definitions are worth about +8 points** to a query writer — to one writing
-  ConQuer *and* to one writing plain SQL given the same sentences. The model is a good place
-  to keep them: checkable, versioned, verbalised into English.
-- **On messy schemas the description is worth more.** Telling the writer which of three
-  id-shaped columns names a customer, and what is inside an undocumented JSON column, was
-  worth **+11 of 180** on LiveSQLBench — every one of those questions had the right figures
-  already, in the wrong column.
-- **You get the model from the database, not the other way round.** The reverse engineer
-  recovers keys, references, value domains, identifiers and the schema inside JSON columns
-  from the catalogue and the data, scored against the literature's benchmarks
-  ([4](docs/04-reverse-engineering.md)).
-- **One query, three engines — and this one was tested the hard way.** The dialect lives in
-  the model's function table, so the same ConQuer compiles for SQLite, DuckDB and PostgreSQL.
-  Forty-eight answers written against SQLite copies, re-run on the PostgreSQL server the
-  benchmark grades on, scored within one of answers written fresh for it (19 to 20 of 48).
-  The first time they ran there they also exposed eleven dialect defects, since fixed; the
-  claim is only as good as the last engine it was run on.
-- **Every query can be read back and refused.** `--explain` says what a query assumes;
-  a fan trap, a window over collapsed rows, an aggregate over multiplied values are refused
-  with the reason and the fix.
+- **Written-down definitions are worth about +8 points** to a writer — in ConQuer *and* in
+  plain SQL, given the same sentences. The model is the place to keep them.
+- **Saying what identifies a thing and what is inside the documents was worth +11 of 180**
+  on LiveSQLBench, to writers who had nothing but the model's listing: every one of those
+  questions had the right figures already, in the wrong column.
+- **The query language is worth nothing measurable over SQL**, three times running: BIRD 71
+  against 70, LiveSQLBench's SQLite tier 82 against 85, its PostgreSQL tier 20 against 21 —
+  at about 1.5× the tokens over a session, for the primer to read and the listing to search.
+- **Re-stating the schema does not help a SQL writer who has the DDL.** With the DDL, the
+  knowledge base *and* the description in relational terms, SQL writers scored 19 of 48
+  against 21 without it, returning the same rows on 23 of their misses. What they used was
+  the JSON paths and which column other tables refer to a thing by; what they asked for and
+  did not get was the profiling — domains, nulls, three spellings of a status — because
+  those models were built without it. That experiment is open (finding 163).
+- **About a third of the benchmark gold is wrong**, in ways every arm hits identically. The
+  ceiling is the benchmark's.
 
-## Where it does not help
-
-- **On tidy schemas the language itself is worth nothing measurable.** BIRD: 71 against 70
-  for plain SQL, p = 1.00, with run-to-run noise of three points.
-- **A strong SQL writer with the same knowledge base still leads, narrowly**: 85 to 82 on
-  LiveSQLBench's SQLite tier, 21 to 20 of 48 on its PostgreSQL tier. The layer closed most of
-  a 14-point gap by improving what it *shows* the writer; the query language did not close
-  the rest.
-- **It costs tokens rather than saving them.** A page of primer the SQL writer never needs and
-  a listing richer than the DDL: roughly 60% more prompt per question, and half again the
-  tokens over a whole writing session.
-- **The refusals rarely fire on real writing.** Writers seldom produce the shapes they guard;
-  what caught their mistakes was running the query and reading the rows.
-- **About a third of the benchmark gold is wrong**, in ways both languages hit identically —
-  the ceiling is the benchmark's, not the compiler's.
+So the layer's measured value is in what people wrote down and what the rows say, delivered
+to the writer — not in the language, and not in the structure said twice.
 
 ## Try it
 
 ```sh
-./run-tests.sh        # builds a fixture database, derives a model from it, runs the suite
-python3 conquer/conquer.py .work/company.ccm.json --db .work/company.sqlite \
+./run-tests.sh                                     # fixture, model, suite
+python3 reverse/reverse.py yours.sqlite -o out/ -n yours \
+    --infer-domains --profile --infer-identifiers --infer-json
+python3 conquer/conquer.py out/yours.ccm.json --schema --relational   # the description
+python3 conquer/conquer.py out/yours.ccm.json --db yours.sqlite \
     "LIST n, s FROM Employee has EmployeeName n AND ALSO has EmployeeSalary s > 100000"
+
+pip install mcp && python3 mcp/server.py --sqlite yours.sqlite    # the same, for an agent
 ```
 
-Point the reverse engineer at a database of your own:
-
-```sh
-python3 reverse/reverse.py yours.sqlite -o out/ -n yours --infer-domains --infer-json
-python3 conquer/conquer.py out/yours.ccm.json --schema        # what it lets you ask
-python3 conquer/conquer.py --primer                           # the language on one page
-```
-
-Pure standard library on the main path; Python 3, no install step.
+Pure standard library on the main path; Python 3, no install step. `mcp` is the one
+dependency, and only for the server.
 
 ## Documentation
 
-**[docs/](docs/)** — seven pages, from zero. [What a conceptual model
-is](docs/01-conceptual-models.md) · [Modelling in ORM](docs/02-modelling-in-orm.md) · [Writing
-ConQuer](docs/03-writing-conquer.md) · [Reverse
+**[docs/](docs/)** — seven pages, from zero: [What a conceptual model
+is](docs/01-conceptual-models.md) · [Modelling in ORM](docs/02-modelling-in-orm.md) · [Reverse
 engineering](docs/04-reverse-engineering.md) · [The toolchain](docs/05-the-toolchain.md) ·
-[Inside the compiler](docs/06-inside-the-compiler.md) · [What we
-measured](docs/07-what-we-measured.md)
+[Writing ConQuer](docs/03-writing-conquer.md) · [Inside the
+compiler](docs/06-inside-the-compiler.md) · [What we measured](docs/07-what-we-measured.md)
 
 ```
 core/          the model format: spec, JSON Schema, shared index, validator, verbalisation
-reverse/       relational catalogue -> draft model, .orm export, refinement report
-conquer/       the query language -> SQL, a runner, --explain and --normalise
+reverse/       relational catalogue and data -> the model, .orm export, refinement report
+conquer/       the description (--schema), and the query language -> SQL, --explain, --normalise
+mcp/           the description and the runners as an MCP server
 render/        model -> an ORM diagram in the browser
 examples/      Chinook and Northwind, end to end, checked against reference SQL
 bench/         the measurements, and the tooling that produced them
@@ -127,13 +114,12 @@ reference/     the notes behind the design; the sources they cite are fetched or
 
 ## Status
 
-Finished rather than abandoned: faithful to the report's grammar, ~2,150 assertions, property
-tests over generated queries, a round-trip proof that `--normalise` is a fixed point, a corpus
-of 2,175 recorded queries that must compile to the same SQL and parameters after every
-change, and 162 recorded findings with what each cost
-([`bench/pilot/findings.md`](bench/pilot/findings.md)). It is **not** a production query
-engine — the emitted SQL is readable and correct, not fast — and no NORMA has ever opened a
-generated `.orm`.
+Finished rather than abandoned: ~2,150 assertions, property tests over generated queries, a
+round-trip proof that `--normalise` is a fixed point, a corpus of 2,175 recorded queries that
+must compile to the same SQL and parameters after every change, and 163 recorded findings
+with what each cost ([`bench/pilot/findings.md`](bench/pilot/findings.md)). It is **not** a
+production query engine — the emitted SQL is readable and correct, not fast — and no NORMA
+has ever opened a generated `.orm`.
 
 Contributions welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says what a claim has to satisfy
 here, which is unusual enough to be worth reading first.

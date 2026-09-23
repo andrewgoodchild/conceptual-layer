@@ -276,6 +276,18 @@ did find was the compiler's: eleven dialect defects the copies had hidden, from 
 PostgreSQL scopes differently to a `CAST` that rounds where SQLite's truncates, every one
 fixed before the score above (findings 161–162), and one still open.
 
+**The layer without the language does not move a SQL writer who has the DDL.** The arm the
+reframing of this repository depended on: the same SQL writers, with the DDL, the knowledge
+base *and* the conceptual description in relational terms — table, column, JSON field and
+foreign key beside every entry — scored **19 of 48** against 21 without it, and on 23 of
+their 29 misses returned the rows the plain arm returned (finding 163). All six said what
+they used: the JSON paths spelled out, and which column other tables refer to a thing by.
+All six said what they missed: the value domains and cautions, which those models did not
+have, because the tier's builder runs no profiling. Read with the +8 and the +11 above, the
+layer's value narrows to two things: what people wrote down, and what the rows say. The
+structure said twice is not information to someone who can read a DDL; the profiled
+description is the experiment still open.
+
 ## What this means if you are building with LLMs in 2026
 
 - **The definitions are the asset.** +8 points, to any writer, in any language. Where they live

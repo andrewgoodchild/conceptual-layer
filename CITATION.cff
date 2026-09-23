@@ -8,16 +8,19 @@ authors:
   - name: conceptual-layer contributors
 repository-code: https://github.com/andrewgoodchild/conceptual-layer
 abstract: >-
-  A compiler from ConQuer-92, the conceptual query language of H. A. Proper's
-  1994 Asymetrix report, to SQL over an ORM conceptual schema; a reverse
-  engineer from a relational catalogue to that schema, with key and foreign key
-  inference measured on stripped schemas at 94% and 81% recall over BIRD
-  mini-dev's eleven databases; and the
-  apparatus used to measure whether either helps an LLM write SQL. The
-  head-to-head against direct text-to-SQL on BIRD is a tie (71 against 70,
-  p = 1.00), the semantic-layer gain is shown by control to belong to the
-  conceptual model rather than the query language, and the compiler's semantic
-  refusals are shown never to fire on real authoring.
+  A conceptual layer over a relational database: an ORM conceptual schema
+  reverse engineered from the catalogue and the data (keys, references, value
+  domains, identifiers, the schema inside JSON columns), described to a query
+  writer in its own sentences or in relational terms, and served to agents over
+  the Model Context Protocol; with a compiler from ConQuer-92, the conceptual
+  query language of H. A. Proper's 1994 Asymetrix report, to SQL for SQLite,
+  DuckDB and PostgreSQL; and the apparatus used to measure what each is worth
+  to an LLM writing queries. Written-down definitions are worth about +8 points
+  in either language; saying what identifies a thing and what is inside the
+  documents was worth +11 of 180 on LiveSQLBench; the query language is worth
+  nothing measurable over SQL on BIRD or either LiveSQLBench tier, at about
+  1.5x the tokens; and the description re-stating the schema beside the DDL
+  does not move a SQL writer (19 against 21 of 48).
 keywords:
   - text-to-SQL
   - object-role modeling
