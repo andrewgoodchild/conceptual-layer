@@ -82,3 +82,8 @@ bench/livesql/work/*
 !bench/livesql/work/pilot*/
 bench/livesql/work/pilot*/*/*/*
 !bench/livesql/work/pilot*/*/*/answers*.json
+
+# The MCP server's local configuration carries connection strings, and its model cache is
+# built from whatever databases those name. `mcp/databases.example.json` is the shape.
+mcp/databases.json
+mcp/models/

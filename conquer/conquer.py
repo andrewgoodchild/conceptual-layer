@@ -345,7 +345,10 @@ def storage(model):
         c = column.get(cid)
         if c is None:
             return cid
-        name = c["name"] + "".join("->>'%s'" % p for p in (c.get("path") or []))
+        path = list(c.get("path") or [])
+        # PostgreSQL's spelling: `->` steps into a document, `->>` reads the leaf as text
+        name = c["name"] + "".join("->'%s'" % p for p in path[:-1]) + \
+            ("->>'%s'" % path[-1] if path else "")
         return "%s.%s" % (table.get(c["table"], "?"), name)
 
     def cols(ids):

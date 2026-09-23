@@ -154,3 +154,7 @@ python3 "$root/reverse/ormcheck.py" "$work/company.orm"
 echo
 python3 "$root/reverse/ormlint.py" "$work/company.ccm.json" --db "$work/company.sqlite" \
     || echo "(ormlint reported findings on the round-trip model -- see above)"
+
+echo
+# The MCP server, when the `mcp` package is installed; it says so and passes when it is not.
+python3 "$root/mcp/tests/test_server.py"
