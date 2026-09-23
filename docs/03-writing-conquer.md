@@ -108,7 +108,9 @@ way to get a plausible wrong answer out of any query language; here it is one ch
 ## Aggregates
 
 `THE COUNT OF`, `THE SUM OF`, `THE AVERAGE`, `THE MINIMUM`, `THE MAXIMUM`, each with a
-`DISTINCT` variant:
+`DISTINCT` variant, and `THE MEDIAN`, `THE STANDARD DEVIATION` and `THE VARIANCE` (sample, not
+population; on SQLite the median is spelled over the bag, so it takes `GROUPED BY` or the `IN`
+form but not `WITHIN`):
 
 ```sh
 cq "THE COUNT OF Employee"
@@ -149,6 +151,14 @@ question the correlated `!d` form in example 14 asks — `WITHIN` is the one tha
 it computes every group's figure once instead of once per row. In SQL this is
 `OVER (PARTITION BY …)`; the compiler wraps the query itself when you filter on the result,
 since SQL evaluates windows after `WHERE`.
+
+**Row-relative functions** live in the same partition: `THE RANK OF s WITHIN d` (1 for the
+largest; add `ASCENDING` after the value to turn it round), `THE PERCENT RANK OF s WITHIN d`
+(the rank as a fraction of the partition, 0 for the largest), and `THE PREVIOUS s BY t WITHIN
+d` (the value on the row before, in `t`'s order). `WITHIN 1` is one partition — the whole
+query — which is what a global rank is within. A window beside a `GROUPED BY` aggregate in
+the same query is refused unless it reads a grouped value: SQL would compute it over one
+arbitrary row per group and say nothing.
 ```
 d            t
 -----------  ------
@@ -247,6 +257,36 @@ gathers the empty bag rather than a null. The report flattened this case to an o
 "because SQL-92 is not able to deal with nested relations"; SQLite can, so this restores what
 LISA-D's confluence originally meant.
 
+## Gathering into strings and documents
+
+`THE LIST OF x GROUPED BY g` gathers a JSON array per group. Two more shapes gather
+differently — a string, and an object keyed by a value:
+
+```sh
+cq "LIST d, s FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeName n
+    AND ALSO THE LIST OF n SEPARATED BY ', ' GROUPED BY d AS s"
+cq "LIST d, o FROM Employee has Department has DepartmentCode d AND ALSO has EmployeeName n
+    AND ALSO has EmployeeSalary s AND ALSO THE OBJECT OF s BY n GROUPED BY d AS o"
+```
+```
+d      s                                       o
+-----  --------------------------------------  ------------------------------------------------------------
+ENG    Ada Lovelace, Alan Turing, Grace Hopper  {"Ada Lovelace":185000,"Alan Turing":172000,"Grace Hopper":164000}
+```
+
+A document is built with `jsonObject('k1', v1, 'k2', v2, …)`, nesting as a value, and a list
+of those gathers objects, not strings. Text that already is a document is re-read as one with
+`json(t)`. The `IN` form takes an expression as the value: `THE LIST OF (s * 2) IN Employee has
+EmployeeSalary s ORDERED WITH s DESCENDING THE FIRST 2`.
+
+## Documents inside columns
+
+A JSON column the reverse engineer has opened (`--infer-json`) is several fact types, typed as
+the data is: `has SocialcommunityNetworkFollcount fc` reads a field the way `has EmployeeSalary
+s` reads a column, and `--schema` lists the fields' value domains beside everything else. The
+column itself stays reachable — the listing marks it *"A JSON document"* and names its fact
+types — for a path they do not cover: `jsonPath(doc, '$.a.b')`.
+
 ## `DEFINE`: naming an intermediate result
 
 ConQuer-92 can name a derived concept in the *model* (§6.11) but has no way to name one inside
@@ -272,7 +312,10 @@ Sales        Kay Antonelli    Jean Bartik
 One thing listed defines a **subtype** you can walk from; two or more define a **fact type**
 read `has <Name>`. Each becomes a common table expression. A definition may build on an
 earlier one. A listed column that is *computed* rather than reached gets a value type named
-`<Name><Column>` — `DEFINE Headcount ::= LIST d, c …` gives you `has Headcount HeadcountC x`.
+`<Name><Variable>` — the variable you listed, capitalised, not the concept: `DEFINE Headcount
+::= LIST d, c …` gives you `has Headcount HeadcountC x`. A definition that lists several values
+is walked by each variable's own name as the verb: `DEFINE Stat ::= LIST d, c, t …` is
+reached by `d has c StatC c AND ALSO d has t StatT t`.
 
 ## Read it back before you run it
 
@@ -293,6 +336,12 @@ cq --explain "THE AVERAGE Employee has EmployeeSalary"
 worth checking (an unordered limit, a possibly-tied ordering, an aggregate over an identifier).
 `--normalise` prints the query in the report's §8 normal form, which is also how you find out
 what the compiler thinks you wrote. `--sql-only` prints the SQL without running it.
+
+And before writing anything, `--schema`: its *Identification* section says what value names
+an instance of each type and which columns hold it. Asked for "the customer's ID", list that
+value — a type often has several id-shaped values, and only one is what every other table
+calls the instance. This was the single largest lever measured on real schemas
+([7](07-what-we-measured.md#a-second-benchmark-where-the-schemas-are-worse)).
 
 ## What is not there
 

@@ -10,7 +10,7 @@ Seven pages, in order. The first three assume you know SQL and nothing else.
 | [4 — Reverse engineering](04-reverse-engineering.md) | a relational database into a draft model, and what to do when the catalogue declares nothing |
 | [5 — The toolchain](05-the-toolchain.md) | every command, what refusals are, and the tools worth stealing |
 | [6 — Inside the compiler](06-inside-the-compiler.md) | for changing it: the four representations, where judgements live, how to add a construct |
-| [7 — What we measured](07-what-we-measured.md) | the research findings, including the ones that argue against the thesis |
+| [7 — What we measured](07-what-we-measured.md) | the research findings on two benchmarks, including the ones that argue against the thesis |
 
 Reference material lives with the code it specifies: [`core/model.md`](../core/model.md) is the
 model format, [`core/conquer-2026.md`](../core/conquer-2026.md) is everything added beyond the
@@ -72,6 +72,14 @@ one is suppressible with `--permissive`, so its cost can be measured.
 **Derivation rule** — a concept whose population is computed rather than stored. `DEFINE` is
 the same thing scoped to a single query.
 
-**BIRD / Spider 2.0** — text-to-SQL benchmarks. Both ship gold SQL; a large fraction of it is
-contestable, which [7](07-what-we-measured.md#the-benchmarks-are-shakier-than-the-systems)
-measures rather than assumes.
+**BIRD / Spider 2.0 / LiveSQLBench** — text-to-SQL benchmarks. All ship gold SQL; a large
+fraction of it is contestable, which
+[7](07-what-we-measured.md#the-benchmarks-are-shakier-than-the-systems) measures rather than
+assumes. LiveSQLBench's schemas are the enterprise kind — dozens of tables, JSON columns, a
+knowledge base of definitions handed to every competitor — and it is where the layer's value
+finally showed.
+
+**Identification** — what names an instance of a type: the value the schema refers to it by.
+`--schema` prints it for every type, because a writer asked for "the customer ID" otherwise
+picks whichever id-shaped column sounds right, and there are usually several
+([7](07-what-we-measured.md#a-second-benchmark-where-the-schemas-are-worse)).

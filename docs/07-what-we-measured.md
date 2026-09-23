@@ -217,6 +217,51 @@ is 52.8%.
 `bench/spider2-trial/calibrate.py` asks that question of any benchmark, and it is worth asking
 before believing any score, including the ones on this page.
 
+## A second benchmark, where the schemas are worse
+
+BIRD's databases have seven tables. [LiveSQLBench](../bench/livesql/README.md) is the
+enterprise kind: dozens of tables per database, `jsonb` columns nobody documented, and a
+1,090-entry knowledge base of definitions handed to *every* competitor — so the definitions
+that were worth +8 above are table stakes here. Its SQLite tier is 180 SELECT questions over
+18 databases with the gold shipped, which is the tier that can be scored offline. Same method:
+fresh blind writers, one per database, the gold withheld from them.
+
+| ConQuer arm | of 180 | what changed |
+|---|---|---|
+| as first recorded | 71 | |
+| after the listing said what identifies each type | 79 | finding 156 |
+| after it opened the JSON columns, and `log10` was spelled natively | **82** | finding 157 |
+| after the four query forms writers kept asking for | 82 | finding 158 — used everywhere they applied, moved nothing |
+| the same 82 through the benchmark's own harness | 77 | it strips the `DISTINCT` our `DEFINE` bodies rely on, and checks order on ties |
+| **plain SQL from the DDL, same knowledge base** | **85** | |
+
+**The eleven points were description, not language.** Nine of the seventeen questions the SQL
+arm had won were one mistake: asked for a customer's id, the writer listed the wrong one of two
+id-shaped columns, with every other figure right. The model had the right identifier all along;
+`--schema` had never printed a reference scheme, so it was one `has` among 115. An
+*Identification* section fixed it, blind: credit 2→6, cross_db 4→7, crypto 2→3. The next three
+were JSON columns the model had left opaque. Then the four forms writers had asked for in every
+round — an object keyed by a value, a joined string, a percent rank, a median on SQLite — were
+built, and three fresh writers reached for all four exactly where they applied and scored what
+the previous round had: they had already built the same by hand. The forms bought effort, not
+points.
+
+**The gap that is left is not the language's either.** Of the 98 still wrong, the two arms
+produce *byte-identical* wrong answers on 59 — two writers, two languages, no contact,
+converging on the same rows. Hand-checked, those are the gold: a variance labelled a standard
+deviation, integer division that truncates on every row, join rows counted as entities. So
+about a third of this benchmark looks unwinnable by anyone, and the addressable pool is the 33
+where the arms disagree.
+
+**And it costs tokens rather than saving them**, which is not what the upfront modelling
+suggests. Per question, the SQL writer's static prompt (DDL + knowledge base) averages 34.5k
+characters; the ConQuer writer's (primer + narrowed listing + knowledge base) 55k. The primer
+is 5k tokens SQL never needs, and the listing is *richer* than the DDL it came from — readings,
+domains, identification, cautions — which is exactly what the eleven points were. Output is the
+one place the language is terser: 690 characters per answer against 755 for hand-written SQL,
+and a third of the SQL it compiles to. The reverse engineering and profiling are a one-time
+cost per database; they never appear in a prompt except as that larger listing.
+
 ## What this means if you are building with LLMs in 2026
 
 - **The definitions are the asset.** +8 points, to any writer, in any language. Where they live
@@ -227,7 +272,13 @@ before believing any score, including the ones on this page.
   three times and voting is worth 0. Selection stays worth about 3 whatever you feed it.
 - **A conceptual query language is not a lever on accuracy.** A stronger writer is worth 4–5
   points; a verifier pass is worth 2 for almost nothing. The language choice is worth nothing
-  measurable.
+  measurable, and a strong SQL writer given the same knowledge still leads.
+- **A conceptual *model* is a lever exactly where the schema is bad.** What identifies a
+  thing, what is inside a document, how a code is spelled: on schemas that hide those, saying
+  them was worth eleven points, and it was the model that knew. On seven tidy tables there is
+  nothing to say that the DDL does not.
+- **It is not a token saving.** The knowledge that helps is more description, not less, and
+  the writer has to be taught the language. Budget for it; cache the constant parts.
 - **Refusals sound better than they measure.** Static judgements about meaning almost never
   fire on real authoring, and the one time the trap actually occurred, the check did not cover
   the shape it took. Cheap execution feedback caught what static analysis did not.
@@ -298,5 +349,7 @@ is why the thesis is not rescued by a better compiler.
 ---
 
 The full write-up, arm by arm with the per-question agreement chart, is
-[`bench/README.md`](../bench/README.md). All 67 findings the work produced, with what each cost
-and how it was found, are in [`bench/pilot/findings.md`](../bench/pilot/findings.md).
+[`bench/README.md`](../bench/README.md); the LiveSQLBench rounds are in
+[`bench/livesql/README.md`](../bench/livesql/README.md). All 160 findings the work produced,
+with what each cost and how it was found, are in
+[`bench/pilot/findings.md`](../bench/pilot/findings.md).

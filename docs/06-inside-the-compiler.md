@@ -49,6 +49,8 @@ Two consequences worth knowing:
 
 ```python
 check_rooted(block, refuse)               # a node nothing reaches is a cartesian product
+check_window_over_groups(block, refuse, lex)   # a window over rows GROUPED BY collapsed
+regroup_bag_only(block, lo)               # a median on SQLite needs a bag to be spelled over
 check_aggregate_locality(block, lex, refuse)   # an aggregate over multiplied rows
 Lowering.check_unifiable(a, b)            # a value equated with an instance
 ```
@@ -61,11 +63,29 @@ a `Judgement` is suppressible by construction, so the counterfactual can always 
 step on its path can multiply — which is exactly what a uniqueness constraint answers — and
 settles to a fixed point, honouring spanning uniqueness so a genuine many-to-many is not
 flagged. The first version got that wrong and the metamorphic tests found it within a minute.
+It and the window check share one `Determination` object per block — the union-find over
+unified nodes, how each node was reached, and the walks that read the uniqueness constraints
+(`chain`, `determinants`, `pins`, `settled`, `fixes`) — so "what does this set of nodes fix"
+has one answer. When a grouped value *does* repeat within its group, the aggregate is
+re-lowered into a bag of its own, correlated on the keys (`regroup_grouped`), where section
+14b's each-value-once semantics apply; the same route carries a grouped median on SQLite.
 
 ## Emission
 
 `sql.py` renders a block. Things to know before changing it:
 
+- **Every renderer returns a `Frag`** — SQL text with the parameters its placeholders bind,
+  composed with `+`. A fragment spliced into a clause other than the one it was rendered in
+  carries its parameters with it, and `render` assembles the clauses once at the end, so the
+  statement's parameter list is the text order by construction. Four silent wrong-answer
+  defects were the previous scheme — one parameter list per clause, filled as a side effect —
+  getting out of step with the text (finding 160). Do not reintroduce a sink.
+- An aggregate over a bag is emitted by **one path**: project the value (and whatever rides
+  along — dedupe keys, a second operand, an order and a cut), emit the block as a derived
+  table, aggregate over it outside. A dialect that can spell an aggregate only over a bag
+  (`sqlBagTemplate`) uses the same path.
+- A `WITHIN` value filtered on wraps the query, because SQL evaluates windows after `WHERE`;
+  the wrapper's `WHERE` is a clause of its own, after the inner `GROUP BY`.
 - A bracketed sub-expression becomes `EXISTS`, always. That is what makes filtering and joining
   different ([3](03-writing-conquer.md#brackets-the-difference-between-filtering-and-joining)).
 - A derived concept — a model derivation rule, or a query-local `DEFINE` — becomes a common
@@ -90,8 +110,9 @@ The path, roughly, for a new construct:
 4. Emit it (`sql.py`).
 5. Cases in `conquer/tests/test_operators.py`, asserting the SQL *and* the rows.
 6. Make `--normalise` round-trip it, and `--explain` say something true about it.
-7. Run `bench/pilot/corpus.py`. If the SQL of an unrelated query moved, find out why before
-   updating the baseline.
+7. Run `bench/pilot/corpus.py`. It compiles 2,175 recorded queries and compares the SQL text
+   *and the parameter list* against the baseline. If an unrelated query moved, find out why
+   before updating the baseline; `--rows` runs old and new to say whether the answer moved.
 
 If the construct *refuses* anything, raise it through `Lowering.refuse` so `--permissive` can
 suppress it, and add a case to `test_errors.py` with `Judgement` as the expected class — the
@@ -99,8 +120,8 @@ permissive replay is driven off that class, so a new judgement is measured autom
 
 ## Where the bodies are buried
 
-`bench/pilot/findings.md` records all 67 findings the work produced, each with what it cost and
-how it was found. It is the most useful file in the repository for anyone extending this, and
+`bench/pilot/findings.md` records all 160 findings the work produced, each with what it cost
+and how it was found. It is the most useful file in the repository for anyone extending this, and
 several entries are about the compiler being confidently wrong rather than failing.
 
 ---

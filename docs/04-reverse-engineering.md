@@ -35,9 +35,30 @@ table is in [`reverse/README.md`](../reverse/README.md); the shape of it is:
 | a key that is a single foreign key | a subtype | *heuristic* |
 | a discriminator column with nullable groups | subtypes flattened into one table | *reported only* |
 | a column named like another table's key | a fact type | *guess*, `--infer-fks` |
+| a 1:1 table holding *every* parent row | a vertical partition: its columns become facts about the parent, not a subtype | *population*, `--infer-partitions` |
+| a JSON column whose keys are stable | one fact type per value inside it, typed as the data is, beside the document | *population*, `--infer-json` |
+| a column beside the key that never repeats and reads as a code | a second identifier | *population*, `--infer-identifiers` |
+| a primary key nothing references, beside one column every foreign key does | that column becomes the reference scheme; the key becomes the alternate | *population*, `--prefer-referenced-keys` — **changes** the model |
+| a column declared nullable that is never null | a mandatory role | *population*, `--infer-mandatory` |
+| a column, or a path inside a document, with a handful of values | a value domain, so the listing says how the code is spelled | *population*, `--infer-domains` |
 
-Sound rules are applied silently. Heuristics are applied and reported. Guesses are only
-applied if you ask, and every one of them lands in the report with the evidence behind it.
+Sound rules are applied silently. Heuristics are applied and reported. Guesses, and anything
+read from the data, are only applied if you ask, and every one of them lands in the report
+with the evidence behind it. The passes run in a declared order (`PASSES` in `reverse.py`),
+and every model records the command that built it in its `_comment` — rebuild it with the
+same flags and you get the same bytes.
+
+Two of the population rules deserve a word, because they decide what a query writer is told.
+**Identification**: an entity often has several id-shaped values — a registry code the other
+tables reference, a client reference nothing does, a row number — and the writer asked for
+"the customer ID" picks by the name. The model marks which is the preferred identifier, the
+listing prints it, and where the declared key is referenced by nothing and one other column is
+what every foreign key holds, `--prefer-referenced-keys` makes that column the identifier
+(opt-in, because BIRD's `cards` is keyed by `id`, referenced by `uuid`, and asked about by
+`id`). **Documents**: a `jsonb` column is a catalogue that stopped short. Rule 12 reads the
+population, classifies the column as a record, a map or a bag, and turns a record into fact
+types mapped to paths, so a query never mentions JSON. The document stays as a value type too,
+described as one, for the paths the fields do not cover.
 
 ## What the data says that the catalogue does not
 

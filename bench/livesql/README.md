@@ -17,7 +17,7 @@ not BIRD's seven tables -- from a team that withholds gold rather than publishin
 | columns per database | 54 | 90-900 | **983** |
 | declared primary keys | most | **none** (no field for one) | **971 of 971** |
 | declared foreign keys | most | none | **1,228** |
-| gold SQL | public | public, 38% unscoreable | withheld, by email |
+| gold SQL | public | public, 38% unscoreable | by email; both tiers' gold now in `data/` |
 | engine | SQLite | SQLite / BigQuery / Snowflake | PostgreSQL, Docker, local |
 
 ## Getting it
@@ -29,9 +29,13 @@ not BIRD's seven tables -- from a team that withholds gold rather than publishin
     python3 keys.py     # strip the foreign keys and try to recover them
 
 The gold SQL and test cases are **not** in the public release. Email `bird.bench25@gmail.com`,
-subject `[livesqlbench-large-v1 GT&Test Cases]`; the reply is automated. The databases
-themselves are PostgreSQL dumps linked from the dataset card and are not fetched here --
-everything above works from the schema text.
+subject `[livesqlbench-large-v1 GT&Test Cases]`; the reply is automated, and both tiers' gold
+now sit in `data/` (`livesqlbench_large_v1_gt.jsonl`, `livesqlbench_base_lite_sqlite_gt.jsonl`).
+The large tier's databases are 2.6 GB of PostgreSQL dumps under `data/dumps/`; the gold is
+PostgreSQL SQL, so scoring it needs a server. `docker run … postgres:17` with the dumps mounted
+at `/docker-entrypoint-initdb.d/postgre_table_dumps` and the dataset's own
+`init-databases_postgresql_large.sh` loads all 18 as `<name>_template`; `score_pg.py` then
+scores an arm the way `score_sqlite.py` does, through `psycopg`.
 
 ## What the run found
 
