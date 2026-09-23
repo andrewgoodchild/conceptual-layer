@@ -149,6 +149,21 @@ class _ScalarAnchor(Anchor):
 
 
 
+# What the model calls text, and the functions that make it (a document read hands back
+# text on every engine). Arithmetic over either is meant "as a number": SQLite converts on
+# the quiet, PostgreSQL and DuckDB refuse `text - text`, and a writer who did not know a
+# date was kept as text should not have to know either. The emitter casts what the model
+# says is text; a literal never is.
+TEXT_TYPES = {"text", "character", "character varying", "varchar", "char", "nchar",
+              "nvarchar", "string", "clob"}
+TEXT_RESULT = {"fn.substr", "fn.trim", "fn.ltrim", "fn.rtrim", "fn.lower", "fn.upper",
+               "fn.concat", "fn.replace", "fn.jsonPath", "fn.join"}
+NUMERIC_TYPES = {"integer", "bigint", "smallint", "int", "real", "double", "double precision",
+                 "float", "numeric", "decimal"}
+NUMERIC_ARGS = {"fn.add", "fn.subtract", "fn.multiply", "fn.divide", "fn.div", "fn.negate",
+                "fn.abs", "fn.round", "fn.sqrt", "fn.power", "fn.exp", "fn.ln", "fn.log10"}
+NUMERIC_AGGREGATES = {"fn.sum", "fn.avg", "fn.stddev", "fn.variance", "fn.median"}
+
 _AGG_CALL = re.compile(r"\b(SUM|COUNT|AVG|MIN|MAX|TOTAL)\s*\(")
 
 
@@ -656,6 +671,7 @@ class Context:
                 self.where.extend(self.restrict(self.anchors[n["id"]], n["restriction"]))
 
         # Calculations first: a condition may name one.
+        self.calc_by_id = {c["id"]: c for c in block.get("calculations", [])}
         for calc in block.get("calculations", []):
             self.calculation(calc, block)
 
@@ -1211,11 +1227,65 @@ class Context:
         walk(cond)
         return bool(found)
 
+    # -- what the model says a value is -------------------------------------
+
+    def _typed(self, arg, types, functions) -> bool:
+        """Does the model put this argument's value in `types`? A node's value type declares
+        a data type; a calculation's is its function's; an `AS`-bound name is the
+        calculation it names. Enclosing blocks are in scope, as their anchors are."""
+        if not isinstance(arg, dict):
+            return False
+        contexts = [self] + self.em._contexts[::-1]
+        if arg.get("kind") == "node":
+            for ctx in contexts:
+                anchor = ctx.anchors.get(arg["node"])
+                if isinstance(anchor, _ScalarAnchor):
+                    return self._typed({"kind": "calculation", "calculation": anchor.calc_id},
+                                       types, functions)
+                cid = ctx.concept.get(arg["node"])
+                if cid:
+                    name = ((self.em.concepts_by_id.get(cid) or {}).get("dataType") or {}) \
+                        .get("name", "")
+                    return name.lower().split("(")[0].strip() in types
+            return False
+        if arg.get("kind") == "calculation":
+            for ctx in contexts:
+                calc = getattr(ctx, "calc_by_id", {}).get(arg["calculation"])
+                if calc is not None:
+                    return calc["function"] in functions and not calc.get("aggregation")
+        return False
+
+    def is_text(self, arg) -> bool:
+        return self._typed(arg, TEXT_TYPES, TEXT_RESULT)
+
+    def is_numeric(self, arg) -> bool:
+        if isinstance(arg, dict) and arg.get("kind") == "constant":
+            v = _coerce(arg)
+            return isinstance(v, (int, float)) and not isinstance(v, bool)
+        if isinstance(arg, dict) and arg.get("kind") == "calculation":
+            for ctx in [self] + self.em._contexts[::-1]:
+                calc = getattr(ctx, "calc_by_id", {}).get(arg["calculation"])
+                if calc is not None:
+                    return calc["function"] in NUMERIC_ARGS or bool(calc.get("aggregation"))
+        return self._typed(arg, NUMERIC_TYPES, NUMERIC_ARGS)
+
+    def as_number(self, frag) -> Frag:
+        """`fn.castNumber` around a fragment: the dialect's own spelling of the cast."""
+        cast = self.em.functions.get("fn.castNumber")
+        return self.render_call(cast, "fn.castNumber", [frag]) if cast else Frag.of(frag)
+
     def condition(self, cond) -> Frag:
         kind = cond["kind"]
         if kind == "compare":
-            return Frag.fmt("%s " + cond["op"] + " %s", self.value(cond["left"]),
-                            self.value(cond["right"]))
+            left, right = self.value(cond["left"]), self.value(cond["right"])
+            # `latitude > 9` with latitude kept as text: SQLite orders every text above
+            # every number and answers without a word, PostgreSQL refuses the comparison.
+            # Text against a number is meant as a number.
+            if self.is_text(cond["left"]) and self.is_numeric(cond["right"]):
+                left = self.as_number(left)
+            elif self.is_text(cond["right"]) and self.is_numeric(cond["left"]):
+                right = self.as_number(right)
+            return Frag.fmt("%s " + cond["op"] + " %s", left, right)
         if kind == "logical":
             joiner = {"and": " AND ", "or": " OR "}.get(cond["op"])
             if joiner:
@@ -1358,6 +1428,8 @@ class Context:
             arg = calc["arguments"][0] if calc["arguments"] else None
             src = Frag() if arg is None else (
                 self.count_source(arg) if fn == "COUNT" else self.value(arg))
+            if arg is not None and calc["function"] in NUMERIC_AGGREGATES and self.is_text(arg):
+                src = self.as_number(src)         # SUM of text: as a number, as arithmetic is
             extra = [self.value(x) for x in calc["arguments"][1:]]
             if src == "*" and agg.get("distinct"):
                 raise SqlError("a distinct count needs a single column, but this instance is "
@@ -1592,6 +1664,11 @@ class Context:
         puts them in the SQL.
         """
         rendered = [self.value(a) for a in arguments]
+        if fid in NUMERIC_ARGS:
+            # Arithmetic over what the model says is text -- a date kept as text, a figure
+            # read out of a document -- means "as a number" (TEXT_TYPES above).
+            rendered = [self.as_number(r) if self.is_text(a) else r
+                        for a, r in zip(arguments, rendered)]
         template = (spec or {}).get("sqlTemplate")
         order = ([int(m) for m in re.findall(r"\{(\d+)\}", template)] if template
                  else list(range(len(rendered))))
@@ -1615,6 +1692,13 @@ class Context:
         """Infix for a two-argument operator, prefix for a one-argument one, else a call.
         `operatorSymbol` and the parameter list come from the model (model.md §3)."""
         args = [Frag.of(a) for a in args]
+        # A trailing parameter the model gives a default for is supplied when the call leaves
+        # it out: `round(x)` is `round(x, 0)`, and a template that has to spell both
+        # arguments -- PostgreSQL's ROUND, which needs the numeric cast -- can then take one.
+        for param in ((spec or {}).get("parameters") or [])[len(args):]:
+            if "default" not in param:
+                break
+            args.append(Frag("?", [param["default"]]))
         template = (spec or {}).get("sqlTemplate")
         if template:
             # model.md §3: the dialect's spelling, when it is not the function's name.
@@ -1725,6 +1809,8 @@ class Context:
                 src = refs[0] if len(refs) == 1 else "json_array(" + Frag.join(", ", refs) + ")"
             else:
                 src = self.count_source(source) if fn == "COUNT" else self.value(source)
+                if fid in NUMERIC_AGGREGATES and self.is_text(source):
+                    src = self.as_number(src)
             if src == "*" and distinct:
                 raise SqlError("a distinct count needs a single column, but this "
                                "instance is identified by several; count one of its "
@@ -1831,7 +1917,11 @@ class Context:
                     and self.duplicates_possible(block) else "")
         sql = "SELECT%s " % distinct + Frag.join(", ", select_items)
         if froms or joins:
-            sql = sql + " FROM " + Frag.join(", ", [Frag.of(f) for f in froms])
+            # CROSS JOIN, not a comma: `A, B JOIN C ON C.x = A.y` is legal in SQLite, which
+            # flattens the list, and an error in PostgreSQL, where the JOIN binds tighter than
+            # the comma and A is not in scope for its ON. Joined explicitly, the roots come
+            # first and every ON that follows can see all of them.
+            sql = sql + " FROM " + Frag.join(" CROSS JOIN ", [Frag.of(f) for f in froms])
             for kind, table, cond in joins:
                 sql = sql + " %s " % kind + table + " ON " + cond
         if self.where:
@@ -1841,6 +1931,16 @@ class Context:
             for g in self.groups:
                 if g not in terms:
                     terms.append(Frag.of(g))
+            # What the keys fix is constant within a group, and SQL's rule is that a
+            # selected column is grouped or aggregated: SQLite reads it off an arbitrary
+            # row, PostgreSQL and DuckDB refuse the statement. Grouping by it as well
+            # changes no group and satisfies the rule; lower.note_group_fixed says which
+            # nodes, and their columns are named here whether or not they are selected.
+            for nid in block.get("_fixed", []):
+                anchor = self.anchors.get(nid)
+                for ref in (anchor.refs() if anchor is not None else []):
+                    if Frag.of(ref) not in terms:
+                        terms.append(Frag.of(ref))
             sql = sql + " GROUP BY " + Frag.join(", ", terms)
         if self.having:
             sql = sql + " HAVING " + Frag.join(" AND ", [Frag.of(h) for h in self.having])

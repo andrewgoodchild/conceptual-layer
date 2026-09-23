@@ -87,6 +87,57 @@ def transpile(model, text, lexicon=None, emitter=None, permissive=False):
     return block, statement, params
 
 
+try:
+    import psycopg
+    DB_ERRORS = (sqlite3.Error, psycopg.Error)
+except ImportError:                                                    # pragma: no cover
+    DB_ERRORS = (sqlite3.Error,)
+
+
+class _Server:
+    """A PostgreSQL connection behind the calls the runner makes of sqlite3: `execute(sql,
+    params)` with `?` markers, a cursor with `description` and `fetch*`, and `close()`.
+
+    Read-only, as the SQLite path is, and with a statement timeout: a runner has no business
+    writing to the database it reads, and a query that never ends would otherwise hold a
+    writer's whole budget. Parameters are bound client-side, quoted by the driver, because
+    the server cannot type a bare `(SELECT $1)` -- which is how a constant group key is
+    spelled -- and every scorer inlines them the same way."""
+
+    def __init__(self, dsn):
+        import psycopg
+        self.conn = psycopg.connect(dsn, autocommit=True, cursor_factory=psycopg.ClientCursor)
+        self.conn.execute("SET default_transaction_read_only = on")
+        self.conn.execute("SET statement_timeout = 120000")
+
+    @staticmethod
+    def placeholders(sql):
+        """`?` to `%s` outside quoted text, and every `%` to `%%`: the driver reads the whole
+        statement for markers, quotes included, so a LIKE pattern's `'%'` must be doubled."""
+        out, quote = [], None
+        for ch in sql:
+            if ch == "%":
+                out.append("%%")
+            elif quote:
+                out.append(ch)
+                if ch == quote:
+                    quote = None
+            elif ch in ("'", '"'):
+                quote = ch
+                out.append(ch)
+            elif ch == "?":
+                out.append("%s")
+            else:
+                out.append(ch)
+        return "".join(out)
+
+    def execute(self, sql, params=()):
+        return self.conn.execute(self.placeholders(sql), list(params))
+
+    def close(self):
+        self.conn.close()
+
+
 def unmapped_tables(model, conn):
     """The mapping's tables that are not in this database.
 
@@ -99,6 +150,8 @@ def unmapped_tables(model, conn):
     assumed. Derived tables are virtual and are skipped.
     """
     here = {r[0] for r in conn.execute(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()"
+        if isinstance(conn, _Server) else
         "SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
     if not here:
         return []                       # an empty database is someone else's problem to report
@@ -534,7 +587,7 @@ def run_one(model, conn, text, show_sql=False, sql_only=False, show_ccm=False, l
         return 0
     try:
         cur = conn.execute(statement, params)
-    except sqlite3.Error as e:
+    except DB_ERRORS as e:
         print("SQL error: %s\n  %s" % (e, statement))
         return 1
     print(render_rows(cur, limit))
@@ -617,9 +670,9 @@ def check_constraints(model, conn, lexicon=None, emitter=None, limit=5, verbose=
             continue
         try:
             rows = conn.execute(statement, params).fetchmany(limit + 1)
-        except sqlite3.Error as e:
+        except DB_ERRORS as e:
             failed += 1
-            print("BROKEN  %-28s sqlite: %s" % (name, str(e)[:90]))
+            print("BROKEN  %-28s database: %s" % (name, str(e)[:90]))
             continue
         if not rows:
             print("holds   %-28s %s" % (name, c["violation"][:70] if verbose else ""))
@@ -641,6 +694,8 @@ def main(argv=None):
     p.add_argument("model", nargs="?", help="a .ccm.json model with a relational mapping")
     p.add_argument("query", nargs="*", help="ConQuer-92 query text")
     p.add_argument("--db", help="SQLite database to run against")
+    p.add_argument("--dsn", help="a PostgreSQL URL to run against instead of --db "
+                                 "(read-only, two-minute statement limit; needs psycopg)")
     p.add_argument("-f", "--file", help="read queries from a file, one per non-blank line "
                                         "(# starts a comment)")
     p.add_argument("--sql-only", action="store_true", help="print SQL, do not execute")
@@ -713,6 +768,8 @@ def main(argv=None):
     # half its budget working out why. A query compiler has no business writing to the
     # database it is reading.
     conn = sqlite3.connect("file:%s?mode=ro" % args.db, uri=True) if args.db else None
+    if args.dsn:
+        conn = _Server(args.dsn)
     if conn is not None:
         missing = unmapped_tables(model, conn)
         if missing:

@@ -475,6 +475,13 @@
        "bagInput": {
         "type": "boolean",
         "default": false
+       },
+       "default": {
+        "type": [
+         "number",
+         "string"
+        ],
+        "description": "The value a call that leaves this trailing parameter out means: round(x) is round(x, 0)."
        }
       }
      }

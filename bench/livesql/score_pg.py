@@ -82,7 +82,8 @@ def load_arm(arm, only_db=None):
         path = os.path.join(arm, db, "answers.json")
         if os.path.exists(path):
             for a in json.load(open(path)):
-                out[a["question_id"]] = (db, a.get("answer"))
+                # LiveSQLBench keys a task by instance_id; the BIRD pilot's files by question_id
+                out[a.get("instance_id") or a["question_id"]] = (db, a.get("answer"))
     return out
 
 

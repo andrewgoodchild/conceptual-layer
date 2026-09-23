@@ -9,8 +9,9 @@ LIST n, t FROM Employee [has Assignment has AssignmentHours h] has EmployeeName 
     AND ALSO THE SUM OF h GROUPED BY n AS t
 ```
 
-No table names, no join keys, no `GROUP BY`. That question is written in the vocabulary of a
-*conceptual model* of the business, and this repository compiles it to SQL. It also builds
+No table names, no join keys, no `ON` clauses — and the grouping names a value, not the
+columns that identify it. That question is written in the vocabulary of a *conceptual model*
+of the business, and this repository compiles it to SQL. It also builds
 the model for you by reading an existing database, and it contains the experiments that
 measured whether any of this helps a language model write better queries — including the
 results that say it does not.

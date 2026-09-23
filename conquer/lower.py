@@ -1979,6 +1979,7 @@ def _lower_query(self, query, block):
     check_window_over_groups(block, refuse=lo.refuse, lex=lo.lex)
     regroup_bag_only(block, lo)
     check_aggregate_locality(block, lo.lex, refuse=lo.refuse, regroup=lo.regroup_grouped)
+    note_group_fixed(block, lo.lex)
     return head, tail
 
 
@@ -2184,6 +2185,50 @@ class Determination:
                     reach.add(b)
                     grew = True
         return reach
+
+
+def note_group_fixed(block, lex, ancestry=()):
+    """Record on each block which of its nodes its GROUP BY keys hold fixed, for the emitter.
+
+    SQL's rule is that a selected column is either grouped or aggregated. SQLite does not
+    enforce it -- a bare column comes off one arbitrary row of the group, which is right
+    exactly when the keys fix it -- and PostgreSQL and DuckDB refuse the statement: "column
+    must appear in the GROUP BY clause or be used in an aggregate function". The first
+    large-tier answer that listed a fund's name beside a total grouped by its ticker failed
+    that way. What the keys fix is constant within a group, so grouping by it as well
+    changes no group and satisfies the rule; `Determination.fixes` says what that is, and
+    `sql.render` puts its columns into GROUP BY. Runs after `regroup_grouped`, so a
+    re-lowered aggregate's keys (`_group`) are read where they will be grouped. Silence in
+    the model is not evidence, as ever: with no uniqueness known, nothing is recorded and
+    the statement is what it was.
+    """
+    if not getattr(lex, "uniqueness_known", False):
+        return
+    keys = set()
+    for calc in block.get("calculations", []):
+        agg = calc.get("aggregation")
+        if not isinstance(agg, dict) or agg.get("window") \
+                or calc["function"].rsplit(".", 1)[-1] in WINDOW_ONLY:
+            continue                                  # a partition is not a GROUP BY
+        if calc.get("_group") is not None:
+            context = calc["_group"]
+        elif calc.get("_block") is None:
+            context = agg.get("context")
+        else:
+            continue                                  # a bag groups itself, below
+        for key in (context if isinstance(context, list) else []):
+            keys |= {key} if isinstance(key, str) else Lowering._nodes_named(key)
+    if keys:
+        d = Determination(block, lex, ancestry)
+        reach = d.fixes(keys)
+        block["_fixed"] = sorted(n["id"] for n in block.get("nodes", [])
+                                 if d.find(n["id"]) in reach)
+    scope = tuple(ancestry) + (block,)
+    for calc in block.get("calculations", []):
+        if calc.get("_block") is not None:
+            note_group_fixed(calc["_block"], lex, scope)
+    for sub in block.get("subBlocks", []):
+        note_group_fixed(sub, lex, scope)
 
 
 def check_window_over_groups(block, refuse, lex=None):

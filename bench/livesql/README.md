@@ -35,7 +35,11 @@ The large tier's databases are 2.6 GB of PostgreSQL dumps under `data/dumps/`; t
 PostgreSQL SQL, so scoring it needs a server. `docker run … postgres:17` with the dumps mounted
 at `/docker-entrypoint-initdb.d/postgre_table_dumps` and the dataset's own
 `init-databases_postgresql_large.sh` loads all 18 as `<name>_template`; `score_pg.py` then
-scores an arm the way `score_sqlite.py` does, through `psycopg`.
+scores an arm the way `score_sqlite.py` does, through `psycopg`. `pilot.py --tier large-pg`
+builds the arms against that server rather than the SQLite copies: the SQL arm's `try` is
+the container's `psql`, the ConQuer arm's is `conquer.py --dsn`, both read-only with a
+two-minute limit. The recorded `pilot/` arms ran on the copies, and finding 161 says what
+that cost: 28 of the SQL arm's 48 answers use a function PostgreSQL does not have.
 
 ## What the run found
 

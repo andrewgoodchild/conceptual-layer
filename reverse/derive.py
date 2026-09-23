@@ -226,10 +226,12 @@ def lenient(n: int) -> str:
     return LENIENT.replace("{N}", "{%d}" % n)
 
 
-def _fn(name, spell="", symbol=None, boolean=False, params=("a", "b"), bag=(), **dialects):
-    """One row: how every dialect spells `name`, unless a keyword names one that differs."""
+def _fn(name, spell="", symbol=None, boolean=False, params=("a", "b"), bag=(), defaults=None,
+        **dialects):
+    """One row: how every dialect spells `name`, unless a keyword names one that differs.
+    `defaults` gives a trailing parameter the value a call that leaves it out means."""
     return {"name": name, "symbol": symbol, "boolean": boolean, "params": params, "bag": bag,
-            "spell": dict({"sqlite": spell}, **dialects)}
+            "defaults": defaults or {}, "spell": dict({"sqlite": spell}, **dialects)}
 
 
 # ILIKE is PostgreSQL's case-insensitive LIKE, which is what ConQuer's four string predicates
@@ -332,7 +334,11 @@ FUNCTIONS = [
     # a small library so a model can express what real questions ask. round(double
     # precision, integer) does not exist in Postgres; only round(numeric, integer).
     _fn("abs", params=("a",)),
-    _fn("round", params=("a", "digits"), postgresql="ROUND(CAST({0} AS numeric), {1})"),
+    # `round(x)` is `round(x, 0)` everywhere. PostgreSQL has no ROUND(double precision, int),
+    # so its template casts to numeric and must spell both arguments; the default is what
+    # lets the one-argument call through it (the large tier's writers wrote `round(g6)`).
+    _fn("round", params=("a", "digits"), defaults={"digits": 0},
+        postgresql="ROUND(CAST({0} AS numeric), {1})"),
     # Roots and powers. Their absence was not a small gap: a benchmark writer needing an
     # escape velocity implemented Newton-Raphson inline, six iterations of it, and a
     # four-iteration version of the same trick overflowed SQLite's parser because every
@@ -437,7 +443,9 @@ def standard_functions(dialect: str = "sqlite") -> List[dict]:
                     **({"sqlBagTemplate": str(spell)} if isinstance(spell, Bag) else {}),
                     "isBoolean": row["boolean"],
                     "isAggregate": bool(row["bag"]),
-                    "parameters": [{"name": p, "bagInput": p in row["bag"]}
+                    "parameters": [dict({"name": p, "bagInput": p in row["bag"]},
+                                        **({"default": row["defaults"][p]}
+                                           if p in row["defaults"] else {}))
                                    for p in row["params"]]})
     return out
 

@@ -196,7 +196,9 @@ Function
                                      // table: "{bag}" is the bag's SQL, its column is "v"
   isBoolean      : boolean           // usable as a condition
   isAggregate    : boolean           // some parameter has bagInput
-  parameters     : [{ name: string, bagInput: boolean }]
+  parameters     : [{ name: string, bagInput: boolean,
+                      default?: number | string }]  // a trailing parameter a call may leave
+                                                   // out: round(x) is round(x, 0)
 ```
 
 Open, exactly as in ORMCore — the function table is model data, not grammar. The standard

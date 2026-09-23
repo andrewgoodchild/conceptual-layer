@@ -46,6 +46,20 @@ TIERS = {
               "models": os.path.join(HERE, "work", "models"),
               "work": os.path.join(HERE, "work", "pilot"),
               "question": "normal_query"},
+    # The same tier run where it is graded: the dataset's own dumps loaded into a PostgreSQL
+    # server (README, "Getting it"), reached through the container's psql for the SQL arm
+    # and `conquer.py --dsn` for the other. The recorded `large` arms ran on the SQLite
+    # copies, and 28 of the SQL arm's 48 answers used a function PostgreSQL does not have.
+    "large-pg": {"tasks": "livesqlbench_large_v1_data.jsonl",
+                 "schema": os.path.join(DATA, "%s", "%s_schema.txt"),
+                 "kb": os.path.join(DATA, "%s", "%s_kb.jsonl"),
+                 "db": None,
+                 "dsn": os.environ.get("LIVESQL_PG", "postgresql://root:root@localhost:5433")
+                 + "/%s_template",
+                 "psql": "%s_template",
+                 "models": os.path.join(HERE, "work", "models"),
+                 "work": os.path.join(HERE, "work", "pilot-pg"),
+                 "question": "normal_query"},
     "sqlite": {"tasks": "livesqlbench_data_sqlite.jsonl",
                "schema": os.path.join(DATA, "sqlite_tier", "%s_schema.txt"),
                "kb": os.path.join(DATA, "sqlite_tier", "%s_kb.jsonl"),
@@ -67,6 +81,37 @@ TRY_CQ = """#!/bin/sh
 # correctness. Add --sql-only to see the SQL it compiles to.
 exec python3 "%s" "%s" --db "%s" --check --limit 20 "$@"
 """
+
+TRY_SQL_PG = """#!/bin/sh
+# Run a candidate SQL statement on the PostgreSQL server and show what it returns, the first
+# sixty lines of it. Says nothing about correctness. The session is read-only and a
+# statement is cut off after two minutes.
+docker exec -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=120000' \\
+    livesql-pg psql -X -P pager=off -U root -d "%s" -v ON_ERROR_STOP=1 -c "$1" 2>&1 | head -n 60
+"""
+
+TRY_CQ_PG = """#!/bin/sh
+# Run a candidate ConQuer query on the PostgreSQL server: the interpretation, then the rows.
+# Says nothing about correctness. Add --sql-only to see the SQL it compiles to.
+exec python3 "%s" "%s" --dsn "%s" --check --limit 20 "$@"
+"""
+
+
+def try_sql(db):
+    if TIER.get("dsn"):
+        return TRY_SQL_PG % (TIER["psql"] % db)
+    return TRY_SQL % (TIER["db"] % db)
+
+
+def try_cq(db, model):
+    if TIER.get("dsn"):
+        return TRY_CQ_PG % (CQ, model, TIER["dsn"] % db)
+    return TRY_CQ % (CQ, model, TIER["db"] % db)
+
+
+def have(db):
+    """Is this database here to run against? A server is trusted to hold what it loaded."""
+    return True if TIER.get("dsn") else os.path.exists(TIER["db"] % db)
 
 SCHEMA_CQ = """#!/bin/sh
 # What the schema lets you say, narrowed to a question:
@@ -180,12 +225,12 @@ def main(argv=None):
               "planets_data_large",           # three map-shaped documents
               "exchange_traded_funds_large",  # the largest, 538,932 rows
               "museum_artifact_large"]        # ordinary, as a control
-    dbs = [d for d in WANTED if os.path.exists(TIER["db"] % d)][:args.dbs]
+    dbs = [d for d in WANTED if have(d)][:args.dbs]
     if not dbs:
         # The WANTED list names large-v1's databases. Another tier has its own, and there is
         # no equivalent judgement to make about them yet, so take what the tasks name.
         dbs = sorted({t["selected_database"] for t in query
-                      if os.path.exists(TIER["db"] % t["selected_database"])})[:args.dbs]
+                      if have(t["selected_database"])})[:args.dbs]
 
     rng = random.Random(args.seed)
     chosen = {}
@@ -208,10 +253,9 @@ def main(argv=None):
         n = 0
         for db in sorted(os.listdir(os.path.join(TIER["work"], "conquer"))):
             model = os.path.join(TIER["models"], "%s.ccm.json" % db)
-            sqlite = TIER["db"] % db
             d = os.path.join(TIER["work"], "conquer", db)
             open(os.path.join(d, "schema"), "w").write(SCHEMA_CQ % (CQ, model))
-            open(os.path.join(d, "try"), "w").write(TRY_CQ % (CQ, model, sqlite))
+            open(os.path.join(d, "try"), "w").write(try_cq(db, model))
             os.chmod(os.path.join(d, "schema"), 0o755)
             os.chmod(os.path.join(d, "try"), 0o755)
             # The primer is tooling too, and leaving it behind is worse than leaving a stale
@@ -222,7 +266,7 @@ def main(argv=None):
             open(os.path.join(d, "primer.md"), "w").write(
                 subprocess.run([sys.executable, CQ, "--primer"],
                                capture_output=True, text=True, check=True).stdout)
-            open(os.path.join(TIER["work"], "sql", db, "try"), "w").write(TRY_SQL % sqlite)
+            open(os.path.join(TIER["work"], "sql", db, "try"), "w").write(try_sql(db))
             os.chmod(os.path.join(TIER["work"], "sql", db, "try"), 0o755)
             # The knowledge base is tooling too, and it grew a section: where the rows
             # contradict it. Both arms get it -- the hazards are in the data, not in the
@@ -250,7 +294,6 @@ def main(argv=None):
     total = 0
     for db in dbs:
         model = os.path.join(TIER["models"], "%s.ccm.json" % db)
-        sqlite = TIER["db"] % db
         for arm in ("sql", "conquer"):
             d = os.path.join(TIER["work"], arm, db)
             os.makedirs(d)
@@ -262,12 +305,12 @@ def main(argv=None):
             if arm == "sql":
                 shutil.copy(TIER["schema"] % ((db, db) if TIER["schema"].count("%s") == 2 else db),
                             os.path.join(d, "schema.sql"))
-                open(os.path.join(d, "try"), "w").write(TRY_SQL % sqlite)
+                open(os.path.join(d, "try"), "w").write(try_sql(db))
             else:
                 open(os.path.join(d, "primer.md"), "w").write(
                     subprocess.run([sys.executable, CQ, "--primer"],
                                    capture_output=True, text=True).stdout)
-                open(os.path.join(d, "try"), "w").write(TRY_CQ % (CQ, model, sqlite))
+                open(os.path.join(d, "try"), "w").write(try_cq(db, model))
                 open(os.path.join(d, "schema"), "w").write(SCHEMA_CQ % (CQ, model))
                 os.chmod(os.path.join(d, "schema"), 0o755)
             os.chmod(os.path.join(d, "try"), 0o755)

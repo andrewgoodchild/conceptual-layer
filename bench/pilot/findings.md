@@ -5077,3 +5077,62 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      suite, the corpus. LiveSQLBench 72 recorded and 82 merged, unmoved, as they should be:
      nothing here was meant to change an answer, and the two bugs it found were in shapes
      no recorded answer had written.
+
+161. **The large tier on the engine it is graded on: the recorded SQL arm cannot be scored there, and the ConQuer arm met four dialect defects the SQLite copies had hidden.**
+
+     LiveSQLBench Large-v1 is PostgreSQL. Everything the pilot had run on this tier ran on
+     the SQLite copies `load.py` makes for analysis, because there was no server; there is
+     one now -- the dataset's own dumps loaded into `postgres:17` by its own script, 18
+     databases -- and `score_pg.py` scores against it the way `score_sqlite.py` does on the
+     other tier. Scoring the 48 recorded answers (6 databases x 8) on it says two things.
+
+     **The recorded SQL arm is a SQLite arm.** Its `try` ran `sqlite3` on the copies, and
+     the writers wrote for what ran: 28 of 48 answers call `json_extract`, `julianday` or
+     `instr`, 37 of 48 fail to execute on PostgreSQL (`round(double precision, integer)`
+     is the fourth reason), 7 pass. That is not a score, it is a dialect mismatch, and it is
+     the arm's design, not the writers'. The tier has a new form, `pilot.py --tier
+     large-pg`: the SQL arm's `try` is the container's `psql`, read-only with a two-minute
+     limit, and the brief names the engine. Both arms are being re-run on it.
+
+     **The ConQuer arm is dialect-neutral text, so it can be re-scored -- 8 of 48 on the
+     first attempt, and every failure but one was the compiler's.** In order of count:
+
+     - *28 syntax errors at `$`.* The tier models carried `jsonb_path_query_first({0},
+       '{1}')`, the path quoted in the template and quoted again by the caller; `derive.py`
+       had fixed the template weeks ago, and `bench/livesql/build.py` returns an existing
+       model without rebuilding it, so no tier model ever got the fix. Rebuilt.
+     - *`round(g6)` refused*: PostgreSQL's template must spell both arguments (there is no
+       `ROUND(double precision, int)`, so the value is cast to numeric) and a one-argument
+       call did not fit it. A function's parameter may now carry a `default` (schema,
+       model.md §3); `round(x)` is `round(x, 0)` on every dialect, as it always meant.
+     - *`A, B JOIN C ON C.x = A.y`* -- legal in SQLite, which flattens the list; an error in
+       PostgreSQL, where the JOIN binds tighter than the comma and A is out of scope for
+       its ON. The roots are joined with CROSS JOIN now, so every ON that follows sees them.
+     - *A bare column under GROUP BY*: a fund's name listed beside a total grouped by its
+       ticker. SQLite reads it off an arbitrary row of the group; PostgreSQL and DuckDB
+       refuse the statement. `lower.note_group_fixed` records what the keys fix
+       (`Determination.fixes`) and the emitter names those columns in GROUP BY as well,
+       which changes no group. The one case in the sample still fails, correctly: the
+       model has no uniqueness on the ticker, so nothing fixes the name -- PostgreSQL is
+       refusing an ill-defined query the copies had answered.
+     - *`text - text`, `text * numeric`* (7): arithmetic on a date kept as text, on
+       `substr` of one, on a figure read out of a document. SQLite converts on the quiet.
+       The emitter now casts what the model says is text -- a value type declared
+       character or text, a call of a text function -- when it meets arithmetic, a numeric
+       comparison, or SUM/AVG (`sql.py` TEXT_TYPES, TEXT_RESULT); a literal never is.
+
+     After these: **19 of 48 strict** (40%), 1 refused (a fact-type name the rebuild made
+     ambiguous), 1 the GROUP BY above, 27 wrong. The 27 are the SQLite tier's classes
+     again: golds that lower-case their text (4), a label the writer worded differently
+     ("Early Filing" for "Early Filing (>6 Months)"), the id-shaped column chosen where a
+     name was meant (1), and numeric definitions read differently from the gold (the rest).
+     None is a dialect.
+
+     Gates: 30 suites; the corpus compiles 54 of 2,175 to different text (`CROSS JOIN`,
+     `ROUND(x, ?)`, the completed GROUP BY, the casts) and every one to the same rows,
+     except card_games/349, where `THE FIRST 1` over a tie between two printings of one
+     card now picks the other, and formula_1/988, where three averages differ in the
+     fourteenth digit because the grouped rows are summed in a different order.
+     `conquer.py --dsn` runs a query on a PostgreSQL server, read-only, so a ConQuer arm
+     can be pointed at one; parameters are bound client-side because the server cannot
+     type `(SELECT $1)`, which is how a constant group key is spelled.
