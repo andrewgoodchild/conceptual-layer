@@ -1,5 +1,8 @@
 # One plan: `conquer-core` and `thesis-revisit`
 
+*(`conquer-core` was renamed `conceptual-layer` on 24 September 2026; the name below is the
+one this plan was written under.)*
+
 **Status: this is the plan of record.** It supersedes
 `reference/orm-data-virtualisation.md` (15 Sep), which was written before the two plans were
 put side by side and is now an input. It does **not** replace

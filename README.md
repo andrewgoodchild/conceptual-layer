@@ -1,4 +1,4 @@
-# conquer-core
+# conceptual-layer
 
 **Describe a database as sentences about the business. Ask questions in those sentences. Get
 SQL you can check.**
