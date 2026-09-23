@@ -113,6 +113,16 @@ def have(db):
     """Is this database here to run against? A server is trusted to hold what it loaded."""
     return True if TIER.get("dsn") else os.path.exists(TIER["db"] % db)
 
+SCHEMA_SQL = """#!/bin/sh
+# The conceptual description of this database, in relational terms, narrowed to a question:
+#   ./schema "how many plants ..."
+#   ./schema "how many plants ..." "MTTR MTBF repair"     <- extra terms widen the view
+# What identifies each thing and which columns hold that identity, what is inside the JSON
+# columns, the value domains and cautions from profiling the rows, and every relationship
+# as a sentence with the columns that carry it. With no arguments it prints everything.
+exec python3 "%s" "%s" --schema --relational --for "$*"
+"""
+
 SCHEMA_CQ = """#!/bin/sh
 # What the schema lets you say, narrowed to a question:
 #   ./schema "how many plants ..."
@@ -209,9 +219,15 @@ def main(argv=None):
                    help="rewrite the try/schema scripts in place, leaving answers alone")
     p.add_argument("--force", action="store_true",
                    help="rebuild even though recorded answers are present, discarding them")
+    p.add_argument("--arms", default="sql,conquer",
+                   help="which arms to build, comma-separated: `sql` (DDL), `conquer` (the "
+                        "listing and the primer), `sqlnar` (DDL and the listing in "
+                        "relational terms -- the layer without the language). Only the "
+                        "arms named are touched.")
     args = p.parse_args(argv)
     global TIER
     TIER = TIERS[args.tier]
+    arms = [a.strip() for a in args.arms.split(",") if a.strip()]
 
     tasks = [json.loads(l) for l in
              open(os.path.join(DATA, TIER["tasks"]))]
@@ -281,20 +297,22 @@ def main(argv=None):
         return 0
 
     existing = []
-    for root, _, files in os.walk(TIER["work"]):
-        existing += [os.path.join(root, f) for f in files if f.startswith("answers")]
+    for arm in arms:
+        for root, _, files in os.walk(os.path.join(TIER["work"], arm)):
+            existing += [os.path.join(root, f) for f in files if f.startswith("answers")]
     if existing and not args.force:
-        print("%d recorded answer file(s) under %s.\n"
-              "Move them aside, or pass --force to discard them." % (len(existing), TIER["work"]))
+        print("%d recorded answer file(s) under %s for the arms %s.\n"
+              "Move them aside, or pass --force to discard them."
+              % (len(existing), TIER["work"], ", ".join(arms)))
         for f in sorted(existing)[:6]:
             print("   %s" % f)
         return 2
-    if os.path.exists(TIER["work"]):
-        shutil.rmtree(TIER["work"])
+    for arm in arms:                     # only the arms asked for; the others keep their answers
+        shutil.rmtree(os.path.join(TIER["work"], arm), ignore_errors=True)
     total = 0
     for db in dbs:
         model = os.path.join(TIER["models"], "%s.ccm.json" % db)
-        for arm in ("sql", "conquer"):
+        for arm in arms:
             d = os.path.join(TIER["work"], arm, db)
             os.makedirs(d)
             qs = [{"instance_id": t["instance_id"], "question": t[TIER["question"]],
@@ -302,10 +320,15 @@ def main(argv=None):
                    "conditions": t.get("conditions", {})} for t in chosen[db]]
             json.dump(qs, open(os.path.join(d, "questions.json"), "w"), indent=1)
             open(os.path.join(d, "knowledge.md"), "w").write(knowledge(db))
-            if arm == "sql":
+            if arm in ("sql", "sqlnar"):
                 shutil.copy(TIER["schema"] % ((db, db) if TIER["schema"].count("%s") == 2 else db),
                             os.path.join(d, "schema.sql"))
                 open(os.path.join(d, "try"), "w").write(try_sql(db))
+                if arm == "sqlnar":
+                    # the layer without the language: the same listing the ConQuer arm
+                    # reads, in relational terms, beside the DDL
+                    open(os.path.join(d, "schema"), "w").write(SCHEMA_SQL % (CQ, model))
+                    os.chmod(os.path.join(d, "schema"), 0o755)
             else:
                 open(os.path.join(d, "primer.md"), "w").write(
                     subprocess.run([sys.executable, CQ, "--primer"],
@@ -315,8 +338,8 @@ def main(argv=None):
                 os.chmod(os.path.join(d, "schema"), 0o755)
             os.chmod(os.path.join(d, "try"), 0o755)
         total += len(chosen[db])
-    print("%d questions over %d databases, 2 arms -> %d working directories"
-          % (total, len(dbs), 2 * len(dbs)))
+    print("%d questions over %d databases, %d arm(s) -> %d working directories"
+          % (total, len(dbs), len(arms), len(arms) * len(dbs)))
     for db in dbs:
         n = sum(1 for t in chosen[db] if t.get("high_level"))
         print("   %-40s %d questions (%d need domain knowledge)"

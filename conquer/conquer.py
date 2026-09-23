@@ -327,11 +327,75 @@ def describe_identification(identified, shown):
     return lines
 
 
-def describe(model, question=None):
+def storage(model):
+    """Where each concept lives, in a SQL writer's terms: an entity type as its table and
+    key, a value type as its column -- or the document column and the field inside it --
+    and a fact type as the columns that carry it, `referencing -> referenced` where it
+    crosses tables. The listing's names are the model's; a reader who will write SQL needs
+    the columns beside them, and this is that map, read off the mapping the compiler uses.
+    """
+    mapping = model.get("mapping") or {}
+    table = {t["id"]: t["name"] for t in mapping.get("tables", [])}
+    column = {c["id"]: c for c in mapping.get("columns", [])}
+    placed = {m["concept"]: m for m in mapping.get("conceptMap", [])}
+    role_map = {rm["role"]: rm for rm in mapping.get("roleMap", [])}
+    concepts = {c["id"]: c for c in model.get("concepts", [])}
+
+    def col(cid):
+        c = column.get(cid)
+        if c is None:
+            return cid
+        name = c["name"] + "".join("->>'%s'" % p for p in (c.get("path") or []))
+        return "%s.%s" % (table.get(c["table"], "?"), name)
+
+    def cols(ids):
+        return ", ".join(col(i) for i in ids)
+
+    out = {}
+    for cid, c in concepts.items():
+        at = placed.get(cid)
+        if c["kind"] == "entity" and at and at.get("table"):
+            keys = [k for k in at.get("identifyingColumns", [])
+                    if not column.get(k, {}).get("isRowId")]
+            out[cid] = 'table "%s"' % table.get(at["table"], "?") + \
+                (", key %s" % cols(keys) if keys else "")
+    for cid, c in concepts.items():
+        if c["kind"] != "fact" or not c.get("roles"):
+            continue
+        maps = [role_map.get(r["id"]) for r in c["roles"]]
+        if any(m is None for m in maps):
+            continue
+        parts = []
+        for r, m in zip(c["roles"], maps):
+            p = concepts.get(r["player"], {})
+            if p.get("kind") == "value":
+                if m.get("columns"):
+                    out.setdefault(p["id"], cols(m["columns"]))
+                    parts.append(cols(m["columns"]))
+                continue
+            at = placed.get(p.get("id"), {})
+            own_key = at.get("table") == m.get("table") and \
+                at.get("identifyingColumns") == m.get("columns")
+            if not own_key and m.get("columns"):
+                # this role refers to the instance from elsewhere: a foreign key, onto the
+                # identifier or onto whatever the mapping says it references
+                target = m.get("references") or at.get("identifyingColumns") or []
+                parts.append("%s -> %s" % (cols(m["columns"]), cols(target))
+                             if target else cols(m["columns"]))
+        out[cid] = "; ".join(parts) if parts else cols(maps[0].get("columns", []))
+    return out
+
+
+def describe(model, question=None, relational=False):
     """What the schema lets you say. With a question, only the part of it that question is
     about -- `link.py`, which keeps every table the answer needs for 94% of BIRD's questions
-    while dropping three quarters of the model."""
+    while dropping three quarters of the model. `relational` puts where each thing is stored
+    beside it, for a reader who will write SQL rather than ConQuer."""
     hidden = 0
+    where = storage(model) if relational else {}
+
+    def tag(cid):
+        return "   [%s]" % where[cid] if cid in where else ""
     # before the view is narrowed: what refers to a type is a fact about the whole schema,
     # and the narrowing drops the fact types that say it
     identified = identification(model)
@@ -343,9 +407,17 @@ def describe(model, question=None):
                          if c["kind"] == "entity" and c["id"] not in keep)
             model = dict(model, concepts=[c for c in model["concepts"] if c["id"] in keep])
     lex = parser_mod.Lexicon(model)
-    lines = ["Types you can name:", ""]
+    lines = []
+    if relational:
+        lines += ["The conceptual model of this database, with where each thing is stored in "
+                  "brackets beside it: a table and its key; a column; a field inside a JSON "
+                  "column as column->>'field'; a relationship as the referencing column -> "
+                  "the key it refers to. The names are the model's (a column's value type is "
+                  "named TableColumn); the columns are the database's.", ""]
+    lines += ["Types you can name:", ""]
     for kind, label in (("entity", "Entity types"), ("value", "Value types")):
-        names = sorted(c["name"] for c in model["concepts"] if c["kind"] == kind)
+        typed = sorted((c["name"], c["id"]) for c in model["concepts"] if c["kind"] == kind)
+        names = [n + (" [%s]" % where[i] if i in where else "") for n, i in typed]
         lines += ["  %s (%d): %s" % (label, len(names), ", ".join(names)), ""]
     if hidden:
         # The filter scores the words the question uses, and a question names what it is about
@@ -369,7 +441,7 @@ def describe(model, question=None):
             shown = ", ".join(repr(v) for v in vals[:10])
             if len(vals) > 10:
                 shown += ", and %d more" % (len(vals) - 10)
-            lines.append("  %-28s %s" % (c["name"], shown))
+            lines.append("  %-28s %s%s" % (c["name"], shown, tag(c["id"])))
         lines.append("")
     # Above the domains and the readings: which value names a thing is the first decision an
     # answer makes and the one a writer cannot recover from the readings, where the
@@ -406,14 +478,16 @@ def describe(model, question=None):
         lines += ["Value cautions (what the data is like, from profiling it):", ""]
         for c in sorted(cautioned, key=lambda c: c["name"]):
             for i, said in enumerate(c["dataQuality"]):
-                lines.append("  %-28s %s" % (c["name"] if i == 0 else "", said))
+                lines.append("  %-28s %s%s" % (c["name"] if i == 0 else "", said,
+                                               tag(c["id"]) if i == 0 else ""))
         lines.append("")
     described = [c for c in model["concepts"] if c.get("description")]
     if described:
         lines += ["Defined terms (what the model means by them; use them like any other "
                   "type):", ""]
         for c in sorted(described, key=lambda c: c["name"]):
-            lines.append("  %-30s %s" % (c["name"], " ".join(c["description"].split())))
+            lines.append("  %-30s %s%s" % (c["name"], " ".join(c["description"].split()),
+                                           tag(c["id"])))
         lines.append("")
     lines += ["Predicate readings (the verb parts a path may use):", ""]
     rings = []
@@ -421,7 +495,7 @@ def describe(model, question=None):
     derived_types = [c for c in model["concepts"] if c["kind"] != "fact" and c.get("derivation")]
     for c in sorted((c for c in model["concepts"] if c["kind"] == "fact"),
                     key=lambda c: c["name"]):
-        line = "  %-28s %s" % (c["name"], lex.verbalise(c))
+        line = "  %-28s %s%s" % (c["name"], lex.verbalise(c), tag(c["id"]))
         if c.get("derivation") in rules:
             src = " ".join(rules[c["derivation"]].get("source", "").split())
             line += "   (derived: %s)" % src
@@ -722,6 +796,9 @@ def main(argv=None):
     p.add_argument("--json", action="store_true",
                    help="with --explain or --check, emit the interpretation as JSON")
     p.add_argument("--schema", action="store_true", help="describe what the schema allows")
+    p.add_argument("--relational", action="store_true",
+                   help="with --schema, say where each thing is stored -- table, column, "
+                        "JSON field, foreign key -- for a reader who will write SQL")
     p.add_argument("--for", dest="about", metavar="QUESTION",
                    help="with --schema, show only the part of the model this question is "
                         "about. Schema linking is the largest single lever the text-to-SQL "
@@ -758,7 +835,7 @@ def main(argv=None):
         model = json.load(fh)
 
     if args.schema:
-        print(describe(model, args.about))
+        print(describe(model, args.about, relational=args.relational))
         return 0
 
     # Read-only, and read-only in the way that leaves the file alone: a plain connect()
