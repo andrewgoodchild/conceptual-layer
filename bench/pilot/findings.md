@@ -5188,9 +5188,13 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
        document column against the rows in the SQLite copies and lets the data type what
        the gloss did not: 411 real value types in planets_data where there were fewer.
 
-     **Reported, reproduced, open:** a DEFINE that reaches an entity through a foreign key
-     onto a non-identifier column carries the referencing column in its CTE (the ticker)
-     and is joined on the identifier (`productnum`) -- `character varying = bigint`. And
+     **Reported, reproduced, fixed since (25 Sep):** a DEFINE that reaches an entity through
+     a foreign key onto a non-identifier column carried the referencing column in its CTE
+     (the ticker) and was joined on the identifier (`productnum`) -- `character varying =
+     bigint`, and on SQLite, where the types do not stop it, a plausible wrong total: in
+     `test_mapping`'s colliding fixture card A was handed card B's sum. A derived table's
+     body now joins the entity on the referenced column and stands on its identifier
+     (`sql.Context.identity_of`); the corpus compiles unchanged and the arm still scores 20. And
      reported, not reproduced or not defects: `THE SUM OF if(...)` parses `IF` as §7.5's
      conditional descriptor (parenthesise it); a DEFINE with no aggregate "did not
      register"; `!x` correlation only inside a denotation, so no inequality-correlated

@@ -614,6 +614,9 @@ class Context:
         # the caller turns the block into a grouped derived table joined on those columns.
         self.outer_aliases: set = {a.alias for a in outer.values() if a.alias}
         self.decorrelate = False
+        # The top block of a derived table's body: its entity columns must be identifiers
+        # (`identity_of`). A sub-block inside it arrives with outer anchors and is not.
+        self.identity_out = bool(em._building) and not outer
         self.corr: List[Tuple[str, str]] = []      # (inner ref, outer ref)
         self.concept: Dict[str, str] = {}
         self.calc_sql: Dict[str, Frag] = {}
@@ -841,6 +844,7 @@ class Context:
                     if term not in self.where:
                         self.where.append(term)
                 self.referent_exists(s, anchor)
+            anchor = self.identity_of(s, anchor)
             existing = self.anchors.get(s["to"]) or self._peer(s["to"], union)
             if existing is not None and existing.alias is not None:
                 self.equate(existing, anchor)
@@ -954,6 +958,48 @@ class Context:
             self.joins.append(("JOIN", "%s AS %s" % (self.em.table_name(entry["table"]), alias),
                                cond))
             self.join_keys[key] = alias
+
+    def identity_of(self, s, anchor) -> Anchor:
+        """In a derived table's body, stand an entity reached by reference on its identifier.
+
+        A derived table's columns for an entity are that entity's identifying columns --
+        `concept_map_columns` names them, and the query using it joins on them. An exit
+        across a foreign key aimed at some other column leaves the node on the referencing
+        column: `BondAllocation b has Fund f` stands on `bond_allocations.fundlink`, which
+        holds the fund's *ticker* (`funds.tickersym`), not its `productnum`. Anywhere else
+        `equate` and the enter branch translate through `references`; a CTE column cannot
+        carry them, so `DEFINE Hq ::= LIST f, q FROM BondAllocation b has Fund f ...` put the
+        ticker in `Hq.f` and the outer query joined it to `productnum` -- `character varying
+        = bigint` on PostgreSQL, and on SQLite a join matching nothing (finding 162).
+
+        So join the entity on the referenced columns, as `referent_exists` already does by
+        default (the key is the same, so the two collapse), and stand on its identifier.
+        Grouping follows the anchor, so `GROUPED BY f` groups by the identifier too.
+        """
+        if not self.identity_out or self.decorrelate or not anchor.references:
+            return anchor
+        entry = self.em.concept_map.get(self.concept.get(s["to"]))
+        if entry is None or list(anchor.references) == list(entry["identifyingColumns"]):
+            return anchor
+        if self.em.columns[anchor.references[0]]["table"] != entry["table"]:
+            return anchor
+        t = self.em.table(entry["table"])
+        if t.get("derived") or t.get("base"):
+            return anchor
+        cols = self.em.col_refs(anchor.references)
+        refs = anchor.refs()
+        if len(cols) != len(refs):
+            return anchor
+        kind = "LEFT JOIN" if s["from"] in self.optional else "JOIN"
+        key = (kind, entry["table"], tuple(cols), tuple(refs))
+        alias = self.join_keys.get(key)
+        if alias is None:
+            alias = self.em.alias(t["name"])
+            cond = " AND ".join("%s = %s" % (c.format(alias), r) for c, r in zip(cols, refs))
+            self.joins.append((kind, "%s AS %s" % (self.em.table_name(entry["table"]), alias),
+                               cond))
+            self.join_keys[key] = alias
+        return Anchor(alias, self.em.col_refs(entry["identifyingColumns"]), entry["table"])
 
     def value_head(self, s, union) -> Optional[Anchor]:
         """A value type standing where a path starts, entering a fact type directly.

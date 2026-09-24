@@ -76,6 +76,16 @@ CASES = [
  ("a count agrees with the hand-written join",
   "THE COUNT OF Attr has Card",
   same_as("SELECT COUNT(*) FROM attr a JOIN card c ON c.api_id = a.api_id")),
+ # A DEFINE keyed by an entity reached across the reference: its column must hold the
+ # card's id, which is what the query using it joins on. It held `attr.api_id`, so the
+ # join handed card B's total (api_id 1) to card A (id 1) -- finding 162, where PostgreSQL
+ # refused it as `character varying = bigint`.
+ ("a DEFINE keyed by an entity reached by reference carries its identifier",
+  "DEFINE Pot ::= LIST c, t FROM Attr a has Card c AND ALSO a has AttrPotential p "
+  "AND ALSO THE SUM OF p GROUPED BY c AS t\n"
+  "LIST n, t FROM Card c has CardName n AND ALSO c has Pot PotT t",
+  same_as("SELECT c.name, SUM(a.potential) FROM attr a JOIN card c ON c.api_id = a.api_id "
+          "GROUP BY c.id, c.name")),
 
  # -- a keyless table (rule 1c) is identified by its row, so a NULL in it drops nothing ---
  ("a keyless table's rows are all there",

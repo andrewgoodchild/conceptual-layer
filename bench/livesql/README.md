@@ -97,7 +97,8 @@ Both right on 17; on 14 of the 24 neither gets, the two arms return identical ro
 the score, the server exposed eleven dialect defects the SQLite copies had hidden — the
 templates for JSON paths, `round`, `least`, integer division and dates; a comma-join scoped
 differently; bare columns under GROUP BY; arithmetic on text; a HAVING classification that
-read only direct references — all fixed, one DEFINE defect open (finding 162).
+read only direct references — all fixed, and the DEFINE defect found with them since
+(finding 162).
 
 ## What we could attempt, and what we could not
 

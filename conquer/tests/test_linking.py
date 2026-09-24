@@ -88,7 +88,12 @@ def nothing_matches(model, linker):
 def schema_still_renders(model, linker):
     """--schema --for has to produce a usable listing, not a traceback."""
     text = driver.describe(model, "Which employees work on the Apollo project?")
-    return ("Employee" in text and "Party" not in text and "Predicate readings" in text,
+    # a type the narrowing drops is named once, on the line that says what was left out, so
+    # a reader can widen the view without guessing -- and nowhere else
+    body = [l for l in text.split("\n") if not l.strip().startswith("Not shown")]
+    hidden = [l for l in text.split("\n") if l.strip().startswith("Not shown")]
+    return ("Employee" in text and not any("Party" in l for l in body)
+            and any("Party" in l for l in hidden) and "Predicate readings" in text,
             "%d lines" % len(text.split("\n")))
 
 
