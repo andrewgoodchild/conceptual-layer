@@ -5257,3 +5257,64 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      `pilot.py --arms sqlnar`, the answers and ledger under `work/pilot-pg/`, and
      `mcp/server.py`, which offers the same description as `describe_schema(relational=
      True)` beside `run_sql` -- the configuration this finding measured.
+
+164. **The MCP server, end to end on BIRD: ConQuer 76 of 100, SQL 75 -- the recorded Opus arms' numbers, verdict for verdict -- and the SQL writer had no DDL, only the description.**
+
+     Twenty-two blind Opus writers, one per (arm, database), the 100-question sample of
+     finding 47 onwards. Each directory held `questions.json` and `./mcp`, a stdio client
+     to `mcp/server.py`, and nothing else: the brief (`writing_brief`), the description
+     (`describe_schema`), the runner (`run_query` or `run_sql`) all came over the protocol,
+     and every call started the server (~2 s). The SQL arm had **no DDL** -- the description
+     in relational terms was its only account of the data. The ConQuer arm had what the
+     recorded arms had, served. Cost: ConQuer 875k tokens and 56 minutes, SQL 679k and 44
+     (1.29x); every writer called the latency negligible and batched calls to hide it.
+
+     **76 and 75.** The recorded arms with the same writer model and the shell scripts
+     (`conquer_opus`, `direct_opus` with the DDL) scored 76 and 74; the served arms give the
+     *same verdict* on 96 and 97 of the 100 questions. Both right on 71, ConQuer alone 5,
+     SQL alone 4, neither 20 -- and on 18 of those the two return identical rows. The
+     protocol is not a variable: the server is the harness, and a writer who knows only
+     the six tools does what a writer with the scripts did.
+
+     **The description alone was worth the DDL.** 75 without it against 74 with it. Read
+     beside finding 163, where the description *beside* the DDL was worth nothing on the
+     PostgreSQL tier (19 against 21), the difference is what the description carried:
+     BIRD's models were built with `--infer-domains`, and the writers said which answers
+     the domains decided -- `'east Bohemia'` with its lower-case e, SM's `'0'`/`'negative'`
+     ("without it I would have guessed SM = '-' and lost 1267"), `'F'`/`'N'`/`'P'`, DOC
+     `'31'` as text, the four dates transactions actually hold. The tier's models had no
+     domains and no cautions, and the writers there asked for exactly those. So: the
+     description is worth the DDL when it carries what the rows say, and nothing beside the
+     DDL when it does not. That is the layer's value, stated twice from two sides.
+
+     **What twenty-two reports said, and what changed.** The brief served as a prompt was
+     enough on its own, 22 of 22; the tool descriptions were clear, 22 of 22. What
+     `describe_schema` gave: what identifies a thing and which columns other tables refer
+     to it by, every relationship as a sentence, the verb parts that tell eye from hair from
+     skin colour, and the domains. What it missed: domains only on low-cardinality columns
+     (writers probed for `'Game'`, `'Closed'`, a nationality); no cautions, because these
+     models were built without `--profile` while the tool's text promised them (the text now
+     says "where the model was profiled"); no date formats, row counts, or that `connected`
+     stores each bond twice. And **the narrowing**: fourteen of twenty-two said the
+     question-narrowed view had hidden the one type they needed -- Tag, Driver, ForeignData,
+     Client, Card, the ring reading of Connected -- behind "N more entity types exist and
+     are not shown". Fixed the same day: the listing names what it left out, and the server
+     describes a schema of fifteen entity types or fewer whole. One writer also found the
+     identification section pointing at `uuid` where BIRD's "card id" means `cards.id`: rule
+     1d's question (finding 125), now visible from the SQL side.
+
+     `run_query`'s reading earned its place in the ConQuer reports: the grain caution caught
+     the fan-out on 672 (19 users for 14), 1267 (7 for 6) and 1505, and the tie warning sent
+     writers to check 349, 794 and 212. It caught nothing a writer called wrong.
+
+     **Open, from the reports:** a `[...]` filter that binds a variable is hoisted into a
+     JOIN, where the same bracket without one is a semi-join, so a COUNT silently multiplies
+     (two writers; `THE DISTINCT COUNT OF` was the fix each found). A Card-headed query
+     walking backwards through `is of Legality [...]` ran about eight minutes -- a
+     correlated EXISTS per filter over 56,000 cards -- where the same question head-first
+     ran in seconds, and nothing warns which end to start from. `Race [filter] r` is a
+     parse error with a message pointing elsewhere (the variable precedes the bracket).
+     A `LIST` of unnamed scalars uses the whole expression as the column header. And the
+     client's documented single-quote escape is fragile from a shell heredoc; writing the
+     JSON to a file worked. The answers and the ledger are under `work/conquer_mcp/`,
+     `work/direct_mcp/` and `work/mcp/`; `score.py` scores both arms.

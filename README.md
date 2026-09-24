@@ -69,11 +69,14 @@ are in [7](docs/07-what-we-measured.md).
 - **What identifies a thing, and what is in the documents: +11 of 180** on LiveSQLBench, to
   writers who had nothing but the description — the right figures had been in the wrong
   column.
-- **The query language: nothing measurable over SQL** (71 v 70, 82 v 85, 20 v 21) at 1.5×
-  the tokens. ConQuer is for a query you want checked, not for points.
-- **The schema re-stated: nothing to a writer who has the DDL** (19 v 21 of 48, same rows on
-  23 misses). They used the JSON paths and the referring columns; they asked for the
-  profiling — domains, nulls, spellings — which those models lacked. Open (finding 163).
+- **The query language: nothing measurable over SQL** (71 v 70, 82 v 85, 20 v 21; 76 v 75
+  through the MCP server) at 1.3–1.5× the tokens. ConQuer is for a query you want checked,
+  not for points.
+- **The description is worth the DDL when it carries what the rows say, and nothing beside
+  the DDL when it does not.** Over the MCP server, SQL writers with the description alone —
+  domains included — scored 75 of 100 against 74 with the DDL (finding 164). On the
+  PostgreSQL tier, with unprofiled models, the description beside the DDL scored 19 of 48
+  against 21 without it (finding 163).
 - **About a third of the gold is wrong**, identically for every arm.
 
 The layer earns its keep with what people wrote down and what the rows say, delivered at

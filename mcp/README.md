@@ -49,5 +49,18 @@ The build flags are the ones the benchmark models were built with, and a model w
 data: every pass past the catalogue reads the rows. A PostgreSQL database needs its model
 built beforehand (`reverse/reverse.py --dsn`) and named in the config.
 
+## Tested end to end
+
+Twenty-two blind writers answered BIRD's 100-question sample with nothing but `client.py`
+and this server -- the brief, the description and the runner all over the protocol, the SQL
+writers with no DDL at all (finding 164). ConQuer scored **76 of 100** and SQL **75**,
+the same verdict as the recorded shell-script arms on 96 and 97 questions; the SQL arm with
+the description alone matched the recorded arm that had the DDL. Every writer said the brief
+and the tool descriptions were enough. What they asked for and did not get -- profiling
+cautions, domains for every column -- is what a model built with `build_model`'s default
+flags has and BIRD's did not; and the one defect fourteen of them named, a narrowed
+description hiding the table they needed, is fixed.
+
 `tests/test_server.py` calls each tool against the company fixture and then speaks the
 protocol to the server over stdio; `run-tests.sh` runs it and says so when `mcp` is absent.
+`client.py` is the command-line client the writers used.

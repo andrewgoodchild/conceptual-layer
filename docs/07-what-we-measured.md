@@ -286,7 +286,17 @@ All six said what they missed: the value domains and cautions, which those model
 have, because the tier's builder runs no profiling. Read with the +8 and the +11 above, the
 layer's value narrows to two things: what people wrote down, and what the rows say. The
 structure said twice is not information to someone who can read a DDL; the profiled
-description is the experiment still open.
+description is the experiment still open on that tier.
+
+**Through the MCP server, on BIRD, the description alone was worth the DDL.** Twenty-two
+writers with nothing but a client to [`mcp/server.py`](../mcp/README.md) — the brief, the
+description and the runner all over the protocol, the SQL writers with no DDL — scored
+**76 of 100 in ConQuer and 75 in SQL**, the same verdict as the recorded shell-script arms
+on 96 and 97 questions (finding 164). The protocol is not a variable. And the SQL arm with
+the description alone matched the recorded arm that had the DDL, because BIRD's models carry
+the value domains and the writers named the answers those decided. Read with the paragraph
+above: the layer is worth the DDL when it carries what the rows say, and nothing beside the
+DDL when it does not.
 
 ## What this means if you are building with LLMs in 2026
 
