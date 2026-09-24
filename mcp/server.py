@@ -143,19 +143,27 @@ def build_model(database: str, flags: str = "") -> str:
     return "built %s\n\n%s" % (e["model"], tail)
 
 
+# A schema this small is read whole: narrowing it saves nothing and every writer who was
+# given a narrowed view of a BIRD database reported it had hidden the table they needed.
+NARROW_ABOVE = 15
+
+
 @mcp.tool()
 def describe_schema(database: str, question: str = "", terms: str = "",
                     relational: bool = False) -> str:
     """Describe the database in the words of its conceptual model: the things and the values,
     what identifies each thing (asked for a thing's id, this is the value that answers it),
     what is inside the JSON columns, the value domains a filter must spell exactly, the
-    cautions from profiling the rows, and every relationship as a sentence. With a
-    `question`, only the part the question is about; add `terms` -- the quantities a
-    definition is computed from, not just the name of the thing -- to widen the view.
-    `relational=True` puts the table, column, JSON field or foreign key beside each entry,
-    for a reader who will write SQL rather than ConQuer."""
+    cautions from profiling the rows where the model was profiled, and every relationship
+    as a sentence. With a `question`, only the part the question is about -- on a large
+    schema; a small one is always described whole -- and any type left out is named, so
+    add `terms` (the quantities a definition is computed from, not just the name of the
+    thing) to widen the view. `relational=True` puts the table, column, JSON field or
+    foreign key beside each entry, for a reader who will write SQL rather than ConQuer."""
     model, _, _ = _model(database)
     about = " ".join(x for x in (question, terms) if x).strip() or None
+    if sum(1 for c in model.get("concepts", []) if c["kind"] == "entity") <= NARROW_ABOVE:
+        about = None
     return driver.describe(model, about, relational=relational)
 
 

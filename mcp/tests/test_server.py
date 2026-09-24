@@ -49,7 +49,16 @@ def main(argv):
     check("describe_schema lists the types", "Entity types" in text and "Employee" in text)
     check("describe_schema has the identification section", "Identification" in text)
     narrowed = server.describe_schema("company", question="how many employees per department")
-    check("a question narrows the listing", len(narrowed) < len(text), "%d vs %d" % (len(narrowed), len(text)))
+    check("a small schema is described whole even with a question", narrowed == text,
+          "%d vs %d" % (len(narrowed), len(text)))
+    # narrowing itself, on the CLI path the server uses for a large schema: what it leaves
+    # out is named, not counted
+    big = dict(model_json := __import__("json").load(open(model)))
+    big["concepts"] = list(big["concepts"]) + [
+        {"id": "et.Extra%d" % i, "name": "Extra%d" % i, "kind": "entity"} for i in range(20)]
+    listing = server.driver.describe(big, "how many employees per department")
+    check("a narrowed listing names what it left out", "Not shown" in listing and "Extra0" in listing,
+          listing[:300])
     rel = server.describe_schema("company", relational=True)
     check("relational puts the columns beside the types", '[table "' in rel and "." in rel)
 

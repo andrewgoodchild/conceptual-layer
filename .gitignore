@@ -87,3 +87,8 @@ bench/livesql/work/pilot*/*/*/*
 # built from whatever databases those name. `mcp/databases.example.json` is the shape.
 mcp/databases.json
 mcp/models/
+
+# The MCP arms' client wrappers and server config carry absolute paths; the answers and the
+# cost ledger are the evidence and are tracked.
+bench/pilot/work/*/*/mcp
+bench/pilot/work/mcp/bird.json
