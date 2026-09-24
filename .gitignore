@@ -61,6 +61,7 @@ bench/pilot/work/*/*/candidates.json
 bench/pilot/work/*/*/draft.json
 bench/pilot/work/*/*/*.schema.txt
 bench/pilot/work/*/*/*.schema-sem.txt
+bench/pilot/work/*/*/*.schema-refs-*.txt
 bench/pilot/work/*/*/*.ddl.sql
 bench/pilot/work/*/*/*.forml.md
 bench/pilot/work/*/*/*.forml-full.md
