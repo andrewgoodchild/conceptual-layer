@@ -222,8 +222,9 @@ def main(argv=None):
     p.add_argument("--arms", default="sql,conquer",
                    help="which arms to build, comma-separated: `sql` (DDL), `conquer` (the "
                         "listing and the primer), `sqlnar` (DDL and the listing in "
-                        "relational terms -- the layer without the language). Only the "
-                        "arms named are touched.")
+                        "relational terms -- the layer without the language), `sqlnarp` "
+                        "(sqlnar with the profiled models of `build.py --profiled`). Only "
+                        "the arms named are touched.")
     args = p.parse_args(argv)
     global TIER
     TIER = TIERS[args.tier]
@@ -311,8 +312,9 @@ def main(argv=None):
         shutil.rmtree(os.path.join(TIER["work"], arm), ignore_errors=True)
     total = 0
     for db in dbs:
-        model = os.path.join(TIER["models"], "%s.ccm.json" % db)
         for arm in arms:
+            model = os.path.join(TIER["models"] + ("-profiled" if arm == "sqlnarp" else ""),
+                                 "%s.ccm.json" % db)
             d = os.path.join(TIER["work"], arm, db)
             os.makedirs(d)
             qs = [{"instance_id": t["instance_id"], "question": t[TIER["question"]],
@@ -320,13 +322,15 @@ def main(argv=None):
                    "conditions": t.get("conditions", {})} for t in chosen[db]]
             json.dump(qs, open(os.path.join(d, "questions.json"), "w"), indent=1)
             open(os.path.join(d, "knowledge.md"), "w").write(knowledge(db))
-            if arm in ("sql", "sqlnar"):
+            if arm in ("sql", "sqlnar", "sqlnarp"):
                 shutil.copy(TIER["schema"] % ((db, db) if TIER["schema"].count("%s") == 2 else db),
                             os.path.join(d, "schema.sql"))
                 open(os.path.join(d, "try"), "w").write(try_sql(db))
-                if arm == "sqlnar":
+                if arm in ("sqlnar", "sqlnarp"):
                     # the layer without the language: the same listing the ConQuer arm
-                    # reads, in relational terms, beside the DDL
+                    # reads, in relational terms, beside the DDL. `sqlnarp` reads it from
+                    # the profiled model -- the same model plus what the rows say, which
+                    # finding 163's models had none of
                     open(os.path.join(d, "schema"), "w").write(SCHEMA_SQL % (CQ, model))
                     os.chmod(os.path.join(d, "schema"), 0o755)
             else:

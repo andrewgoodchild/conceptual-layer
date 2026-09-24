@@ -274,7 +274,7 @@ and 41 minutes, ConQuer 946k and 76 — 1.5× the tokens, 1.9× the time — spe
 primer, searching the listing and trying more before the rows looked right. What the server
 did find was the compiler's: eleven dialect defects the copies had hidden, from a comma-join
 PostgreSQL scopes differently to a `CAST` that rounds where SQLite's truncates, every one
-fixed before the score above (findings 161–162), and one still open.
+fixed before the score above (findings 161–162), and a twelfth — a DEFINE joined on the wrong column — fixed since.
 
 **The layer without the language does not move a SQL writer who has the DDL.** The arm the
 reframing of this repository depended on: the same SQL writers, with the DDL, the knowledge
@@ -285,8 +285,16 @@ they used: the JSON paths spelled out, and which column other tables refer to a 
 All six said what they missed: the value domains and cautions, which those models did not
 have, because the tier's builder runs no profiling. Read with the +8 and the +11 above, the
 layer's value narrows to two things: what people wrote down, and what the rows say. The
-structure said twice is not information to someone who can read a DDL; the profiled
-description is the experiment still open on that tier.
+structure said twice is not information to someone who can read a DDL.
+
+**Profiled, the same arm scored 23.** The tier's models rebuilt with what the rows say —
+domains, cautions, alternate identifiers — and six fresh writers: 23 of 48 against 19 and
+21, for 526k tokens (finding 165). But the gains were judgement calls (a stored column taken
+over the knowledge base's table, nulls filtered first), none tied to a domain or a caution,
+and a swing of four on 48 questions is inside the noise. The writers used the domains and
+listed what the profiler still does not say: a column null in every row, three date formats
+in one table, snapshots dated before their plant existed. Beside the DDL, the description is
+worth somewhere between nothing and a few questions; no measurement here says which.
 
 **Through the MCP server, on BIRD, the description alone was worth the DDL.** Twenty-two
 writers with nothing but a client to [`mcp/server.py`](../mcp/README.md) — the brief, the

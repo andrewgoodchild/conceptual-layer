@@ -36,11 +36,15 @@ SKIP = re.compile(r"^(SET |SELECT pg_catalog|\\restrict|\\unrestrict|ALTER TABLE
                   r"CREATE SEQUENCE|ALTER SEQUENCE|SELECT setval|CREATE INDEX|COMMENT ON|"
                   r"GRANT |REVOKE |CREATE SCHEMA|ALTER SCHEMA)", re.I)
 # SQLite has no jsonb and no timestamptz, but it takes any type name and applies affinity by
-# substring. Mapping the few that would land on the wrong affinity is enough.
-TYPES = [(re.compile(r"\bjsonb?\b", re.I), "TEXT"),
-         (re.compile(r"\btimestamp(?: with(?:out)? time zone)?\b", re.I), "TEXT"),
-         (re.compile(r"\bcharacter varying\b", re.I), "TEXT"),
-         (re.compile(r"\bdouble precision\b", re.I), "REAL"),
+# substring. Mapping the few that would land on the wrong affinity is enough. Never inside a
+# quoted identifier: pg_dump writes a column named for a type as `"timestamp" timestamp
+# without time zone`, and solar_panel's CleaningRobotTelemetry came out with a column called
+# TEXT and none called timestamp.
+_TYPE = r'(?<!")\b%s\b(?!")'
+TYPES = [(re.compile(_TYPE % r"jsonb?", re.I), "TEXT"),
+         (re.compile(_TYPE % r"timestamp(?: with(?:out)? time zone)?", re.I), "TEXT"),
+         (re.compile(_TYPE % r"character varying", re.I), "TEXT"),
+         (re.compile(_TYPE % r"double precision", re.I), "REAL"),
          (re.compile(r"\bUSING btree\b", re.I), "")]
 
 

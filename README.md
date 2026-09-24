@@ -75,8 +75,8 @@ are in [7](docs/07-what-we-measured.md).
 - **The description is worth the DDL when it carries what the rows say, and nothing beside
   the DDL when it does not.** Over the MCP server, SQL writers with the description alone —
   domains included — scored 75 of 100 against 74 with the DDL (finding 164). On the
-  PostgreSQL tier, with unprofiled models, the description beside the DDL scored 19 of 48
-  against 21 without it (finding 163).
+  PostgreSQL tier, beside the DDL, it scored 19 of 48 unprofiled and 23 profiled against 21
+  without it — within noise either way (findings 163, 165).
 - **About a third of the gold is wrong**, identically for every arm.
 
 The layer earns its keep with what people wrote down and what the rows say, delivered at

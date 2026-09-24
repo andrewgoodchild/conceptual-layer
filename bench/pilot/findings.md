@@ -5322,3 +5322,54 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      client's documented single-quote escape is fragile from a shell heredoc; writing the
      JSON to a file worked. The answers and the ledger are under `work/conquer_mcp/`,
      `work/direct_mcp/` and `work/mcp/`; `score.py` scores both arms.
+
+165. **The profiled description beside the DDL: 23 of 48, against 19 unprofiled and 21 for the DDL alone -- and not one of the gains traces to what the profiling added.**
+
+     The experiment finding 163 left open. The six tier models were rebuilt with what the
+     rows say (`build.py --profiled`: the same catalogue fixture and documents as `build`,
+     plus `--infer-domains --infer-enforced --infer-partitions --merge-domains --profile
+     --expand-names --infer-identifiers`, read from `load.py`'s SQLite copies of the same
+     rows), and the sqlnar arm was run again as `sqlnarp`: six fresh blind Opus writers,
+     the same 48 questions, knowledge base, DDL and brief word for word -- a brief that
+     had promised domains and cautions the first time too. Only the model moved. Cost 526k
+     tokens and 23 minutes, the cheapest SQL arm yet (sqlnar 730k, plain 640k).
+
+     **23, and the gains are judgement calls.** Against sqlnar five gained, one lost;
+     against the plain arm four and two. Read answer by answer, the gains are: the stored
+     sprint `points` taken over the knowledge base's points table (sports_events 9 and
+     12 -- one decision, scored twice, and exactly the one finding 163 recorded going the
+     other way); the latest reading per artifact (museum_artifact_5); nulls filtered
+     before a window and a regression (exchange_traded_funds 2 and 8). No writer tied any
+     of them to a domain or a caution, and the lost one (exchange_traded_funds_14) is a
+     different reading of the Information Ratio. 23 misses are shared by all three SQL
+     arms. On 48 questions a swing of four between two sets of writers is inside what
+     finding 47's noise says a swing of three on a hundred is: this does not show the
+     profiled description moving a SQL writer, and it does not show it failing to.
+
+     **What the writers used, and what they still did not get.** All six named the domains
+     as the thing the DDL lacked -- `warrstate`, `busbar_corrosion`, the three spellings of
+     `statustag` (now a caution, where in 163 it was found by probing), `masssource`'s
+     `'Msin(i)/sin(i)'`, risk and budget levels -- beside the JSON paths and the
+     referring columns 163's writers already had. And they named what profiling did not
+     say, which is the list of what would have decided answers: `performance.topweight`
+     is null in every row (the one caution ETF needed); three date text formats in one
+     labor table and empty strings in `decisionday`; a third of solar's snapshots before
+     their plant's go-live; two routes from a plant to its panel model that disagree for 61
+     plants; mostly-null `acc_pt`. The profiler reports low-cardinality domains, case
+     variants and 'None'-for-absent; it has no caution for an all-null column, a mixed date
+     format, or a date-order contradiction -- the next thing to build if the description is
+     to carry what the rows say.
+
+     **Defects the reports found.** `--expand-names` read `compcount` as
+     `StarComplianceCount`, hiding the planet count a "multi-planetary" question needs.
+     Keys with 10 and 3 distinct values (museum `ArtifactRatings.HIST_sign`,
+     `SensitivityData.ENVsense`) are presented as ordinary identifiers, as is a
+     `RevenueStreamSource` alternate key in sports. Some identification lines are filed
+     under the wrong entity type. Narrowing still hands a writer 40-100 KB. And
+     `load.py` had turned a column named `timestamp` into one named `TEXT` (the type
+     rewrite matched inside a quoted identifier); fixed, and solar's copy reloaded.
+
+     **What it says.** With finding 164 the picture is: the description carrying domains
+     is worth the DDL to a writer who has nothing else (75 v 74), and beside the DDL it is
+     somewhere between nothing and a few questions (23 v 21, 19 v 21), no measurement here
+     able to say which. The answers and ledger are under `work/pilot-pg/sqlnarp/`.
