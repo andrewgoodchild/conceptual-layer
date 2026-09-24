@@ -50,7 +50,10 @@ ARMS = ["direct", "conquer", "modelled", "conquer_forml", "modelled_full",
         # telling the writer to count the things the question asks for and check the LIST has
         # that many. Projecting the wrong number of columns is fatal by construction and cost
         # the best arm three answers; the brief is the only variable between the two arms.
-        "conquer_dc_arity"]
+        "conquer_dc_arity",
+        # 25 Sep: the same two languages with nothing but the MCP server as the interface --
+        # the description, the runners and the brief fetched over the protocol (mcp/).
+        "conquer_mcp", "direct_mcp"]
 SEMANTIC = {"conquer_sem"}                    # arms that query the semantic-layer model
 
 # Arms whose model is a variant of the base one, as `bench/ablation/models.py` writes them:

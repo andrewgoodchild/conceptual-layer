@@ -16,6 +16,11 @@ MAT = os.path.join(HERE, "material")
 ARMS = {
     "direct":        ["ddl"],                       # SQL from the physical schema
     "conquer":       ["schema", "primer"],          # ConQuer from the conceptual model
+    # 25 Sep: the same two languages with nothing in the directory but the questions and an
+    # MCP client -- the description, the runner and the brief itself fetched from mcp/server.py
+    # over the protocol. The test of the server as the product surface.
+    "conquer_mcp":   {"materials": [], "mcp": "conquer"},
+    "direct_mcp":    {"materials": [], "mcp": "sql"},
     "modelled":      ["ddl", "forml"],              # SQL from the DDL PLUS the report's FORML excerpt
     # the second round: the FULL FORML verbalisation (the report's excerpt cut european_football_2
     # to a quarter), once for each language
@@ -124,6 +129,16 @@ LOOKUP = """#!/bin/sh
 # resembling the text, and names the value type that holds it. Says nothing about meaning.
 export DB MODEL ROOT
 exec python3 "$LOOKUP" "$@"
+"""
+
+MCP_CLIENT = """#!/bin/sh
+# Your MCP client. The server holds the database "%s"; the brief to fetch is
+# writing_brief with {"language": "%s"}.
+#   ./mcp list
+#   ./mcp prompt writing_brief '{"language": "..."}'
+#   ./mcp call describe_schema '{"database": "%s", "question": "..."}'
+#   ./mcp call run_query '{"database": "...", "query": "..."}'      or run_sql with "sql"
+exec python3 "%s" --server "python3 %s --config %s" "$@"
 """
 
 TRY_SQL = """#!/bin/sh
@@ -249,6 +264,20 @@ def main(argv=None):
                            "schema_refs_judged": "%s.schema-refs-judged.txt" % db}[w]
                     shutil.copy(os.path.join(MAT, src), os.path.join(d, src))
             dbfile = os.path.join(DBS, db, db + ".sqlite")
+            if spec.get("mcp"):
+                # no `try`: the client is the only way in, and the server holds the model
+                open(os.path.join(d, "mcp"), "w").write(MCP_CLIENT % (
+                    db, spec["mcp"], db, os.path.join(ROOT, "mcp", "client.py"),
+                    os.path.join(ROOT, "mcp", "server.py"),
+                    os.path.join(HERE, "work", "mcp", "bird.json")))
+                os.chmod(os.path.join(d, "mcp"), 0o755)
+                for stale in ("try", "lookup"):
+                    if os.path.exists(os.path.join(d, stale)):
+                        os.remove(os.path.join(d, stale))
+                if not os.path.exists(os.path.join(d, "answers.json")):
+                    json.dump([], open(os.path.join(d, "answers.json"), "w"))
+                made.append((arm, db, len(mine)))
+                continue
             script = TRY_CQ if arm.startswith("conquer") else TRY_SQL
             if spec.get("log"):
                 script = TRY_CQ_LOGGED
