@@ -172,19 +172,6 @@ survives the measurement:
   wrong aggregate (see [5 — Refusals](05-the-toolchain.md#refusals-and---permissive)) — though
   the measurement showed that class is rarer in practice than the architecture assumed.
 
-## Exercises
-
-1. Write the four elementary facts hiding in one row of `employee`. Which of them would need a
-   separate table in a normalised relational design, and why does ORM not care?
-2. `manager_nr` is nullable. Name the two different things a nullable column can mean, and say
-   which pair of ORM constraints distinguishes them.
-3. Run the report and find the constraint about `EmployeeHasManager`. It says *at most one*
-   manager. The DDL could not have said "exactly one" — where did the "at most" come from, and
-   what would you have to check to promote it to "exactly one"?
-4. Find a constraint in `.work/company.report.md` that is true of the *sample data* but that
-   you would reject as a claim about a real company. (There are several. This is the exercise
-   the reverse engineer exists to make possible.)
-
 ---
 
 Next: [2 — Modelling in ORM](02-modelling-in-orm.md).

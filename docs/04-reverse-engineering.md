@@ -163,17 +163,6 @@ The report's *Blockers* section lists what stopped part of the derivation. The c
 - **A schema that declares no foreign keys at all.** Association tables then look like
   entities with composite keys, and nothing says otherwise. One report entry covers it.
 
-## Exercises
-
-1. Run the reverse engineer over `reverse/tests/company.sql`'s database and read every entry
-   in the report. Which claims would you reject as claims about a real company?
-2. Strip the primary keys out of a schema you know and ask `--infer-keys` for them back. Score
-   it yourself before looking at the harness's answer.
-3. `audit_log(at, note)` in the fixture is a blocker. Say why, and what you would have to add
-   to the *world* — not to the database — for it to stop being one.
-4. Take a database with no declared foreign keys, derive it twice — with and without
-   `--infer-fks` — and diff the two models. Which of the added references would you keep?
-
 ---
 
 Next: [5 — The toolchain](05-the-toolchain.md).

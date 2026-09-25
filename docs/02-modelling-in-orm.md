@@ -200,17 +200,6 @@ NORMA cannot currently be read back into a CCM file, and no NORMA has ever opene
 files. Refinement today means editing the CCM JSON, which is why the format is documented and
 validated. Treat the `.orm` output as a viewer and a validation target, not as a round trip.
 
-## Exercises
-
-1. Rename three readings in the derived company model so that a query about employees,
-   departments and managers reads like an English sentence. Run `--schema` before and after.
-2. Add `Employee has Skill` as a multi-valued fact type (no uniqueness on the employee role)
-   with a table behind it. What does `--schema` say? What does the FORML verbalisation say?
-3. Write a derivation rule for `Understaffed` — a department with fewer than two employees —
-   and check the SQL with `--sql-only`. Which part of it is the rule, and which the query?
-4. The company model says *"Each Employee has at most one Department"*. Find where that came
-   from (hint: it is not stated anywhere in `company.sql`) and decide whether you believe it.
-
 ---
 
 Next: [3 — Writing ConQuer](03-writing-conquer.md).

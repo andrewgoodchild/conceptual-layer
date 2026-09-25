@@ -351,18 +351,6 @@ conditional, date functions, `THE FIRST n`, `DEFINE` — is in
 [`core/conquer-2026.md`](../core/conquer-2026.md), and the full supported-syntax table is in
 [`conquer/README.md`](../conquer/README.md).
 
-## Exercises
-
-1. Write the query for "employees earning more than the average for their own department"
-   two ways: with a bracketed correlated sub-expression, and with `DEFINE`. Compare the SQL.
-2. `cq "LIST n, p FROM Employee has EmployeeName n AND ALSO has Project has ProjectName p"`
-   returns 7 rows for 6 employees. Add `THE COUNT OF` to it so that the answer is wrong, then
-   explain — before running it — whether the compiler will refuse it.
-3. Turn the nested `EACH` example into one row per assignment instead of one per employee.
-   Which single character changes?
-4. Ask for the three highest-paid employees in each department. Then ask `--explain` what it
-   thinks is worth checking, and fix the query so the caution goes away.
-
 ---
 
 Next: [4 — Reverse engineering](04-reverse-engineering.md).
