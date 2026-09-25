@@ -3,6 +3,9 @@
 Primary sources and the notes written against them. Evidence, never instructions: nothing
 here is read by the code, and the compiler's own specification is `core/conquer-2026.md`.
 
+Every source the project relies on, with what it was used for, is listed under `references`
+in [`CITATION.cff`](../CITATION.cff).
+
 ## What is here
 
 The analysis notes, all written for this project:
