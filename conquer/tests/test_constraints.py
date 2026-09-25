@@ -4,7 +4,7 @@
 Report §1 says the language serves two purposes -- a query facility, and "the specification of
 derivation rules and constraints" in the modelling tool. A derivation rule has carried its
 ConQuer in `source` since the beginning; a constraint had nowhere to put any, so the second
-purpose was unimplemented (`core/model.md` §2.4 used to record that as a limitation).
+purpose was unimplemented (`model/model.md` §2.4 used to record that as a limitation).
 
 `violation` is ConQuer whose result must be empty: the rows it returns are the counter-examples.
 One text answers both questions, which is the shape Rel's integrity constraints take -- `ic X()
@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
 import conquer as driver              # noqa: E402
-from core import validate             # noqa: E402
+from model import validate             # noqa: E402
 
 # (name, kind, violation query, expected failures, a phrase the output must carry)
 CASES = [
@@ -86,7 +86,7 @@ def schema_accepts_violation(model, conn):
     path = os.path.join(WORK, ".constraint-schema-check.ccm.json")
     json.dump(m, open(path, "w"))
     try:
-        schema = json.load(open(os.path.join(HERE, "..", "..", "core", "ccm.schema.json")))
+        schema = json.load(open(os.path.join(HERE, "..", "..", "model", "ccm.schema.json")))
         findings = validate.validate(path, schema)
         return (not findings.errors), ("accepted" if not findings.errors
                                        else "%s" % findings.errors[:1])

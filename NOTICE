@@ -10,33 +10,26 @@ below with what it is, where it came from, and what may be done with it.
 
 ## The ConQuer-92 report — not redistributed
 
-    reference/2105.11926v1.pdf            (fetched by reference/fetch.sh)
-    reference/conquer-92-semantics-*.md   (kept locally)
-    reference/conquer-92-grammar.*        (kept locally)
-
     H. A. Proper, "ConQuer-92 — The revised report on the conceptual query
     language LISA-D", Asymetrix Report 94-5, University of Queensland, 1994.
     arXiv:2105.11926  https://arxiv.org/abs/2105.11926
 
-Its author distributes the report under CC BY 4.0. This project's page-by-page
-transcription of it, with the bitmap-embedded notation restored, is a copy of
-the report, and neither is in the repository: `reference/fetch.sh` downloads the
-PDF, and the transcription stays beside it on the machine it was made on. What
-is tracked is this project's own: the grammar as implemented
-(`reference/conquer-2026-grammar.ebnf`), the specification of what was added
-(`core/conquer-2026.md`), and `core/examples/presidents.ccm.json`, which
+Its author distributes the report under CC BY 4.0. It is cited, not copied:
+nothing of it is in the repository. What is tracked is this project's own: the grammar as implemented
+(`conquer/conquer-2026-grammar.ebnf`), the specification of what was added
+(`conquer/conquer-2026.md`), and `model/examples/presidents.ccm.json`, which
 encodes the report's running example in this project's model format so the
 compiler can be checked against the source.
 
 
 ## The ORM 2 metamodel schema — zlib/libpng licence
 
-    reference/orm-metamodel/ORM2Core.xsd  (not redistributed; fetched)
+    model/reference/orm-metamodel/ORM2Core.xsd  (not redistributed; fetched)
 
 `ORM2Core.xsd` belongs to the NORMA project (Neumont ORM Architect for Visual
 Studio), distributed under the zlib/libpng licence. `run-tests.sh` validates this
 project's generated `.orm` output against it. It is **not** included in this
-repository — `reference/fetch.sh` downloads it, and `reference/orm-metamodel.md`
+repository — `model/reference/fetch.sh` downloads it, and `model/reference/orm-metamodel.md`
 records the URL and the licence. Nothing here is a derivative of it.
 
 

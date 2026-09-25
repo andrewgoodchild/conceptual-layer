@@ -143,7 +143,7 @@ def check(name, spec, verbose=False):
     path = os.path.join(HERE, "scenarios", name + ".sqlite")
     source = os.path.join(HERE, "scenarios", name + ".sql")
     if not os.path.exists(source):
-        # 08 is transcribed from Bird's thesis and kept locally (reference/README.md), so a
+        # 08 is transcribed from Bird's thesis and kept locally (see NOTICE), so a
         # clone has no fixture to build. Say so: a scenario that silently does not run reads
         # as one that passed.
         print("skip  %-26s fixture not distributed; kept locally" % name)

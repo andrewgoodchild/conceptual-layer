@@ -11,7 +11,7 @@ Writes three things into the output directory:
     <name>.orm        the same schema as a NORMA file, to view and validate (one way: no importer)
     <name>.report.md  the worklist -- what was guessed, what was skipped, what is blocked
 
-The model is a DRAFT. See reference/relational-to-orm-reverse-engineering.md.
+The model is a DRAFT. See reverse/relational-to-orm-reverse-engineering.md.
 """
 
 import argparse
@@ -24,10 +24,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as catalog_mod          # noqa: E402
 import derive as derive_mod           # noqa: E402
 # after derive, which is what puts the repository root on the path
-from core import names as names_mod    # noqa: E402
-import ormxml                          # noqa: E402
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "core"))
+from model import names as names_mod    # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "model"))
 import forml                           # noqa: E402
+import ormxml                          # noqa: E402
 
 CONFIDENCE_ORDER = {"blocker-adjacent": 0, "guess": 1, "heuristic": 2, "sound": 3}
 
@@ -91,7 +91,7 @@ def render_report(report, source, model=None) -> str:
         lines += [
             "## Refinements", "",
             "Ordered least trustworthy first. Confidence is the column from the rule table in",
-            "`reference/relational-to-orm-reverse-engineering.md` §6: **sound** rules are",
+            "`reverse/relational-to-orm-reverse-engineering.md` §6: **sound** rules are",
             "recoverable from the catalog alone, **heuristic** rules are a reading of a shape",
             "that has other explanations, **guess** rules are name-based and prove nothing.",
             "",
@@ -113,7 +113,7 @@ def render_report(report, source, model=None) -> str:
         "2. Renaming predicates first: every reading here is `{0} has {1}`, generated from",
         "   column names, and nothing in the database records what the fact actually says.",
         "3. Keep the `.ccm.json`. It carries the relational mapping, which the `.orm` file",
-        "   cannot hold (`core/model.md` §6) and which the compiler needs to reach the data.",
+        "   cannot hold (`model/model.md` §6) and which the compiler needs to reach the data.",
         "",
     ]
     return "\n".join(lines)
@@ -376,7 +376,7 @@ def main(argv=None):
     p.add_argument("-n", "--name", help="base name for the output files")
     p.add_argument("--dialect", default="sqlite",
                    choices=sorted(derive_mod.DIALECTS),
-                   help="which SQL the model's functions should spell (core/model.md "
+                   help="which SQL the model's functions should spell (model/model.md "
                         "section 3). The emitted statement shape is SQL-92 either way; this "
                         "is the function library, where the differences actually live.")
     p.add_argument("--infer-json", action="store_true",

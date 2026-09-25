@@ -2,7 +2,7 @@
 """One test per derivation rule, on a schema written to isolate it.
 
 `test_scenarios.py` runs whole messy schemas and asserts what comes out. This is the other
-half: each rule in the table of `reference/relational-to-orm-reverse-engineering.md` §6 gets
+half: each rule in the table of `reverse/relational-to-orm-reverse-engineering.md` §6 gets
 a minimal DDL that exercises it and nothing else, so a failure names the rule rather than the
 scenario. The naming rules (rule 10) get the same treatment, because they are pure functions
 and were the source of several bugs.

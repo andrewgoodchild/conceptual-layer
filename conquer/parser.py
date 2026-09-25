@@ -1,7 +1,7 @@
 """ConQuer-92 surface parser.
 
-The grammar is appendix B of the report (transcribed as reference/conquer-92-grammar.{md,ebnf},
-kept locally; reference/conquer-2026-grammar.ebnf is the grammar as implemented), and the
+The grammar is appendix B of the report (arXiv:2105.11926;
+conquer/conquer-2026-grammar.ebnf is the grammar as implemented), and the
 keyword table there is reproduced below verbatim. The parser is schema-driven, as
 appendix B requires: a mix-fix predicate verbalisation is only a verb part plus an
 information descriptor, and which fact type a verb part names can only be decided by looking
@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from core.ccm import Index                                            # noqa: E402
+from model.ccm import Index                                            # noqa: E402
 
 
 class ParseError(Exception):

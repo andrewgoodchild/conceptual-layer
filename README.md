@@ -52,7 +52,7 @@ What it adds:
 
 | | | |
 |---|---|---|
-| **The model** | ORM facts, constraints, definitions and a relational mapping in one JSON file, verbalised into controlled English; exports to NORMA's `.orm`. | [1](docs/01-conceptual-models.md), [2](docs/02-modelling-in-orm.md), [`core/`](core/) |
+| **The model** | ORM facts, constraints, definitions and a relational mapping in one JSON file, verbalised into controlled English; exports to NORMA's `.orm`. | [1](docs/01-conceptual-models.md), [2](docs/02-modelling-in-orm.md), [`model/`](model/) |
 | **Reverse engineering** | The model from any SQLite or PostgreSQL database: catalogue for structure, rows for the rest — keys and foreign keys (94% and 81% recall on BIRD with theirs stripped), domains, identifiers, JSON schema, profiling cautions — with a report of what it guessed. | [4](docs/04-reverse-engineering.md), [`reverse/`](reverse/) |
 | **The description** | `--schema`, narrowed to a question, in the model's sentences or with table, column, JSON field and foreign key beside each entry. | [5](docs/05-the-toolchain.md) |
 | **Querying, two ways** | *SQL*, with the description beside you. Or *ConQuer* (Proper, 1994): a path through the model's sentences, compiled to SQL for SQLite, DuckDB or PostgreSQL, read back, refused when it would multiply what it sums. | [3](docs/03-writing-conquer.md), [6](docs/06-inside-the-compiler.md) |
@@ -99,9 +99,9 @@ Python 3, standard library only; `mcp` is the one dependency, for the server.
 ORM](docs/02-modelling-in-orm.md) · [reverse engineering](docs/04-reverse-engineering.md) ·
 [the toolchain](docs/05-the-toolchain.md) · [writing ConQuer](docs/03-writing-conquer.md) ·
 [inside the compiler](docs/06-inside-the-compiler.md) · [what we
-measured](docs/07-what-we-measured.md). Layout: `core/` the model, `reverse/` the reverse
-engineer, `conquer/` the description and the compiler, `mcp/` the server, `render/` the
-diagram, `examples/`, `bench/` the measurements, `reference/` the notes behind the design.
+measured](docs/07-what-we-measured.md) · [where ConQuer came from](docs/08-history.md). Layout:
+`model/` the model, `reverse/` the reverse engineer, `conquer/` the description and the
+compiler, `mcp/` the server, `render/` the diagram, `examples/`, `bench/` the measurements.
 
 ## Status and licence
 

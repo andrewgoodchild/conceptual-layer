@@ -121,7 +121,7 @@ sed -n '/## What the model says/,/^## /p' .work/company.report.md
 That controlled English is **FORML** (Formal ORM Language). It is not decoration. A domain
 expert cannot confirm "27 constraints", and cannot confirm "UNIQUE(dept_name)" either, but
 they can confirm *"For each DepartmentName, at most one Department has that DepartmentName"* —
-and they can reject it, which is the useful direction. `core/forml.py` implements the
+and they can reject it, which is the useful direction. `model/forml.py` implements the
 verbalisation patterns from Halpin & Curland's *ORM 2 Constraint Verbalization*; the reverse
 engineer prints every constraint it guessed so a human can throw out the wrong ones.
 
@@ -149,7 +149,7 @@ to become SQL over real columns:
 
 So a model in this repository carries three things at once: the vocabulary (types and fact
 types), the rules (constraints), and the wiring (which column holds which role). The format is
-specified in [`core/model.md`](../core/model.md); you rarely write it by hand.
+specified in [`model/model.md`](../model/model.md); you rarely write it by hand.
 
 ## Why any of this in 2026
 

@@ -335,7 +335,7 @@ DDL when it does not.
 
 The English description of the model is the input that helps a SQL writer, and it is the one
 that does not scale: flat verbalisation is one sentence per elementary fact, 55 KB across the
-eleven BIRD models and 18 KB for a single Spider 2.0 schema. `core/abstract.py` implements
+eleven BIRD models and 18 KB for a single Spider 2.0 schema. `model/abstract.py` implements
 Bird's 1997 abstraction — twelve weighting rules, major object types, clustering — and says the
 same model at a higher level in a third of the space, keeping which values may be absent.
 
@@ -397,3 +397,7 @@ The full write-up, arm by arm with the per-question agreement chart, is
 [`bench/livesql/README.md`](../bench/livesql/README.md). All 160 findings the work produced,
 with what each cost and how it was found, are in
 [`bench/pilot/findings.md`](../bench/pilot/findings.md).
+
+---
+
+Next: [8 — Where ConQuer came from](08-history.md).

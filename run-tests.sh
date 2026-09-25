@@ -19,7 +19,7 @@ c.executescript(open('$root/reverse/tests/company.sql').read())
 c.commit()"
 
 python3 "$root/reverse/reverse.py" "$work/company.sqlite" -o "$work" -n company || true
-python3 "$root/core/validate.py" "$work/company.ccm.json"
+python3 "$root/model/validate.py" "$work/company.ccm.json"
 
 # Validate the generated .orm against NORMA's own XSD. ORM2Core declares ORMModel as a
 # global element; the ORM2 document root lives in the ORMRoot namespace, so validate the
@@ -28,9 +28,9 @@ python3 "$root/core/validate.py" "$work/company.ccm.json"
 # The schema is fetched rather than redistributed (it is NORMA's, under zlib), so a fresh
 # clone does not have it. Skip with a note saying how to get it: a suite that fails on a
 # clean checkout because of a missing download teaches the wrong lesson on the first run.
-xsd="$root/reference/orm-metamodel/ORM2Core.xsd"
+xsd="$root/model/reference/orm-metamodel/ORM2Core.xsd"
 if ! [ -f "$xsd" ]; then
-  echo "ORM2Core.xsd not here: skipping .orm schema validation (./reference/fetch.sh gets it)"
+  echo "ORM2Core.xsd not here: skipping .orm schema validation (./model/reference/fetch.sh gets it)"
 elif command -v xmllint >/dev/null 2>&1; then
   python3 -c "
 import sys, xml.etree.ElementTree as ET
@@ -93,13 +93,13 @@ python3 "$root/conquer/tests/test_metamorphic.py" \
         --model "$work/company.ccm.json" --db "$work/company.sqlite"
 
 echo
-python3 "$root/core/tests/test_validate.py"
+python3 "$root/model/tests/test_validate.py"
 
 echo
-python3 "$root/core/tests/test_forml.py"
+python3 "$root/model/tests/test_forml.py"
 
 echo
-python3 "$root/core/tests/test_abstract.py"
+python3 "$root/model/tests/test_abstract.py"
 
 echo
 python3 "$root/conquer/tests/test_fanout.py" \
@@ -137,19 +137,19 @@ python3 "$root/conquer/tests/test_constraints.py" \
         --model "$work/company.ccm.json" --db "$work/company.sqlite"
 
 echo
-python3 "$root/reverse/tests/test_ormcheck.py"
+python3 "$root/model/tests/test_ormcheck.py"
 
 echo
 python3 "$root/reverse/tests/test_ormlint.py"
 
 echo
-python3 "$root/core/tests/test_names.py"
+python3 "$root/model/tests/test_names.py"
 
 echo
 python3 "$root/docs/check-examples.py"
 
 echo
-python3 "$root/reverse/ormcheck.py" "$work/company.orm"
+python3 "$root/model/ormcheck.py" "$work/company.orm"
 
 echo
 python3 "$root/reverse/ormlint.py" "$work/company.ccm.json" --db "$work/company.sqlite" \

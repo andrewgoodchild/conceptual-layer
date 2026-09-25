@@ -79,7 +79,7 @@ def _adjectives(text: str, slot: int):
 class Verbalizer:
     """Renders CCM constraints as FORML 2 sentences.
 
-    Takes the shared `core.ccm.Index` so it can resolve a role to its player and its owning
+    Takes the shared `model.ccm.Index` so it can resolve a role to its player and its owning
     fact type without rebuilding either.
     """
 

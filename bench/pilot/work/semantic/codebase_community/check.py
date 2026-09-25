@@ -12,7 +12,7 @@ import copy, json, os, sqlite3, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-sys.path.insert(0, os.path.join(ROOT, "conquer")); sys.path.insert(0, os.path.join(ROOT, "core"))
+sys.path.insert(0, os.path.join(ROOT, "conquer")); sys.path.insert(0, os.path.join(ROOT, "model"))
 import conquer as driver, parser as parser_mod, sql as sql_mod, lower as lower_mod   # noqa
 import validate as validate_mod                                                      # noqa
 
@@ -33,7 +33,7 @@ def main(db, fragment_path, out_dir=None):
             m.setdefault(key, []).append(item)
     tmp = tempfile.mktemp(suffix=".ccm.json")
     json.dump(m, open(tmp, "w"))
-    schema = json.load(open(os.path.join(ROOT, "core/ccm.schema.json")))
+    schema = json.load(open(os.path.join(ROOT, "model/ccm.schema.json")))
     findings = validate_mod.validate(tmp, schema)
     os.unlink(tmp)
     problems += ["validate: %s %s %s" % f[1:4] for f in findings.errors]

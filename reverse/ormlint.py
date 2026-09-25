@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lint a reverse-engineered model for modelling quality.
 
-`core/validate.py` asks whether a model is well-formed: ids unique, references resolve,
+`model/validate.py` asks whether a model is well-formed: ids unique, references resolve,
 blocks typed. This asks a different question -- whether the model is any *good* as ORM.
 A model can pass every structural check and still claim eight subtypes that hold the whole
 population, or name a fact type after the foreign-key column it came from.
@@ -25,8 +25,8 @@ import sqlite3
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from core.ccm import Index                                            # noqa: E402
-from core.names import words as _words                                # noqa: E402
+from model.ccm import Index                                            # noqa: E402
+from model.names import words as _words                                # noqa: E402
 
 CHECKS = []
 

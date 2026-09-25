@@ -2007,7 +2007,7 @@ def apply_constraints(analysis: Analysis, model: dict, report) -> None:
     `_exclusions`, `_equalities`, `_comparisons` and `_rings` each find an ORM constraint the
     schema states nowhere, and each ended at `report.refine` -- a sentence for a human, which
     no consumer reads. This puts them in `model["constraints"]`, where FORML verbalises them,
-    `core/abstract.py`'s rules 7-11 can finally weigh them, and a reader of the model sees
+    `model/abstract.py`'s rules 7-11 can finally weigh them, and a reader of the model sees
     what the data actually obeys.
 
     Every one is marked **deontic** (ORM 2 section 1.7). That is not a formality. A declared

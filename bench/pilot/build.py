@@ -67,7 +67,7 @@ ARMS = {
     # (`modelled` 73-74 against `direct` 70), and it is also the input that does not scale --
     # the flat verbalisation of a Spider 2.0 schema is 18 KB of elementary facts in which
     # "Driver has DriverUrl" reads as loudly as "Result is of Race". `forml_abstract` is the
-    # same model said at Bird's second level of abstraction (core/abstract.py): the things the
+    # same model said at Bird's second level of abstraction (model/abstract.py): the things the
     # database is about, what each carries, and how they relate -- about a third the size.
     # Against `modelled` it asks whether a shorter, shaped description beats a complete flat
     # one; against `modelled_full` it holds the writer fixed and changes only the shaping.
@@ -220,7 +220,7 @@ def main(argv=None):
                                     os.path.join(d, "conquer-primer.md"))
                         continue
                     if w in ("forml_abstract_card", "forml_nouniq"):
-                        sys.path.insert(0, os.path.join(ROOT, "core"))
+                        sys.path.insert(0, os.path.join(ROOT, "model"))
                         mpath = os.path.join(ROOT, "bench/models/%s.ccm.json" % db)
                         mm = json.load(open(mpath))
                         if w == "forml_abstract_card":
@@ -241,7 +241,7 @@ def main(argv=None):
                     if w == "forml_abstract":
                         # derived, not stored: the summary is a function of the model, and a
                         # stored copy would be one more thing to forget to regenerate
-                        sys.path.insert(0, os.path.join(ROOT, "core"))
+                        sys.path.insert(0, os.path.join(ROOT, "model"))
                         import abstract as abstract_mod
                         name = "%s.forml-abstract.md" % db
                         mpath = os.path.join(ROOT, "bench/models/%s.ccm.json" % db)

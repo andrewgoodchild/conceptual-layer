@@ -1,6 +1,6 @@
-(* ConQuer 2026 grammar, ISO-EBNF style. An EXTENSION of conquer-92-grammar.ebnf, not a
-   replacement: that file is ConQuer-92 as H.A. Proper published it (arXiv:2105.11926,
-   appendices A and B) and is correct as history. This file records what
+(* ConQuer 2026 grammar, ISO-EBNF style. An EXTENSION of the 1992 grammar, not a
+   replacement: that is ConQuer-92 as H.A. Proper published it (arXiv:2105.11926,
+   appendices A and B), and is correct as history. This file records what
    `conquer/parser.py` accepts that the 1992 grammar does not.
 
    Read the two together. A production named here that also exists there is REDEFINED here;
@@ -10,7 +10,7 @@
    'quoted' = literal keyword, ? ... ? = token supplied by the schema, ( )? optional,
    ( )* zero or more, ( )+ one or more.
 
-   Status of each production: `core/conquer-2026.md` numbers the items and says why. The
+   Status of each production: `conquer/conquer-2026.md` numbers the items and says why. The
    suite checks that every keyword below is reachable (conquer/tests/test_spec.py) and that
    each construct computes what it claims (conquer/tests/). This grammar is DESCRIPTIVE --
    the parser is hand-written and is the authority; see "Why the parser is not generated"
@@ -114,7 +114,7 @@ row_relative ::=
 (* ==== Scalar expressions  (2026 items 1, 4, 5, 6, 14, 31) ==== *)
 
 (* The 1992 grammar has <function> as an opaque symbol. The function TABLE is model data and
-   not grammar (core/model.md section 3), so no function name is a keyword here; these are
+   not grammar (model/model.md section 3), so no function name is a keyword here; these are
    the forms a call may take. *)
 scalar_expression ::= scalar_term ( ( '+' | '-' ) scalar_term )* ;
 scalar_term       ::= scalar_factor ( ( '*' | '/' | '||' ) scalar_factor )* ;

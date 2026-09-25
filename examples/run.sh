@@ -5,7 +5,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 out=${1:-$here/out}
-xsd="$root/reference/orm-metamodel/ORM2Core.xsd"
+xsd="$root/model/reference/orm-metamodel/ORM2Core.xsd"
 
 [ -d "$here/db" ] || "$here/fetch.sh"
 mkdir -p "$out"
@@ -18,12 +18,12 @@ for pair in chinook:Chinook northwind:Northwind; do
   echo
   echo "=== $name ==="
   python3 "$root/reverse/reverse.py" "$db" -o "$out" -n "$name"
-  python3 "$root/core/validate.py" "$out/$name.ccm.json"
+  python3 "$root/model/validate.py" "$out/$name.ccm.json"
 
   # The XSD is NORMA's and is fetched rather than redistributed, so a clone may not have it.
   # Say so when skipping: a validation that silently does not run reads as one that passed.
   if ! [ -f "$xsd" ]; then
-    echo "ORM2Core.xsd not here: skipping .orm schema validation (./reference/fetch.sh gets it)"
+    echo "ORM2Core.xsd not here: skipping .orm schema validation (./model/reference/fetch.sh gets it)"
   elif ! command -v xmllint >/dev/null 2>&1; then
     echo "xmllint not found: skipping .orm schema validation"
   else
@@ -38,7 +38,7 @@ open('$out/$name-model.xml','wb').write(ET.tostring(r.find('{%s}ORMModel' % ORM)
   # The schema types ids as xs:ID and refs as xs:IDREF, but libxml2 does not resolve IDREFs
   # in schema mode -- and even when it does, IDREF cannot check that a reference points at
   # the right KIND of element. ormcheck covers what the schema cannot.
-  python3 "$root/reverse/ormcheck.py" "$out/$name.orm"
+  python3 "$root/model/ormcheck.py" "$out/$name.orm"
 
   python3 "$root/render/orm_render.py" "$out/$name.ccm.json" -o "$out/$name.html"
   for cases in "$root/conquer/tests/cases/$name.cases" \

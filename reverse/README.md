@@ -27,7 +27,7 @@ compiler. Going through the CCM instead is strictly better for one reason: **rev
 engineering is the only step that knows the relational mapping.** It has just read
 `information_schema`; it knows that `Employee` is `EMPLOYEE.EMP_NR` and that
 `EmployeeHasSalary` is absorbed into `EMPLOYEE.SALARY`. ORMCore cannot carry any of that
-(`core/model.md` §6, A5) — so emitting `.orm` alone would throw the mapping away and force
+(`model/model.md` §6, A5) — so emitting `.orm` alone would throw the mapping away and force
 the compiler to re-derive it by guessing Rmap in reverse.
 
 The `.orm` file is still produced, because refinement happens in NORMA. It is the branch of
@@ -44,7 +44,7 @@ information_schema ─► derive ─┬─► draft .orm ─► NORMA / Boston �
 
 ## The rules
 
-From `reference/relational-to-orm-reverse-engineering.md` §6, which inverts Halpin's Rmap.
+From `reverse/relational-to-orm-reverse-engineering.md` §6, which inverts Halpin's Rmap.
 The confidence column is the whole point: only the first six are recoverable from the catalog
 alone.
 
@@ -123,9 +123,9 @@ checked the right way round.
 
 | File | |
 |---|---|
+| `relational-to-orm-reverse-engineering.md` | The published method the rules follow, and the §6 rule table `derive.py` implements. |
 | `catalog.py` | The normalised catalog, and the three backends. The rules never see a database. |
 | `derive.py` | The rules, and the refinement report. |
-| `ormxml.py` | CCM → `.orm`, per `core/binding-ormcore.md` §1. |
 | `reverse.py` | CLI. |
 | `tests/company.sql` | A fixture chosen to exercise every rule, including the ones that must fail: a table with no primary key (blocker), a view, a 1:1 subtype candidate, an objectified association, and a discriminator-shaped table. |
 | `tests/scenarios/*.sql` | Nine fixtures of real-world messiness: no declared foreign keys at all, reserved words, soft deletes, polymorphic references, EAV, surrogate-keyed associations, repeating groups, composite and self-referencing foreign keys, ternary associations, recursive many-to-many, and a 1:1 pair that is vertical partitioning rather than subtyping. Three of them render **the same conceptual model several ways** — subtypes three ways, keys two ways, a multi-valued fact three ways — so the derivation can be compared against itself. |
@@ -136,12 +136,11 @@ checked the right way round.
 | *(rule 4 note)* | An association's roles are **not** marked mandatory. `assignment.emp_nr NOT NULL` says every assignment names an employee — true of any fact by definition — not that every employee has an assignment, which is what an ORM mandatory role asserts and what the data usually refutes. The derivation asserted it until confluence's outer join ran into the validator's objection; FORML had been verbalizing the false claim as "Each Employee has some Project". |
 | `tests/scenarios/09-warehouse-wide-and-junk.sql` | Star-schema shapes, none of which had been tried: a keyless fact table with four foreign keys and measures (rule 1b, objectified by the measures — the right ORM reading of a star), a Kimball junk dimension, a 40-column repeating group, and a degenerate dimension. |
 | *(rule 6d)* | **A stand-in for NULL is not a member of the domain.** `Unknown` fills 19-36% of five columns in one benchmark database, and rule 6b was enrolling it in the value constraint -- so the model asserted `Polarisation in {Linear, Circular, Elliptical, Unknown}` and "how many signals are polarised" answered 1000 where the truth is 742. `_dirt` had been reporting these since it was written and nothing consumed the finding. Stripping is unconditional wherever a domain is applied: a domain that admits its own null is wrong, not merely generous. Where the column was also declared NOT NULL, the role it carries stops being mandatory. |
-| *(rule 6e)* | **Units, and the domains they make.** A column name is the only record a schema keeps of its unit -- `airtempc` and `objtempk` are both temperatures, and nothing but the last letter says which scale. `core/names.py` recovers it, the CCM now has a slot for it (ORMCore calls it a UnitBased reference mode; the CCM had not copied it across), and `--merge-domains` folds value types sharing a unit into one. The unit is what makes the merge safe: merging on data type alone puts every `real` column in one domain. Celsius and kelvin stay apart -- one quantity, two domains, and a model that merges them is wrong by 273.15. A reciprocal is caught too, so `pulsepersec` is a rate rather than a duration. |
+| *(rule 6e)* | **Units, and the domains they make.** A column name is the only record a schema keeps of its unit -- `airtempc` and `objtempk` are both temperatures, and nothing but the last letter says which scale. `model/names.py` recovers it, the CCM now has a slot for it (ORMCore calls it a UnitBased reference mode; the CCM had not copied it across), and `--merge-domains` folds value types sharing a unit into one. The unit is what makes the merge safe: merging on data type alone puts every `real` column in one domain. Celsius and kelvin stay apart -- one quantity, two domains, and a model that merges them is wrong by 273.15. A reciprocal is caught too, so `pulsepersec` is a rate rather than a duration. |
 | *(rule 10b)* | **Written-out abbreviations,** behind `--expand-names` and an optional `--glossary`. `observstation` is an observation station, which is what an observatory *is*; unexpanded it produces the value type `ObservatoryObservstation` and a reading that tells the reader an observatory is identified by an observation. A squashed token is cut only if it decomposes **completely** into known pieces, so `category` is never read as `cat` plus a remainder -- half-understanding a name is worse than leaving it alone. Domain words go in the glossary file rather than the built-in table, because `sig` is a signal in one schema and a signature in the next. |
 | `tests/test_names.py` | Units, quantities and abbreviations are all guesses made from spelling. Most of these cases assert that a name is left **unchanged**: that `status` is not seconds, that `ms` on a speed is metres per second and on a duration is milliseconds, and that `category` survives an abbreviation table containing `cat`. 22 cases. |
-| `ormlint.py` | **Modelling quality, not well-formedness.** `core/validate.py` asks whether a model is structurally sound; this asks whether it is good ORM. Ten checks over identity, subtyping, constraints, readings and naming. Four of them take `--db` and *measure*, because the questions they ask are about the population rather than the schema: a subtype is a proper subset by definition, and only the data knows whether a partition is proper. Severities follow `validate.py` — `error` fails the file, `warning` and `note` report. |
+| `ormlint.py` | **Modelling quality, not well-formedness.** `model/validate.py` asks whether a model is structurally sound; this asks whether it is good ORM. Ten checks over identity, subtyping, constraints, readings and naming. Four of them take `--db` and *measure*, because the questions they ask are about the population rather than the schema: a subtype is a proper subset by definition, and only the data knows whether a partition is proper. Severities follow `validate.py` — `error` fails the file, `warning` and `note` report. |
 | `tests/test_ormlint.py` | **Every check pinned twice: a model that has the defect and one that does not.** The negatives carry the weight. Three checks were false positives at corpus scale before the negatives caught them — a mandatory *value* role over a nullable column (vacuous: a value type's population excludes null), every FORML hyphen binding read as a mangled reading (177 of 177 correct), and an objectified fact type's identifier read as dangling (it is the objectified roles, which is what objectification means). 30 cases. |
-| `tests/test_ormcheck.py` | **One deliberately broken `.orm` per check in `ormcheck.py`.** `examples/run.sh` proves the generator is clean today; these prove the checker would notice if it stopped being. `xmllint --schema` passes every one of them, which is the whole reason ormcheck exists. 15 cases. |
 
 ## What the scenarios showed
 
@@ -222,30 +221,3 @@ are counted apart rather than as errors.
   own data to be evidence, 2 are empty, and the rest have two or more equally good candidates
   and are refused for that. Only the last group is arguably a miss, and guessing between
   candidate identifiers is how a schema acquires a wrong identity.
-
-## On the `.orm` output
-
-The generated `ORMModel` element **validates against the vendored `ORM2Core.xsd`**, and
-`run-tests.sh` checks it on every run (via `xmllint`, skipped if absent). Getting there took
-four corrections that only mechanical validation would have caught: the attribute is
-`IsIndependent`, not `_IsIndependent`; `PlayedRoles` must precede `PreferredIdentifier`,
-because `ObjectTypeType`'s own elements come before an extension's; an `ObjectifiedType`
-requires a `NestedPredicate` reference to the fact type it objectifies; and `SubtypeFact`
-spells it `PreferredIdentificationPath`.
-
-`ormcheck.py` covers what the schema cannot. `ORM2Core.xsd` types every `id` as `xs:ID` and
-every `ref` as `xs:IDREF` — but libxml2 does not resolve IDREFs in schema mode, and even where
-a validator does, IDREF only proves the target *exists*, never that it is the right **kind**
-of element. A `RolePlayer` pointing at a `Reading` validates cleanly against the schema; it
-would not survive NORMA. `ormcheck` checks the typed references and the cross-element
-invariants: role players are object types, a reading order names roles of its own fact type,
-a reading's slot count matches its role sequence, an objectified type nests a fact, a
-preferred identifier is a uniqueness constraint that exists.
-
-It found a real defect on its first run: an objectified association's entity type claimed a
-preferred identifier that was never created, in three of four generated models. XSD validation
-had passed all of them.
-
-Schema-valid is still not the same as accepted. **No NORMA has opened one of these files.**
-That remains the outstanding trust condition in `core/README.md`; `ormcheck` narrows the gap
-rather than closing it.

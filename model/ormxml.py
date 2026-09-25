@@ -1,8 +1,8 @@
 """Export a Common Core Model to a NORMA .orm file.
 
-Implements the schema half of core/binding-ormcore.md section 1. The query half is not
-needed here: reverse engineering derives no queries, and section 3 of that document lists
-what would not survive if it did.
+Implements the schema half of model/binding-ormcore.md section 1. The query half is not
+needed yet: the reverse engineer, which is what exports, derives no queries, and section 3
+of that document lists what would not survive if it did.
 
 Ids become GUID-shaped so NORMA is happy with them; the mapping from CCM id to GUID is
 deterministic, so re-running the exporter on the same model produces the same file.
@@ -17,7 +17,7 @@ import xml.etree.ElementTree as ET
 from typing import Dict
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from core.ccm import Index                                            # noqa: E402
+from model.ccm import Index                                            # noqa: E402
 
 ORM = "http://schemas.neumont.edu/ORM/2006-04/ORMCore"
 ROOT = "http://schemas.neumont.edu/ORM/2006-04/ORMRoot"

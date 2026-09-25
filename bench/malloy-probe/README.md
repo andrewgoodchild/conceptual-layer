@@ -1,6 +1,6 @@
 # What Malloy does with the fan trap
 
-`reference/consolidated-plan.md` bets that this project's reverse-engineered uniqueness
+The project's 16 September plan (since retired) bet that this project's reverse-engineered uniqueness
 constraints can supply the `join_one`/`join_many` that makes Malloy's fan-out handling correct.
 That was asserted. This probe checks it, on the same fixture and the same three traps as
 `conquer/tests/test_fanout.py`.

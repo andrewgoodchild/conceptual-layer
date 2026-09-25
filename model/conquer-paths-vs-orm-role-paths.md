@@ -1,11 +1,10 @@
 # ConQuer-92 path expressions vs. ORMCore role paths
 
-Written 6 September 2026, to settle the question left open at the end of `orm-metamodel.md`:
+Written 6 September 2026, to settle the question left open at the end of `model/reference/orm-metamodel.md`:
 *before committing to an internal query representation, compare ConQuer-92 path expressions
 (Proper §6) directly against the role-path algebra in `ORM2Core.xsd`.*
 
-Sources compared: `conquer-92-semantics-s6a-path-expressions.md` and
-`-s6b-` (§6.1–§6.13, printed pages 18–39) against `orm-metamodel/ORM2Core.xsd`
+Sources compared: the report's §6.1–§6.13 (printed pages 18–39) against `model/reference/orm-metamodel/ORM2Core.xsd`
 lines 1367–2370 (`QueryType`, `FunctionType`, `RolePathType`, `PathedRoleType`,
 `LeadRolePathType`, `ObjectUnifierType`, `CalculatedValueType`,
 `FactTypeDerivationPathType`, `QueryDerivationPathType`, `SubtypeDerivationPathType`,
@@ -236,7 +235,7 @@ right-hand side *is* the ORM form.
 So the compiler expands `HdCoerce`, `TlCoerce`, `x:d` and `x:!a` while lowering the ConQuer AST
 to the role-path IR, and the IR is always fully explicit. This is the same expansion §5.9 and
 §7.13's `Denote` describe. Note the interaction with
-`relational-to-orm-reverse-engineering.md` §6: when the schema came from rules 1–2, those
+`reverse/relational-to-orm-reverse-engineering.md` §6: when the schema came from rules 1–2, those
 expanded steps land on the same column, so the extra path nodes cost nothing in the emitted SQL
 — but they must exist in the IR, because that is what makes the IR exportable.
 
@@ -258,7 +257,7 @@ Neither vendored `.orm` file exercises any of this. `ORMCoreMetaModel.orm` and
 `OrmMetaModel.orm` contain **zero** occurrences of `LeadRolePath`, `PathedRole` or
 `CalculatedValue`; their three `DerivationRule` elements are informal
 `DerivationExpression` bodies reading *"See Subtype Textual Constraints"*. That is consistent
-with `conquer-history.md`: NORMA carries the role-path algebra to serve derivation rules, with
+with `docs/08-history.md`: NORMA carries the role-path algebra to serve derivation rules, with
 no editor, no execution engine, and 0 of 114 sample files using it.
 
 **There is, however, a published calculus behind the schema.** Curland, Halpin & Stirewalt,

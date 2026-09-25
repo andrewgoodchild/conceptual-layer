@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One deliberately broken .orm per check in reverse/ormcheck.py.
+"""One deliberately broken .orm per check in model/ormcheck.py.
 
 `examples/run.sh` runs ormcheck over every generated model and expects silence. That proves
 the generator is clean today; it does not prove the checker would notice if it stopped being
@@ -157,7 +157,7 @@ def build_model(workdir):
     # a missing path quietly produces an empty model.
     db = os.path.join(workdir, "company.sqlite")
     with contextlib.closing(sqlite3.connect(db)) as conn:
-        with open(os.path.join(HERE, "company.sql")) as fh:
+        with open(os.path.join(ROOT, "reverse", "tests", "company.sql")) as fh:
             conn.executescript(fh.read())
     # Not check=True: reverse.py exits non-zero when the report has blockers, and this
     # fixture has one. What matters here is that the .orm was written -- but keep the output,

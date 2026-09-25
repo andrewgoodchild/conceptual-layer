@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""One deliberately broken model per check in core/validate.py.
+"""One deliberately broken model per check in model/validate.py.
 
 `conquer/tests/test_lowered_valid.py` asserts that good blocks pass the validator. That is
 only half a test: a check that silently stopped firing -- an `if` inverted, an id renamed out
 from under it -- would keep every one of those cases green. These cases assert the other
 half, that each check actually rejects what it is there to reject.
 
-Each case starts from `core/examples/presidents.ccm.json`, breaks exactly one thing, and
+Each case starts from `model/examples/presidents.ccm.json`, breaks exactly one thing, and
 names the check code that must appear. The control case asserts the unbroken model is clean,
 so a mutation that fails for an unrelated reason cannot pass by accident.
 
@@ -23,7 +23,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
-from core import validate as validate_mod          # noqa: E402
+from model import validate as validate_mod          # noqa: E402
 
 BASE = os.path.join(HERE, "..", "examples", "presidents.ccm.json")
 

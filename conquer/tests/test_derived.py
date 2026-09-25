@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # run-tests.sh builds the fixture in the repository root, not beside the tests
 WORK = os.path.join(HERE, "..", "..", ".work")
 sys.path.insert(0, os.path.join(HERE, ".."))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "core"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "model"))
 
 import conquer as driver           # noqa: E402
 import forml                       # noqa: E402
@@ -387,12 +387,12 @@ def main(argv=None):
     import tempfile
     tmp = tempfile.mktemp(suffix=".ccm.json")
     json.dump(model, open(tmp, "w"))
-    schema = json.load(open(os.path.join(HERE, "..", "..", "core", "ccm.schema.json")))
+    schema = json.load(open(os.path.join(HERE, "..", "..", "model", "ccm.schema.json")))
     findings = validate_mod.validate(tmp, schema)
     os.unlink(tmp)
     ok = not findings.errors
     passed += ok
-    print(("ok    %-70s" % "core/validate accepts a model whose rules are still source text") if ok
+    print(("ok    %-70s" % "model/validate accepts a model whose rules are still source text") if ok
           else "FAIL  validate\n        %s" % findings.errors[:4])
 
     print("\n%d passed, %d failed, %d total" % (passed, total - passed, total))

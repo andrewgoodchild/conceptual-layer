@@ -8,12 +8,12 @@
     conquer.py MODEL.ccm.json --db company.sqlite --repl
     conquer.py MODEL.ccm.json --schema          what the schema lets you say
 
-The pipeline is the one in core/README.md:
+The pipeline is the one in model/README.md:
 
     ConQuer-92 text                     parser.py    (schema-driven, grammar appendix B)
       -> path-expression AST            parser.py    (ConQuer's algebra; verbalisation lives here)
-      -> Common Core Model block        lower.py     (flat, explicit; core/model.md)
-      -> SQL-92                         sql.py       (core/binding-sql92.md)
+      -> Common Core Model block        lower.py     (flat, explicit; model/model.md)
+      -> SQL-92                         sql.py       (model/binding-sql92.md)
       -> rows                           this file
 """
 
@@ -145,9 +145,8 @@ def unmapped_tables(model, conn):
     does not exist fails loudly enough, but a *partially* overlapping schema -- the same model
     against last quarter's extract, or one of two databases that share half their tables --
     runs and returns wrong rows. A model is bound to one physical schema by construction: the
-    mapping names bare tables and has no notion of a source (see
-    `reference/orm-data-virtualisation.md`), so the binding has to be checked rather than
-    assumed. Derived tables are virtual and are skipped.
+    mapping names bare tables and has no notion of a source, so the binding has to be checked
+    rather than assumed. Derived tables are virtual and are skipped.
     """
     here = {r[0] for r in conn.execute(
         "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()"

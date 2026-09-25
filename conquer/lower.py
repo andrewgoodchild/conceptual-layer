@@ -1,6 +1,6 @@
 """Lower a parsed ConQuer-92 path expression to a Common Core Model query block.
 
-This is the pass core/model.md section 0 describes: the AST keeps ConQuer's algebra, where
+This is the pass model/model.md section 0 describes: the AST keeps ConQuer's algebra, where
 the report's typing rules apply and where verbalisation would run; the CCM block is flat,
 fully explicit, and one step from SQL.
 
@@ -248,7 +248,7 @@ class Lowering:
     def resolve_move(self, verb, head_concept, target):
         """Which step does this verb part mean, given where the path already is?
 
-        Three shapes, because an ORM fact type is also a Concept (core/model.md G1):
+        Three shapes, because an ORM fact type is also a Concept (model/model.md G1):
           ("enter_exit", from, to)  the ordinary traversal  p then q-reversed
           ("enter", from, None)     the path stops at the fact instance itself --
                                     `Employee has Assignment`, where Assignment is the
@@ -2410,7 +2410,7 @@ def check_rooted(block, refuse, ancestry=()):
     atoms) and said nothing, because the author wrote `Atom` where they meant a variable
     bound to the one already in hand.
 
-    `core/validate.py` has always rejected this; the compiler was emitting SQL for IR its own
+    `model/validate.py` has always rejected this; the compiler was emitting SQL for IR its own
     validator failed. The rule is enforced here so the refusal arrives with the query text
     rather than at the far end of a pipeline. Aggregate blocks hang off a calculation's
     `_block`, which the validator does not walk either: a lone node is the whole point of
@@ -2720,7 +2720,7 @@ def _fanout_message(lex, func, role) -> str:
 
 
 def nested_blocks(cond):
-    """The blocks a condition nests -- the same set core/validate.py walks."""
+    """The blocks a condition nests -- the same set model/validate.py walks."""
     kind = cond.get("kind")
     if kind == "exists":
         yield cond["block"]
@@ -2754,7 +2754,7 @@ def resolve_ordering(lo, items, block, head, tail):
     for item in items:
         if item.expr is not None:
             # An ordering over a computed value. The calculation goes in the block like any
-            # other; core/validate.py counts `_ordering` as consuming it, so it is not
+            # other; model/validate.py counts `_ordering` as consuming it, so it is not
             # reported as a value nothing uses.
             out.append((lo.scalar(block, item.expr), item.direction))
             continue

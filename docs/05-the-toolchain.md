@@ -8,7 +8,7 @@ outside the Python standard library.
 ```sh
 ./run-tests.sh          # the whole suite; also builds the fixture into .work/
 ./examples/run.sh       # Chinook + Northwind: derive, validate, render, query
-./reference/fetch.sh    # the 1994 report PDF and NORMA's ORM 2 schema (not redistributed)
+./model/reference/fetch.sh  # NORMA's ORM 2 schema (not redistributed)
 ./bench/fetch.sh        # BIRD mini-dev: 500 questions, 11 databases, 800 MB
 ./bench/run.sh          # derive the benchmark models
 ```
@@ -20,9 +20,9 @@ the examples in these pages use.
 ## Model → diagram, model → NORMA, model → English
 
 ```sh
-python3 core/validate.py MODEL.ccm.json          # JSON Schema + the structural invariants
+python3 model/validate.py MODEL.ccm.json          # JSON Schema + the structural invariants
 python3 render/orm_render.py MODEL.ccm.json -o model.html    # an ORM 2 diagram in a browser
-python3 reverse/ormcheck.py MODEL.orm            # typed references inside an exported .orm
+python3 model/ormcheck.py MODEL.orm               # typed references inside an exported .orm
 ```
 
 `ormcheck` exists because XML Schema validation is not enough: `ORM2Core.xsd` types every id as
@@ -30,7 +30,7 @@ python3 reverse/ormcheck.py MODEL.orm            # typed references inside an ex
 it is the right kind of element. A `RolePlayer` pointing at a `Reading` validates cleanly and
 would not survive NORMA. It found a real defect on its first run.
 
-`core/forml.py` is a library rather than a command: it turns constraints into the controlled
+`model/forml.py` is a library rather than a command: it turns constraints into the controlled
 English NORMA verbalises into, and the reverse engineer's report is its main caller.
 
 That English is flat — one sentence per elementary fact, every sentence the same size — which is
@@ -41,8 +41,8 @@ Race". This is the *database comprehension problem*, and Bird's thesis gives an 
 answer:
 
 ```sh
-python3 core/abstract.py MODEL.ccm.json --ladder     # the rungs and what each drops
-python3 core/abstract.py MODEL.ccm.json --level 2    # that rung, in English
+python3 model/abstract.py MODEL.ccm.json --ladder     # the rungs and what each drops
+python3 model/abstract.py MODEL.ccm.json --level 2    # that rung, in English
 ```
 
 Twelve weighting rules score each fact type *role* from the constraints around it; the heaviest

@@ -123,7 +123,7 @@ filter or it averages the wrong population. This is what moved Q28 into scope.
 **A node joined to nothing, rendered as a cartesian product.** `LIST e, c FROM Atom has
 AtomElement e AND ALSO THE COUNT OF Atom GROUPED BY e AS c` emitted `FROM atom AS atom1, atom
 AS atom2` with no join condition, counting (atoms with element e) × (all atoms) and saying
-nothing. `core/validate.py` has always rejected this as `rooted`; the compiler was emitting
+nothing. `model/validate.py` has always rejected this as `rooted`; the compiler was emitting
 SQL for IR its own validator failed, because `test_lowered_valid.py` only checks a fixed list
 of queries and this shape was not among them. The invariant is now enforced at lowering, so
 the refusal names the fix — bind a variable and count that.
@@ -164,7 +164,7 @@ reading the schema, or a convention of the benchmark.
 
 The one language-specific defect the first run exposed did not change any score, because the
 direct arm failed the same question for an unrelated reason: on Q27 the ConQuer arm returned
-**zero** rows because `core/binding-sql92.md` §6.1a makes an `exit` assert the role is filled,
+**zero** rows because `model/binding-sql92.md` §6.1a makes an `exit` assert the role is filled,
 and the question needs schools that have *no* `ClosedDate`. The CCM supported optional
 traversal (`join: "outer"`) but the surface language had no syntax to ask for it. That gap is
 closed: `OPTIONALLY has X` is the prefix B.2 leaves room for, and Q25's answer above uses it.

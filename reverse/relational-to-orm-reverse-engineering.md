@@ -9,10 +9,10 @@ treatment came out of the same department that produced ConQuer-92. What the lit
 equally clear about is that the output is a **draft** requiring human refinement, and it is
 worth being precise about which parts are sound and which are guesses.
 
-> **Updated 8 Sep 2026** after reading Bird's 1997 thesis (`THE12077.pdf`) in full rather than
+> **Updated 8 Sep 2026** after reading Bird's 1997 thesis in full rather than
 > from its title. §3 is now a working summary of her methodology; §6 records two rules it says
-> this project has wrong. The PDF is 59 MB and git-ignored — `reference/fetch.sh` does not
-> restore it, since UQ eSpace has no stable direct link; download it from the eSpace record.
+> this project has wrong. The thesis is not in the repository; it is held in UQ eSpace,
+> which has no stable direct link, so find it from the eSpace record.
 
 ## 1. It is part of the method
 
@@ -61,7 +61,7 @@ database model created in this way to an ORM schema."
 System to a 3-Dimensional Conceptual Schema.* PhD thesis, School of Information Technology,
 The University of Queensland. Submitted 28 February 1997. 291 pp.**
 
-Vendored here as `THE12077.pdf` (UQ eSpace). Read directly for the notes below; section and
+Held in UQ eSpace. Read directly for the notes below; section and
 algorithm numbers are hers.
 
 Her acknowledgements name four supervisors, and the list is the reason this thesis matters
@@ -84,7 +84,7 @@ several levels.
 
 That was first noted here as a diagramming idea belonging to `render/`. It is not: chapter 5 is
 an algorithm over the constraints, and what it produces is useful wherever a large model has to
-be *said*, not only drawn. It is implemented in `core/abstract.py` -- WeightSchema (Algorithm
+be *said*, not only drawn. It is implemented in `model/abstract.py` -- WeightSchema (Algorithm
 5-1) and its twelve weighting rules, the kernel (Definition 5-28), AddRingFTs, ConnectSchema
 and the clustering axioms -- and `summarise()` renders a level as English. On the eleven BIRD
 models the flat verbalisation is 55 KB and the level-2 summary is 18 KB; on Spider 2.0's
@@ -407,4 +407,4 @@ keeps its independence from the table layout, which is the argument Proper makes
 the report. The generator only removes the blank-page problem. It is precisely the workflow
 chapter 8 of the Visio book prescribes.
 
-Schema and metamodel files are in `orm-metamodel/`; see `orm-metamodel.md`.
+Schema and metamodel files are in `model/reference/orm-metamodel/`; see `model/reference/orm-metamodel.md`.

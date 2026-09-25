@@ -140,7 +140,7 @@ def _r1_mandatory(s, rid, kernel, w):
     The rule excludes *implied* mandatory roles (her InferMand), and a mandatory role played by
     a value type is the commonest implied one: a value type's population is by definition the
     values that appear in its fact types, so "each CircuitId is of some Circuit" is true by
-    construction. `core/forml.py` suppresses the same sentences for the same reason. Without
+    construction. `model/forml.py` suppresses the same sentences for the same reason. Without
     this the two roles of every value fact tie at 10, both become anchors, and every value type
     is as major as the entity it describes -- which is the whole thing this is trying to undo.
     """

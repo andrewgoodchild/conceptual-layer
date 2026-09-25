@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """Does anything the compiler accepts go unrecorded in the documents?
 
-Four documents describe this language and none of them is generated from the code:
+Three documents describe this language and none of them is generated from the code:
 
-    reference/conquer-2026-grammar.ebnf the grammar as implemented
-    core/conquer-2026.md               what this project added to ConQuer-92, and why
-    conquer/primer.md                  the one page a query writer is given
-    reference/conquer-92-grammar.ebnf   ConQuer-92 as Proper published it -- a transcription
-                                       kept locally, so read when it is here
+    conquer/conquer-2026-grammar.ebnf  the grammar as implemented
+    conquer/conquer-2026.md                      what this project added to ConQuer-92, and why
+    conquer/primer.md                            the one page a query writer is given
 
 A language grows by someone adding a keyword to a table in `parser.py`, and nothing has ever
 noticed when the documents did not follow. This is that check, as a test: every multi-word
-phrase the parser will recognise has to appear in the original grammar or in one of the two
+phrase the parser will recognise has to appear in one of the three
 documents, and every function in the standard library that is not an operator or an internal
 has to be named in the primer. A writer cannot use what nothing tells them exists -- one
 reported string concatenation as impossible because the primer's function list omitted
@@ -36,9 +34,8 @@ import parser as parser_mod       # noqa: E402
 import derive as derive_mod       # noqa: E402
 
 DOCS = {
-    "grammar": os.path.join(ROOT, "reference", "conquer-92-grammar.ebnf"),
-    "grammar2026": os.path.join(ROOT, "reference", "conquer-2026-grammar.ebnf"),
-    "spec": os.path.join(ROOT, "core", "conquer-2026.md"),
+    "grammar2026": os.path.join(ROOT, "conquer", "conquer-2026-grammar.ebnf"),
+    "spec": os.path.join(ROOT, "conquer", "conquer-2026.md"),
     "primer": os.path.join(ROOT, "conquer", "primer.md"),
 }
 
@@ -73,10 +70,7 @@ def main(argv=None):
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
-    text = {k: open(v).read() for k, v in DOCS.items() if os.path.exists(v)}
-    if "grammar" not in text:
-        print("note  the ConQuer-92 transcription is not here (kept locally): phrases are "
-              "checked against the 2026 grammar, the spec and the primer")
+    text = {k: open(v).read() for k, v in DOCS.items()}
     passed = failed = 0
 
     for phrase in sorted(phrases()):

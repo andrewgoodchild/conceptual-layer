@@ -12,12 +12,12 @@ import copy, json, os, sqlite3, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = HERE
-while not (os.path.isdir(os.path.join(ROOT, "conquer")) and os.path.isdir(os.path.join(ROOT, "core"))):
+while not (os.path.isdir(os.path.join(ROOT, "conquer")) and os.path.isdir(os.path.join(ROOT, "model"))):
     parent = os.path.dirname(ROOT)
     if parent == ROOT:
         raise SystemExit("check.py: cannot find the repository root above %s" % HERE)
     ROOT = parent
-sys.path.insert(0, os.path.join(ROOT, "conquer")); sys.path.insert(0, os.path.join(ROOT, "core"))
+sys.path.insert(0, os.path.join(ROOT, "conquer")); sys.path.insert(0, os.path.join(ROOT, "model"))
 import conquer as driver, parser as parser_mod, sql as sql_mod, lower as lower_mod   # noqa
 import validate as validate_mod                                                      # noqa
 
@@ -38,7 +38,7 @@ def main(db, fragment_path, out_dir=None):
             m.setdefault(key, []).append(item)
     tmp = tempfile.mktemp(suffix=".ccm.json")
     json.dump(m, open(tmp, "w"))
-    schema = json.load(open(os.path.join(ROOT, "core/ccm.schema.json")))
+    schema = json.load(open(os.path.join(ROOT, "model/ccm.schema.json")))
     findings = validate_mod.validate(tmp, schema)
     os.unlink(tmp)
     problems += ["validate: %s %s %s" % f[1:4] for f in findings.errors]

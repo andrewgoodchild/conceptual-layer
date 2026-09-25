@@ -15,7 +15,7 @@ path-expression AST                ConQuer's own algebra. Surface operators inta
    ▼
 Common Core Model block            flat, fully explicit, exportable, model.md §4
    │                               normalise.py runs back *up* from here (--normalise)
-   │  sql.py       core/binding-sql92.md
+   │  sql.py       model/binding-sql92.md
    ▼
 SQL-92  ───────────────────────►   rows
 ```
@@ -102,9 +102,9 @@ The emitted SQL is naive. It is readable and correct, not fast.
 The path, roughly, for a new construct:
 
 1. **Find it in the report first.** Most of what looks missing is in there under another name;
-   `reference/conquer-2026-grammar.ebnf` is the grammar as implemented (the 1994 grammar it
-   grew from is transcribed locally; `reference/README.md` says how to get the report) and
-   `core/conquer-2026.md` records everything added beyond it, with the reason.
+   `conquer/conquer-2026-grammar.ebnf` is the grammar as implemented (the 1994 grammar it
+   grew from is the report's appendix B; `CITATION.cff` cites the report) and
+   `conquer/conquer-2026.md` records everything added beyond it, with the reason.
 2. Parse it into the AST (`parser.py`), keeping the surface operator intact.
 3. Lower it (`lower.py`) into existing CCM shapes if you possibly can — `DEFINE` added no new
    machinery at all, it reuses derivation rules.

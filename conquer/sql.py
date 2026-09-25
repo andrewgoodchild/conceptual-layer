@@ -1,6 +1,6 @@
 """Emit SQL-92 from a Common Core Model query block.
 
-This is core/binding-sql92.md. The mapping does the work: a node's value is
+This is model/binding-sql92.md. The mapping does the work: a node's value is
 (alias, columns) under the RelationalMapping, so a step is a join only when the mapping
 says the fact type lives in a different table from the node it came from.
 
@@ -19,7 +19,7 @@ from typing import Dict, List, Optional, Tuple
 
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from core.ccm import Index                                            # noqa: E402
+from model.ccm import Index                                            # noqa: E402
 
 
 class SqlError(Exception):
@@ -213,7 +213,7 @@ class Emitter:
         if not mapping:
             raise SqlError(
                 "this model carries no relational mapping, so there is nothing to query. "
-                "core/model.md §6: without one the compiler must run a default Rmap first.")
+                "model/model.md §6: without one the compiler must run a default Rmap first.")
         self.tables = {t["id"]: t for t in mapping["tables"]}
         self.columns = {c["id"]: c for c in mapping["columns"]}
         self.concept_map = {m["concept"]: m for m in mapping["conceptMap"]}
@@ -339,12 +339,12 @@ class Emitter:
             # An aggregate the model does not declare was being emitted as a bare SQL call on
             # the strength of its own name, so a model built for a dialect without `median`
             # still produced `MEDIAN(...)` and failed at the database. The model's function
-            # table is what the model can say (core/model.md section 3); if it is not in
+            # table is what the model can say (model/model.md section 3); if it is not in
             # there, say so here rather than letting the engine say it later.
             name = fid.split(".")[-1]
             raise SqlError(
                 "this model declares no %s, so it cannot be asked for one. A model's function "
-                "table is built for its target dialect (core/model.md section 3), and %s is "
+                "table is built for its target dialect (model/model.md section 3), and %s is "
                 "not in this one -- `median`, for instance, exists in DuckDB and PostgreSQL "
                 "and not in SQLite, which has neither a median nor a percentile."
                 % (name, name))
@@ -465,7 +465,7 @@ class Emitter:
     def json_path(self, base: str, path: List[str], datatype: dict, cid) -> str:
         """`fn.jsonPath` applied to a column, cast to the type the mapping declares.
 
-        The spelling is the dialect's and so belongs in the model (core/model.md section 3),
+        The spelling is the dialect's and so belongs in the model (model/model.md section 3),
         the same seam that carries `divide`. The cast is not optional: SQLite's json_extract
         preserves storage class but DuckDB and PostgreSQL hand back text, so an uncast
         latitude compares as a string and sorts 9 above 41.
@@ -475,7 +475,7 @@ class Emitter:
             raise SqlError(
                 "the mapping column %r reads a path inside a document, but the model declares "
                 "no `fn.jsonPath` to spell that in SQL. Reverse engineering writes one; a "
-                "hand-written model has to carry it too (core/model.md section 3)." % cid)
+                "hand-written model has to carry it too (model/model.md section 3)." % cid)
         bad = [k for k in path if _JSON_UNSAFE.search(str(k))]
         if bad:
             raise SqlError(

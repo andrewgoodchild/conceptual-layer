@@ -33,8 +33,8 @@ import sys
 from typing import Dict, List, Optional, Set
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from core.ccm import Index                                            # noqa: E402
-from core.names import singular, words                                # noqa: E402
+from model.ccm import Index                                            # noqa: E402
+from model.names import singular, words                                # noqa: E402
 
 # Words that match everything and mean nothing. Deliberately short: a stop list is a place
 # where a method quietly becomes fitted to one benchmark's phrasing.
@@ -53,7 +53,7 @@ _QUOTED = re.compile(r"'([^']*)'|\"([^\"]*)\"")
 
 
 def tokens(text: str) -> Set[str]:
-    """The words of a name or a question, split and singularised by `core/names.py`.
+    """The words of a name or a question, split and singularised by `model/names.py`.
 
     Both halves are done there rather than here, and the reason is a defect this had in its
     first hour: a private splitter that did not take camelCase apart, so `IncomeAmount` matched

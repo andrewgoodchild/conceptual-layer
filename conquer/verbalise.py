@@ -604,7 +604,7 @@ class Verbaliser:
             rule = next((r for r in self.lex.model.get("derivationRules", [])
                          if r["id"] == fact["derivation"]), None)
             if rule is not None:
-                from core import forml
+                from model import forml
                 self.out.note(NOTE, "expanded", "%s is derived (§6.11): %s" % (
                     self.cname(fact_id), forml.Verbalizer(self.lex).derivation(rule)))
 

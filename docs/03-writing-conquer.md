@@ -203,7 +203,7 @@ cq "LIST n, h FROM Employee has EmployeeName n AND ALSO has Assignment has Assig
 `THE FIRST n PER x` cuts within each group — "the top 3 in each department" — and compiles to
 `ROW_NUMBER() OVER (PARTITION BY …)`. Ordering is the report's §6.13; the limit is not in the
 report at all, and is one of the additions recorded in
-[`core/conquer-2026.md`](../core/conquer-2026.md).
+[`conquer/conquer-2026.md`](../conquer/conquer-2026.md).
 
 ## Set comparison and division
 
@@ -348,7 +348,7 @@ calls the instance. This was the single largest lever measured on real schemas
 No update sublanguage (the report has none). No `NTILE`, no `LEAD`, no window offset
 (`THE PREVIOUS` reaches one row back; a `DEFINE` reaches two). The full list of what was added beyond the 1994 report — real division, a scalar
 conditional, date functions, `THE FIRST n`, `DEFINE` — is in
-[`core/conquer-2026.md`](../core/conquer-2026.md), and the full supported-syntax table is in
+[`conquer/conquer-2026.md`](../conquer/conquer-2026.md), and the full supported-syntax table is in
 [`conquer/README.md`](../conquer/README.md).
 
 ---

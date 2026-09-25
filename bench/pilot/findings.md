@@ -385,7 +385,7 @@ the answer) and 15 (correlated-aggregate timeouts) recurred; 15 is now fixed (36
     -- 865 of 1584 roles are functional to enter -- and **no line of the compiler read the
     `constraints` array at all**. Malloy's name for getting this right is aggregate
     locality; MetricFlow prevents the same thing by refusing to join into a `foreign` entity.
-    **Built**: `Index.is_functional` and `Index.uniqueness` in `core/ccm.py`, and
+    **Built**: `Index.is_functional` and `Index.uniqueness` in `model/ccm.py`, and
     `check_aggregate_locality` in `lower.py`, which refuses a sum, average, count or list
     whose value the block repeats, and names `[...]` -- the semijoin ConQuer already had --
     as the fix.
@@ -956,7 +956,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     engineer has understood camelCase, snake_case, plurals and abbreviations since rule 10 --
     `words`, `singular`, `is_abbrev` -- and the schema linker written a day later grew its own
     splitter and its own stemmer, the second of which was wrong in a way the first is not. Both
-    now import `core/names.py`, and a concept records what rule 10 decided in a new `terms`
+    now import `model/names.py`, and a concept records what rule 10 decided in a new `terms`
     field: the column it was named from, that name's words, and the expansion of any
     abbreviation in it. `EmployeeName` carries `emp`, `emp_name`, `employee`, `name`.
 
@@ -970,8 +970,8 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     | over 500 BIRD questions, at 27% of the model kept | every gold table kept |
     |---|---|
     | the private splitter and stemmer | 94% |
-    | `core/names.py`, models without terms | **95%** |
-    | `core/names.py`, models with terms | 94% |
+    | `model/names.py`, models without terms | **95%** |
+    | `model/names.py`, models with terms | 94% |
 
     So the shared singulariser is worth a point and **`terms` is worth nothing here**. At 40
     seeds it reads as +1 (95% to 96%) and that is bought with five points of compression: the
@@ -1105,7 +1105,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     role 1); the heaviest role anchors its fact type to a player; the object types carrying the
     most anchored weight are major; the next level is the fact types between major types, with
     everything dropped **clustered** under the type it was anchored to. Implemented in
-    `core/abstract.py`, tested in `core/tests/test_abstract.py`.
+    `model/abstract.py`, tested in `model/tests/test_abstract.py`.
 
     | | flat | level 2 |
     |---|---|---|
@@ -1119,7 +1119,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     - **Rule 1 has to exclude implied mandatory roles or the whole thing inverts.** A value
       type's mandatory role is true by construction ("each CircuitId is of some Circuit"), so
       both roles of every value fact tie at 10, both anchor, and every column is as major as
-      the entity it describes. `core/forml.py` already suppressed the same sentences for the
+      the entity it describes. `model/forml.py` already suppressed the same sentences for the
       same reason; the abstraction needed the same judgement to work at all.
     - **A schema with no declared foreign keys abstracts to nothing**, because there are no
       fact types *between* its major types to promote. `california_schools` goes 87 → 1. That
@@ -1603,7 +1603,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
 81. **What Malloy actually does with the fan trap, run rather than assumed — and the three
     gaps it exposes.**
-    `reference/consolidated-plan.md` bet that this project's inferred uniqueness constraints
+    `model/reference/consolidated-plan.md` bet that this project's inferred uniqueness constraints
     could supply the `join_one`/`join_many` that makes Malloy's fan-out handling correct. That
     was an assertion. `bench/malloy-probe/` checks it: Malloy 0.0.433 over DuckDB, the same
     fixture and the same three traps as `conquer/tests/test_fanout.py`.
@@ -2314,7 +2314,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
        median came out as `MEDIAN(x)` even with the right template sitting in the model. The
        dialect seam existed and one side of it was not wired in. `aggregate_sql` reads it now.
 
-     The second is the more interesting: the seam has been in `core/model.md` since the
+     The second is the more interesting: the seam has been in `model/model.md` since the
      beginning and half of it was dead. Nothing found it because no aggregate had ever needed
      a spelling other than its name.
 
@@ -2355,8 +2355,8 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 105. **Spec completeness, made a test rather than an audit.**
 
      Three documents describe this language and none is generated from the code:
-     `reference/conquer-92-grammar.ebnf` (ConQuer-92 as Proper published it, appendices A and
-     B), `core/conquer-2026.md` (what this project added, and why), and `conquer/primer.md`
+     `conquer/reference/conquer-92-grammar.ebnf` (ConQuer-92 as Proper published it, appendices A and
+     B), `conquer/conquer-2026.md` (what this project added, and why), and `conquer/primer.md`
      (the one page a query writer gets). A language grows by someone adding a keyword to a
      table in `parser.py`, and nothing had ever noticed when the documents did not follow.
 
@@ -2494,7 +2494,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      references (2), objectified types (2), a computed sort key (2), and two queries the 30-second
      budget cut off. Each is bounded; none is a semantics question.
 
-     Suite 1,787. `core/conquer-2026.md` §14 states the two departures; item 36 records the
+     Suite 1,787. `conquer/conquer-2026.md` §14 states the two departures; item 36 records the
      evaluator.
 
 108. **Section 14b, computed independently: the reference now derives aggregate locality from
@@ -2987,7 +2987,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      seven miners -- `_exclusions`, `_equalities`, `_rings`, `_comparisons`, `_dependencies`,
      `_computed`, `_aggregates` -- that find those very constructs in real data, and every one
      of them terminates as prose in a report rather than a constraint in the model.
-     `core/abstract.py` implements Bird's abstraction rules 7-11 against subset, equality and
+     `model/abstract.py` implements Bird's abstraction rules 7-11 against subset, equality and
      exclusion constraints, and says in its own docstring that they never fire. The gap that
      matters is not ORM against our metamodel; it is our metamodel against what we populate.
 
@@ -3030,7 +3030,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      The models are outputs and rebuilding them in place would re-attribute recorded answers
      to materials nobody saw, so this wants a new arm beside `conquer_sem`, not a rebuild.
 
-     *Fixed here.* `core/forml.py` read a constraint's `ringType`, `min` and `max` while
+     *Fixed here.* `model/forml.py` read a constraint's `ringType`, `min` and `max` while
      `ccm.schema.json` defines `ringKind`, `minFrequency` and `maxFrequency` and forbids any
      other property, so every schema-valid ring and frequency constraint verbalised to the
      empty string and was dropped without a word. Three of the eight kinds could not have been
@@ -3726,7 +3726,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
      *And unary fact types, the item that was never started.* Now measured end to end. The
      metamodel admits them (`minItems: 1`), FORML verbalises them (§2.1.1), and
-     `core/abstract.py` has a rule for them. Across 56 models and **4,003 fact types there is
+     `model/abstract.py` has a rule for them. Across 56 models and **4,003 fact types there is
      not one** -- every one is binary except five ternary. Building one by hand and querying
      it shows why the gap is bigger than the reverse engineer:
 

@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://conceptual-layer/ccm/0.1/ccm.schema.json",
  "title": "Common Core Model",
- "description": "Conceptual schema, query/derivation language and relational mapping for the ConQuer-92 to SQL compiler. Normative prose: core/model.md.",
+ "description": "Conceptual schema, query/derivation language and relational mapping for the ConQuer-92 to SQL compiler. Normative prose: model/model.md.",
  "type": "object",
  "required": [
   "ccmVersion",

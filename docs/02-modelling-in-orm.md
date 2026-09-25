@@ -11,7 +11,7 @@ and check a model in this repository.
    is never the answer; it is a first guess with a report attached.
 2. **Draw it in NORMA** (the ORM 2 tool for Visual Studio) and export. This repository writes
    `.orm` files NORMA's schema accepts, but does not read them back — see *Round trips* below.
-3. **Write the JSON by hand.** The format is small enough; `core/examples/presidents.ccm.json`
+3. **Write the JSON by hand.** The format is small enough; `model/examples/presidents.ccm.json`
    is a complete hand-written model.
 
 ## The procedure, condensed
@@ -65,7 +65,7 @@ json.dump(m, open("edited.ccm.json", "w"), indent=1)
 ```
 
 ```sh
-python3 core/validate.py edited.ccm.json
+python3 model/validate.py edited.ccm.json
 python3 conquer/conquer.py edited.ccm.json --db .work/company.sqlite \
     "LIST n FROM Employee has EmployeeName n AND ALSO works in Department has DepartmentName: 'Engineering'"
 ```
@@ -175,9 +175,9 @@ nullable role.
 ## Checking a model
 
 ```sh
-python3 core/validate.py MODEL.ccm.json     # structural invariants + JSON Schema
+python3 model/validate.py MODEL.ccm.json     # structural invariants + JSON Schema
 python3 render/orm_render.py MODEL.ccm.json -o model.html   # the ORM 2 diagram, in a browser
-python3 reverse/ormcheck.py MODEL.orm       # typed references in the exported .orm
+python3 model/ormcheck.py MODEL.orm          # typed references in the exported .orm
 python3 conquer/conquer.py MODEL.ccm.json --schema          # what the model lets you say
 ```
 
@@ -194,7 +194,7 @@ Verb parts in this schema: has, has manager, is manager of, is of
 
 ## Round trips
 
-`reverse/ormxml.py` **exports** a model to a NORMA `.orm` file, and `run-tests.sh` validates
+`model/ormxml.py` **exports** a model to a NORMA `.orm` file, and `run-tests.sh` validates
 the result against NORMA's own `ORM2Core.xsd`. There is **no importer**: a model refined inside
 NORMA cannot currently be read back into a CCM file, and no NORMA has ever opened one of these
 files. Refinement today means editing the CCM JSON, which is why the format is documented and

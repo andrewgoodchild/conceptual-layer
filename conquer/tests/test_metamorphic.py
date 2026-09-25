@@ -53,7 +53,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # run-tests.sh builds the fixture in the repository root, not beside the tests
 WORK = os.path.join(HERE, "..", "..", ".work")
 sys.path.insert(0, os.path.join(HERE, ".."))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "core"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "model"))
 
 import ccm                          # noqa: E402
 import conquer as driver            # noqa: E402

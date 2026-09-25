@@ -70,7 +70,7 @@ ORMCore contains a full role-path algebra used for derivation rules and for join
 `PathOuterJoinRequiresOptionalRoleError` and `PathSameFactTypeRoleFollowsJoinError`.
 
 This is the closest thing in the modern ORM world to ConQuer-92 path expressions, and it is the
-`QueryBase`/`Subquery` machinery noted in `conquer-history.md` as present in NORMA but never
+`QueryBase`/`Subquery` machinery noted in `docs/08-history.md` as present in NORMA but never
 given an editor or an execution engine. Two consequences:
 
 - A ConQuer-92 path expression can very likely be *serialised* as an ORM role path, which would
@@ -78,7 +78,7 @@ given an editor or an execution engine. Two consequences:
 - Conversely, NORMA's derivation rules could be *compiled* by the same back end, which is what
   §6.11 of the report anticipates when it defines derivation rules over path expressions.
 
-**That comparison has now been done** — see `conquer-paths-vs-orm-role-paths.md`. Both
+**That comparison has now been done** — see `model/conquer-paths-vs-orm-role-paths.md`. Both
 consequences hold, with five identified gaps. The conclusion is a two-level representation:
 ConQuer's algebra as the front-end AST (the report's ℙ, 𝕋, 𝕃 and the §8 verbalisation rules are
 all stated over it), normalised into an ORMCore-shaped role-path IR (which maps near-mechanically

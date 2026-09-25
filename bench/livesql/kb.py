@@ -32,7 +32,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "conquer"))
-sys.path.insert(0, os.path.join(ROOT, "core"))
+sys.path.insert(0, os.path.join(ROOT, "model"))
 
 # (value type, head entity, ConQuer source, the KB term it implements)
 # `source` lists one thing per role, in role order: the head, then the derived value.

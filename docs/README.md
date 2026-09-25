@@ -1,6 +1,6 @@
 # Documentation
 
-Seven pages, in order. The first three assume you know SQL and nothing else.
+Eight pages, in order. The first three assume you know SQL and nothing else.
 
 | | |
 |---|---|
@@ -11,14 +11,13 @@ Seven pages, in order. The first three assume you know SQL and nothing else.
 | [5 — The toolchain](05-the-toolchain.md) | every command, what refusals are, and the tools worth stealing |
 | [6 — Inside the compiler](06-inside-the-compiler.md) | for changing it: the four representations, where judgements live, how to add a construct |
 | [7 — What we measured](07-what-we-measured.md) | the research findings on two benchmarks, including the ones that argue against the thesis |
+| [8 — Where ConQuer came from](08-history.md) | the language's history, 1980s to now, what became of each attempt, and the other ways of reading a query back as English |
 
-Reference material lives with the code it specifies: [`core/model.md`](../core/model.md) is the
-model format, [`core/conquer-2026.md`](../core/conquer-2026.md) is everything added beyond the
+Reference material lives with the code it specifies: [`model/model.md`](../model/model.md) is the
+model format, [`conquer/conquer-2026.md`](../conquer/conquer-2026.md) is everything added beyond the
 1994 report, [`conquer/README.md`](../conquer/README.md) is the full syntax table,
 [`reverse/README.md`](../reverse/README.md) is the full rule table,
-[`bench/README.md`](../bench/README.md) is the experiment in full, and
-[`reference/conquer-history.md`](../reference/conquer-history.md) is where the language came
-from — Falkenberg to Nijssen to Meersman to Proper — and what became of it.
+and [`bench/README.md`](../bench/README.md) is the experiment in full.
 
 ## Glossary
 

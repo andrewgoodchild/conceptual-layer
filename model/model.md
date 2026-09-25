@@ -7,7 +7,7 @@ carries together:
 
 1. **the conceptual schema** — an ORM schema, in the subset ConQuer-92 §2 actually uses;
 2. **the query/derivation language** — a normalised role-path form, resolving the five
-   ConQuer/ORMCore gaps identified in `reference/conquer-paths-vs-orm-role-paths.md`;
+   ConQuer/ORMCore gaps identified in `model/conquer-paths-vs-orm-role-paths.md`;
 3. **the relational mapping** — concept-to-table and role-to-column, which ORMCore does not
    carry at all.
 
@@ -148,7 +148,7 @@ have.**
 identified by a role sequence alone. Where those fact types can be joined more than one way,
 the sequence does not say which join does the identifying — the ambiguity Halpin (1989) raised
 against the ORM *diagram*, and the one thing Meersman's RIDL is said to state that the diagram
-cannot (`reference/conquer-history.md` §0). `binding-ormcore.md` maps ORMCore's
+cannot (`docs/08-history.md` §0). `binding-ormcore.md` maps ORMCore's
 `ConstraintRoleSequenceJoinPath` to "a `Block` attached to the constraint", and no such field
 exists: an import carrying one loses it silently. It does not bite today because a
 reverse-engineered external uniqueness comes from a composite primary key, where the path is
@@ -157,7 +157,7 @@ forced, but a model refined in NORMA could carry one.
 The choice of *which* constraint kinds to consume has prior art with a corpus behind it:
 **ORM⁻** (Smaragdakis, Csallner & Subramanian, from the models built at LogicBlox) is a
 restricted subset of ORM that covers the constraints actually used in practice and stays
-tractable to analyse — see `reference/conquer-history.md` §2.
+tractable to analyse — see `docs/08-history.md` §2.
 
 *What a constraint says in the language.* A `DerivationRule` carries `source`, the ConQuer-92
 it was written in (§5). A constraint carries **`violation`**: ConQuer whose result must be
@@ -210,7 +210,7 @@ dialect adds.
 same thing everywhere; SQLite spells it `strftime('%Y', x)`, and `YEAR(x)` is a runtime error
 there. Before the template existed the emitter spelled every non-operator function as its
 name in capitals, which happened to work for `ABS` and `ROUND` and silently did not for dates.
-It is also how `/` means real division (`conquer-2026.md` §1) without the emitter knowing
+It is also how `/` means real division (`conquer/conquer-2026.md` §1) without the emitter knowing
 anything about division.
 
 ConQuer's group functions map here without remainder:
@@ -397,7 +397,7 @@ Value = { kind: "node",        node: NodeRef }
       | { kind: "calculation", calculation: CalculationRef }
       | { kind: "parameter",   parameter: ParameterRef }
       | { kind: "conditional", condition: Condition, then: Value, else: Value }
-                                            // CCM extension, conquer-2026.md §4: a scalar
+                                            // CCM extension, conquer/conquer-2026.md §4: a scalar
                                             // CASE WHEN. Not §7.5's bag-valued IF.
 ```
 
@@ -419,8 +419,8 @@ combinations *not* connected by concatenation, verbalised *"EXCLUDING"*. Plain `
 concatenation block, and it keeps its own name in the AST so §8 can still verbalise it as
 *"EXCLUDING"*.
 
-(The §6.4 definition is printed with a `P₁`/`P₂` versus `P`/`Q` variable mismatch; see the
-transcription doubts in `reference/conquer-92-semantics-s6b-path-expressions.md`.)
+(The §6.4 definition is printed with a `P₁`/`P₂` versus `P`/`Q` variable mismatch in the report
+itself.)
 
 ### 4.7 Projection
 
@@ -575,7 +575,7 @@ the same requirement operationalised.
 in any population (`𝕃⟦P⟧(T) = ∅`) and to disambiguate verbalisations. The per-step and
 per-unification compatibility checks above are a local approximation of it. Whether `𝕃` is
 computed on the AST only, or recomputed over the CCM, is an open question — see
-`reference/conquer-paths-vs-orm-role-paths.md`, "Open questions".
+`model/conquer-paths-vs-orm-role-paths.md`, "Open questions".
 
 ---
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """One test per operator in the ConQuer-92 lexicon.
 
-The table below mirrors the keyword table in appendix B of the report (transcribed locally as
-`reference/conquer-92-grammar.ebnf`) line for line, so spec coverage is readable at a glance: every operator the report defines appears
+The table below mirrors the keyword table in appendix B of the report (arXiv:2105.11926)
+line for line, so spec coverage is readable at a glance: every operator the report defines appears
 here, with an assertion saying either what it computes or why it does not compile.
 
 That second kind matters as much as the first. Two operators were found wired to the wrong
@@ -399,7 +399,7 @@ CASES = [
           "ON d.dept_code = e.dept_code WHERE d.budget IS NOT NULL")),
 
  # A node nothing joins to is a second independent range over its concept, which the emitter
- # renders as a cartesian product. core/validate.py always rejected it; the compiler emitted
+ # renders as a cartesian product. model/validate.py always rejected it; the compiler emitted
  # SQL for it anyway, so the count came back multiplied and silent.
  ("a node joined to nothing is refused, not multiplied",
   "LIST d, c FROM Employee has Department has DepartmentCode d "
@@ -484,7 +484,7 @@ CASES = [
   "LIST n FROM Employee [has EmployeeName n] has Employee has EmployeeNr",
   ambiguous("Employee reaches Employee by 'has manager', 'is manager of'")),
 
- # -- objectification and subtyping (core/model.md G1, rule 7) ------------------
+ # -- objectification and subtyping (model/model.md G1, rule 7) ------------------
  ("path through an objectified fact type",
   "LIST n, p FROM Employee [has EmployeeName n] has Assignment has Project has ProjectCode p",
   same_as("SELECT e.emp_name, a.proj_code FROM employee e "
@@ -906,7 +906,7 @@ CASES = [
   "LIST s FROM Employee has EmployeeSalary s THE FIRST 2 AFTER",
   refuses("AFTER needs a number")),
 
- # -- ConQuer 2026: the function library brought up to the target (core/conquer-2026.md) --
+ # -- ConQuer 2026: the function library brought up to the target (conquer/conquer-2026.md) --
  # Division is real. SQL-92's integer truncation was the target's rule, not a conceptual one,
  # and it cost BIRD Q282: COUNT / COUNT over integers was 0.
  ("2026  `/` is real division",

@@ -23,7 +23,7 @@ inherited from SQL-92, a *scalar function* (§6.3 says the function library is o
 one aggregate by another; 59 compute a percentage.** Two of the 70 scored questions were lost
 to this (Q37, Q282).
 
-`binding-sql92.md` emits `/` as SQL-92's `/`, so `COUNT(x) / COUNT(y)` over integers truncates
+`model/binding-sql92.md` emits `/` as SQL-92's `/`, so `COUNT(x) / COUNT(y)` over integers truncates
 to `0`. That is SQL-92's rule, not a conceptual one: a ratio of two counts is a ratio. Every
 modern language that took the decision deliberately — Python 3, Malloy, Kotlin — made `/` real
 and gave integer division its own spelling.
@@ -38,7 +38,7 @@ case.
 **Weight: 38 of 500 test `IS NULL`/`IS NOT NULL` (8%); 9 of those are in the projection.**
 One of the 70 was lost to it (Q23: 1,236 rows vs 1,239, three schools with no street).
 
-`binding-sql92.md` §6.1a: reading a role asserts the fact instance has that role filled, so
+`model/binding-sql92.md` §6.1a: reading a role asserts the fact instance has that role filled, so
 `Employee has EmployeeSalary s` adds `salary IS NOT NULL`. That is ORM's *total* semantics and
 it is right for a *condition* — `WHERE s > 100000` cannot be true of a missing salary, and 23
 of the 38 `IS NOT NULL`s in BIRD are exactly this filter, which ConQuer supplies for free. It is
@@ -118,7 +118,7 @@ function library.
 **Weight: 6 of 500 put `LIMIT` in a subquery; 5 use a window function (2% together).** Two of
 the 70 (Q244, Q41).
 
-`Query.limit` is outermost-only by design (`model.md` §4.1). Per-group and nested limits are
+`Query.limit` is outermost-only by design (`model/model.md` §4.1). Per-group and nested limits are
 the same missing idea from two directions. Lowest weight on this list; noted so the roadmap
 is complete, and left until 1–7 are in.
 
@@ -222,7 +222,7 @@ a reason, not an answer.
 
 `THE STANDARD DEVIATION` and `THE VARIANCE` (item 35, sample rather than population, spelled `THE STDDEV` and `THE VARIANCE OF` as well) sit on exactly the same terms as the median: DuckDB and PostgreSQL have them, SQLite has neither, and a model built for SQLite leaves them out so naming one is refused rather than emitted. A benchmark writer needing a standard deviation built one from three other aggregates -- `sqrt((avg(a*a) - avg(a)^2) * n/(n-1))` -- which is correct and is the sort of thing a query language exists to make unnecessary (finding 148).
 
-That was the position until finding 158. SQLite spells the dispersion now, and the median too: an ordered-set aggregate has no closed form over a *column*, but it has one over a *bag* -- the mean of the middle one or two rows of the numbered derived table -- and a bag is what the compiler already builds for an aggregate over a path of its own. The model carries it as `sqlBagTemplate` beside `sqlTemplate` (model.md §3). In place beside `GROUP BY` there is no derived table to number, so a grouped median is re-lowered into a correlated bag of its own, the route §14b built for a value a group repeats; a windowed median has no such route and is refused with the reason.
+That was the position until finding 158. SQLite spells the dispersion now, and the median too: an ordered-set aggregate has no closed form over a *column*, but it has one over a *bag* -- the mean of the middle one or two rows of the numbered derived table -- and a bag is what the compiler already builds for an aggregate over a path of its own. The model carries it as `sqlBagTemplate` beside `sqlTemplate` (model/model.md §3). In place beside `GROUP BY` there is no derived table to number, so a grouped median is re-lowered into a correlated bag of its own, the route §14b built for a value a group repeats; a windowed median has no such route and is refused with the reason.
 
 **Two aggregates that take a second operand.** `THE LIST OF x SEPARATED BY ', '` joins the bag as one string (`group_concat`, `string_agg`); `THE OBJECT OF v BY k` gathers `{k: v, ...}`, one document keyed by a value (`json_group_object`, `jsonb_object_agg`). Both take the grouped form and the `IN` form, and in the `IN` form the second operand is written before the path that binds it, as a projection is: `THE OBJECT OF s BY n IN Employee has EmployeeName n AND ALSO has EmployeeSalary s`. Three blind writers asked for the first; the second is the one gathering shape `THE LIST OF` could not spell, and LiveSQLBench alien_5's gold is it.
 
@@ -268,7 +268,7 @@ it wins over the declaration.
 
 **Weight: a reference interpreter found both in its first hour, and nothing else could have.**
 
-`conquer/reference.py` evaluates Proper's P -- `reference/conquer-92-semantics-s6*.md`, the
+`conquer/reference.py` evaluates Proper's P -- the report's §6, the
 denotational translation of a path expression to relational algebra -- directly from the data.
 Run over ~100 recorded BIRD queries it agreed with the compiler on every one it could reach
 *except* two shapes, and neither is a bug. Both are places where this compiler deliberately
@@ -535,7 +535,7 @@ Political-entity having-as Air-force CONTAINING Squadron known-as Squadron-name 
 ```
 
 Same shape as a ConQuer path, a different lexicon. The lineage before it is in
-`reference/conquer-history.md` §0.
+`docs/08-history.md` §0.
 
 ## Not on the list, and why
 
@@ -550,7 +550,7 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 | | |
 |---|---|
 | 1 real division | **done** — BIRD Q282 recovered; Q37 now a tie of genuine zeros, which `--explain` warns about |
-| 2 projected roles optional by default | **replaced by §6.5 confluence, built.** Both Proper (⟕ in confluence) and Halpin (`maybe`) chose an explicit construct over an inferred default; so does this. Q23's street is `has SchoolStreet AS st EACH School …`. `OPTIONALLY` stays as the per-role form. See `conquer-history.md` §4 |
+| 2 projected roles optional by default | **replaced by §6.5 confluence, built.** Both Proper (⟕ in confluence) and Halpin (`maybe`) chose an explicit construct over an inferred default; so does this. Q23's street is `has SchoolStreet AS st EACH School …`. `OPTIONALLY` stays as the per-role form. See `docs/08-history.md` §4 |
 | 3 `has no X` | **verified**: `BUT NOT has X` already emits `NOT EXISTS (… IS NOT NULL)`. Documentation |
 | 4 scalar `if` | **done** — `IF c THEN a ELSE b` and `if(c, a, b)`; a `conditional` Value kind in the CCM. Also fixed: every numeric literal bound as a float, visible once a literal was projected |
 | 5 patterns | **done** — `like`, `starts_with`, `contains`, `ends_with`, `instr`; boolean calls stand as conditions |
@@ -581,7 +581,7 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 | 31 roots and powers | **done** — `sqrt`, `power`, `ln`, `exp`. Their absence was not small: a benchmark writer needing an escape velocity implemented Newton-Raphson inline, six iterations, and a longer version overflowed SQLite's parser because every `AS` binding is inlined textually. Finding 100 |
 | 32 a dialect is the function table, not the statement | **done** — `DIALECTS` in `reverse/derive.py`, selected with `--dialect`; twelve entries for PostgreSQL, fewer for DuckDB. Finding 83 measured the *statement* as portable (302 of 344 answers identical between SQLite and DuckDB); the differences live in the function library, where `DOUBLE` is `DOUBLE PRECISION`, `round(double, int)` does not exist, and `INSTR` is `POSITION(… IN …)` with its arguments reversed. Finding 92 |
 | 33 a value inside a document is an ordinary fact type | **done** — rule 12. A `jsonb` column is a catalogue that stopped short; where its keys are stable it becomes one fact type per leaf, mapped to a *path* in the relational mapping rather than to a column. The query language gained nothing: `Circuit has CircuitLocationCity` never mentions JSON. Where the keys are data rather than roles (`{'clay': 15, 'quartz': 60}`) it is a fact type whose key plays a role, is detected, and is deliberately not derived — reading it needs an unnest, not a path. Findings 87–94 |
-| 34 an undeclared function is refused, not spelled | **done** — an aggregate the model's function table does not carry was emitted as a bare SQL call on the strength of its own name, so a SQLite model with no `median` still produced `MEDIAN(...)` and failed at the database rather than at compile time. The rule scalar functions always had, applied where it never was. And aggregates now read `sqlTemplate` at all: half the dialect seam in model.md §3 was dead, because no aggregate had ever needed a spelling other than its name. Finding 103 |
+| 34 an undeclared function is refused, not spelled | **done** — an aggregate the model's function table does not carry was emitted as a bare SQL call on the strength of its own name, so a SQLite model with no `median` still produced `MEDIAN(...)` and failed at the database rather than at compile time. The rule scalar functions always had, applied where it never was. And aggregates now read `sqlTemplate` at all: half the dialect seam in model/model.md §3 was dead, because no aggregate had ever needed a spelling other than its name. Finding 103 |
 | 35 a round trip through an entity is a join | **done** — `Employee has Department is of Employee` stands on `employee.dept_code` and re-enters the same fact type by a role that is *also* `employee.dept_code`. Same table, same columns, so it read as absorbed and returned the row already in hand: six rows where the colleague pairs are fourteen, silently. Absorption now requires the value in hand to *identify* the instance being entered. Three blind benchmark writers hit it on three schemas; the suite never did and `corpus.py` did. Finding 101 |
 | 36 P, evaluated | **done** — `conquer/reference.py`, a reference interpreter over the 1992 core, and two harnesses that run it beside the compiler. 0 unknown differences on ~100 recorded queries; two stated departures, §14. Finding 106 |
 | 37 a projection fan-out is a caution | **done** — finding 58: the one real fan trap in 143 authoring attempts multiplied a *projection* six-fold and compiled in silence, because item 22 guards aggregates. `--explain` now cautions when two or more `AND ALSO` branches from one head each reach many per head, names what each reaches, and says the fix: continue the second branch from the first, or gather one with `THE LIST OF`. A single fanning branch is often the point and stays silent |
@@ -590,7 +590,7 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 | 39 an aggregate with a second operand | **done** — `THE LIST OF x SEPARATED BY ', '` (`group_concat`, `string_agg`) and `THE OBJECT OF v BY k` (`json_group_object`, `jsonb_object_agg`), grouped or over a path of their own, where the second operand is written before the path that binds it. The model's function table already admitted a second parameter; the grammar could not say it. Finding 158 |
 | 40 the seven frictions writers reported after finding 158 | **done** — `OPTIONALLY e has X` beside `e OPTIONALLY has X`; an expression as the aggregated value in the `IN` form (`THE SUM OF round(s, 0) IN ...`); an ordered `THE LIST OF` of an outer-bound value grounds its sort key with its argument; a listed expression is named the way it was written; a value domain per document path (rule 6b, `apply_document_domains`); the primer says a DEFINE's value type is named for the *variable*; and a window beside `GROUPED BY` may partition only by what a key determines, read off the uniqueness constraints. Finding 159 |
 
-The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model.md §3): a per-dialect
+The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model/model.md §3): a per-dialect
 spelling, so the emitter knows nothing about division or dates.
 
 ## Order of work

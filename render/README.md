@@ -46,7 +46,7 @@ dense diagram.
 The inspector shows what an ORM tool would — roles, readings, mandatory marks, reference mode,
 data type, value restrictions, subtyping — and one thing they cannot: **the table and columns
 each concept and role maps to**. That comes from the CCM's relational mapping
-(`core/model.md` §6), which has no ORMCore counterpart, so this is the only place in the
+(`model/model.md` §6), which has no ORMCore counterpart, so this is the only place in the
 toolchain where the conceptual and relational pictures sit side by side.
 
 ## Layout

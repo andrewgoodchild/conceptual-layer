@@ -27,7 +27,7 @@ MODELS = os.path.join(ROOT, "bench", "models")
 DBS = os.path.join(ROOT, "bench", "bird", "minidev", "MINIDEV", "dev_databases")
 MAT = os.path.join(HERE, "material")
 CONQUER = os.path.join(ROOT, "conquer", "conquer.py")
-sys.path.insert(0, os.path.join(ROOT, "core"))
+sys.path.insert(0, os.path.join(ROOT, "model"))
 
 HEAD = {
     "forml": "## What the model says\n\nEvery constraint above, in FORML 2 — the controlled "

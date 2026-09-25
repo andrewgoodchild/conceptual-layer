@@ -17,7 +17,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
 
-from core.names import (expand, quantity_name, read_glossary,       # noqa: E402
+from model.names import (expand, quantity_name, read_glossary,       # noqa: E402
                         segment, unit_of, _vocabulary, GLOSSARY, COMPOUNDS)
 
 VOCAB = _vocabulary(GLOSSARY, COMPOUNDS)

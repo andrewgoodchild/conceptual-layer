@@ -1,8 +1,8 @@
 # Binding: CCM ↔ NORMA `.orm` (`ORM2Core.xsd`)
 
 How a Common Core Model is read from and written to a NORMA `.orm` file. Schema vendored at
-`reference/orm-metamodel/ORM2Core.xsd`; the analysis this binding rests on is
-`reference/conquer-paths-vs-orm-role-paths.md`.
+`model/reference/orm-metamodel/ORM2Core.xsd`; the analysis this binding rests on is
+`model/conquer-paths-vs-orm-role-paths.md`.
 
 **Read this first.** Neither vendored `.orm` file contains a single `LeadRolePath`,
 `PathedRole` or `CalculatedValue` element — their three `DerivationRule`s are informal

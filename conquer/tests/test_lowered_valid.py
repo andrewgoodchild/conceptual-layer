@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every lowered block must satisfy core/model.md, checked by the project's own validator.
+"""Every lowered block must satisfy model/model.md, checked by the project's own validator.
 
 This is the regression guard for a defect the altitude review found: non-node values -- an
 aggregate's result, a constant -- were smuggled back as nodes typed by synthetic concepts
@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
 import conquer as driver          # noqa: E402
 import parser as parser_mod       # noqa: E402
-from core import validate         # noqa: E402
+from model import validate         # noqa: E402
 
 QUERIES = [
  "Employee has EmployeeName",

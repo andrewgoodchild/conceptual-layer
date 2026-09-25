@@ -9,7 +9,7 @@ Import from a sibling package with:
 
     import os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from core.ccm import Index
+    from model.ccm import Index
 """
 
 from __future__ import annotations

@@ -35,7 +35,7 @@ license: Apache-2.0
 # relies on them; their full titles were not recorded and are not guessed.
 references:
   # --- The language: ConQuer-92 and LISA-D -------------------------------------
-  # The compiler implements the first of these. Everything in core/conquer-2026.md
+  # The compiler implements the first of these. Everything in conquer/conquer-2026.md
   # is stated as a difference from it.
   - type: report
     title: ConQuer-92 — The revised report on the conceptual query language LISA-D
@@ -52,8 +52,8 @@ references:
         value: "arXiv:2105.11926"
     license: CC-BY-4.0
     notes: >-
-      The grammar (reference/conquer-2026-grammar.ebnf), the path-expression
-      semantics and the verbalisation rules; core/examples/presidents.ccm.json
+      The grammar (conquer/conquer-2026-grammar.ebnf), the path-expression
+      semantics and the verbalisation rules; model/examples/presidents.ccm.json
       encodes its running example.
   - type: article
     title: >-
@@ -74,7 +74,7 @@ references:
     year: 1993
     notes: >-
       LISA-D, which ConQuer-92 restricts and extends: updates, universal
-      quantification, nested results (core/conquer-2026.md).
+      quantification, nested results (conquer/conquer-2026.md).
   - type: article
     title: >-
       A conceptual language for the description and manipulation of complex
@@ -108,8 +108,7 @@ references:
     year: 1995
 
   # --- The rest of the lineage ------------------------------------------------
-  # Traced in reference/conquer-history.md and
-  # reference/conquer-verbalisation-lineage.md.
+  # Traced in docs/08-history.md; the verbalisation lineage is its §7.
   - type: conference-paper
     title: "ConQuer: a conceptual query language"
     authors: &bh
@@ -185,7 +184,7 @@ references:
     year: 2009
     notes: >-
       Prior art for the role-path level the compiler lowers through
-      (reference/conquer-paths-vs-orm-role-paths.md).
+      (model/conquer-paths-vs-orm-role-paths.md).
   - type: conference-paper
     title: "Mapping ORM to Datalog: an overview"
     authors:
@@ -283,7 +282,7 @@ references:
     publisher:
       name: Morgan Kaufmann
     year: 2008
-    notes: The ORM the model format follows (core/model.md).
+    notes: The ORM the model format follows (model/model.md).
   - type: book
     title: Conceptual Schema and Relational Database Design
     authors:
@@ -295,7 +294,7 @@ references:
     year: 1995
     notes: >-
       Rmap, which the reverse engineer inverts; the figure behind
-      core/tests/test_abstract.py (p. 402).
+      model/tests/test_abstract.py (p. 402).
   - type: generic
     title: Halpin (1989), as cited by Debruyne
     authors:
@@ -304,7 +303,7 @@ references:
     year: 1989
     notes: >-
       Title not recorded. The ambiguity of which join path an external
-      uniqueness constraint identifies by (core/model.md §2.4).
+      uniqueness constraint identifies by (model/model.md §2.4).
   - type: report
     title: ORM 2 Constraint Verbalization
     authors:
@@ -317,7 +316,7 @@ references:
     number: ORM2-02
     year: 2006
     notes: >-
-      FORML 2; every expected string in core/tests/test_forml.py is quoted
+      FORML 2; every expected string in model/tests/test_forml.py is quoted
       from it.
   - type: conference-paper
     title: Modeling data federations in ORM
@@ -329,7 +328,7 @@ references:
     conference:
       name: OTM 2007 Workshops
     year: 2007
-    notes: reference/orm-data-virtualisation.md.
+    notes: docs/08-history.md §4.
   - type: conference-paper
     title: Scalable analysis of conceptual data models
     authors:
@@ -361,7 +360,7 @@ references:
       - name: Neumont University
     license: Zlib
     notes: >-
-      The .orm export is validated against it (reference/orm-metamodel.md).
+      The .orm export is validated against it (model/reference/orm-metamodel.md).
 
   # --- Reverse engineering a relational database into ORM ---------------------
   - type: thesis
@@ -378,9 +377,9 @@ references:
     year: 1997
     notes: >-
       The method reverse/ follows rule by rule
-      (reference/relational-to-orm-reverse-engineering.md): the extraction
+      (reverse/relational-to-orm-reverse-engineering.md): the extraction
       steps, the population analysis (Step 9), the abstraction levels
-      (core/abstract.py), and the DREC case study (Appendix F.2).
+      (model/abstract.py), and the DREC case study (Appendix F.2).
   - type: conference-paper
     title: Abstraction techniques for conceptual schemas
     authors: &ch
@@ -393,7 +392,7 @@ references:
     year: 1994
     notes: >-
       Campbell's reverse-engineering papers of 1994–96 are listed in
-      reference/relational-to-orm-reverse-engineering.md.
+      reverse/relational-to-orm-reverse-engineering.md.
   - type: article
     title: Abstractions — making flat conceptual schemas more comprehensible
     authors: *ch

@@ -10,7 +10,7 @@ conquer.py MODEL.ccm.json --schema           # what this schema lets you say
 conquer.py MODEL.ccm.json --db X -f queries.cq --show-sql
 ```
 
-The model must carry a relational mapping: `.orm` cannot hold one (`core/model.md` §6), so the
+The model must carry a relational mapping: `.orm` cannot hold one (`model/model.md` §6), so the
 `.ccm.json` is the file the compiler needs. `reverse/reverse.py` produces one. There is no
 importer back from `.orm`, so refinement means editing the CCM JSON.
 
@@ -18,21 +18,21 @@ importer back from `.orm`, so refinement means editing the CCM JSON.
 
 ```
 ConQuer-92 text
-   │  parser.py   schema-driven, grammar appendix B of the report (reference/README.md)
+   │  parser.py   schema-driven, appendix B of the report; conquer-2026-grammar.ebnf
    ▼
 path-expression AST            ConQuer's algebra. Surface operators intact, so §8
    │                           verbalisation could run here. hd/tl live here.
-   │  lower.py   core/model.md §0: G2 flatten, A1 coerce, A2 denotations, A3 drop hd/tl
+   │  lower.py   model/model.md §0: G2 flatten, A1 coerce, A2 denotations, A3 drop hd/tl
    ▼
 Common Core Model block        flat, fully explicit, exportable
    │                           normalise.py runs back up from here: §8's PVerb, the
    │                           block as normalised ConQuer (--normalise)
-   │  sql.py     core/binding-sql92.md
+   │  sql.py     model/binding-sql92.md
    ▼
 SQL-92  ─────────────────────► rows
 ```
 
-The two-level split is the decision recorded in `core/model.md`: the AST is where the report's
+The two-level split is the decision recorded in `model/model.md`: the AST is where the report's
 semantics are stated, the CCM block is where SQL is one step away.
 
 ## What it supports
@@ -52,7 +52,7 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `WHICH ARE ALL IN` / `THAT INCLUDES ALL` / `MATCHING ALL` | §6.2 | relational division, emitted directly |
 | `IS A SUBSET OF` / `IS A SUPERSET OF` / `IS A PROPER SUBSET OF` / `IS A PROPER SUPERSET OF` / `EQUALS` / `IS DISJOINT FROM` / `EXCLUDES` | §6.4, §7.5 | the SetComp family, over two whole head sets |
 | `ONLY` | §6.2 `Fr` | keep the head, discard the tail |
-| scalar expressions `a * 100 / b`, `f(x)`, unary `-`, parentheses | §6.3, B.3 — **`/` is real division** (`core/conquer-2026.md` §1); `div(a, b)` is the integer kind | in a `LIST` item (B.5 makes the list a *scalar expression list*) and on either side of a comparison |
+| scalar expressions `a * 100 / b`, `f(x)`, unary `-`, parentheses | §6.3, B.3 — **`/` is real division** (`conquer/conquer-2026.md` §1); `div(a, b)` is the integer kind | in a `LIST` item (B.5 makes the list a *scalar expression list*) and on either side of a comparison |
 | `THE SUM OF [x IN] P GROUPED BY d, e` | §6.6, B.2 | the group functions, emitted as `GROUP BY` over the enclosing block |
 | `… AS name` | B.2 `<confluence element>` | names a computed descriptor so it can be projected — the only way to put a grouped aggregate beside its group key |
 | `IFF` | §7.5 | |
@@ -93,7 +93,7 @@ conquer.py MODEL.ccm.json --db X.sqlite --check --strict  "..."   # refuse if ri
 conquer.py MODEL.ccm.json --explain --json                "..."   # for a caller to act on
 ```
 
-Report §8 is thirty pages of verbalisation rules, and `core/model.md` §8 says they belong on
+Report §8 is thirty pages of verbalisation rules, and `model/model.md` §8 says they belong on
 the AST "where the surface operators still exist". `verbalise.py` is that pass, aimed at the
 problem the BIRD run exposed: **every failure that survived was a misreading, not a
 mis-compilation.** A wrong column, an ambiguous phrase resolved the other way, a join path the
@@ -162,7 +162,7 @@ text compiled again — same rows, and normalising *that* gives the same text ba
 `--normalise` prints is not a paraphrase: it is a query the compiler reads identically, with
 nothing left implicit. `--explain` prints it too, under **Normalised**, beside the English:
 same information, two languages — one for a reader who does not know ConQuer, one for a
-reader who wrote the query and wants to compare. `reference/conquer-verbalisation-lineage.md`
+reader who wrote the query and wants to compare. [`docs/08-history.md`](../docs/08-history.md) §7
 sets this beside the other query verbalisers.
 
 ## Aggregate locality
@@ -336,7 +336,7 @@ Reverse-engineered schemas make this worse than it needs to be, because every re
 
 ## Worth knowing about the SQL
 
-Two behaviours from `core/binding-sql92.md` show up immediately.
+Two behaviours from `model/binding-sql92.md` show up immediately.
 
 **Absorbed fact types cost nothing** (§3). `Employee has EmployeeName` walks two path steps
 and emits:
@@ -375,7 +375,7 @@ Two separate questions, and they now have different answers.
 
 **Fact existence: settled, in the report's favour.** Reading a role asserts the fact instance
 has it filled. Where the fact type is absorbed into an entity's table no join enforces that,
-so the emitter adds `IS NOT NULL` on the mapped columns (`core/binding-sql92.md` §6.1a). Found
+so the emitter adds `IS NOT NULL` on the mapped columns (`model/binding-sql92.md` §6.1a). Found
 by a real query: `Employee has Employee` — a self-referencing `ReportsTo` — was succeeding for
 employees with no manager, because reading a null column is not an error in SQL. So
 `Track has Album` now returns the 3,503 tracks that have an album, not all 3,503+ rows with

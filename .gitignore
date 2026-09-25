@@ -1,10 +1,7 @@
 # Written by someone else: fetched by script or kept locally, never distributed. Only this
-# project's own work is in the repository. reference/README.md says what each of these is,
-# where it comes from and under what terms; NOTICE records the terms.
-reference/2105.11926v1.pdf
-reference/THE12077.pdf
-reference/orm-metamodel/
-reference/conquer-92-*
+# project's own work is in the repository. The README.md in each */reference/ folder says
+# what each of these is, where it comes from and under what terms; NOTICE records the terms.
+model/reference/orm-metamodel/
 reverse/tests/scenarios/08-bird-drec-case-study.sql
 
 # Sample and benchmark data, all fetched by script ...
