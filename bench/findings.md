@@ -1,6 +1,8 @@
-# Defects the pilot exposed in the ConQuer toolchain
+# Findings
 
-Recorded as the arms ran, fixed only after scoring so the run stays comparable.
+Every defect and result the experiments in `bench/` turned up, numbered in the order they were
+found. The first ones came from the BIRD pilot (`pilot/`); later ones from every experiment
+since. Recorded as the arms ran, and fixed only after scoring, so each run stays comparable.
 
 1. **`--schema` prints the FORML binding hyphen.** The listing shows
    `Superhero has skin- Colour`, but the query form is `has skin Colour`; writing the hyphen
@@ -178,7 +180,7 @@ Three arms with the evidence withheld from the prompt: SQL from the DDL, ConQuer
 listing, and ConQuer with the evidence encoded in the model by separate modeller agents as
 derived fact types, subtypes and macros (`semantic/howto.md`). Result: 56, 54 and 62 of
 100, against 70 and 70 with the evidence in the prompt; 11 gained and 3 lost between the
-two ConQuer arms, 8 of the 11 by name of a definition. The write-up is in `../README.md`.
+two ConQuer arms, 8 of the 11 by name of a definition. The write-up is in `pilot/README.md`.
 The modellers and the query-writers between them found the defects below, nine of them in
 the compiler.
 
@@ -295,7 +297,7 @@ the compiler.
 Eight arms, each adding one thing to the `conquer` arm (71 with the final compiler) or to
 `conquer_noev` (54): two more writers (68, 68), an execution-consistency vote (71), a
 selector agent (70), a verifier (73), Opus as the writer (76; SQL with Opus 74), and a
-value-lookup tool without the evidence (57). The write-up is in `../README.md`; the table
+value-lookup tool without the evidence (57). The write-up is in `pilot/README.md`; the table
 with the per-question flips is `python3 ablation.py`. Findings 19 (an agent answering with
 the answer) and 15 (correlated-aggregate timeouts) recurred; 15 is now fixed (36).
 
@@ -373,7 +375,7 @@ the answer) and 15 (correlated-aggregate timeouts) recurred; 15 is now fixed (36
     It scores 64 against its own no-evidence baseline of 56 -- +8, the same as ConQuer's +8,
     two points higher in absolute terms and inside the noise band. Four questions are gained
     by both arms and by nothing else. The definitions do the work; the compiler does not.
-    The write-up in `../README.md` now says so. Two lessons: run the control before writing
+    The write-up in `pilot/README.md` now says so. Two lessons: run the control before writing
     the claim down, and a result that flatters the thing being built deserves the control
     first, not last.
 
@@ -423,7 +425,7 @@ the answer) and 15 (correlated-aggregate timeouts) recurred; 15 is now fixed (36
     ... THE FIRST n` -- which is top-n-per-group without a window function, and the shape
     Spider 2.0 asks for over and over.
 
-The next four came from the Spider 2.0 trial (`../spider2-trial/`), which reverse engineered
+The next four came from the Spider 2.0 trial (`spider2-trial/`), which reverse engineered
 eight of that benchmark's local SQLite databases and pointed the metamorphic laws at five of
 them. Every one is a silent wrong answer, and not one was reachable from the company fixture
 or from BIRD -- which is the argument for a second corpus, not for more tests on the first.
@@ -474,7 +476,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
     than by the suite.
 
 50. **Nothing composed two grouped results, and §6.11 had been able to all along.** The
-    Spider 2.0 trial's residue (`../spider2-trial/`): `local210` wants February's and March's
+    Spider 2.0 trial's residue (`spider2-trial/`): `local210` wants February's and March's
     finished-order counts per hub compared, `local309` wants the top driver and the top
     constructor of each year on one row. Both are "a CTE joined to a CTE", and ConQuer had
     `THE FIRST n PER x` for either half, `THE LIST OF` for both as nested bags, and nothing

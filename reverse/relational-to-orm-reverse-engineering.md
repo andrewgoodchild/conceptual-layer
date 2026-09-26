@@ -1,7 +1,9 @@
 # Reverse engineering a conceptual model from existing tables
 
-Compiled 6 September 2026. The question behind this note: can a ConQuer-92 compiler take an
-existing SQL database and derive the ORM schema it needs, instead of being handed one?
+The literature behind `reverse/`. The question it answers: can a ConQuer-92 compiler take an
+existing SQL database and derive the ORM schema it needs, instead of being handed one? The rules
+as built are the table in [`README.md`](README.md#the-rules); this note is where they came
+from.
 
 The short answer is that this is an orthodox ORM procedure, not a workaround. Halpin's own
 tooling shipped it, his own specification lists it as part of the method, and the definitive
@@ -9,10 +11,9 @@ treatment came out of the same department that produced ConQuer-92. What the lit
 equally clear about is that the output is a **draft** requiring human refinement, and it is
 worth being precise about which parts are sound and which are guesses.
 
-> **Updated 8 Sep 2026** after reading Bird's 1997 thesis in full rather than
-> from its title. §3 is now a working summary of her methodology; §6 records two rules it says
-> this project has wrong. The thesis is not in the repository; it is held in UQ eSpace,
-> which has no stable direct link, so find it from the eSpace record.
+§3 is a working summary of Bird's 1997 thesis, read in full. The thesis is not in the
+repository; it is held in UQ eSpace, which has no stable direct link, so find it from the
+eSpace record.
 
 ## 1. It is part of the method
 
@@ -190,18 +191,16 @@ Rules 9 and 10 below are exactly that assumption, and are marked *guess* for exa
 She credits Petit et al. [PTBK96] with beginning to explore population analysis for a limited
 class of FDs; her Step 9 is the general treatment.
 
-### 3.7 What to change here
+### 3.7 What changed here as a result
 
-1. **Rule 1 should not be a blocker.** Build the relationship type; record that its primary
-   uniqueness constraint is unknown. This is Bird's Step 2, and it recovers `cite`.
-2. **Rule 4 should not require a declared primary key.** A table whose columns are *all* foreign
-   keys is a fact type over those roles by shape. 20 of the 103 blocked tables are this.
-3. **Adopt Table 3.1's discipline**: record the *source* of every constraint, not just its
-   confidence. "From the primary key", "from a unique index", "from a population of 12,400 rows",
-   "assumed absent" are different claims, and only the report currently distinguishes anything
-   like them.
-4. **Data inference belongs behind a flag** beside `--infer-fks`, reporting the population size
-   as evidence strength, and never promoting a population-derived constraint to *sound*.
+Her method changed four things in the rules, and three are done. Rule 1 is no longer a blocker
+where a table has foreign keys to organise it (rules 1b and 1c); rule 4 no longer needs a
+declared key when every column is in a foreign key (rule 4d); and data inference sits behind
+opt-in `--infer-*` flags, at a confidence level of its own, `population`, never promoted to
+*sound*. The fourth, recording the *source* of every constraint as her Table 3.1 does — a
+primary key, a unique index, a population of 12,400 rows, assumed absent — is only half done:
+the confidence levels separate population evidence from the catalogue's, but not one catalogue
+source from another.
 
 ### 3.8 Her case study, run through our derivation
 
@@ -339,72 +338,46 @@ helpful, and the point of that mode is the schemas where they are not.
   engineered into CQL: <https://github.com/infinuendo/AdventureWorks>. Endorsed on orm.net.
 - **CaseTalk**, **ORM Studio** — both listed under tools at <https://www.orm.net/resources.html>.
 
-## 6. Proposed derivation rules for this project
+## 6. The rules, inverted from Rmap
 
-Inverting Halpin's Rmap, targeting the ORM functions the ConQuer-92 semantics need (§2 of the
-report). Confidence column matters: only the first three are sound, the rest are heuristics that
-belong in a review step.
+The derivation inverts Halpin's Rmap, targeting the ORM functions the ConQuer-92 semantics need
+(§2 of the report). The rule table, with each rule's confidence and whether it is applied, is
+in [`README.md`](README.md#the-rules); what follows are the three points about it that the table
+does not say.
 
-| # | Catalog input | ORM output | Confidence |
-|---|---|---|---|
-| 1 | Table with its own primary key | `EntityType`, `PreferredIdentifier` = the key columns | sound |
-| 1b | No primary key, 2+ foreign keys, plus other columns | association over the foreign keys, objectified by the rest. Identifying it by those foreign keys is an *assumption* the catalog does not make, and the report says so | heuristic |
-| 1c | No primary key, one foreign key, plus other columns | entity type hanging off the referenced one, identified by its **whole row** — sound by the same set-of-tuples argument as 4d, and not what anyone means by a key. Bird's step 9 finds the real one from the data | heuristic |
-| 2 | Non-key column `c` of table `T` | binary `FactType` T–c, `Player` = the column's value type; mandatory iff `NOT NULL`; uniqueness on the T role | sound |
-| 3 | Foreign key column | binary `FactType`, `Player` of the far role = the referenced `EntityType` | sound |
-| 4 | Table whose key is wholly foreign keys | n-ary `FactType`; objectified if anything references it | sound if keys declared |
-| 4d | No primary key, but **every column** belongs to a foreign key | n-ary `FactType` over those roles — the shape settles it, no key assumed, because a relation is a set of tuples | sound |
-| 5 | `UNIQUE` constraint on a non-key column | uniqueness constraint on that role | sound |
-| 6 | `CHECK (c IN (…))` | `ValueRestriction` on the value type | sound |
-| 7 | One-to-one FK between two primary keys | candidate `SubtypeFact` | heuristic |
-| 8 | Discriminator column plus nullable column groups | candidate subtype with a `SubtypeDerivationRule` | heuristic |
-| 9 | Undeclared FK inferred from naming or from data | fact type | guess — must be confirmed |
-| 10 | Column naming, plurals, prefixes | `TNm`, `PNm`, `RNm`, `Pre`, `Post`, `MFix` | guess — this is the naming overlay |
-
-Rows 1 to 6 are recoverable from `information_schema` alone. Row 4 fails silently on databases
-without declared foreign keys, which is the single hard prerequisite. Rows 7 to 10 are exactly
-the "many refinements" Halpin warns about.
-
-Row 10 produces one thing beyond names: readings for **ring** fact types. The placeholder
-`{0} has {1}` is honest for `Employee has Department` — the verb is unknown, and "has" is what
-ORM says when it does not know — but over two roles of one type it says nothing at all, and a
-query has to fall back on role references to say which way it walks. So for a ring the names
-are read for a verb, in this order of evidence: a labelled column (`manager_nr` → `{0} has
-manager- {1}`, with `{0} is manager of {1}` from the other end; `parent`/`child` → `is parent
-of` / `is child of`; `reports_to` → the verb itself), then the table's name minus the player's
-(`connected` → `is connected to`, `follows` → `follows`, `friendship` → `has friendship with`),
-and if neither says anything the placeholder stays. The hyphen is FORML 2 §1.2's: the adjective
-belongs to the object type, so the verbaliser puts the quantifier before it — *"at most one
-manager Employee"* — and the query language drops the hyphen, `has manager Employee`. A wrong
-guess here inverts a hierarchy silently, which is why every one is reported in words.
+Rule 10, naming, produces one thing beyond names: readings for **ring** fact types. The
+placeholder `{0} has {1}` is honest for `Employee has Department` — the verb is unknown, and
+"has" is what ORM says when it does not know — but over two roles of one type it says nothing
+at all, and a query has to fall back on role references to say which way it walks. So for a
+ring the names are read for a verb, in this order of evidence: a labelled column (`manager_nr`
+→ `{0} has manager- {1}`, with `{0} is manager of {1}` from the other end; `parent`/`child` →
+`is parent of` / `is child of`; `reports_to` → the verb itself), then the table's name minus
+the player's (`connected` → `is connected to`, `follows` → `follows`, `friendship` → `has
+friendship with`), and if neither says anything the placeholder stays. The hyphen is FORML 2
+§1.2's: the adjective belongs to the object type, so the verbaliser puts the quantifier before
+it — *"at most one manager Employee"* — and the query language drops the hyphen, `has manager
+Employee`. A wrong guess here inverts a hierarchy silently, which is why every one is reported
+in words.
 
 The confidence column is one axis short of Bird's Table 3.1, which records the **source** as
 well: a uniqueness constraint from a primary key, from a unique index, from a population of
-12,400 rows, and one *assumed absent* are four different claims that this table would all call
-"sound". A population-derived constraint in particular is a statement about data that can change
-under it, and belongs in a class of its own — see §3.5.
+12,400 rows, and one *assumed absent* are four different claims. A population-derived
+constraint is a statement about data that can change under it, and has a class of its own
+(§3.5, §3.7); the other three the table still calls alike "sound".
 
 Note that rules 1 and 2 collapse two pieces of ConQuer-92 machinery: because entity instances
 are already their key values, the `Denote` function of §7.13 and the entity-to-value expansion
 of §5.9 become no-ops. That is a simplification of the compiler, not a compromise of it.
 
-## 7. Recommended pipeline
+## 7. The pipeline
 
-Do not have the compiler read the catalog. Have a generator read the catalog and emit a `.orm`
-file, then let a human refine it in NORMA or Boston, then have the compiler consume the refined
-`.orm`.
+This note first recommended a generator that emits a `.orm` file for a human to refine in NORMA,
+and a compiler that reads the refined `.orm`. The project goes through the Common Core Model
+instead, because the reverse engineer is the only step that knows the relational mapping and
+`.orm` cannot carry it; [`README.md`](README.md#why-it-emits-ccm-and-not-orm-directly) says
+why. The argument for the draft survives unchanged: the conceptual schema stays a human
+artefact, independent of the table layout, and the generator only removes the blank-page
+problem — the workflow chapter 8 of the Visio book prescribes.
 
-```
-information_schema ──► derive (rules 1–6, flag 7–10) ──► draft .orm
-                                                            │
-                                          human refinement ─┤ NORMA / Boston
-                                                            ▼
-                                     refined .orm ──► ConQuer-92 compiler ──► SQL
-```
-
-This answers the orthodox objection directly. The conceptual schema stays a human artefact and
-keeps its independence from the table layout, which is the argument Proper makes on page 3 of
-the report. The generator only removes the blank-page problem. It is precisely the workflow
-chapter 8 of the Visio book prescribes.
-
-Schema and metamodel files are in `model/reference/orm-metamodel/`; see `model/reference/orm-metamodel.md`.
+Schema and metamodel files are in `model/reference/orm-metamodel/`; see
+`model/reference/orm-metamodel.md`.

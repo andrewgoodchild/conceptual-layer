@@ -78,12 +78,9 @@ given an editor or an execution engine. Two consequences:
 - Conversely, NORMA's derivation rules could be *compiled* by the same back end, which is what
   §6.11 of the report anticipates when it defines derivation rules over path expressions.
 
-**That comparison has now been done** — see `model/conquer-paths-vs-orm-role-paths.md`. Both
-consequences hold, with five identified gaps. The conclusion is a two-level representation:
-ConQuer's algebra as the front-end AST (the report's ℙ, 𝕋, 𝕃 and the §8 verbalisation rules are
-all stated over it), normalised into an ORMCore-shaped role-path IR (which maps near-mechanically
-onto a SQL `SELECT` block, and gives `.orm` round-tripping for free). Note that neither vendored
-`.orm` file contains a single role-path instance, so the XSD is normative but there is no corpus.
+Both hold, with five gaps; `model/model.md` §0 records them and how the Common Core Model
+resolves each. Neither vendored `.orm` file contains a single role-path instance, so the XSD is
+normative but there is no corpus.
 
 ## Related specifications
 

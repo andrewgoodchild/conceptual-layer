@@ -1,17 +1,7 @@
 # conceptual-layer
 
-**A description of what your database means — derived from the database, checked against
-its rows, written in sentences — for the people and agents who query it. With the
-measurements of what that is worth.**
-
-```
-Fund               identified by FundProductnum
-                   other tables refer to it as performance.productref, holdings.instrumentref,
-                   bond_allocations.fundlink — five of them by the ticker, not the key
-FundRiskMeasures   a JSON document; inside it: alpha_3y, alpha_5y, beta_3y, volatility_3y ...
-CaseStatus         holds 'Certified', 'certified', 'CERTIFIED' (a filter must spell one exactly)
-NetWorth           Client has NetWorth IFF ... assets minus liabilities (a definition, as a sentence)
-```
+**A description of what your database means, in sentences, for the people and agents who
+query it.**
 
 ## What a conceptual layer is
 
@@ -19,25 +9,27 @@ A schema records how data is *stored*. It does not say which of three id-shaped 
 "the customer", whether an order has one customer or many, what is inside an undocumented
 JSON column, that a status is spelled three ways, or what *net worth* means here.
 
-A conceptual layer is that missing description, kept as a model above the tables: the
-domain as *facts* — `Employee has EmployeeSalary`, `each Employee has at most one
-Department`, `Client has NetWorth IFF …` — with what identifies each thing, which
-relationships are one-to-many, what the derived terms mean, and what the values are like.
-Every fact reads as a sentence, so a domain expert can check it and a query writer can be
-handed the part a question needs. The method is [Object-Role
-Modeling](docs/01-conceptual-models.md); what is new here is deriving the layer from a real
-database and measuring what it is worth.
+A conceptual layer is that missing description, kept as a model above the tables: the domain as
+*facts* — `Employee has EmployeeSalary`, `each Employee has at most one Department`, `Client
+has NetWorth IFF …` — with what identifies each thing, which relationships are one-to-many,
+what the derived terms mean, and what the values are like. Every fact reads as a sentence, so a
+domain expert can check it and a query writer can be handed the part a question needs. The
+method is [Object-Role Modeling](docs/01-conceptual-models.md), a language modellers author, as
+diagrams and as sentences. This project drafts the model from a real database for them to
+refine, and measures what it is worth.
 
-## Beside the semantic layers
+## Relationship to semantic layers
 
 Malloy, MetricFlow, LookML and Cube are the same idea one level down — definitions written
 once, above the tables, so every query uses the same *revenue* and the same join path. A
 conceptual model can generate one: a derived fact type *is* a metric, with its grain stated.
 What it adds:
 
-- **Derived, not authored.** Reverse-engineered from the schema *and the data* — keys and
-  references where none are declared, value domains, identifiers, the schema inside JSON
-  columns, where the rows contradict the documentation — then refined.
+- **A draft to start from, not a blank page.** A semantic layer is written by hand, and so
+  is an ORM model. Here the first draft is reverse-engineered from the schema *and the data*
+  — keys and references where none are declared, value domains, identifiers, the schema
+  inside JSON columns, where the rows contradict the documentation — for a modeller to
+  refine.
 - **Facts, not measures.** What identifies a customer, that an assignment has one employee
   and one project, which values are optional. Measures follow from that.
 - **Sentences**, checkable by the people who know the business, and the same sentences a
@@ -58,7 +50,7 @@ What it adds:
 | **Querying, two ways** | *SQL*, with the description beside you. Or *ConQuer* (Proper, 1994): a path through the model's sentences, compiled to SQL for SQLite, DuckDB or PostgreSQL, read back, refused when it would multiply what it sums. | [3](docs/03-writing-conquer.md), [6](docs/06-inside-the-compiler.md) |
 | **The MCP server** | The description and both runners for any agent, read-only: `describe_schema`, `run_sql`, `run_query`, `explain_query`, `build_model`, a brief. | [`mcp/`](mcp/README.md) |
 | **CLI, diagram, examples** | Every piece is a dependency-free command; the model draws as an ORM diagram; Chinook and Northwind run end to end against reference SQL. | [`render/`](render/), [`examples/`](examples/) |
-| **The measurements** | Harnesses, every writer's answers, 163 findings. | [7](docs/07-what-we-measured.md), [`bench/`](bench/) |
+| **The measurements** | Harnesses, every writer's answers, 165 findings. | [7](docs/07-what-we-measured.md), [`bench/`](bench/) |
 
 ## What it is worth, measured
 
@@ -103,13 +95,15 @@ measured](docs/07-what-we-measured.md) · [where ConQuer came from](docs/08-hist
 `model/` the model, `reverse/` the reverse engineer, `conquer/` the description and the
 compiler, `mcp/` the server, `render/` the diagram, `examples/`, `bench/` the measurements.
 
-## Status and licence
+## Tests, proofs and benchmarks
 
-~2,150 assertions, property tests, a round-trip proof that `--normalise` is a fixed point, a
-corpus of 2,175 recorded queries that must compile identically after every change, and 163
-findings ([`bench/pilot/findings.md`](bench/pilot/findings.md)). Not a production query
+~2,200 assertions, property tests, a round-trip proof that `--normalise` is a fixed point, a
+corpus of 2,175 recorded queries that must compile identically after every change, and 165
+findings ([`bench/findings.md`](bench/findings.md)). Not a production query
 engine: the SQL is correct and readable, not fast. [CONTRIBUTING.md](CONTRIBUTING.md) says
 what a claim has to satisfy here.
+
+## Licence
 
 Apache-2.0 ([LICENSE](LICENSE)). Nothing written by anyone else is distributed here; the
 benchmarks, the sources and the sample databases are fetched by script or kept locally

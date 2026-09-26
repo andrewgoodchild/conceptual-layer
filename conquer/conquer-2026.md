@@ -3,13 +3,13 @@
 ConQuer-92 is a 1994 language whose every design cut was made to fit SQL-92 (§1 of the
 report: *"LISA-D has been restricted … to ensure that the language can be implemented on top
 of SQL-92"*). Thirty years on, the target has moved and the constraint has expired. This
-document is the list of what to change so the language can compete on a modern text-to-SQL
+document is the list of what was changed so the language can compete on a modern text-to-SQL
 workload on its merits rather than on its vintage — each item weighted by how often BIRD's 500
 gold queries need it, and each with the reason the original spec lacks it.
 
 The measurement behind the weights: every construct in the 500 mini-dev gold queries, and the
-per-question trace of the 70 we scored (`bench/README.md`, "Where the six-question gap actually
-comes from"). Of the six questions direct SQL won and ConQuer lost, four were semantics rather
+per-question trace of the 70 we scored (`bench/archive/hand-run/README.md`, "Where the
+six-question gap actually comes from"). Of the six questions direct SQL won and ConQuer lost, four were semantics rather
 than authoring: integer division, total-role `NULL` handling, nested aggregation, nested
 limits. Those set the order below.
 
@@ -339,135 +339,19 @@ keeps its exemption under `GROUPED BY` too.
 Both are recorded as `KNOWN` in `tests/test_reference.py` and `bench/pilot/reference_check.py`,
 which report them as departures and fail only on a disagreement that is *not* one of these.
 
-## A probe into Spider 2.0, and what it says about the ceiling
+## What Spider 2.0 says about the ceiling
 
-The weights above come from BIRD, whose gold queries average 31 tokens. Spider 2.0 is the
-benchmark the field moved to, and its locally runnable SQLite slice was worth a look because
-the questions it asks are the ones a data team actually asks. 135 tasks over 30 databases,
-gold SQL visible for 24 of them, expected result sets for all 135.
-
-Two things it is not. It is not a scale test for the offline slice: those databases average
-100 columns to BIRD's 73, and 14 tables to BIRD's 7. The 812-column warehouse schemas that
-make Spider 2.0 famous are the BigQuery and Snowflake two thirds, which need cloud accounts.
-And it is not, on this evidence, a single-query benchmark at all.
-
-| In the 24 visible SQLite golds | |
-|---|---|
-| median gold length, all 135 tasks | 143 tokens, against BIRD's mean of 31 |
-| use a CTE | 88%, median 3 per query, up to 7 |
-| use a window function | 33%; `RANK`, `ROW_NUMBER`, `NTILE`, `LAG` in 29% |
-| use `CASE WHEN` | 42% |
-| use `UNION`, `EXCEPT` or `INTERSECT` | 29% |
-| use string concatenation | 21% |
-
-The typical query is an analytics pipeline: `local003` scores customers on recency, frequency
-and monetary value in three named CTEs, each applying `NTILE(5)` over a grouped aggregate,
-then joins the three. Nothing in ConQuer-92 names an intermediate result *inside a query*.
-§6.11's derivation rules name one in the **model**, which is the right answer when the
-quantity is a business term and the wrong one when it is a step in this afternoon's analysis;
-§6.9's macros are substitution, not relations.
-
-How much composition is *irreducible* is a smaller number than that 88%, because counting
-CTEs counts how the annotator chose to write the query. Counting instead the ones where a CTE
-actually reads an earlier CTE: of the 20 visible golds using them, **13 chain and 7 are
-parallel**, every CTE reading only base tables and the results combined at the end. Those
-seven are several aggregates at one grain, which §6.5's confluence already gathers. Of the
-13, about half need a single further stage, which §7's aggregate-over-a-grouping partly
-covers. Roughly a third of the whole are genuine multi-stage pipelines, the worst being seven
-CTEs with five of them chained.
-
-So the gap is real but narrower than it first looks, and it is not the §6.3 function library
-the way items 1 to 10 were. The first move is §6.5 restored rather than anything new: LISA-D's
-confluence returned **nested** relations, and the report changed it to an outer join for one
-stated reason, that "SQL-92 is not able to deal with nested relations". SQLite has had
-`json_group_array` since 2016. Restoring the nesting is Malloy's `nest:`, in the language's
-own vocabulary, and it is the same class of move as §6.2 and recursion: lifting a restriction
-the report itself attributes to a target that has moved. It does not bring top-N per group
-with it, since a confluence side path carries no Ω of its own, and it does not reach the deep
-pipelines, which is worth conceding rather than papering over.
-
-That is a fair thing to have learned and it bounds the claim this project can make. ConQuer
-ties SQL on BIRD's shape of question, which is one question answered by one traversal. On
-Spider 2.0's shape it would mostly not compile. Closing that means query-level named
-intermediates -- LISA-D's own `WITH`, in effect -- and that is a language change, not a
-function.
-
-Caveat worth keeping: 24 visible golds is a thin sample of 135, and the constructs were
-counted by pattern, not parsed. The direction is not in doubt; the percentages are indicative.
-
-One design detail worth stealing regardless: Spider 2.0 accepts **several** result sets per
-question, 91 of the 135 having more than one and some as many as twelve. BIRD scores against
-a single gold, which is why so many of its residual failures are arguments about the
-question rather than the answer.
-
-## A trial on Spider 2.0's local slice
-
-Written up in `bench/spider2-trial/README.md`. Eight of the 30 local SQLite databases reverse
-engineered, the metamorphic laws pointed at five of them (about 2,300 assertions), and four of
-the 24 visible-gold tasks written by hand. Three match a gold result set exactly; the fourth,
-`local309`, agrees with gold on 73 of 75 years for the half of the question ConQuer can ask.
-
-Two things that trial settled. The first is that **an unseen corpus finds a different class of
-bug**: four silent wrong answers (findings 46-49), none of them reachable from the company
-fixture or from BIRD, three of them fixed within the hour because the property suite localised
-them. The second is that **expressibility is not the binding constraint on these questions** --
-a five-predicate filter across four joins went in on the second attempt -- but **composition
-is**. `local309` asks for two independent groupings of one table side by side on a row, and
-there is no way to say that: `THE FIRST n PER x` gives either one, `THE LIST OF` gives both as
-nested bags, and nothing joins two whole grouped queries. That is item 27 below, and it is the
-same gap the CTE measurement above points at from the other side.
-
-### Measuring the reverse engineering instead of assuming it
-
-Rules 9b and 9c guess a key and a reference from the data. The only evidence they worked was
-that more tables derived, and more tables is not better tables. The labelled set was in the
-benchmark all along: a database that *declares* its keys can have them stripped out of the
-catalogue, and what the inference proposes can be compared with what was there.
-`reverse/tests/test_inference.py`, eleven Spider 2.0 schemas, 124 tables, as measured at the
-time:
-
-| | before | after | HoPF (Jiang & Naumann 2020) |
-|---|---|---|---|
-| primary keys | 75% recall, 96% precision | **91%, 100%** | 88% |
-| foreign keys | 55% recall, 92% precision | **75%, 97%** | 91% |
-
-*(Which eleven schemas was never recorded, and the rates move with naming convention: the same
-code scores 94% / 53% on BIRD mini-dev's eleven and 83% / 53% on a defined eleven of Spider
-2.0's. `reverse/README.md` carries the current numbers with their corpora.)*
-
-Six defects, every one found by reading the harness rather than by thinking: a composite key
-was found only by luck (now the level-wise minimal-UCC search the literature uses, with the
-cardinality-product prune); a column named exactly `id` scored nothing; an association was
-read as named after itself; the association fallback was unreachable for the table it was
-written for; a subtype's key was rejected for being a reference, which then cost three
-references; and the scored inclusion findings -- containment, coverage and Zhang et al.'s
-randomness test -- **had been reported and never applied**. Finding 53.
-
-### What the trial cost the reverse engineering, and what it bought
-
-Repeating the probe after fixing what the first pass exposed (findings 46-52):
-
-| | before | after |
-|---|---|---|
-| Spider 2.0 databases that derived nothing | 16 of 30 | **0** |
-| tables blocked by rule 1 | 223 of 412 | 62 |
-| hand-written tasks matching an accepted result | 3 of 4 | **5 of 6** |
-
-The two new matches are the point. `local210` needs a CTE joined to a CTE, which is what
-§11's `DEFINE` is for. `local163` needs an average per group and then the row closest to it
--- two chained definitions -- on `education_business`, a database that **derived to nothing
-at all** before rule 9b. Neither question could have been asked a day earlier, and neither
-needed anything invented: §6.11 already named intermediates and Bird's Step 9 had already
-mined the keys.
-
-`local309` is the one that still does not match, and the reason turned out not to be the
-compiler. Running the benchmark's own gold SQL against the benchmark's own database
-reproduces **none** of the three result sets it ships for that task; the ConQuer answer
-matches the gold SQL on all 75 rows. Finding 51.
+The weights above come from BIRD, whose gold queries average 31 tokens and are one question
+answered by one traversal. Spider 2.0's local slice asks for analytics pipelines instead: 88%
+of its visible gold queries use a CTE, and about a third are genuine multi-stage pipelines,
+one named intermediate read by the next. Nothing in ConQuer-92 names an intermediate *inside a
+query*, which is what item 27 (`DEFINE`, §11) answers; the deepest pipelines it still does not
+reach. The measurement, and the trial that followed it on eight of the thirty databases, are
+in [`bench/spider2-trial/README.md`](../bench/spider2-trial/README.md).
 
 ## What ConQuer-92 restricted away from LISA-D
 
-Added 13 September 2026, from the three LISA-D papers the report cites and never quotes at
+From the three LISA-D papers the report cites and never quotes at
 length. §1 of the report is explicit about the relation: ConQuer-92 is *"a restriction, and a
 slight extension at the same time, of the existing language LISA-D ([HPW93], [HPW97],
 [HPW94])"*. The extensions are what the rest of this file is about. The restrictions are these,
@@ -486,8 +370,8 @@ between two updates is allowed to violate them. [HPW94] §1 gives the reason the
 belongs to the language at all: the ISO **100% Principle**, that a conceptual schema prescribes
 all permitted states *and transitions*.
 
-Nothing here implements any of that, and `README.md`'s "no update sublanguage" is accurate for
-ConQuer-92 and not for its parent.
+Nothing here implements any of that, and `docs/03-writing-conquer.md`'s "no update sublanguage"
+is accurate for ConQuer-92 and not for its parent.
 
 **Complex object types, and the two operators that walk them.** LISA-D is defined over PSM,
 ter Hofstede's Predicator Set Model, whose information structure ([HPW93] §2.1) carries **power
@@ -534,8 +418,8 @@ is why the report could drop it; it is a different thing to write.
 Political-entity having-as Air-force CONTAINING Squadron known-as Squadron-name '316'
 ```
 
-Same shape as a ConQuer path, a different lexicon. The lineage before it is in
-`docs/08-history.md` §0.
+Same shape as a ConQuer path, a different lexicon. The published record around it is in
+`docs/08-history.md` §1.
 
 ## Not on the list, and why
 
@@ -547,10 +431,13 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 
 ## Status
 
+The numbers are work items in the order they were raised, not the section numbers above:
+§11 is item 27, §12 items 28 and 29, §13 item 33 and §14 item 36.
+
 | | |
 |---|---|
 | 1 real division | **done** — BIRD Q282 recovered; Q37 now a tie of genuine zeros, which `--explain` warns about |
-| 2 projected roles optional by default | **replaced by §6.5 confluence, built.** Both Proper (⟕ in confluence) and Halpin (`maybe`) chose an explicit construct over an inferred default; so does this. Q23's street is `has SchoolStreet AS st EACH School …`. `OPTIONALLY` stays as the per-role form. See `docs/08-history.md` §4 |
+| 2 projected roles optional by default | **replaced by §6.5 confluence, built.** Both Proper (⟕ in confluence) and Halpin (`maybe`) chose an explicit construct over an inferred default; so does this. Q23's street is `has SchoolStreet AS st EACH School …`. `OPTIONALLY` stays as the per-role form. See `docs/08-history.md` §3 |
 | 3 `has no X` | **verified**: `BUT NOT has X` already emits `NOT EXISTS (… IS NOT NULL)`. Documentation |
 | 4 scalar `if` | **done** — `IF c THEN a ELSE b` and `if(c, a, b)`; a `conditional` Value kind in the CCM. Also fixed: every numeric literal bound as a float, visible once a literal was projected |
 | 5 patterns | **done** — `like`, `starts_with`, `contains`, `ends_with`, `instr`; boolean calls stand as conditions |
@@ -560,6 +447,7 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 | 9 `--explain` caution on aggregates over entity types | **done** — *"This takes the maximum of Frpm -- an entity type -- which means the maximum of its identifier"*. And `--normalise` now prints the query back in the report's §8 normal form, so what the compiler understood can be read in ConQuer as well as in English |
 | 10 whole-query scalars side by side | **done** — `LIST THE COUNT OF A, THE COUNT OF B`, no FROM. Found by the blind pilot, not the sweep |
 | 11 §6.2 set operations | **done** — `UNITED WITH`, `INTERSECTED WITH`, `MINUS` over whole queries, as the CCM's `SetExpr`. Not a 2026 item so much as an unbuilt 1994 one |
+| 12 §6.11 derivation rules, and the recursion the report parked | **done** — derived fact types and subtypes as rules in the model, walked like readings, emitted as CTEs, `WITH RECURSIVE` when self-referential, verbalised `… IFF …`. The semantic layer proper: a metric is a derived fact type |
 | 13 §6.9 macros | **done** — abbreviations by substitution at parse time, as the report defines them; never recursive |
 | 14 a computed grouping key | **done** — `GROUPED BY year(d)`, or `year(d) AS y ... GROUPED BY y`. MetricFlow's time dimension. From the semantic-layer round: a modeller could not say "per year" |
 | 15 the operand of a group function is a descriptor | **done** — `THE COUNT OF Patient BUT NOT has PatientDescription` counts the difference, as B.2 reads. Arithmetic after it stays outside |
@@ -571,10 +459,10 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 | 21 the leftmost operand of a disjunction | **done** — `[A OR OTHERWISE B]` was A AND B; every operand that only restricts is an alternative. Found by the metamorphic laws, which are now part of the suite |
 | 22 aggregate locality | **done** — an aggregate over a value the block repeats is refused, from ORM's uniqueness constraints, and the message names `[...]` as the fix. Malloy's name for it; the fan trap's. No line of the compiler had read the `constraints` array before. Finding 44 |
 | 23 §6.5 gathers a nested relation again | **done** — a side path the model allows to be many per junction comes back as a list, not as more rows, which is [HPW93]'s definition; the report flattened it only because SQL-92 could not. `THE LIST OF` is the group function it lowers to, and it carries its own `ORDERED WITH … THE FIRST n`: top-n-per-group with no window function. Finding 45 |
-| 27 a query-level named intermediate | **done** — `DEFINE <Name> ::= <query>` before the query: §6.11's derivation operator scoped to one query, so two grouped results can sit on one row. No new machinery below the parser; a definition is a rule, and a rule was already a CTE. Answers Spider 2.0's `local210` exactly |
 | 24 a schema may not shadow the language | **done** — an n-ary reading contributed `and` as a verb part and ate the `AND` of every `AND ALSO`. A verb part that is a keyword phrase is no longer registered, and each further role of an n-ary gets a verb part of its own. Found by the Spider 2.0 trial; finding 46 |
 | 25 an undeclared column type is read from the data | **done** — rule 6c. SQLite allows a column with no type; calling it text made every filter on it compare a string with a number and match nothing. Finding 47 |
 | 26 a bracket keeps its disjunction | **done** — `[A] [B OR OTHERWISE C]` meant `(A AND B) OR C`. Finding 48, the half of finding 41 that fix did not reach |
+| 27 a query-level named intermediate | **done** — `DEFINE <Name> ::= <query>` before the query: §6.11's derivation operator scoped to one query, so two grouped results can sit on one row. No new machinery below the parser; a definition is a rule, and a rule was already a CTE. Answers Spider 2.0's `local210` exactly |
 | 28 `WITHIN`: the partition without the collapse | **done** — `THE SUM OF s WITHIN d` is `GROUPED BY d`'s partition reported *beside* every row rather than instead of them: `OVER (PARTITION BY …)`. A window function in one keyword, and the reason a grouped figure and its rows can sit on one line. Finding 77 |
 | 29 row-relative functions | **done** — `THE RANK OF x WITHIN g` and `THE PREVIOUS x BY t WITHIN g`. What a row is *against the other rows of its partition*, which no aggregate can say. Both window-only: `GROUPED BY` returns one row per group and leaves nothing to be relative to, and a previous row without an order is not a previous row. Finding 104 |
 | 30 `THE MEDIAN`, where the dialect has one | **done** — the middle value, not the mean. DuckDB has `median`, PostgreSQL `percentile_cont(0.5) WITHIN GROUP`, and SQLite had neither a median nor a percentile, so a model built for SQLite left `fn.median` out and asking for one was refused by name. The first function whose *existence* is a dialect question rather than its spelling. Finding 103. Since finding 158 SQLite spells it too, over the bag (`sqlBagTemplate`), and a grouped median is regrouped into a bag of its own |
@@ -585,20 +473,9 @@ Same shape as a ConQuer path, a different lexicon. The lineage before it is in
 | 35 a round trip through an entity is a join | **done** — `Employee has Department is of Employee` stands on `employee.dept_code` and re-enters the same fact type by a role that is *also* `employee.dept_code`. Same table, same columns, so it read as absorbed and returned the row already in hand: six rows where the colleague pairs are fourteen, silently. Absorption now requires the value in hand to *identify* the instance being entered. Three blind benchmark writers hit it on three schemas; the suite never did and `corpus.py` did. Finding 101 |
 | 36 P, evaluated | **done** — `conquer/reference.py`, a reference interpreter over the 1992 core, and two harnesses that run it beside the compiler. 0 unknown differences on ~100 recorded queries; two stated departures, §14. Finding 106 |
 | 37 a projection fan-out is a caution | **done** — finding 58: the one real fan trap in 143 authoring attempts multiplied a *projection* six-fold and compiled in silence, because item 22 guards aggregates. `--explain` now cautions when two or more `AND ALSO` branches from one head each reach many per head, names what each reaches, and says the fix: continue the second branch from the first, or gather one with `THE LIST OF`. A single fanning branch is often the point and stays silent |
-| 12 §6.11 derivation rules, and the recursion the report parked | **done** — derived fact types and subtypes as rules in the model, walked like readings, emitted as CTEs, `WITH RECURSIVE` when self-referential, verbalised `… IFF …`. The semantic layer proper: a metric is a derived fact type |
 | 38 percent rank, a rank's direction, `WITHIN 1` | **done** — `THE PERCENT RANK OF x WITHIN g` is (rank - 1) / (rows - 1); `ASCENDING` after the value turns either rank the other way up; `WITHIN 1` is one partition, the whole query, which the normal form always printed and the parser refused to read back. Three LiveSQLBench writers built the percent rank from a rank and a count by hand. Finding 158 |
 | 39 an aggregate with a second operand | **done** — `THE LIST OF x SEPARATED BY ', '` (`group_concat`, `string_agg`) and `THE OBJECT OF v BY k` (`json_group_object`, `jsonb_object_agg`), grouped or over a path of their own, where the second operand is written before the path that binds it. The model's function table already admitted a second parameter; the grammar could not say it. Finding 158 |
 | 40 the seven frictions writers reported after finding 158 | **done** — `OPTIONALLY e has X` beside `e OPTIONALLY has X`; an expression as the aggregated value in the `IN` form (`THE SUM OF round(s, 0) IN ...`); an ordered `THE LIST OF` of an outer-bound value grounds its sort key with its argument; a listed expression is named the way it was written; a value domain per document path (rule 6b, `apply_document_domains`); the primer says a DEFINE's value type is named for the *variable*; and a window beside `GROUPED BY` may partition only by what a key determines, read off the uniqueness constraints. Finding 159 |
 
 The mechanism under 1, 5 and 6 is `sqlTemplate` on a function (model/model.md §3): a per-dialect
 spelling, so the emitter knows nothing about division or dates.
-
-## Order of work
-
-1, then 5 and 6 (function library only, an afternoon), then 4, then 3, then 2 (the one real
-semantic change, with `--explain` support), then 7, then 9. 8 last.
-
-The measure of success is not the BIRD number — that comparison is compromised for reasons
-`bench/README.md` records — but that each of the four semantic losses in the trace becomes
-expressible, and that no test in the 350-odd across the suite changes meaning without a
-sentence saying why.

@@ -213,7 +213,7 @@ class Emitter:
         if not mapping:
             raise SqlError(
                 "this model carries no relational mapping, so there is nothing to query. "
-                "model/model.md §6: without one the compiler must run a default Rmap first.")
+                "model/model.md §6: reverse engineer the database, or add a mapping by hand.")
         self.tables = {t["id"]: t for t in mapping["tables"]}
         self.columns = {c["id"]: c for c in mapping["columns"]}
         self.concept_map = {m["concept"]: m for m in mapping["conceptMap"]}

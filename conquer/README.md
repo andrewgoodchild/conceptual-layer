@@ -84,6 +84,26 @@ semantics are stated, the CCM block is where SQL is one step away.
 | `DOES NOT EQUAL` | §7.5 | lowered as `not (P EQUALS Q)`, since the CCM's `SetOp` has no negated match |
 | `DISTINCT` | §6.2 | |
 
+## `AND ALSO` joins; `[ … ]` filters
+
+The distinction is `Fr`, and it is observable. `[Q]` is `Ds(Fr(Q))` (§6.7): a filter on the
+head, which **cannot multiply the result**. `AND ALSO` is `Fr(P₁) ∩ Fr(P₂)`, but an operand
+that names something has to share the block so the name can be projected — and sharing the
+block means joining, which can multiply.
+
+The implementation splits on exactly that: an operand that binds no variable and no `!x`
+denotation cannot be referred to from outside, so it is lowered as a correlated `EXISTS`;
+one that binds something is merged into the block. Chinook has two playlists named `Music`,
+so the two forms give different row counts and the suite pins both:
+
+```
+Track [is of Playlist has PlaylistName: 'Music'] has TrackName t     3,290 — filter
+Track has TrackName t AND ALSO is of Playlist has PlaylistName p     6,580 — join
+```
+
+Sub-expressions sit *between* path segments, as `P ∘ [Q] ∘ R`, so `[…]` attaches to the tail
+reached so far, not to the head of the whole path.
+
 ## `--explain` and `--check`: read the query back before running it
 
 ```
@@ -162,7 +182,7 @@ text compiled again — same rows, and normalising *that* gives the same text ba
 `--normalise` prints is not a paraphrase: it is a query the compiler reads identically, with
 nothing left implicit. `--explain` prints it too, under **Normalised**, beside the English:
 same information, two languages — one for a reader who does not know ConQuer, one for a
-reader who wrote the query and wants to compare. [`docs/08-history.md`](../docs/08-history.md) §7
+reader who wrote the query and wants to compare. [`docs/08-history.md`](../docs/08-history.md) §5
 sets this beside the other query verbalisers.
 
 ## Aggregate locality
@@ -396,7 +416,11 @@ mean, and §6.1a removes the case where it bit in practice.
 | `sql.py` | CCM block → SQL. Anchors, join elision, set comparisons, aggregates. |
 | `verbalise.py` | AST → English, plus the interpretation report behind `--explain`. |
 | `normalise.py` | CCM block → normalised ConQuer: report §8's `PVerb`, behind `--normalise`. |
+| `link.py` | Schema linking: which part of a model a question is about, behind `--schema --for QUESTION`. |
+| `reference.py` | A reference interpreter: the report's §6 meaning of a path, evaluated directly from the data, to check the compiler against. |
 | `conquer.py` | CLI and REPL. |
+| `conquer-2026.md`, `conquer-2026-grammar.ebnf` | The language as implemented: what was added beyond the 1994 report and why, and its grammar. `tests/test_spec.py` fails if the parser accepts a phrase none of them names. |
+| `primer.md`, `method.md` | The prompt a query writer is given: the one-page language primer and the working method. `--primer` prints both, and the MCP server serves the primer. Every example in the primer is checked by `tests/test_primer.py`. |
 | `tests/queries.cq` | 19 queries covering the table above. Run with `run-tests.sh`. |
 | `tests/test_operators.py` | **One case per operator in the ConQuer-92 lexicon**, mirroring the keyword table in appendix B of the report line for line, so spec coverage is readable at a glance. Each asserts either what the operator computes (against reference SQL) or the reason it refuses to compile. 208 cases. |
 | `tests/test_metamorphic.py` | **Sixteen laws that hold between queries, over paths generated from the model and literals drawn from the data.** A filter never adds rows; a filter and its complement partition the type, and united they are the whole; two filters commute; inclusion and exclusion; grouped counts sum to the whole; a value type's domain partitions the walk; an aggregate counts and adds exactly what listing the same path returns; the extremes are the ends of the ordering; a denotation is a comparison; ordering permutes and drops nothing; the first n are the n smallest. Neither side of any law is a reference answer, so a violation says the compiler disagrees with itself, which is the shape of nearly every silent wrong answer the pilot found. 621 assertions on the fixture, the same 621 every run (the seed is fixed), and it runs against any model with a database. |
@@ -408,30 +432,11 @@ mean, and §6.1a removes the case where it bit in practice.
 | `tests/cases/*.cases` | Query cases paired with reference SQL, checked row for row. |
 | `tests/compare.py` | Runs both sides and compares the result sets as multisets. |
 
-## `AND ALSO` joins; `[ … ]` filters
-
-The distinction is `Fr`, and it is observable. `[Q]` is `Ds(Fr(Q))` (§6.7): a filter on the
-head, which **cannot multiply the result**. `AND ALSO` is `Fr(P₁) ∩ Fr(P₂)`, but an operand
-that names something has to share the block so the name can be projected — and sharing the
-block means joining, which can multiply.
-
-The implementation splits on exactly that: an operand that binds no variable and no `!x`
-denotation cannot be referred to from outside, so it is lowered as a correlated `EXISTS`;
-one that binds something is merged into the block. Chinook has two playlists named `Music`,
-so the two forms give different row counts and the suite pins both:
-
-```
-Track [is of Playlist has PlaylistName: 'Music'] has TrackName t     3,290 — filter
-Track has TrackName t AND ALSO is of Playlist has PlaylistName p     6,580 — join
-```
-
-Sub-expressions sit *between* path segments, as `P ∘ [Q] ∘ R`, so `[…]` attaches to the tail
-reached so far, not to the head of the whole path.
-
 ## Verified against real databases
 
-`examples/run.sh` runs 38 cases against Chinook and Northwind, reverse engineered with no hand
-editing, each ConQuer query checked against reference SQL rather than merely executed. All
-pass; the largest matches on 609,283 rows. The Chinook reference SQL comes from a published
-exercise set, so those results are checked against work done with no knowledge of this
-project. See `examples/README.md`, including the six bugs those schemas found.
+`examples/run.sh` runs 39 cases against Chinook and Northwind (one, slow, behind `--slow`),
+reverse engineered with no hand editing, each ConQuer query checked against reference SQL
+rather than merely executed. All pass; the largest matches on 609,283 rows. The Chinook
+reference SQL comes from a published exercise set, so those results are checked against work
+done with no knowledge of this project. See `examples/README.md`, including the six bugs those
+schemas found.

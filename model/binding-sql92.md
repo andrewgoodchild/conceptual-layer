@@ -4,8 +4,8 @@ The lowering the whole project exists to perform. A CCM `Block` is a `SELECT` bl
 correspondence is close enough to be mostly mechanical, which is the point of normalising to
 the CCM rather than compiling ConQuer's algebra directly.
 
-Prerequisite: a `RelationalMapping` (`model.md` §6). Absent one, the compiler runs a default
-Rmap first and proceeds against the result.
+Prerequisite: a `RelationalMapping` (`model.md` §6). Absent one, the compiler refuses the model;
+it does not derive a default Rmap.
 
 ---
 
@@ -57,7 +57,7 @@ per step would double them.
 Three cases the emitter must handle:
 
 - **Absorbed fact type.** A functional binary fact type mapped into the entity's own table —
-  reverse-engineering rule 2 in `reverse/relational-to-orm-reverse-engineering.md` produces
+  reverse-engineering rule 2 in `reverse/README.md` produces
   these in bulk. Both the entry and the exit are column reads on an alias already in scope; the
   join count is zero.
 - **Its own table.** An n-ary or many-to-many fact type. The entry is one join; the exit is a

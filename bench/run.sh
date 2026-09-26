@@ -1,5 +1,6 @@
 #!/bin/sh
-# Reverse engineer the benchmark databases, then score both arms against the gold SQL.
+# Reverse engineer BIRD mini-dev's eleven databases into bench/models/, which every BIRD
+# experiment reads, and rebuild the semantic-layer arms' merged models from their fragments.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
@@ -31,9 +32,3 @@ done
 # The semantic-layer arms read a merged model, not the base one. Rebuilt from the tracked
 # fragments here so a clone can reproduce those arms too.
 "$root/bench/pilot/semantic/build.sh" || echo "semantic models not rebuilt (see the output above)"
-
-for cases in california toxicology; do
-  echo
-  echo "=== $cases ==="
-  python3 "$here/harness.py" "$here/$cases.json" --db-dir "$dbs" --models-dir "$here/models"
-done

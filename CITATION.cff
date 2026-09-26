@@ -108,7 +108,7 @@ references:
     year: 1995
 
   # --- The rest of the lineage ------------------------------------------------
-  # Traced in docs/08-history.md; the verbalisation lineage is its §7.
+  # Traced in docs/08-history.md; the verbalisation lineage is its §5.
   - type: conference-paper
     title: "ConQuer: a conceptual query language"
     authors: &bh
@@ -184,7 +184,7 @@ references:
     year: 2009
     notes: >-
       Prior art for the role-path level the compiler lowers through
-      (model/conquer-paths-vs-orm-role-paths.md).
+      (model/model.md §0).
   - type: conference-paper
     title: "Mapping ORM to Datalog: an overview"
     authors:
@@ -259,16 +259,6 @@ references:
     notes: >-
       An LLM paraphrasing its own SQL, set beside the report's deterministic
       verbalisation.
-  - type: patent
-    title: >-
-      Modelling and query of database structures using natural language-like
-      constructs
-    authors:
-      - family-names: Harding
-      - family-names: McCormack
-      - name: Asymetrix
-    number: US 5,590,322
-    notes: The ActiveQuery engine.
 
   # --- The model: Object-Role Modeling ----------------------------------------
   - type: book
@@ -318,17 +308,6 @@ references:
     notes: >-
       FORML 2; every expected string in model/tests/test_forml.py is quoted
       from it.
-  - type: conference-paper
-    title: Modeling data federations in ORM
-    authors:
-      - family-names: Balsters
-        given-names: H.
-      - family-names: Halpin
-        given-names: T.
-    conference:
-      name: OTM 2007 Workshops
-    year: 2007
-    notes: docs/08-history.md §4.
   - type: conference-paper
     title: Scalable analysis of conceptual data models
     authors:
@@ -593,7 +572,7 @@ references:
     notes: >-
       The time dimension, and refusing joins into a foreign entity; dbt's
       claim that model-held definitions replace hints is the one the
-      semantic-layer round tests (bench/README.md).
+      semantic-layer round tests (bench/pilot/README.md).
   - type: software
     title: LookML
     authors:

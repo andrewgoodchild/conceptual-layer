@@ -11,7 +11,7 @@ Writes three things into the output directory:
     <name>.orm        the same schema as a NORMA file, to view and validate (one way: no importer)
     <name>.report.md  the worklist -- what was guessed, what was skipped, what is blocked
 
-The model is a DRAFT. See reverse/relational-to-orm-reverse-engineering.md.
+The model is a DRAFT. See the rule table in reverse/README.md.
 """
 
 import argparse
@@ -91,7 +91,7 @@ def render_report(report, source, model=None) -> str:
         lines += [
             "## Refinements", "",
             "Ordered least trustworthy first. Confidence is the column from the rule table in",
-            "`reverse/relational-to-orm-reverse-engineering.md` §6: **sound** rules are",
+            "`reverse/README.md`: **sound** rules are",
             "recoverable from the catalog alone, **heuristic** rules are a reading of a shape",
             "that has other explanations, **guess** rules are name-based and prove nothing.",
             "",

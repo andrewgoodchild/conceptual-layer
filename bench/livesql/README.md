@@ -250,5 +250,15 @@ The writers used every one of them where it applied and scored exactly as round 
 | `keys.py` | strip-and-infer over 1,122 declared references |
 | `json_probe.py` | compiles a query against every fact type rule 12 derived |
 | `execute_probe.py` | runs the emitted path reads against the dumps' sample rows |
+| `query_probe.py` | every query shape over a value inside a JSON document |
+| `classify_probe.py` | rule 12's reading of the documents against the field schema someone wrote down |
+| `refs_probe.py` | rule 9c against the 1,122 declared references: data beats names, 3% to 57% recall |
+| `kb.py` | a knowledge base encoded as derived fact types |
+| `fieldcheck.py` | the data checked against what the knowledge base says it is |
+| `conformance.py` | an answer checked against the knowledge base's definitions, and which check discriminates (finding 154) |
+| `compare.py` | where the SQL and ConQuer arms agree, with no gold to score against |
+| `official_eval.py` | an arm scored with LiveSQLBench's own evaluator rather than ours |
 
-`work/` is generated and is not tracked.
+`work/` is generated. What is tracked under it is what the writers wrote -- each arm's
+answers, the sample and the cost ledger under `work/pilot*/` -- and not the working
+directories `pilot.py` makes them from.

@@ -1,9 +1,9 @@
 # What Malloy does with the fan trap
 
-The project's 16 September plan (since retired) bet that this project's reverse-engineered uniqueness
-constraints can supply the `join_one`/`join_many` that makes Malloy's fan-out handling correct.
-That was asserted. This probe checks it, on the same fixture and the same three traps as
-`conquer/tests/test_fanout.py`.
+The project's 16 September plan (since retired) bet that this project's reverse-engineered
+uniqueness constraints can supply the `join_one`/`join_many` that makes Malloy's fan-out
+handling correct. That was asserted. This probe checks it, on the same fixture and the same
+three traps as `conquer/tests/test_fanout.py`.
 
     python3 -m pip install duckdb
     cd bench/malloy-probe && npm install @malloydata/malloy @malloydata/db-duckdb

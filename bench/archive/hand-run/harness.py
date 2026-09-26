@@ -25,7 +25,7 @@ import os
 import sqlite3
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "conquer"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "conquer"))
 import conquer as driver          # noqa: E402
 import parser as parser_mod       # noqa: E402
 import sql as sql_mod             # noqa: E402

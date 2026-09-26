@@ -46,7 +46,7 @@ and nor are the files the runs derived from them: the pilot's sample of BIRD
 schema listings and FORML of BIRD's databases (`bench/pilot/material/<db>.*`,
 rebuilt by `bench/pilot/material.py` and `bench/ablation/models.py`), the
 Spider trial's working copies (rebuilt by `bench/spider2-trial/build.py`), and
-the seventy-question hand run (`bench/california.json`, `bench/toxicology.json`
+the seventy-question hand run (`bench/archive/hand-run/california.json`, `toxicology.json`
 and their results), whose records carry the questions. The scripts fetch each
 benchmark from its own distribution, under its own terms:
 
@@ -57,7 +57,7 @@ benchmark from its own distribution, under its own terms:
 What *is* included is this project's own record of what it did with them: the
 queries each writer produced (`bench/pilot/work/*/*/answers*.json`), every query
 tried (`attempts.jsonl`), the modellers' definitions
-(`bench/pilot/work/semantic/`), and the scored results (`bench/pilot/results*.json`,
+(`bench/pilot/work/semantic/`), and the scored results (`bench/pilot/results.json` and `results-history/`,
 `bench/ablation/work/`). Those are observations about the benchmarks, not copies
 of them.
 

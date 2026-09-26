@@ -4,7 +4,7 @@ A **conceptual query language**. You never name a table, a column or a join. You
 *types* in the model and walk the *fact types* between them by their reading. The compiler
 works out the joins from the model.
 
-Every example here runs against the model built from `conquer/tests/company.sql`, and the
+Every example here runs against the model built from `reverse/tests/company.sql`, and the
 counts under them are what it actually returns. `conquer/tests/test_primer.py` checks them, so
 an example that stops being true is a failing test rather than a misleading prompt.
 

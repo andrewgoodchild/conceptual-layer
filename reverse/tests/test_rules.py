@@ -2,10 +2,10 @@
 """One test per derivation rule, on a schema written to isolate it.
 
 `test_scenarios.py` runs whole messy schemas and asserts what comes out. This is the other
-half: each rule in the table of `reverse/relational-to-orm-reverse-engineering.md` §6 gets
-a minimal DDL that exercises it and nothing else, so a failure names the rule rather than the
-scenario. The naming rules (rule 10) get the same treatment, because they are pure functions
-and were the source of several bugs.
+half: each rule in the table of `reverse/README.md` ("The rules") gets a minimal DDL that
+exercises it and nothing else, so a failure names the rule rather than the scenario. The
+naming rules (rule 10) get the same treatment, because they are pure functions and were the
+source of several bugs.
 
     test_rules.py [-v] [--only SUBSTRING]
 """
@@ -257,38 +257,38 @@ CASES = [
   lambda m: m.concept("PartyExtra", "entity").get("supertypes")
             and not m.reported("rule 7b")),
 
- ("rule 6d", "a stand-in for NULL is not enrolled in the value constraint",
+ ("rule 6f", "a stand-in for NULL is not enrolled in the value constraint",
   "CREATE TABLE signals (id INTEGER PRIMARY KEY, polar VARCHAR(12));"
   + "".join("INSERT INTO signals VALUES (%d,'%s');" % (i, v) for i, v in enumerate(
       ["Linear", "Circular", "Unknown"] * 40)),
   lambda m: "Unknown" not in (m.restriction("SignalPolar") or {}).get("values", [])
             and sorted((m.restriction("SignalPolar") or {}).get("values", [])) ==
                 ["Circular", "Linear"]
-            and m.reported("rule 6d", "stand-in for NULL"),
+            and m.reported("rule 6f", "stand-in for NULL"),
   {"domains": True}),
 
- ("rule 6d", "a domain of nothing but stand-ins is no domain at all",
+ ("rule 6f", "a domain of nothing but stand-ins is no domain at all",
   "CREATE TABLE signals (id INTEGER PRIMARY KEY, note VARCHAR(12));"
   + "".join("INSERT INTO signals VALUES (%d,'%s');" % (i, v) for i, v in enumerate(
       ["Unknown", "N/A", "TBD"] * 40)),
   lambda m: m.restriction("SignalNote") is None,
   {"domains": True}),
 
- ("rule 6d", "a single bond is not a missing bond",
+ ("rule 6f", "a single bond is not a missing bond",
   "CREATE TABLE bonds (id INTEGER PRIMARY KEY, bond_type VARCHAR(2));"
   + "".join("INSERT INTO bonds VALUES (%d,'%s');" % (i, v) for i, v in enumerate(
       ["-", "=", "#"] * 40)),
   lambda m: sorted((m.restriction("BondType") or {}).get("values", [])) == ["#", "-", "="],
   {"domains": True}),
 
- ("rule 6d", "sodium is not `not applicable`",
+ ("rule 6f", "sodium is not `not applicable`",
   "CREATE TABLE atoms (id INTEGER PRIMARY KEY, element VARCHAR(2));"
   + "".join("INSERT INTO atoms VALUES (%d,'%s');" % (i, v) for i, v in enumerate(
       ["c", "n", "o", "na", "cl"] * 30)),
   lambda m: "na" in (m.restriction("AtomElement") or {}).get("values", []),
   {"domains": True}),
 
- ("rule 6d", "a negative test result is not an absent one",
+ ("rule 6f", "a negative test result is not an absent one",
   "CREATE TABLE tests (id INTEGER PRIMARY KEY, kct VARCHAR(2));"
   + "".join("INSERT INTO tests VALUES (%d,'%s');" % (i, v) for i, v in enumerate(
       ["+", "-"] * 60)),

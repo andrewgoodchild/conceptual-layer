@@ -607,7 +607,7 @@ def _computed(conn, tables, out: Analysis) -> None:
     apart. Nothing in the catalogue records it.
 
     This is the rule that attacks what the benchmark measured. Definitions written down are
-    worth eight points to a query writer (bench/README.md, the semantic-layer round); a
+    worth eight points to a query writer (bench/pilot/README.md, the semantic-layer round); a
     derived column is a definition the database already contains and the schema forgets to
     mention.
     """
@@ -2162,7 +2162,7 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
                       "data, not a rule, and `--infer-domains` is opt-in for that reason.")
     if stripped:
         report.refine(
-            "rule 6d", "population", "%d domains had a stand-in for NULL removed" % len(stripped),
+            "rule 6f", "population", "%d domains had a stand-in for NULL removed" % len(stripped),
             "These columns spell absence as a word -- %s -- and the value was about to be "
             "enrolled in the value constraint as if it were a member of the domain. It is "
             "not: a signal whose polarisation is 'Unknown' has no polarisation, and a "
@@ -2172,7 +2172,7 @@ def apply_domains(analysis: Analysis, model: dict, report) -> None:
             "category -- an 'Unknown' species that is a species -- put the CHECK back.")
     if loosened:
         report.refine(
-            "rule 6d", "population", "%d roles made optional" % len(set(loosened)),
+            "rule 6f", "population", "%d roles made optional" % len(set(loosened)),
             "The column is declared NOT NULL but spells absence as a word, so the role it "
             "carries is not mandatory after all: %s."
             % summarise(sorted(set(loosened)), limit=6),

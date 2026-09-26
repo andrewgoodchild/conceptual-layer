@@ -1,13 +1,13 @@
 # The Common Core Model (CCM)
 
-Version 0.1, 6 September 2026. Normative for the ConQuer-92 → SQL compiler.
+Normative for the ConQuer-92 → SQL compiler.
 
 The CCM is one model covering three things the compiler needs and no single existing format
 carries together:
 
 1. **the conceptual schema** — an ORM schema, in the subset ConQuer-92 §2 actually uses;
 2. **the query/derivation language** — a normalised role-path form, resolving the five
-   ConQuer/ORMCore gaps identified in `model/conquer-paths-vs-orm-role-paths.md`;
+   ConQuer/ORMCore gaps set out in §0;
 3. **the relational mapping** — concept-to-table and role-to-column, which ORMCore does not
    carry at all.
 
@@ -32,7 +32,7 @@ is the reason the folder exists; the rest of the document is detail.
 | **A2** | Denotations `x:(d₁,…,dₗ)`, `x:d`, `x:!a` (§6.8) are abbreviations over `Idf(x)` | **Expanded at lowering.** `x:!a` is the CCM default — every node is the abstract instance — so `x:d` is the form that gains steps, not the other way round |
 | **A3** | `hd` / `tl` are privileged columns in every ConQuer expression | **Dropped.** Every output is a `Projection`. `hd`/`tl` live in the front-end AST, where the report's ℙ, 𝕋 and 𝕃 need them, and are consumed by lowering |
 | **A4** | The report uses `⊗` for two different operators | **Disambiguated** (§4.6). Underlined `⊗` (§6.2) is a path operator, the complement of concatenation; plain `⊗` (§6.4) is a condition, disjointness. The CCM gives the second a `setCompare` op named `disjoint` and expresses the first as `except` over two blocks (§4.1) |
-| **A5** | ORMCore carries no relational mapping, and `.orm` keeps it (if at all) in an `##other` extension part | **The CCM owns it** (§6). Optional; when absent the compiler runs a default Rmap |
+| **A5** | ORMCore carries no relational mapping, and `.orm` keeps it (if at all) in an `##other` extension part | **The CCM owns it** (§6). Required to query: a model without one is refused |
 | **A6** | Ordering `Ω(P, a:o;…)` (§6.13) is outside ConQuer's path language | **Kept outside the query body**, on `Query.ordering`. It is a presentation concern in both languages |
 | **A7** | ORMCore's `DynamicState` annotates path nodes for state-change rules | **Not modelled.** An import carrying any state other than `Current` is rejected with a diagnostic, never silently ignored |
 
@@ -148,7 +148,7 @@ have.**
 identified by a role sequence alone. Where those fact types can be joined more than one way,
 the sequence does not say which join does the identifying — the ambiguity Halpin (1989) raised
 against the ORM *diagram*, and the one thing Meersman's RIDL is said to state that the diagram
-cannot (`docs/08-history.md` §0). `binding-ormcore.md` maps ORMCore's
+cannot (`docs/08-history.md` §1). `binding-ormcore.md` maps ORMCore's
 `ConstraintRoleSequenceJoinPath` to "a `Block` attached to the constraint", and no such field
 exists: an import carrying one loses it silently. It does not bite today because a
 reverse-engineered external uniqueness comes from a composite primary key, where the path is
@@ -157,7 +157,7 @@ forced, but a model refined in NORMA could carry one.
 The choice of *which* constraint kinds to consume has prior art with a corpus behind it:
 **ORM⁻** (Smaragdakis, Csallner & Subramanian, from the models built at LogicBlox) is a
 restricted subset of ORM that covers the constraints actually used in practice and stays
-tractable to analyse — see `docs/08-history.md` §2.
+tractable to analyse — see `docs/08-history.md` §1.
 
 *What a constraint says in the language.* A `DerivationRule` carries `source`, the ConQuer-92
 it was written in (§5). A constraint carries **`violation`**: ConQuer whose result must be
@@ -483,9 +483,10 @@ are synthesised, never stored.
 
 ## 6. Relational mapping
 
-Optional. Absent, the compiler runs a default Rmap; present, SQL generation is a lookup instead
-of a re-derivation, which is both faster and — more importantly — correct for schemas that were
-reverse engineered from an existing database and must map back onto *those* tables.
+Optional in the model, required to query it: the compiler refuses a model without one rather
+than guess a default Rmap. Present, SQL generation is a lookup instead of a re-derivation,
+which is both faster and — more importantly — correct for schemas that were reverse
+engineered from an existing database and must map back onto *those* tables.
 
 ```
 RelationalMapping
@@ -574,8 +575,7 @@ the same requirement operationalised.
 `𝕃⟦P⟧` — the report's head/tail type-combination function, used to prune paths that are empty
 in any population (`𝕃⟦P⟧(T) = ∅`) and to disambiguate verbalisations. The per-step and
 per-unification compatibility checks above are a local approximation of it. Whether `𝕃` is
-computed on the AST only, or recomputed over the CCM, is an open question — see
-`model/conquer-paths-vs-orm-role-paths.md`, "Open questions".
+computed on the AST only, or recomputed over the CCM, is an open question; neither is built.
 
 ---
 
@@ -586,6 +586,6 @@ computed on the AST only, or recomputed over the CCM, is an open question — se
 - **Diagram geometry.** ORM's `ORMDiagram` namespace. Preserved opaquely on round trip if at
   all; never interpreted.
 - **The surface parser.** Report §7's schema-driven ambiguous grammar produces the AST that
-  lowers to the CCM. The CCM is its target, not its solution.
+  lowers to the CCM. It lives in `conquer/parser.py`; the CCM is its target, not its solution.
 - **Verbalisation.** Report §8's rules run over the AST, where the surface operators still
   exist. By the time a query is a CCM block, `subset` has lost the word *"WHICH ARE ALL IN"*.

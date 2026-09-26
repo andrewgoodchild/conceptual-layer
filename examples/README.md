@@ -17,11 +17,11 @@ the generated `.orm` against `ORM2Core.xsd`, render the diagram, then run the qu
 | Tables | 11 | 13 |
 | Derived | 10 entity, 53 value, 63 fact types | 11 entity, 75 value, 85 fact types |
 | Blockers | none | none |
-| Query cases | 14, all passing | 9, all passing (1 marked slow) |
+| Query cases | 30 (the 14 of the exercise set, and 16 harder ones), all passing | 9, all passing (1 marked slow) |
 
 ## What the queries are checked against
 
-For **Chinook** the questions are not ours: they are a published exercise set,
+For **Chinook** the first fourteen questions are not ours: they are a published exercise set,
 [LucasMcL/15-sql_queries_02-chinook](https://github.com/LucasMcL/15-sql_queries_02-chinook),
 and the cases keep that set's numbering. The reference SQL beside each was written here for
 the columns the case asks for, so a pass means the transpiler returned the same rows as a
@@ -55,8 +55,10 @@ fixture never would have:
 
 ## A caveat worth keeping
 
-Every predicate reading in these models is `{0} has {1}`, because a relational catalog records
-no verbs. That is why some queries here read awkwardly — `Track is of Playlist` rather than
-`Track is on Playlist` — and why `has` is ambiguous often enough to need the target type named.
-Renaming predicates in NORMA is the first refinement Halpin's chapter 8 asks for, and it is
-what would make these queries read like English.
+All but one predicate reading in these models is `{0} has {1}`, because a relational catalog
+records no verbs; the exception, `Employee reports to Employee`, is read off a column named
+`ReportsTo`. That is why some queries here read awkwardly — `Track is of Playlist`, the inverse
+of `has`, rather than `Track is on Playlist` — and why `has` is ambiguous often enough to need
+the target type named. Renaming readings is the first refinement Halpin's chapter 8 asks for,
+and it is what would make these queries read like English. Here that means editing the CCM
+JSON; [docs/02](../docs/02-modelling-in-orm.md) shows how.

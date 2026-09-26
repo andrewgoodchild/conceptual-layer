@@ -1277,7 +1277,7 @@
    }
   },
   "relationalMapping": {
-   "description": "No ORMCore counterpart (model.md A5). Optional; absent, the compiler runs a default Rmap.",
+   "description": "No ORMCore counterpart (model.md A5). Optional in the model; the compiler refuses to query a model without one.",
    "type": "object",
    "additionalProperties": false,
    "properties": {

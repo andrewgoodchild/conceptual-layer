@@ -8,7 +8,7 @@ worth stating.
 ## Run the suite, and the corpus
 
 ```sh
-./run-tests.sh                    # ~1,450 assertions, no network, about a minute
+./run-tests.sh                    # ~2,200 assertions, no network, about a minute
 python3 bench/pilot/corpus.py     # needs bench/fetch.sh + bench/run.sh first
 ```
 
@@ -16,7 +16,7 @@ python3 bench/pilot/corpus.py     # needs bench/fetch.sh + bench/run.sh first
 the CCM JSON Schema and — if `model/reference/fetch.sh` has been run — the generated `.orm` against
 the ORM 2 schema, then runs every test. It must be green.
 
-`corpus.py` recompiles **every query the pilot ever wrote** — 1,186 of them, over eleven
+`corpus.py` recompiles **every query the pilot ever wrote** — 2,175 of them, over eleven
 schemas — and diffs the emitted SQL character for character against a recorded baseline. Any
 change to the compiler that alters a query's meaning has to alter its SQL, so this is the
 sensitive net. If it reports changes:

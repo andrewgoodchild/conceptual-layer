@@ -11,13 +11,13 @@ Eight pages, in order. The first three assume you know SQL and nothing else.
 | [5 — The toolchain](05-the-toolchain.md) | every command, what refusals are, and the tools worth stealing |
 | [6 — Inside the compiler](06-inside-the-compiler.md) | for changing it: the four representations, where judgements live, how to add a construct |
 | [7 — What we measured](07-what-we-measured.md) | the research findings on two benchmarks, including the ones that argue against the thesis |
-| [8 — Where ConQuer came from](08-history.md) | the language's history, 1980s to now, what became of each attempt, and the other ways of reading a query back as English |
+| [8 — Where ConQuer came from](08-history.md) | the published record of the language and its relatives, what each could express, and the other ways of reading a query back as English |
 
 Reference material lives with the code it specifies: [`model/model.md`](../model/model.md) is the
 model format, [`conquer/conquer-2026.md`](../conquer/conquer-2026.md) is everything added beyond the
 1994 report, [`conquer/README.md`](../conquer/README.md) is the full syntax table,
 [`reverse/README.md`](../reverse/README.md) is the full rule table,
-and [`bench/README.md`](../bench/README.md) is the experiment in full.
+and [`bench/README.md`](../bench/README.md) indexes every experiment.
 
 ## Glossary
 
@@ -53,9 +53,8 @@ its schema accepts.
 constraints, the derivation rules, *and* the mapping down to real tables and columns.
 
 **ConQuer / LISA-D** — the conceptual query language specified in H. A. Proper's 1994 Asymetrix
-report, built on ter Hofstede, Proper and van der Weide's LISA-D, which descends in turn from
-Nijssen's NIAM and Meersman's RIDL. You write queries as paths through the model's
-own sentences. The report specifies an SQL mapping it never delivered; this repository is that
+report, built on ter Hofstede, Proper and van der Weide's LISA-D. You write queries as paths
+through the model's own sentences. The report specifies an SQL mapping it never delivered; this repository is that
 mapping.
 
 **Path** — a walk through the model: a type, a verb, another type, repeated. The unit ConQuer

@@ -10,6 +10,70 @@ either the eleven-table company fixture or BIRD's eleven databases, and both had
 find the bugs that shaped the compiler. A new corpus is the only way to find out what the old
 one was hiding.
 
+## Before the trial: what the gold queries need
+
+`conquer/conquer-2026.md` weighted its changes by BIRD, whose gold queries average 31 tokens.
+Spider 2.0 is the benchmark the field moved to, and its locally runnable SQLite slice was worth
+a look because the questions it asks are the ones a data team actually asks. 135 tasks over 30
+databases, gold SQL visible for 24 of them, expected result sets for all 135.
+
+Two things it is not. It is not a scale test for the offline slice: those databases average
+100 columns to BIRD's 73, and 14 tables to BIRD's 7. The 812-column warehouse schemas that
+make Spider 2.0 famous are the BigQuery and Snowflake two thirds, which need cloud accounts.
+And it is not, on this evidence, a single-query benchmark at all.
+
+| In the 24 visible SQLite golds | |
+|---|---|
+| median gold length, all 135 tasks | 143 tokens, against BIRD's mean of 31 |
+| use a CTE | 88%, median 3 per query, up to 7 |
+| use a window function | 33%; `RANK`, `ROW_NUMBER`, `NTILE`, `LAG` in 29% |
+| use `CASE WHEN` | 42% |
+| use `UNION`, `EXCEPT` or `INTERSECT` | 29% |
+| use string concatenation | 21% |
+
+The typical query is an analytics pipeline: `local003` scores customers on recency, frequency
+and monetary value in three named CTEs, each applying `NTILE(5)` over a grouped aggregate,
+then joins the three. Nothing in ConQuer-92 names an intermediate result *inside a query*.
+§6.11's derivation rules name one in the **model**, which is the right answer when the
+quantity is a business term and the wrong one when it is a step in this afternoon's analysis;
+§6.9's macros are substitution, not relations.
+
+How much composition is *irreducible* is a smaller number than that 88%, because counting CTEs
+counts how the annotator chose to write the query. Counting instead the ones where a CTE
+actually reads an earlier CTE: of the 20 visible golds using them, **13 chain and 7 are
+parallel**, every CTE reading only base tables and the results combined at the end. Those seven
+are several aggregates at one grain, which §6.5's confluence already gathers. Of the 13, about
+half need a single further stage, which `conquer/conquer-2026.md` §7's
+aggregate-over-a-grouping partly covers. Roughly a third of the whole are genuine multi-stage
+pipelines, the worst being seven CTEs with five of them chained.
+
+So the gap is real but narrower than it first looks, and it is not the §6.3 function library
+the way the first ten items of `conquer/conquer-2026.md` were. The first move is §6.5 restored
+rather than anything new: LISA-D's confluence returned **nested** relations, and the report
+changed it to an outer join for one stated reason, that "SQL-92 is not able to deal with nested
+relations". SQLite has had `json_group_array` since 2016. Restoring the nesting is Malloy's
+`nest:`, in the language's own vocabulary, and it is the same class of move as §6.2 and
+recursion: lifting a restriction the report itself attributes to a target that has moved. It
+does not bring top-N per group with it, since a confluence side path carries no Ω of its own,
+and it does not reach the deep pipelines, which is worth conceding rather than papering over.
+
+That is a fair thing to have learned and it bounds the claim this project can make. ConQuer
+ties SQL on BIRD's shape of question, which is one question answered by one traversal. On
+Spider 2.0's shape it would mostly not compile. Closing that means query-level named
+intermediates -- LISA-D's own `WITH`, in effect -- and that is a language change, not a
+function.
+
+Caveat worth keeping: 24 visible golds is a thin sample of 135, and the constructs were
+counted by pattern, not parsed. The direction is not in doubt; the percentages are indicative.
+
+*(Written before the trial. `DEFINE`, `conquer/conquer-2026.md` §11, is the query-level named
+intermediate this section asks for; "The tasks" below is what it bought.)*
+
+One design detail worth stealing regardless: Spider 2.0 accepts **several** result sets per
+question, 91 of the 135 having more than one and some as many as twelve. BIRD scores against
+a single gold, which is why so many of its residual failures are arguments about the
+question rather than the answer.
+
 ## Getting the data
 
 The Spider 2.0 clone (`bench/spider2/`, gitignored) carries DDL and sample JSON but **not the
@@ -183,7 +247,7 @@ whole grouped results side by side, and `THE FIRST n PER x` gives you either one
 
 §6.11 already names an intermediate and the emitter already renders one as a common table
 expression, so the fix was to let a query declare a rule without editing the model:
-**`DEFINE <Name> ::= <query>`**, `conquer-2026.md` §11. `local210` now matches gold exactly --
+**`DEFINE <Name> ::= <query>`**, `conquer/conquer-2026.md` §11. `local210` now matches gold exactly --
 two monthly counts per hub, joined, compared:
 
 ```

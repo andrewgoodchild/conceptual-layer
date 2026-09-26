@@ -14,10 +14,10 @@ bench/models/
 # run whose records carry the questions, and each database's DDL, schema listing and FORML
 # (`bench/pilot/material.py` and `bench/ablation/models.py` regenerate them from the models).
 bench/pilot/questions.json
-bench/california.json
-bench/toxicology.json
-bench/results-california.json
-bench/results-toxicology.json
+bench/archive/hand-run/california.json
+bench/archive/hand-run/toxicology.json
+bench/archive/hand-run/results-california.json
+bench/archive/hand-run/results-toxicology.json
 bench/pilot/material/*.ddl.sql
 bench/pilot/material/*.schema.txt
 bench/pilot/material/*.schema-sem.txt
@@ -50,7 +50,7 @@ bench/spider2-trial/work/*/*/*
 # The pilot's scratch directories. `build.py` makes them from `questions.json` and
 # `material/`, and they hold absolute paths, so they are rebuilt rather than shipped. What
 # is NOT generated -- what each writer wrote, every query it tried, and the modellers' own
-# work -- is tracked, because those are the evidence behind `findings.md`.
+# work -- is tracked, because those are the evidence behind `bench/findings.md`.
 bench/pilot/work/*/*/try
 bench/pilot/work/*/*/lookup
 bench/pilot/work/*/*/questions.json
