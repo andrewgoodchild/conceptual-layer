@@ -36,8 +36,9 @@ Every connection is read-only, with a statement timeout on PostgreSQL.
 
 Read [7 — What we measured](../docs/07-what-we-measured.md) before choosing between the two
 query tools. The description is where the measured value is: written-down definitions were
-worth about +8 points to a writer in either language, and saying what identifies a thing and
-what is inside the JSON columns was worth +11 of 180 on LiveSQLBench. The language was not:
+worth about +8 points to a writer in either language, and on LiveSQLBench, saying what
+identifies a thing and what is inside the JSON columns took re-run ConQuer writers from 71 to 82
+of 180 (no re-run control; docs/07 has the caveats). The language was not:
 ConQuer and SQL land within a question of each other on every benchmark tried, and ConQuer
 costs about half again the tokens over a session, because there is a primer to read and a
 listing to search. What `run_query` adds is the reading back and the refusals — a fan trap

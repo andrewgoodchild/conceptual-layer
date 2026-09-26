@@ -34,12 +34,12 @@ Everything below is reproducible: `bench/fetch.sh`, `bench/run.sh`, then `bench/
 they disagree — 5 against 6, **p = 1.00**. At that rate of disagreement, detecting a true
 one-point difference would need on the order of 1,500 questions.
 
-**Run-to-run noise is three points.** Three writers with an identical prompt scored 71, 68 and
+**Run-to-run noise is three points.** Three writers with an identical prompt scored 71, 69 and
 68. That single fact retires most two-point readings in the literature, including several of
 this project's own earlier ones.
 
 Only 11 of 100 questions discriminate the two languages at all. A model taught ConQuer from a
-one-page primer wrote it about as accurately as it wrote SQL, in 1.95 attempts against 1.25.
+one-page primer wrote it about as accurately as it wrote SQL, in 1.71 attempts against 1.25.
 
 ## The semantic-layer gain is real, and it is not the language's
 
@@ -57,8 +57,8 @@ Handing the same definitions to a **SQL** writer as plain English sentences also
 | arm | of 100 |
 |---|---|
 | SQL, evidence withheld | 56 |
-| ConQuer, evidence withheld | 54 |
-| ConQuer + the definitions in the model | 62 |
+| ConQuer, evidence withheld | 55 |
+| ConQuer + the definitions in the model | 63 |
 | **SQL + the same definitions as English** | **64** |
 
 So the gain belongs to *writing the definitions down*, not to the conceptual model and not to
@@ -74,7 +74,7 @@ Two details worth keeping:
 - A *wrong* definition is wrong everywhere it is used. Three answers were lost that way. A
   definition that compiles and runs is not yet a definition that is right.
 
-## The largest lever is how you ask
+## How you ask
 
 Every arm above changes the *inputs* — the language, the definitions, the writer. One arm
 changes the **method**, and it is the only thing in this project that moved accuracy by more
@@ -90,7 +90,7 @@ fails. So three more writers, same hundred questions, differing only in strategy
 | divide and conquer — split the question, verify each part with `try`, compose last | **77** | 2.73 |
 | plan first — say what is measured, which filters bracket, what one row *is*; then write | **76** | 1.72 |
 | self-made exemplars — build worked queries in *this* schema, then adapt the closest | **75** | 1.69 |
-| the same prompt, three times | 71, 68, 68 | 1.71, 1.71, 1.60 |
+| the same prompt, three times | 71, 69, 68 | 1.71, 1.68, 1.60 |
 
 Every strategy arm beats every same-prompt arm, and the weakest beats the base by four. Two of
 them spend no more attempts than the base did, so it is method and not iteration.
@@ -107,7 +107,7 @@ that spread.
 **But the mechanism the claim rests on is not there.** Diverse strategies are supposed to make
 complementary mistakes for a selector to exploit. These agree *more* than the same-prompt trio
 did — all three right on 72 questions against 62 — and the headroom from best arm to oracle is
-**+3, exactly what it was before** (77→80, against 71→74). Voting over the trio scores 76,
+**+3, and +4 before** (77→80, against 71→75). Voting over the trio scores 76,
 a point *below* simply taking the best of them.
 
 So the ingredient transfers and the mechanism does not: better strategies raised the floor
@@ -134,7 +134,7 @@ one it kept.
 All seven refusals were parse-level: unconsumed input, an ambiguous verb, a name not in the
 schema. Not one was a claim about meaning. The instrument works — a planted fan trap is
 classified, replayed and judged wrong end to end — and this is the third independent
-measurement agreeing: the locality check fires on 0 of the 1,186 corpus queries, 0 of the
+measurement agreeing: the locality check fires on 0 of the 1,186 queries the corpus then held, 0 of the
 generated metamorphic queries, and 0 of 143 real authoring attempts.
 
 **And the one real fan trap in the run compiled cleanly.** A writer produced a genuine fan
@@ -211,8 +211,7 @@ task the shipped CSV holds championship winners and the shipped SQL sums points.
 two accepted answers that contradict each other.
 
 That is the same measurement Jin et al. (CIDR'26) report as a 66% annotation-error rate for
-Spider2.0-Snow — asked here of the slice that runs offline. BIRD mini-dev's own reported rate
-is 52.8%.
+Spider2.0-Snow — asked here of the slice that runs offline.
 
 `bench/spider2-trial/calibrate.py` asks that question of any benchmark, and it is worth asking
 before believing any score, including the ones on this page.
@@ -223,7 +222,7 @@ BIRD's databases have seven tables. [LiveSQLBench](../bench/livesql/README.md) i
 enterprise kind: dozens of tables per database, `jsonb` columns nobody documented, and a
 1,090-entry knowledge base of definitions handed to *every* competitor — so the definitions
 that were worth +8 above are table stakes here. Its SQLite tier is 180 SELECT questions over
-18 databases with the gold shipped, which is the tier that can be scored offline. Same method:
+18 databases whose gold, sent on request, can be scored offline. Same method:
 fresh blind writers, one per database, the gold withheld from them.
 
 | ConQuer arm | of 180 | what changed |
@@ -234,6 +233,12 @@ fresh blind writers, one per database, the gold withheld from them.
 | after the four query forms writers kept asking for | 82 | finding 158 — used everywhere they applied, moved nothing |
 | the same 82 through the benchmark's own harness | 77 | it strips the `DISTINCT` our `DEFINE` bodies rely on, and checks order on ties |
 | **plain SQL from the DDL, same knowledge base** | **85** | |
+
+Two cautions on reading that column. The rows after the first come from fresh writers re-run
+on the eight databases the SQL arm had won, swapped into the recorded arm — databases chosen
+after the fact, with no re-run of the other ten to say what re-running alone is worth. And the
+scores are as recorded at each step: re-scored with today's compiler, the first row is 70 and
+the 82 is 81.
 
 **The eleven points were description, not language.** Nine of the seventeen questions the SQL
 arm had won were one mistake: asked for a customer's id, the writer listed the wrong one of two
@@ -276,14 +281,14 @@ did find was the compiler's: eleven dialect defects the copies had hidden, from 
 PostgreSQL scopes differently to a `CAST` that rounds where SQLite's truncates, every one
 fixed before the score above (findings 161–162), and a twelfth — a DEFINE joined on the wrong column — fixed since.
 
-**The layer without the language does not move a SQL writer who has the DDL.** The arm the
+**The layer without the language had no detectable effect on a SQL writer who has the DDL.** The arm the
 reframing of this repository depended on: the same SQL writers, with the DDL, the knowledge
 base *and* the conceptual description in relational terms — table, column, JSON field and
 foreign key beside every entry — scored **19 of 48** against 21 without it, and on 23 of
 their 29 misses returned the rows the plain arm returned (finding 163). All six said what
 they used: the JSON paths spelled out, and which column other tables refer to a thing by.
 All six said what they missed: the value domains and cautions, which those models did not
-have, because the tier's builder runs no profiling. Read with the +8 and the +11 above, the
+have, because the tier's builder runs no profiling. Read with the +8 and the LiveSQLBench re-runs above, the
 layer's value narrows to two things: what people wrote down, and what the rows say. The
 structure said twice is not information to someone who can read a DDL.
 
@@ -296,15 +301,16 @@ listed what the profiler still does not say: a column null in every row, three d
 in one table, snapshots dated before their plant existed. Beside the DDL, the description is
 worth somewhere between nothing and a few questions; no measurement here says which.
 
-**Through the MCP server, on BIRD, the description alone was worth the DDL.** Twenty-two
+**Through the MCP server, on BIRD, the description alone matched the DDL.** Twenty-two
 writers with nothing but a client to [`mcp/server.py`](../mcp/README.md) — the brief, the
 description and the runner all over the protocol, the SQL writers with no DDL — scored
 **76 of 100 in ConQuer and 75 in SQL**, the same verdict as the recorded shell-script arms
 on 96 and 97 questions (finding 164). The protocol is not a variable. And the SQL arm with
 the description alone matched the recorded arm that had the DDL, because BIRD's models carry
 the value domains and the writers named the answers those decided. Read with the paragraph
-above: the layer is worth the DDL when it carries what the rows say, and nothing beside the
-DDL when it does not.
+above: the layer matched the DDL when it carried what the rows say, and showed no detectable
+effect beside the DDL when it did not — both within the noise band, and read with the
+writers' own accounts of what they used.
 
 ## What this means if you are building with LLMs in 2026
 
@@ -312,10 +318,11 @@ DDL when it does not.
   matters much less than whether they exist and are right. A conceptual model is a good place —
   checkable, verbalisable, versioned — but it is not a magic one.
 - **How you ask beats how many times you ask.** A reasoning strategy — decompose, plan first,
-  build your own examples — is worth 4–6 points at the same attempt cost. Sampling one prompt
-  three times and voting is worth 0. Selection stays worth about 3 whatever you feed it.
-- **A conceptual query language is not a lever on accuracy.** A stronger writer is worth 4–5
-  points; a verifier pass is worth 2 for almost nothing. The language choice is worth nothing
+  build your own examples — beat the base arm by four to six points in the session it was run
+  in, at the same attempt cost; re-run, one strategy scored 64 and 62, so the size is not
+  established. Sampling one prompt three times and voting is worth 0. Selection stays worth about 3 whatever you feed it.
+- **A conceptual query language is not a lever on accuracy.** A stronger writer gained 4–5
+  points, at the edge of the ±3 noise band; a verifier pass gained 2, inside it. The language choice is worth nothing
   measurable, and a strong SQL writer given the same knowledge still leads.
 - **A conceptual *model* is a lever exactly where the schema is bad.** What identifies a
   thing, what is inside a document, how a code is spelled: on schemas that hide those, saying
@@ -348,9 +355,9 @@ It does not work.
 
 Two things fall out of that table, and the second one needed *two* control arms to see.
 
-**The English is worth +2 to +3, and it reproduces.** Two independent prompts, same direction,
-same size, same asymmetric paired split. That is the strongest form this project's central
-positive result has been shown in.
+**The English gained +2 to +3 under both prompts.** Two independent prompts, same direction,
+same size, same asymmetric paired split — each inside the ±3 noise band on its own, so what
+the repetition shows is a direction, not a size.
 
 **The abstraction gives a SQL writer nothing over the DDL alone** — 68 against 68, four
 questions lost and four won. Three times shorter, and the help is gone with the length.
@@ -383,9 +390,8 @@ prompt was worth two points wherever it was applied; the shaping was worth the r
 ## Where the ceiling is
 
 The oracle over every arm is **82**. Eighteen questions no arm ever got right, and most of
-them are the gold's reading of an ambiguous question rather than an authoring failure. Twenty
-arms and three strategies moved that ceiling by one question. The
-public leaderboard number for this subset is 82.
+them are the gold's reading of an ambiguous question rather than an authoring failure.
+Thirty-four arms and three strategies moved that ceiling by one question.
 
 So the residual is mostly not about how the query was written. That, more than any single arm,
 is why the thesis is not rescued by a better compiler.

@@ -1605,7 +1605,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
 81. **What Malloy actually does with the fan trap, run rather than assumed — and the three
     gaps it exposes.**
-    `model/reference/consolidated-plan.md` bet that this project's inferred uniqueness constraints
+    The project's 16 September plan (since retired) bet that this project's inferred uniqueness constraints
     could supply the `join_one`/`join_many` that makes Malloy's fan-out handling correct. That
     was an assertion. `bench/malloy-probe/` checks it: Malloy 0.0.433 over DuckDB, the same
     fixture and the same three traps as `conquer/tests/test_fanout.py`.
@@ -4277,8 +4277,8 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
 
      *What the writers found that the score does not show.* No standard deviation aggregate,
      so one computed it from `sqrt((avg(a*a) - avg(a)^2) * n/(n-1))` -- and the gold for that
-     question computes `AVG(a*a) - AVG(a)*AVG(a)`, which is the population *variance* with no
-     square root, labelled `anomaly_stddev`. No JSON accessor reachable from a query, so
+     question computes a variance, with no square root, under a column named for a standard
+     deviation. No JSON accessor reachable from a query, so
      values inside document columns were dug out with `instr`/`substr`. `per` is a reserved
      word and `THE AVERAGE per` misparses silently. `THE RANK OF` requires `WITHIN`, so a
      global rank needs a constant partition bound with `AS`.
@@ -4377,27 +4377,25 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      *And the misses are not shape.* Comparing our result sets against the gold's:
 
          8 of 10     identical row count AND column count
-         2 of 10     differ in row count (archeology_10 993 v 1126, credit_7 62 v 2)
+         2 of 10     differ in row count (archeology_10, credit_7)
 
      The writers reached the right grain and returned the right number of things. The loss is
      inside the values, which is a different problem from the one this project usually fears.
 
      *Two of the ten, examined, are ours to lose and arguably not wrong.*
 
-         alien_2   first three columns identical. The fourth: ours 0.301952, gold 0.091087
-                   -- and 0.301952^2 = 0.091175. The gold computes
-                   `AVG(a*a) - AVG(a)*AVG(a)`, the population *variance*, under the column
-                   name `anomaly_stddev`. Our writer computed a standard deviation, which is
-                   what the question and the column name ask for.
+         alien_2   first three columns identical. The fourth differs by exactly a square:
+                   the gold computes a variance under a column named for a standard
+                   deviation. Our writer computed a standard deviation, which is what the
+                   question and the column name ask for.
 
-         credit_2, credit_3, credit_5   every value identical except the identifier column:
-                   ours `CU510437`, gold `CS450025`. The questions say "customer ID" and the
-                   schema has two. Three of twelve turn on that one choice.
+         credit_2, credit_3, credit_5   every value identical except the identifier column.
+                   The questions say "customer ID" and the schema has two id-shaped columns;
+                   the gold chose the other. Three of twelve turn on that one choice.
 
      So of the ten misses, one is a benchmark defect and three are a single ambiguity about
      which identifier "ID" means. That is not a claim that we would score 6 of 12 with better
-     luck -- `archeology_1` is genuinely wrong (11.22 against 1388.36, a real formula or
-     grain difference) -- but it does mean 16.67% understates what the writers understood,
+     luck -- `archeology_1` is genuinely wrong (a real formula or grain difference) -- but it does mean 16.67% understates what the writers understood,
      and that a bigger run needs the identifier question settled first.
 
      The honest reading of two runs: the pipeline works, the ceiling is real, the score is
@@ -4577,11 +4575,11 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      Three classes are benchmark fragility rather than error:
 
      *Ties.* robot_1 and robot_4 return the right rows in a different order, and the rows at
-     the divergence carry identical sort keys -- ours `('RF743685', 22.0, 0.67)` against gold
-     `('RF365844', 22.0, 0.86)` at the same 22.0. Comparing an ordered result whose sort key
+     the divergence carry identical sort keys, so ours and gold take different rows at the same
+     sort value. Comparing an ordered result whose sort key
      ties cannot distinguish a right answer from a wrong one.
 
-     *Type spelling.* gold writes `CAST(MAX(cr.TempDevCount) AS TEXT)` where the column is
+     *Type spelling.* the gold casts an integer aggregate to text where the column is
      declared `integer` and holds integers; `preprocess_results` normalises dates and rounds
      decimals but never coerces types, so `10 != '10'`. Three answers fail on this and no
      other difference. Matching gold means matching its casts, not its values.
@@ -4656,9 +4654,10 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      seventeen are one mistake: asked for a thing's id, the writer listed the wrong
      id-shaped value, and every other column of every row was correct.
 
-         credit_1,2,3,5,9   `CoreRecordClientRef` (CU...) where gold means `coreregistry` (CS...)
-         cross_db_1,3,8     `DataflowFlowTag` -- 952 distinct over 999 rows, not even unique
-         crypto_4           `OrderSpivot`, the declared key, where gold means `recordvault`
+         credit_1,2,3,5,9   the client reference, where the gold used the other id column
+         cross_db_1,3,8     a flow tag -- 952 distinct over 999 rows, not even unique
+         crypto_4           the declared surrogate key, where the gold used the key other
+                            tables hold
 
      The other eight are not this and are not fixed by it: JSON spelt as strings (news_2,
      alien_7), a cast (virtual_4), the grain of an average (virtual_3, insider_7), two
@@ -4714,9 +4713,8 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      count of nine named questions changing for a stated reason, not a rate.
 
      **credit_10 is the benchmark contradicting itself, and it proves the diagnosis.** Six
-     credit questions ask for the "customer ID". Five golds never touch `core_record` and
-     project the partition key, CS.... credit_10's gold starts from `core_record`, where
-     `clientref` is in front of its author, and projects CU.... credit_5 and credit_10 ask
+     credit questions ask for the "customer ID". Five golds project one id column; credit_10's
+     gold starts from a different table and projects the other. credit_5 and credit_10 ask
      in the same words and mean different columns. No reading of the question wins all six:
      the identifier wins five, the old choice won one. The gold author used whichever id the
      table in hand happened to carry -- which is what was suspected, shown from the side
@@ -4772,14 +4770,13 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      harness our per-fan average silently becomes gold's per-row one, and passes. Our own
      scorer is stricter than the leaderboard on all three, and finding 154 was classified
      against ours. Two are the gold counting join rows where the definition names
-     entities: news_9's "total recommendations" is 56 at position 11 where 55 distinct
-     recommendations exist (RCTR is defined as clicks / recommendations), and virtual_3
-     under our own semantics -- four fans hold two memberships each, 14b counts each fan's
-     points once, gold counts them twice. Two are the writer's: museum_6 has no dangling
-     references after all -- two readings carry a NULL in one of the two measures, `has`
-     requires both and gold's `OR` does not, the OPTIONALLY trap the primer already names;
-     insider_7 averaged per (transaction, behaviour) row where gold averages per trader
-     and includes the one trader with no transactions. That leaves news_2 and alien_7,
+     entities: news_9's "total recommendations" counts join rows where the knowledge base defines
+     distinct recommendations, and virtual_3 under our own semantics -- four fans hold two
+     memberships each, 14b counts each fan's points once, the gold twice. Two are the
+     writer's: museum_6 has no dangling references after all -- two readings carry a NULL
+     in one of the two measures, and `has` requires both, the OPTIONALLY trap the primer
+     already names; insider_7 averaged at a finer grain than the question asks, and dropped
+     the one trader with no transactions. That leaves news_2 and alien_7,
      which asked for a JSON array of objects, and both writers had spelled the object with
      `concat` and eleven quote marks: it gathers as a string that looks like an object.
 
@@ -4920,10 +4917,10 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      had already got news_6, crypto_6 and mental_7 by hand, from a rank and a count, or
      from an offset into a sorted DEFINE. What the forms bought was the hand-building:
      crypto_6 shed 92 characters and news_6 its arithmetic. news_4 stays wrong for a reason
-     upstream of its string (the grouping reads `Other` where gold reads `Professional`).
-     alien_5, the question `THE OBJECT OF` was built for, now produces gold's object byte
-     for byte -- and stays wrong on its average, where gold divides `DoppShiftHz` by 1000 as
-     integers and truncates, the class finding d9943b5 measured at 38 formulas. The tier
+     upstream of its string (the grouping puts a row in a different category). alien_5, the
+     question `THE OBJECT OF` was built for, now builds its object right -- and stays wrong
+     on its average, where the gold divides integers and truncates, the class finding
+     d9943b5 measured at 38 formulas. The tier
      scores **82 of 180** before and after, and 2,175 recorded queries compile to the same
      SQL.
 
@@ -5186,7 +5183,7 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
        on, for HAVING and for the window wrap alike; this was wrong on every engine.
      - *Document fields typed text.* The tier builder took field types from the first word
        of the shipped gloss, so a stellar mass whose gloss did not lead with REAL was text
-       and projected as `'1.05'` against the gold's `1.05`. `build.py` now classifies each
+       and projected as a string where the gold has a number. `build.py` now classifies each
        document column against the rows in the SQLite copies and lets the data type what
        the gloss did not: 411 real value types in planets_data where there were fewer.
 

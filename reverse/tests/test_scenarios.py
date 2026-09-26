@@ -146,7 +146,7 @@ def check(name, spec, verbose=False):
         # 08 is transcribed from Bird's thesis and kept locally (see NOTICE), so a
         # clone has no fixture to build. Say so: a scenario that silently does not run reads
         # as one that passed.
-        print("skip  %-26s fixture not distributed; kept locally" % name)
+        print("skip  %-26s transcribed from Bird's 1997 thesis, not distributed (NOTICE)" % name)
         return True
     # Rebuild whenever the fixture is older than its DDL. Existence alone left an edited
     # .sql file untested: the stale database kept answering.

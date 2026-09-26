@@ -818,8 +818,8 @@ def main(argv=None):
     p.add_argument("--primer", action="store_true",
                    help="print the one-page language primer and the working method, which is "
                         "the whole prompt a writer needs beside `--schema --for QUESTION`. "
-                        "Measured: the method is worth about six points of accuracy "
-                        "(docs/07-what-we-measured.md), and every example in the primer is "
+                        "In one session the method beat the base arm; the size did not "
+                        "reproduce (docs/07-what-we-measured.md). Every example in the primer is "
                         "checked by conquer/tests/test_primer.py")
     p.add_argument("--repl", action="store_true")
     p.add_argument("--limit", type=int, default=50)

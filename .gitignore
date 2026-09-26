@@ -10,10 +10,13 @@ examples/out/
 bench/bird/
 bench/models/
 # ... and the copies and listings of it the runs read: BIRD's questions and gold
-# (`bench/pilot/sample.py` rebuilds the sample from the download), the seventy-question hand
-# run whose records carry the questions, and each database's DDL, schema listing and FORML
+# (`bench/pilot/sample.py` rebuilds the sample from the download, and
+# `bench/pilot/semantic/definitions.py` the modellers' evidence lists from the sample), the
+# seventy-question hand run whose records carry the questions, and each database's DDL, schema
+# listing and FORML
 # (`bench/pilot/material.py` and `bench/ablation/models.py` regenerate them from the models).
 bench/pilot/questions.json
+bench/pilot/work/semantic/*/definitions.json
 bench/archive/hand-run/california.json
 bench/archive/hand-run/toxicology.json
 bench/archive/hand-run/results-california.json

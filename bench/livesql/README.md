@@ -1,8 +1,8 @@
 # LiveSQLBench Large-v1: a scouting run
 
 17 September 2026. Pulled the public release, built all 18 models, and measured the three
-things that need no gold. Nothing here is an accuracy number, and nothing here can be until
-the ground truth arrives.
+things that need no gold. The accuracy numbers further down came later, once the SQLite
+tier's gold was available; the scouting run itself had none.
 
 ## Why this benchmark
 
@@ -183,7 +183,8 @@ answers are written that way, and they are the control arm of every comparison; 
 that broke them would have measured the breakage. The column is now derived both ways: the
 fact types, and the opaque value with a `description` naming them, which the listing prints
 under *Defined terms* so a writer is sent to the fact types rather than to `jsonPath`. The
-recorded arm scores the same 71 against the expanded models
+recorded arm scored the same 71 against the expanded models when this was written (70 with
+today's compiler)
 (`work/models-sqlite-tier-json/`, the identification build plus `--infer-json`).
 
 **The 41 paths that did not resolve** are dominated by keys that are plainly optional --
@@ -223,8 +224,8 @@ are in `work/pilot-sqlite-ident/`, beside the recorded arm rather than over it:
 
 `work/models-sqlite-tier-json/` adds `--infer-json` on top (finding 157): 41 documents in
 12 databases become 358 fact types beside the documents themselves, and the function table
-spells `log10` natively. The recorded arm scores 72 against these (news_8 flips on the
-`log10`). The six databases written against them are in `work/pilot-sqlite-json/`:
+spells `log10` natively. The recorded arm scored 72 against these when this was written (news_8 flips on the
+`log10`; 71 with today's compiler). The six databases written against them are in `work/pilot-sqlite-json/`:
 
     python3 score_sqlite.py --arm work/pilot-sqlite-json/conquer \
             --model-dir work/models-sqlite-tier-json   # news 7, crypto 4, virtual 2, museum 3, alien 1, mental 3

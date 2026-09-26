@@ -6,8 +6,8 @@
   "chinook": {
     "sqlite": "../examples/db/chinook.sqlite"
   },
-  "planets_data": {
-    "dsn": "postgresql://root:root@localhost:5433/planets_data_large_template",
-    "model": "../bench/livesql/work/models/planets_data_large.ccm.json"
+  "warehouse": {
+    "dsn": "postgresql://USER:PASSWORD@localhost:5432/warehouse",
+    "model": "models/warehouse.ccm.json"
   }
 }

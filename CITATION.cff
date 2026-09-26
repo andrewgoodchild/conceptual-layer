@@ -13,14 +13,15 @@ abstract: >-
   domains, identifiers, the schema inside JSON columns), described to a query
   writer in its own sentences or in relational terms, and served to agents over
   the Model Context Protocol; with a compiler from ConQuer-92, the conceptual
-  query language of H. A. Proper's 1994 Asymetrix report, to SQL for SQLite,
-  DuckDB and PostgreSQL; and the apparatus used to measure what each is worth
-  to an LLM writing queries. Written-down definitions are worth about +8 points
-  in either language; saying what identifies a thing and what is inside the
-  documents was worth +11 of 180 on LiveSQLBench; the query language is worth
-  nothing measurable over SQL on BIRD or either LiveSQLBench tier, at about
-  1.5x the tokens; and the description re-stating the schema beside the DDL
-  does not move a SQL writer (19 against 21 of 48).
+  query language of H. A. Proper's 1994 Asymetrix report, to SQL for SQLite
+  and PostgreSQL; and the apparatus used to measure what each is worth to an
+  LLM writing queries. Written-down definitions gained about +8 points in
+  either language; ConQuer writers re-run on eight LiveSQLBench databases with
+  a description saying what identifies a thing and what is inside the
+  documents went from 71 to 82 of 180 (no re-run control); the query language
+  gained nothing measurable over SQL on BIRD or either LiveSQLBench tier, at
+  1.3 to 1.5 times the tokens; and the description beside the DDL had no
+  detectable effect on a SQL writer (19 and 23 against 21 of 48).
 keywords:
   - text-to-SQL
   - object-role modeling
@@ -605,7 +606,9 @@ references:
     url: https://huggingface.co/datasets/birdsql/livesqlbench-large-v1
     notes: The PostgreSQL tier.
   - type: conference-paper
-    title: Spider 2.0
+    title: >-
+      Spider 2.0: Evaluating Language Models on Real-World Enterprise
+      Text-to-SQL Workflows
     authors:
       - family-names: Lei
         given-names: F.

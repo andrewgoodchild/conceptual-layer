@@ -9,8 +9,8 @@ tools for any MCP client. An agent that writes SQL gets the description in relat
 value domains and cautions from profiling the rows, every relationship with the columns
 that carry it) and a read-only runner. One that writes ConQuer gets the listing, the
 primer, the compiler's English reading of its query and its refusals. The description is
-where the measured value is -- finding 156: +11 of 180 from saying what identifies a thing
-and what is inside the documents -- and the language is optional; docs/07 has the numbers.
+where the measured value is -- findings 156 and 157: saying what identifies a thing and what
+is inside the documents -- and the language is optional; docs/07 has the numbers.
 
     python3 mcp/server.py --config mcp/databases.json     # stdio, for a client's config file
     python3 mcp/server.py --sqlite path/to.sqlite         # one database, model built on demand
@@ -34,7 +34,11 @@ import conquer as driver              # noqa: E402
 import parser as parser_mod           # noqa: E402
 import sql as sql_mod                 # noqa: E402
 
-from mcp.server.fastmcp import FastMCP   # noqa: E402
+try:
+    from mcp.server.fastmcp import FastMCP   # noqa: E402
+except ImportError:
+    # Without the package, `mcp` resolves to this directory and the error names the wrong thing.
+    sys.exit("the MCP server needs the `mcp` package: pip install mcp (Python 3.10 or later)")
 
 mcp = FastMCP("conceptual-layer")
 

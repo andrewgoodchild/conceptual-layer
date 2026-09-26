@@ -35,7 +35,9 @@ and thresholds are filters on the findings); `refs.py names` runs the named path
 `refs.py llm-export ...` writes `work/llm/<db>.candidates.json`, a judge following
 `JUDGE.md` writes `work/llm/<db>.verdicts.json`, and `refs.py llm-score` scores what it kept.
 Results land in `work/<corpus>.<arm>.json` as the found sets per database and gate, so arms
-can be compared after the fact.
+can be compared after the fact. The candidates files carry a few sample values per column, as
+the judge saw them; in the one database whose samples were people's email addresses, those
+are replaced by `<email address>` here.
 
 ## Downstream (`downstream.py`)
 

@@ -8,13 +8,13 @@ worth stating.
 ## Run the suite, and the corpus
 
 ```sh
-./run-tests.sh                    # ~2,200 assertions, no network, about a minute
+./run-tests.sh                    # ~2,200 assertions, no network, under a minute
 python3 bench/pilot/corpus.py     # needs bench/fetch.sh + bench/run.sh first
 ```
 
-`run-tests.sh` builds a fixture database, reverse engineers it, validates the model against
-the CCM JSON Schema and — if `model/reference/fetch.sh` has been run — the generated `.orm` against
-the ORM 2 schema, then runs every test. It must be green.
+`run-tests.sh` builds a fixture database, reverse engineers it, validates the model — against
+the CCM JSON Schema too if `jsonschema` is installed — and, if `model/reference/fetch.sh` has
+been run, the generated `.orm` against the ORM 2 schema, then runs every test. It must be green.
 
 `corpus.py` recompiles **every query the pilot ever wrote** — 2,175 of them, over eleven
 schemas — and diffs the emitted SQL character for character against a recorded baseline. Any

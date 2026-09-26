@@ -14,8 +14,8 @@ three traps as `conquer/tests/test_fanout.py`.
 location. Neither `node_modules/` nor the built `company.duckdb` is committed.
 
 `company.malloy` is written by hand with the cardinality the reverse engineer *does* infer
-(91% recall at 100% precision for primary keys, 81%/100% for BIRD foreign keys), so it stands in
-for what a generator would emit.
+(when the probe was run, 91% recall at 100% precision for primary keys and 81%/100% for BIRD
+foreign keys; 94% and 81% now), so it stands in for what a generator would emit.
 
 ## What it found
 
@@ -34,6 +34,6 @@ expressed in DuckDB's struct and list functions rather than a derived table. Our
 
 | | |
 |---|---|
-| **Grouped fan-out** | Malloy computes it (ENG 2,400,000 / SALES 900,000 / HR 300,000 beside heads 3/2/1); **this compiler refuses.** The common BI shape, and the real gap. |
+| **Grouped fan-out** | Malloy computes it (ENG 2,400,000 / SALES 900,000 / HR 300,000 beside heads 3/2/1); **this compiler refused**, when the probe was run. The common BI shape, and the real gap — since closed where the group keys pin the value (finding 82). |
 | **Joins are outer** | The emitted SQL is `LEFT JOIN employee AS emps_0`. A ConQuer path step is *inner* — reading a role asserts it exists. So a CCM path step is **not** a Malloy join, and a generated model answers 808,500 where the compiler answers 720,500. A generator must emit a filter for mandatory steps or the two disagree. |
 | **COUNT grain** | Malloy deduplicates counts, but resolves *which* grain by **where the measure is declared**: `emp_count is count()` on `employee` counts employees, `asg.count()` counts assignments. The author picks the grain when authoring the model, not when writing the query. That is why Malloy never faces the dilemma finding 79 measured — refusing a fanned COUNT costs 20 right answers per 5 wrong, deduplicating it scores net −1 — and it is the better design of the three. |

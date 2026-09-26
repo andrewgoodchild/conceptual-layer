@@ -367,8 +367,11 @@ def validate(path, schema):
     with open(path) as fh:
         m = public(json.load(fh))
 
-    if schema is not None:
+    try:
         from jsonschema import Draft202012Validator
+    except ImportError:                       # optional: without it, the semantic checks only
+        schema = None
+    if schema is not None:
         for e in sorted(Draft202012Validator(schema).iter_errors(m), key=str):
             findings.add("schema", "$." + ".".join(str(p) for p in e.absolute_path), e.message)
         if findings:

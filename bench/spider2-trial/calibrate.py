@@ -34,6 +34,10 @@ official_score = _try.official_score
 
 def main(argv=None):
     verbose = "-v" in (argv or sys.argv[1:])
+    if not os.path.exists(os.path.join(LITE, "spider2-lite.jsonl")):
+        print("no Spider 2.0 clone at %s: bench/spider2-trial/README.md says how to get one"
+              % os.path.relpath(LITE))
+        return 2
     tasks = {json.loads(l)["instance_id"]: json.loads(l)
              for l in open(os.path.join(LITE, "spider2-lite.jsonl"))}
     ok = bad = skip = 0

@@ -100,7 +100,7 @@ python3 conquer/conquer.py MODEL.ccm.json --db DB.sqlite "Employee has EmployeeN
 
 | flag | what it does |
 |---|---|
-| `--primer` | the one-page language primer and the working method — with `--schema --for "…"`, the whole prompt an LLM needs to write ConQuer here. The method is worth about six points, [measured](07-what-we-measured.md#the-largest-lever-is-how-you-ask) |
+| `--primer` | the one-page language primer and the working method — with `--schema --for "…"`, the whole prompt an LLM needs to write ConQuer here. In one session the method beat the base arm; the size did not reproduce ([chapter 7](07-what-we-measured.md#how-you-ask)) |
 | `--schema` | what the model lets you say: types, what identifies each one and every column that value is stored in, readings, verb parts, value domains |
 | `--schema --for "…"` | only the part of the model a question is about — schema linking, measured in [7](07-what-we-measured.md#schema-linking-the-lever-the-leaderboards-agree-on) |
 | `--schema --relational` | the same description with where each thing is stored beside it — table and key, column, JSON field as `col->'a'->>'b'`, foreign key as `referencing -> key` — for a reader who will write SQL rather than ConQuer (finding 163 measured it) |
@@ -156,12 +156,16 @@ The measurement that flag made possible is the most uncomfortable finding in the
 ## Measuring and not regressing
 
 ```sh
-python3 bench/pilot/corpus.py              # recompile 1,186 real queries, diff the SQL
+python3 bench/pilot/corpus.py              # recompile 2,175 real queries, diff the SQL
 python3 bench/pilot/corpus.py --rows       # …and say whether an answer actually moved
 python3 reverse/tests/test_inference.py    # strip a schema of its keys and score the guesses
 python3 bench/spider2-trial/calibrate.py   # ask a benchmark whether its own gold reproduces
 python3 conquer/tests/test_metamorphic.py  # property tests over generated queries
 ```
+
+The corpus needs the BIRD models (`bench/fetch.sh`, then `bench/run.sh`), and `calibrate.py`
+needs a local Spider 2.0 clone (`bench/spider2-trial/README.md`); the other three run on a
+fresh clone.
 
 Two of these are worth borrowing whatever you are building.
 

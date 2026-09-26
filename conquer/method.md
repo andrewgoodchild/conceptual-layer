@@ -1,9 +1,8 @@
 # How to work: divide and conquer
 
-Measured, not asserted: on 100 BIRD questions this method scored 77 where the same writer with
-the same primer and no method scored 71, at no extra cost in attempts for two of the three
-strategies tried. It is the largest single lever this project has found short of changing the
-model. See `docs/07-what-we-measured.md`.
+On 100 BIRD questions, in the session it was tried, this method scored 77 where the same writer
+with the same primer and no method scored 71. Re-run, it scored 64 and 62, so the size of the
+gain is not established; `docs/07-what-we-measured.md` has both.
 
 Do not write the whole query first. For each question:
 
