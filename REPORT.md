@@ -16,10 +16,10 @@ before any agent ran, the layer never beat the DDL by the pre-registered rule. T
 - with every name, key and hint destroyed;
 - when the read-back was given to someone checking a query rather than writing it.
 
-What did help was ordinary: the definitions people write down (+8 points, to any writer in any
-language), saying what identifies each thing on schemas that hide it, and one good reasoning
-strategy. The measurements also found that a large share of what counts as error on these
-benchmarks is the benchmarks'.
+What did help was ordinary: the benchmark's own hints written down as definitions (+8 points in
+the pilot, to a writer in either language), saying what identifies each thing on schemas that
+hide it, and one good reasoning strategy. The measurements also found that a large share of what
+counts as error on these benchmarks is the benchmarks'.
 
 ## What was tested
 
@@ -66,7 +66,7 @@ is linked.
 | [SCALE3](bench/livesql/SCALE3.md), 60 q | Opus | DDL chosen by the model and annotated; then every business term derived and checked | 25, 25 | 22 | both failed; the gap is one blocked writer |
 | [SCALE4](bench/livesql/SCALE4.md), 60 q | Opus | the benchmark's own column meanings; LLM-written column descriptions; a value index and draft-query linking | 28, 26, 26 | 28 | all three failed |
 | [minidev2026](bench/minidev2026/PLAN.md), BIRD Oct 2026, 100 q | Sonnet | SQL from the description, no DDL | 79 | 88 | no difference shown (interval -19.7 to 0.0); ConQuer from the description 88 |
-| [minidev2026 repeat](bench/minidev2026/PLAN2.md)\*, 100 more q | Sonnet | the same | 90 | 88 | no difference shown; both rounds pooled -7 of 200, -18.8 to +3.2 |
+| [minidev2026 repeat](bench/minidev2026/PLAN2.md)\*, 100 more q | Sonnet | the same | 90 | 88 | no difference shown; both rounds pooled -7 questions of 200, -18.8 to +3.2 questions (-9.4 to +1.6 points) |
 | [nameless](bench/nameless/PLAN.md), BIRD, no FKs, no evidence | Sonnet | description with names kept / names destroyed | 84 / 78 | 78 / 75 | no difference shown, as predicted; the DDL without names lost 3 points, not the 40 predicted |
 | [readback](bench/readback/PLAN.md), 144 earlier ConQuer answers | Sonnet checkers | the English read-back beside each query | 79% of wrong caught | 84% | no difference shown; point estimate against the read-back |
 
@@ -83,6 +83,9 @@ and are read against the pilot's own measured noise of about three points.
 - **Withholding BIRD's per-question evidence costs 14 points.** Writing the evidence into the
   model as definitions recovers +8 for ConQuer. The same definitions as plain English to a SQL
   writer also recover +8. The gain is the definitions', not the model's or the language's.
+  Each is 10 questions won and 2 lost (McNemar p = 0.039), and resampling whole databases gives
+  0.0 to +15.9 for SQL and 0.0 to +16.5 for ConQuer. Both intervals touch zero, so neither would
+  have passed the rule the later rounds were held to.
 - **The refusals almost never fired on real authoring.** The one time a fan trap occurred, the
   check did not cover the shape it took.
 - Three writers with **different strategies** (decompose, plan first, self-made examples) scored
@@ -91,8 +94,12 @@ and are read against the pilot's own measured noise of about three points.
 
 ## What held
 
-- **Definitions people write down.** +8, to either language. A definition that is wrong is
-  wrong everywhere it is used.
+- **Definitions written down, with limits.** +8 in the pilot, to either language, about half of
+  what withholding the evidence cost. Modeller agents wrote them from BIRD's evidence lines,
+  which exist for these questions, without seeing the questions; nobody has measured definitions
+  a business wrote for its own use. Where every writer already had the definitions, deriving each
+  term in SQL and checking it added nothing (SCALE3: 25 and 25 of 60, with some cells
+  compromised). A definition that is wrong is wrong everywhere it is used.
 - **Saying what identifies each thing, where the schema hides it.** On LiveSQLBench's SQLite
   tier, an *Identification* section and opened JSON columns took ConQuer from 71 to 82 of 180.
   That is still short of plain SQL's 85, and the databases re-run were chosen after the fact.
@@ -129,7 +136,7 @@ and are read against the pilot's own measured noise of about three points.
 ## What this does not show
 
 - **Small effects.** With 100 questions an interval is about ±10 points. The pooled October
-  rounds leave a loss of up to 19 points, or a gain of up to 3, possible.
+  rounds leave a loss of about 9 points, or a gain of about 2, possible.
 - **Other writers.** Every writer was a Claude model with a runner. A one-shot writer, or one that
   cannot query the database, was not tested, and it is the case where a description has the most
   to give.
@@ -144,7 +151,8 @@ and are read against the pilot's own measured noise of about three points.
 
 ## For someone building this
 
-- Write the definitions down and check them by running them. That was the one reliable gain.
+- Write the definitions down. That was the largest gain measured, in a pilot and not yet
+  replicated. Running them catches the ones that are broken; it did not raise accuracy.
 - Profile the data and say what the rows say: identifiers, value domains, what is inside JSON.
   That helps where the schema hides it, and is nothing where the DDL already says it.
 - Do not expect a conceptual query language, a description of a tidy schema, or static refusals
