@@ -1,0 +1,96 @@
+[
+ {
+  "item": "museum-02",
+  "about": "the calculated CBE value",
+  "ask": "There is no budget amount in the data, so what should BudgetRatio be for each artifact?",
+  "readings": [
+   "Equal share: 1 divided by the number of all artifacts",
+   "1 for artifacts whose budget allocation is Adequate and 0 otherwise",
+   "Equal share within each dynasty"
+  ]
+ },
+ {
+  "item": "museum-08",
+  "about": "the score",
+  "ask": "Which score should artifacts be ranked by to show who needs urgent care?",
+  "readings": [
+   "Artifact Vulnerability Score (CPI x ERF)",
+   "Conservation Priority Index alone",
+   "Total Environmental Threat Level"
+  ]
+ },
+ {
+  "item": "museum-03",
+  "about": "sensitive artifacts",
+  "ask": "What makes an artifact 'sensitive' for this list?",
+  "readings": [
+   "Light sensitivity is High",
+   "Light sensitivity is High or Medium",
+   "Any of environmental, light, temperature or humidity sensitivity is High"
+  ]
+ },
+ {
+  "item": "museum-03",
+  "about": "maximum sensitivity in lux is above safe light levels",
+  "ask": "Which two lux values should be compared to decide 'Over Exposure'?",
+  "readings": [
+   "The measured LightLux for the artifact against the limit for its sensitivity (High 50, Medium 200)",
+   "The tolerance implied by its sensitivity class against a single safe level such as 50 lux"
+  ]
+ },
+ {
+  "item": "museum-09",
+  "about": "High-Value Artifacts",
+  "ask": "How should 'top 10%' of HistSignRating and CultScore be worked out, given that no artifact is insured above $1,000,000?",
+  "readings": [
+   "Ten equal-sized groups (NTILE), taking the first group for both ratings",
+   "Percent rank of at least 0.9 for both ratings",
+   "At or above the 90th-percentile rating value, ties included"
+  ]
+ },
+ {
+  "item": "museum-01",
+  "about": "risk factor",
+  "ask": "Which sensitivities should the risk factor average over?",
+  "readings": [
+   "Only environmental, light, temperature and humidity (the four with defined weights)",
+   "All eleven sensitivity columns, weighted Low=1, Medium=5, High=10"
+  ]
+ },
+ {
+  "item": "museum-01",
+  "about": "JSON summary of all its sensitivity ratings",
+  "ask": "Which ratings should the JSON summary contain?",
+  "readings": [
+   "The four used in the risk factor",
+   "All eleven sensitivity columns"
+  ]
+ },
+ {
+  "item": "museum-05",
+  "about": "how many high sensitivities they have",
+  "ask": "Which sensitivities should be counted when looking for 'High' values?",
+  "readings": [
+   "Only environmental, light, temperature and humidity",
+   "All eleven sensitivity columns"
+  ]
+ },
+ {
+  "item": "museum-02",
+  "about": "summary row for all dynasties combined",
+  "ask": "How should the 'ALL DYNASTIES' CBE and budget status be calculated?",
+  "readings": [
+   "Recomputed over all artifacts, applying the crisis criteria to the whole collection",
+   "Aggregated from the dynasty rows (average or sum of their CBE, crisis if any dynasty is in crisis)"
+  ]
+ },
+ {
+  "item": "museum-07",
+  "about": "threat score (TETL)",
+  "ask": "Which sensitivities should the ERF part of TETL average over?",
+  "readings": [
+   "Only environmental, light, temperature and humidity (the four with defined weights)",
+   "All eleven sensitivity columns, weighted Low=1, Medium=5, High=10"
+  ]
+ }
+]

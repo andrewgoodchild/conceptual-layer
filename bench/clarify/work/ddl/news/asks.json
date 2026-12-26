@@ -1,0 +1,92 @@
+[
+ {
+  "item": "news-02",
+  "about": "total clicks",
+  "ask": "What counts as a click on a recommendation?",
+  "readings": [
+   "Interactions whose event type is 'click' (or interaction type 'Click'), or any interaction with a click timestamp",
+   "The session-level click count (seshclicks) of the sessions linked to the recommendation"
+  ]
+ },
+ {
+  "item": "news-03",
+  "about": "relatively high response times",
+  "ask": "What response time makes a record 'relatively high'?",
+  "readings": [
+   "Above 200 ms, the Critical band (or above 150 ms, Warning and up)",
+   "Above the average response time of all records"
+  ]
+ },
+ {
+  "item": "news-03",
+  "about": "a computed performance delta",
+  "ask": "Which two quantities is the performance delta the difference of?",
+  "readings": [
+   "Performance score minus load score",
+   "The record's response time minus the average response time"
+  ]
+ },
+ {
+  "item": "news-06",
+  "about": "demographic traits",
+  "ask": "Which user attributes make up the demographic traits to group by?",
+  "readings": [
+   "Gender and occupation",
+   "Gender, occupation and age (or age band)"
+  ]
+ },
+ {
+  "item": "news-06",
+  "about": "Only include segments with enough users",
+  "ask": "What is the minimum number of users for a segment to be included?",
+  "readings": [
+   "More than 5",
+   "More than 10 (or some higher cut-off)"
+  ]
+ },
+ {
+  "item": "news-06",
+  "about": "the shared interests as a comma-separated list",
+  "ask": "Does 'shared interests' mean every interest held in the group, or only those its members have in common?",
+  "readings": [
+   "The distinct union of all members' interests",
+   "Only interests held by all, or most, members"
+  ]
+ },
+ {
+  "item": "news-08",
+  "about": "Display the top users",
+  "ask": "How many top users should be returned?",
+  "readings": [
+   "The top 10",
+   "The top 100, or all users ranked"
+  ]
+ },
+ {
+  "item": "news-09",
+  "about": "sessions with above-average engagement",
+  "ask": "Above which average must a session's UER be to be shown?",
+  "readings": [
+   "The average UER of that same day",
+   "The average UER across all sessions"
+  ]
+ },
+ {
+  "item": "news-10",
+  "about": "grouped by topic",
+  "ask": "Which article field is the topic?",
+  "readings": [
+   "The category (catlabel)",
+   "The subcategory or the tags (subcatlbl / tagset)"
+  ]
+ },
+ {
+  "item": "news-10",
+  "about": "how engaging each piece is",
+  "ask": "Which measure says how engaging an article is?",
+  "readings": [
+   "The engagement_rate inside engagement_metrics",
+   "Another or composite measure, such as popularity_score or completion_rate"
+  ]
+ }
+]

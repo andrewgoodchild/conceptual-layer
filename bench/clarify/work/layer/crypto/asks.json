@@ -1,0 +1,94 @@
+[
+ {
+  "item": "crypto-08",
+  "about": "price gap percentage",
+  "ask": "Which two prices should the gap be measured between, as a percentage?",
+  "readings": [
+   "Best bid to best ask, over the midpoint (the spread percentage)",
+   "Mark price against index price, over the index price",
+   "The day's high against the day's low"
+  ]
+ },
+ {
+  "item": "crypto-05",
+  "about": "the top few positions",
+  "ask": "How many positions do you want, and ranked by what?",
+  "readings": [
+   "The top 10 by calculated PVaR",
+   "The top 5 or 10 by notional position value"
+  ]
+ },
+ {
+  "item": "crypto-05",
+  "about": "the current market volatility",
+  "ask": "Which volatility reading applies to a position?",
+  "readings": [
+   "The volatility of the market pair the position's order is in, from that pair's latest snapshot",
+   "The single most recent market-wide volatility reading, applied to every position",
+   "The volatility from the market snapshot linked to each position row for row"
+  ]
+ },
+ {
+  "item": "crypto-01",
+  "about": "average price change over 1 hour, 4 hours and 24 hours",
+  "ask": "There is no stored later price, so how should the price change over each horizon be worked out?",
+  "readings": [
+   "Percentage change from a snapshot's mid price to the mid price of the same pair at least 1, 4 or 24 hours later (empty if there is none)",
+   "Change to the 1st, 4th and 24th following snapshot of the same pair, treating each row as an hour"
+  ]
+ },
+ {
+  "item": "crypto-01",
+  "about": "the level of 'Whale-Driven Market' activity",
+  "ask": "Should whale activity be the recorded whale activity level, or the defined Whale-Driven Market condition?",
+  "readings": [
+   "The Low/Medium/High whalemotion value",
+   "A yes/no flag: whalemotion High and at least one Whale Order in the same direction as Smart Money Flow"
+  ]
+ },
+ {
+  "item": "crypto-07",
+  "about": "any order that qualifies as a Whale Order",
+  "ask": "Which orders should be tested against the latest snapshot's liquidity?",
+  "readings": [
+   "Only orders in the same market pair as that snapshot",
+   "All orders, whatever their market pair"
+  ]
+ },
+ {
+  "item": "crypto-06",
+  "about": "For each market pair, display ... the calculated spread percentage",
+  "ask": "Should there be one row per market snapshot, or one summarised row per market pair?",
+  "readings": [
+   "One row per snapshot, each with its own spread",
+   "One row per pair (and mood), with the spread averaged"
+  ]
+ },
+ {
+  "item": "crypto-06",
+  "about": "the percentile ranking of the spread",
+  "ask": "Should each spread be ranked against all spreads, or only those with the same market mood?",
+  "readings": [
+   "Percentile across all rows",
+   "Percentile within the same market mood"
+  ]
+ },
+ {
+  "item": "crypto-03",
+  "about": "the margin requirement",
+  "ask": "Which margin figure is the requirement, and the numerator of margin usage?",
+  "readings": [
+   "Initial margin required",
+   "Maintenance margin required"
+  ]
+ },
+ {
+  "item": "crypto-02",
+  "about": "the resulting leverage ratio",
+  "ask": "Should the leverage ratio include the position's leverage multiplier?",
+  "readings": [
+   "Effective Leverage: multiplier times position value over wallet balance",
+   "Position value over account balance only"
+  ]
+ }
+]

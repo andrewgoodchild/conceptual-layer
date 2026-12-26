@@ -1,0 +1,92 @@
+[
+ {
+  "item": "cybermarket-02",
+  "about": "potential Money Laundering Indicators",
+  "ask": "Should the report list only transactions meeting the full Money Laundering Indicator definition (TCR > 150, wallet under 30 days, turnover above 5, at least 3 linked transactions), or every transaction with its TCR so you can judge?",
+  "readings": [
+   "Only those meeting all four criteria",
+   "All transactions ranked by TCR"
+  ]
+ },
+ {
+  "item": "cybermarket-03",
+  "about": "treating them as having zero disputes",
+  "ask": "Should every market's stability score assume no disputes, or should real vendor dispute counts be used, with zero only where a market has no dispute data?",
+  "readings": [
+   "Ignore disputes for all markets (MSI = span/365 x escrow completion rate)",
+   "Use actual disputes over transactions; zero only where missing"
+  ]
+ },
+ {
+  "item": "cybermarket-04",
+  "about": "mark any communications as Deceptive Pattern or Normal Pattern",
+  "ask": "Should the report cover all communications with a label on each, or only the suspicious ones?",
+  "readings": [
+   "All communications, each labelled",
+   "Only the suspicious or deceptive ones"
+  ]
+ },
+ {
+  "item": "cybermarket-04",
+  "about": "based on deceptive patterns",
+  "ask": "For the Deceptive Pattern label, should a message meet CPR > 70, Suspicious language and CSR > 80 together, or is CPR > 70 alone enough?",
+  "readings": [
+   "CPR > 70, Suspicious language and CSR > 80",
+   "CPR > 70 only"
+  ]
+ },
+ {
+  "item": "cybermarket-05",
+  "about": "vendors who have completed at least one transaction",
+  "ask": "Does a completed transaction mean the vendor's recorded successful-transaction count is above zero, or a row in the transactions data with status Completed for one of their products?",
+  "readings": [
+   "Vendor record vendsucccount > 0",
+   "A transaction with txstatus = 'Completed' linked to the vendor"
+  ]
+ },
+ {
+  "item": "cybermarket-07",
+  "about": "Priority Investigation Targets",
+  "ask": "No market meets the High-Risk Market definition, so the full target definition returns nothing. Should the high-risk market condition be dropped or loosened?",
+  "readings": [
+   "Apply it strictly (empty result)",
+   "Drop or loosen it and keep the other conditions"
+  ]
+ },
+ {
+  "item": "cybermarket-07",
+  "about": "Priority Investigation Targets",
+  "ask": "Must targets also involve a Suspicious Transaction Pattern, or are IPS > 200 and High law enforcement interest enough?",
+  "readings": [
+   "Require the suspicious transaction pattern",
+   "IPS > 200 and High interest only"
+  ]
+ },
+ {
+  "item": "cybermarket-07",
+  "about": "calculated Investigation Priority Score ... most urgent cases first",
+  "ask": "Do you want only cases over the priority thresholds, or all investigations ranked by IPS?",
+  "readings": [
+   "Only qualifying targets",
+   "All investigations ranked by IPS"
+  ]
+ },
+ {
+  "item": "cybermarket-08",
+  "about": "high-level protected",
+  "ask": "What makes a communication high-level protected: an APL score above a threshold alone, or also the Identity-Protected User conditions (TOR nodes > 20, VPN Yes, Custom encryption)?",
+  "readings": [
+   "APL above a threshold only",
+   "APL > 100 plus TOR, VPN and Custom encryption conditions"
+  ]
+ },
+ {
+  "item": "cybermarket-08",
+  "about": "high-level protected",
+  "ask": "If a score threshold alone defines it, should it be APL above 100 (identity protected) or above 120 (sophisticated operational security)?",
+  "readings": [
+   "APL > 100",
+   "APL > 120"
+  ]
+ }
+]

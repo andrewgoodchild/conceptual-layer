@@ -1,0 +1,96 @@
+[
+ {
+  "item": "gaming-03",
+  "about": "gaming controllers",
+  "ask": "Should 'controllers' cover only devices scoped 'Controller', or also those recorded as 'Gamepad'?",
+  "readings": [
+   "Controller only",
+   "Controller and Gamepad"
+  ]
+ },
+ {
+  "item": "gaming-03",
+  "about": "meet high standards ... whether each device meets professional standards",
+  "ask": "Should the list contain only controllers that meet the Professional Esports Controller criteria, or all controllers with a yes/no column saying whether each does?",
+  "readings": [
+   "Only those meeting the criteria",
+   "All controllers, flagged yes/no"
+  ]
+ },
+ {
+  "item": "gaming-05",
+  "about": "all audio devices",
+  "ask": "Does 'audio devices' mean only headsets, or every device that has an audio record (including mice, keyboards and controllers)?",
+  "readings": [
+   "Headsets only",
+   "Every device with audio measurements"
+  ]
+ },
+ {
+  "item": "gaming-06",
+  "about": "high endurance",
+  "ask": "What cutoff makes a device 'high endurance'?",
+  "readings": [
+   "The Ultra-Durable Tournament Device criteria (PER > 9 plus DS, USB durability and premium feature conditions)",
+   "A PER threshold alone, or a number you name",
+   "No cutoff: list all devices ranked by PER"
+  ]
+ },
+ {
+  "item": "gaming-10",
+  "about": "high adoption rate ... for all devices",
+  "ask": "Should the report include every device, or only those above an adoption-rate (PAR) threshold, and if so which?",
+  "readings": [
+   "All devices",
+   "Only devices with PAR > 8.5 (or another cutoff)"
+  ]
+ },
+ {
+  "item": "gaming-04",
+  "about": "wireless and bluetooth devices",
+  "ask": "Should devices with connection type 'Hybrid' be included along with 'Wireless 2.4GHz' and 'Bluetooth'?",
+  "readings": [
+   "Wireless 2.4GHz and Bluetooth only",
+   "Also Hybrid"
+  ]
+ },
+ {
+  "item": "gaming-08",
+  "about": "wireless gaming devices",
+  "ask": "Which connection types count as wireless here?",
+  "readings": [
+   "Wireless 2.4GHz only",
+   "Wireless 2.4GHz and Bluetooth",
+   "Wireless 2.4GHz, Bluetooth and Hybrid"
+  ]
+ },
+ {
+  "item": "gaming-09",
+  "about": "high-end gaming mice that meet pro-level standards ... mark which ones qualify as premium",
+  "ask": "Should the result list only mice meeting the Premium Gaming Mouse criteria, or all mice with a Yes/No premium column?",
+  "readings": [
+   "Only qualifying mice",
+   "All mice, flagged Yes/No"
+  ]
+ },
+ {
+  "item": "gaming-09",
+  "about": "Sort the results, so I can see the best performers",
+  "ask": "What should 'best performers' be ranked by?",
+  "readings": [
+   "Sensor Quality Score (SPI)",
+   "Comfort Index",
+   "Premium first, then SPI, then CI",
+   "Sum or average of SPI and CI"
+  ]
+ },
+ {
+  "item": "gaming-07",
+  "about": "all devices with a Battery Efficiency Ratio exceeding 7.5",
+  "ask": "Should this include wired devices, or only wireless ones?",
+  "readings": [
+   "All devices regardless of connection",
+   "Only non-wired devices"
+  ]
+ }
+]

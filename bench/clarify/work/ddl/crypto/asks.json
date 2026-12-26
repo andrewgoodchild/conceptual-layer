@@ -1,0 +1,99 @@
+[
+ {
+  "item": "crypto-08",
+  "about": "price gap percentage",
+  "ask": "Which two prices is the 'gap' between?",
+  "readings": [
+   "Best ask minus best bid as a percentage of the mid price (the spread percentage)",
+   "Mark price against index price, as a percentage",
+   "The day's high minus low, as a percentage"
+  ]
+ },
+ {
+  "item": "crypto-08",
+  "about": "a most recent market snapshot",
+  "ask": "Many snapshots share the latest timestamp; which should be reported?",
+  "readings": [
+   "Only one of them, the one with the highest snapshot id",
+   "All snapshots carrying the latest timestamp"
+  ]
+ },
+ {
+  "item": "crypto-05",
+  "about": "top few positions",
+  "ask": "How many positions do you want, and ranked by what?",
+  "readings": [
+   "The 5 with the highest PVaR",
+   "The 10 with the highest PVaR",
+   "The 5 or 10 with the largest notional value"
+  ]
+ },
+ {
+  "item": "crypto-05",
+  "about": "the current market volatility",
+  "ask": "Which volatility figure applies to each position?",
+  "readings": [
+   "The volmeter of the market snapshot linked to that position's order",
+   "One market-wide volmeter from the latest snapshot, applied to all positions",
+   "The latest volmeter for the position's market pair"
+  ]
+ },
+ {
+  "item": "crypto-02",
+  "about": "resulting leverage ratio",
+  "ask": "How should the leverage ratio be calculated?",
+  "readings": [
+   "Effective Leverage: leverage multiplier times position value divided by total wallet balance",
+   "Position value divided by total wallet balance, without the multiplier",
+   "Position value divided by the margin account balance"
+  ]
+ },
+ {
+  "item": "crypto-02",
+  "about": "each relevant position",
+  "ask": "Which positions count as relevant?",
+  "readings": [
+   "Every record that has a position value and a matching account balance",
+   "Only records with a Long or Short side recorded",
+   "Only leveraged positions (multiplier above 1)"
+  ]
+ },
+ {
+  "item": "crypto-01",
+  "about": "average price change over 1 hour, 4 hours, 24 hours",
+  "ask": "There is no stored price change for these horizons; how should it be derived?",
+  "readings": [
+   "Compare each snapshot's mid price with the same pair's mid price 1, 4 and 24 hours later by timestamp",
+   "Compare with the 1st, 4th and 24th following snapshot of the same pair"
+  ]
+ },
+ {
+  "item": "crypto-01",
+  "about": "the level of 'Whale-Driven Market' activity",
+  "ask": "What should the activity level be?",
+  "readings": [
+   "The stored whale activity rating (Low, Medium, High)",
+   "A yes/no flag for the defined Whale-Driven Market (High whale activity plus a Whale Order in the smart money direction)"
+  ]
+ },
+ {
+  "item": "crypto-07",
+  "about": "any order that qualifies as a Whale Order",
+  "ask": "Which orders should be tested against the latest snapshot's liquidity?",
+  "readings": [
+   "All orders, whatever their market pair, against that one snapshot",
+   "Only orders for the same market pair as that snapshot",
+   "Only the order linked to that snapshot"
+  ]
+ },
+ {
+  "item": "crypto-06",
+  "about": "the percentile ranking of the spread",
+  "ask": "Ranked against which set of spreads?",
+  "readings": [
+   "Against snapshots with the same market mood",
+   "Against all snapshots across every mood and pair",
+   "Against snapshots of the same market pair"
+  ]
+ }
+]

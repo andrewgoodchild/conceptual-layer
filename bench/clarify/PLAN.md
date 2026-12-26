@@ -75,3 +75,13 @@ agents inside their directories rests on instruction, and each reports on it.
 
 **Cost.** About 1.5 to 2.3M tokens, 42 agents, some $5 to $8 on the October plan's assumption.
 Usage is recorded per agent in `ledger.jsonl`.
+
+## What actually happened
+
+Added after scoring; everything above is as committed. `ddl` hit with 41.1% of its budget (74 of
+180) and `layer` with 45.6% (82); each spent 54 questions, 30%, on clear items. The primary
+comparison is +4.4 points with an interval of -0.6 to +8.9: no difference shown, as predicted.
+Every prediction that had a range fell inside it; on the schema-linking labels `layer` found
+11 and `ddl` 9. The judges agreed on 97% of 252 questions. So, by the consequence fixed above: no
+clarification feature in the layer. One departure, the cost: 2.85M tokens against an estimate of
+1.5 to 2.3M. Finding 187.

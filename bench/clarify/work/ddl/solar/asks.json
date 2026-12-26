@@ -1,0 +1,92 @@
+[
+ {
+  "item": "solar-10",
+  "about": "service years",
+  "ask": "Should service years be counted up to today, or up to when the panel's performance record was measured?",
+  "readings": [
+   "Installation date (plant start) to today",
+   "Installation date to the performance measurement time"
+  ]
+ },
+ {
+  "item": "solar-10",
+  "about": "Panel Efficiency Loss Rate / Degradation Severity Classification",
+  "ask": "PELR as defined (current minus initial) is negative when efficiency has been lost. Should NDI and the severity bands use that signed value, or treat loss as positive?",
+  "readings": [
+   "Signed as written: losing panels get negative NDI and are 'Normal'",
+   "Loss as positive (initial minus current): losing panels can be 'Moderate' or 'High'"
+  ]
+ },
+ {
+  "item": "solar-02",
+  "about": "age groups ... years since installation",
+  "ask": "Is a panel's age measured to today, or to the date of each performance reading?",
+  "readings": [
+   "Age as of today",
+   "Age at the time of the measurement"
+  ]
+ },
+ {
+  "item": "solar-02",
+  "about": "different age groups",
+  "ask": "How should age be turned into groups?",
+  "readings": [
+   "One group per completed whole year",
+   "One group per calendar-year difference, or wider bands / rounded years"
+  ]
+ },
+ {
+  "item": "solar-08",
+  "about": "need maintenance based on cleaning conditions",
+  "ask": "Which rule decides that an area needs cleaning?",
+  "readings": [
+   "Soiling Cleaning Threshold only (soiling loss > 5% or dust > 0.15 g/m2)",
+   "Cleaning Triggers: that threshold or more than 30 days since last cleaning"
+  ]
+ },
+ {
+  "item": "solar-08",
+  "about": "cleaning conditions",
+  "ask": "If time since cleaning counts or is used, where should the days since last cleaning come from?",
+  "readings": [
+   "The recorded cleaning cycle days column",
+   "Days from the last cleaning date to the reading time (or to today)"
+  ]
+ },
+ {
+  "item": "solar-09",
+  "about": "degradation rate",
+  "ask": "Which rate do you mean?",
+  "readings": [
+   "Fill Factor Degradation Rate: (initial - current fill factor) / years x 100",
+   "The recorded annual degradation rate or the efficiency-based PELR"
+  ]
+ },
+ {
+  "item": "solar-07",
+  "about": "temperature impact ... average impact value",
+  "ask": "Should the average keep the sign of TPCI (watts lost show as negative), or report the size of the impact?",
+  "readings": [
+   "Average of signed TPCI",
+   "Average of absolute TPCI (positive magnitude)"
+  ]
+ },
+ {
+  "item": "solar-03",
+  "about": "total maintenance costs",
+  "ask": "Does total maintenance cost include cleaning and replacement costs?",
+  "readings": [
+   "Maintenance + cleaning + replacement, as in MCE",
+   "Maintenance cost column only"
+  ]
+ },
+ {
+  "item": "solar-05",
+  "about": "degradation loss, soiling loss, inverter loss",
+  "ask": "Should the degradation and soiling loss columns be shown in watts or as the recorded percentages?",
+  "readings": [
+   "Watts, so the three columns add up to TSL",
+   "Recorded percentages, with only TSL in watts"
+  ]
+ }
+]

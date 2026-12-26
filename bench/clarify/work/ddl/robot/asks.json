@@ -1,0 +1,95 @@
+[
+ {
+  "item": "robot-03",
+  "about": "overloaded controllers",
+  "ask": "Which definition of overload do you mean?",
+  "readings": [
+   "Controller Overload Risk: CSI > 100 and more than 2 operations (controller load and thermal)",
+   "Overloaded Robot: payload utilization PUR > 0.9 and age over 1 year",
+   "Controller stress only: CSI > 100, ignoring the operation count"
+  ]
+ },
+ {
+  "item": "robot-03",
+  "about": "robot performance",
+  "ask": "Which measure should be shown as 'robot performance' (and used to sort)?",
+  "readings": [
+   "Operation Cycle Efficiency (OCE)",
+   "Controller Stress Index (CSI)",
+   "The effectiveness index from performance_and_safety"
+  ]
+ },
+ {
+  "item": "robot-05",
+  "about": "average SIS ... robots with SIS > 20",
+  "ask": "When one of the four incident counts is missing (null) in a record, how should SIS be computed?",
+  "readings": [
+   "Count the missing value as zero and add the others",
+   "The record's SIS is unknown and is excluded"
+  ]
+ },
+ {
+  "item": "robot-08",
+  "about": "Safety Incident Score (SIS)",
+  "ask": "For this list, should a robot with a missing incident count still get an SIS from the counts that are present?",
+  "readings": [
+   "Yes, treat missing counts as zero",
+   "No, leave such robots out"
+  ]
+ },
+ {
+  "item": "robot-10",
+  "about": "the most efficient program (by Program Efficiency Rank)",
+  "ask": "Is the most efficient program chosen within each model series, or is it the one ranked 1 across the whole fleet?",
+  "readings": [
+   "The best-ranked program among that model series' robots",
+   "The fleet-wide rank 1 program (null for series that do not run it)"
+  ]
+ },
+ {
+  "item": "robot-10",
+  "about": "average number of programs per robot",
+  "ask": "What should be averaged as 'number of programs per robot'?",
+  "readings": [
+   "Count of distinct programs (currprogval) per robot",
+   "Program cycle count per robot"
+  ]
+ },
+ {
+  "item": "robot-09",
+  "about": "running over a while",
+  "ask": "What qualifies a robot as having been running for a while?",
+  "readings": [
+   "Total Operating Hours above 10,000 (Heavily Used)",
+   "Age of at least 2 years (Old Robot)",
+   "Total Operating Hours above 1,000"
+  ]
+ },
+ {
+  "item": "robot-06",
+  "about": "Sort the results by efficiency level",
+  "ask": "Which application types should come first?",
+  "readings": [
+   "Most efficient first (lowest average EER)",
+   "Least efficient first (highest average EER)"
+  ]
+ },
+ {
+  "item": "robot-07",
+  "about": "Sort the results, and limit the output",
+  "ask": "What should the robot list be sorted by before it is cut off?",
+  "readings": [
+   "JDI, highest first",
+   "Total Operating Hours, highest first"
+  ]
+ },
+ {
+  "item": "robot-01",
+  "about": "each robot's efficiency ranking within its model series",
+  "ask": "Should the rank within a model series count all robots in the series, or only those with over 100,000 program cycles?",
+  "readings": [
+   "Rank only among robots that pass the filter",
+   "Rank among all robots in the series, then filter"
+  ]
+ }
+]

@@ -1,0 +1,98 @@
+[
+ {
+  "item": "credit-10",
+  "about": "identify digital natives",
+  "ask": "What makes a customer a 'digital native'? No definition is given.",
+  "readings": [
+   "The 'Digital First Customer' definition: online or mobile use High, and autopay Yes",
+   "Online or mobile use High, regardless of autopay",
+   "A short tenure or young age rule combined with digital channel use"
+  ]
+ },
+ {
+  "item": "credit-07",
+  "about": "each customer's financial metrics",
+  "ask": "Which financial metrics should be shown for each customer?",
+  "readings": [
+   "Net worth, total assets, total liabilities and monthly income",
+   "Ratios such as DTI, credit utilization and LTV",
+   "Composite scores such as Financial Stability Index and Credit Health Score"
+  ]
+ },
+ {
+  "item": "credit-05",
+  "about": "top wealthy customers",
+  "ask": "How many customers count as the 'top' wealthy ones?",
+  "readings": [
+   "The top 10",
+   "The top 10% or top quartile by net worth",
+   "All customers, ranked"
+  ]
+ },
+ {
+  "item": "credit-05",
+  "about": "the computed net worth value",
+  "ask": "The stored net worth column does not equal total assets minus total liabilities. Which should be shown and ranked on?",
+  "readings": [
+   "Compute total assets minus total liabilities",
+   "Use the stored networth column"
+  ]
+ },
+ {
+  "item": "credit-06",
+  "about": "Financial Stress Indicator (negative Net Worth)",
+  "ask": "The stored net worth differs from total assets minus total liabilities, and they disagree on who is negative. Which should decide 'negative Net Worth' and be displayed?",
+  "readings": [
+   "The stored networth column",
+   "Total assets minus total liabilities"
+  ]
+ },
+ {
+  "item": "credit-08",
+  "about": "loan-to-value ratios ... customer ID, property value, mortgage balance",
+  "ask": "Renters and people living with parents also have property values and mortgage balances recorded. Which customers should be included?",
+  "readings": [
+   "Only customers whose property status is 'Own'",
+   "Every customer with a property value and mortgage balance"
+  ]
+ },
+ {
+  "item": "credit-01",
+  "about": "a summary for each segment with relevant debt metrics",
+  "ask": "Which debt metrics should the summary report for each segment?",
+  "readings": [
+   "Average DTI and total and average liabilities",
+   "Loan amounts, credit utilization and active loan counts",
+   "Monthly debt payments (DTI times income) and total debt-to-income for the segment"
+  ]
+ },
+ {
+  "item": "credit-01",
+  "about": "order the results",
+  "ask": "What should the segments be ordered by?",
+  "readings": [
+   "Total debt (liabilities), largest first",
+   "Average DTI, highest first",
+   "Number of customers, largest first"
+  ]
+ },
+ {
+  "item": "credit-10",
+  "about": "quarterly cohorts based on their tenure",
+  "ask": "Should a cohort be a calendar year-and-quarter of joining, or only the quarter of the year? With whole-year tenure and one scoring date, the latter puts everyone in Q1.",
+  "readings": [
+   "Year-quarter of joining, such as 2019-Q1",
+   "Quarter of the year only (Q1 to Q4)"
+  ]
+ },
+ {
+  "item": "credit-10",
+  "about": "high-engagement percentage broken down by digital native status",
+  "ask": "What should this additional percentage be, beyond the high-engagement percentage within each cohort and status row?",
+  "readings": [
+   "The share of high-engagement customers for each digital native status across all cohorts",
+   "Within each cohort, the share of the whole cohort that is both high-engagement and of that status",
+   "Of each cohort's high-engagement customers, the share belonging to that status"
+  ]
+ }
+]

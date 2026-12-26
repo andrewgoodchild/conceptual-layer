@@ -1,0 +1,97 @@
+[
+ {
+  "item": "cross_db-09",
+  "about": "top 3 months",
+  "ask": "Which date should place an audit in a month? The audit table's only date is the remediation due date.",
+  "readings": [
+   "Month of the remediation due date (remeddue)",
+   "Month of the linked vendor's audit date (vendauddate)"
+  ]
+ },
+ {
+  "item": "cross_db-08",
+  "about": "calculate the data risk",
+  "ask": "What does 'data risk' mean here? No definition has that name.",
+  "readings": [
+   "Cross-Border Data Volume Risk (CBRF x data volume)",
+   "Risk Exposure Score (risk assessment / control effectiveness)",
+   "The raw risk assessment score"
+  ]
+ },
+ {
+  "item": "cross_db-04",
+  "about": "slow remediation timelines and nearing remediation deadlines",
+  "ask": "A flow cannot be both past its deadline and within 5 days before it. Which flows do you want?",
+  "readings": [
+   "Only overdue flows (deadline before 2025-04-01)",
+   "Both overdue flows and those due in the next 5 days",
+   "Only flows due in the next 5 days"
+  ]
+ },
+ {
+  "item": "cross_db-06",
+  "about": "include all flows, even if risk or profile data is missing",
+  "ask": "Should the list be restricted to flows meeting the High-Risk Data Flow definition (RES > 0.7 and DSI > 100), or drawn from all flows?",
+  "readings": [
+   "Only flows meeting the High-Risk definition",
+   "All flows, including those with missing risk or profile data, ranked without that filter"
+  ]
+ },
+ {
+  "item": "cross_db-06",
+  "about": "top 5 high-risk data flows",
+  "ask": "Which score decides which 5 flows make the list?",
+  "readings": [
+   "The 5 highest Data Sensitivity Index",
+   "The 5 highest Risk Exposure Score, then displayed by Data Sensitivity Index"
+  ]
+ },
+ {
+  "item": "cross_db-03",
+  "about": "sensitivity metric",
+  "ask": "How should data marked 'Critical' be weighted in the Data Sensitivity Index? The definition covers only High, Medium and Low.",
+  "readings": [
+   "Same as High (x3)",
+   "A higher weight (x4)",
+   "No weight, so Critical profiles are left out"
+  ]
+ },
+ {
+  "item": "cross_db-03",
+  "about": "top 5 data profiles",
+  "ask": "What should rank the top 5 among profiles with sensitive data issues?",
+  "readings": [
+   "Highest Data Sensitivity Index",
+   "Lowest Security Robustness Score first, then highest DSI"
+  ]
+ },
+ {
+  "item": "cross_db-01",
+  "about": "Also sort them",
+  "ask": "Which value should the flows be sorted and ranked by, highest first?",
+  "readings": [
+   "Bandwidth Saturation Index",
+   "Data Transfer Efficiency (lowest first as most strained)",
+   "Data Subject Request Pressure"
+  ]
+ },
+ {
+  "item": "cross_db-01",
+  "about": "several top high-pressure flows",
+  "ask": "How many flows should be listed?",
+  "readings": [
+   "5",
+   "10",
+   "All that meet the High-Pressure definition"
+  ]
+ },
+ {
+  "item": "cross_db-10",
+  "about": "show up to 100 records",
+  "ask": "Every audit has a load above 50, so which 100 do you want?",
+  "readings": [
+   "The 100 with the highest request load",
+   "The first 100 by audit identifier"
+  ]
+ }
+]

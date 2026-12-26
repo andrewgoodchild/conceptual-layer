@@ -1,0 +1,92 @@
+[
+ {
+  "item": "polar-08",
+  "about": "high Overall Safety Performance Index scores greater than 0.75",
+  "ask": "The stored safety, performance, reliability and environmental-impact indices run 0-100, while the definitions assume safety is 0-1 and divide impact by 10. Should the values be rescaled before OSPI is compared with 0.75, or used exactly as stored in the formulas?",
+  "readings": [
+   "Use stored values as they are in the written formulas (EER is often negative and OSPI runs into thousands)",
+   "Rescale the indices to the ranges the definitions assume, then apply the 0.75 threshold"
+  ]
+ },
+ {
+  "item": "polar-07",
+  "about": "count of systems that need water-saving",
+  "ask": "Water quality index runs 1-1000 and levels are percentages 0-100, but the thresholds assume WRMI around 0-1 and quality 0-100. Is WRMI computed literally from the stored values, or rescaled to 0-1 before the 0.5 cut-off?",
+  "readings": [
+   "Literal formula on stored values, then WRMI < 0.5",
+   "Rescale level and quality to fractions so WRMI is 0-1, then WRMI < 0.5"
+  ]
+ },
+ {
+  "item": "polar-07",
+  "about": "classification, and management situation",
+  "ask": "Which scheme should the 'classification' column use for each station and zone type?",
+  "readings": [
+   "Water Quality Classification System applied to the average water quality index",
+   "Water Resource Management Status (WRMSC) applied to the average WRMI, with management situation being whether conservation is required"
+  ]
+ },
+ {
+  "item": "polar-03",
+  "about": "calculated LSSR score",
+  "ask": "Most maintenance records have operation hours far beyond the maintenance cycle, which makes ORS (and so LSSR) strongly negative. Should ORS be floored at 0 in these cases or left negative?",
+  "readings": [
+   "Keep the formula's negative values",
+   "Floor ORS at 0 when hours exceed the cycle"
+  ]
+ },
+ {
+  "item": "polar-05",
+  "about": "calculate the readiness metric",
+  "ask": "For records where usage hours exceed the service interval, should the Operational Readiness Score be reported as negative or set to 0?",
+  "readings": [
+   "Report the negative value from the formula",
+   "Set it to 0"
+  ]
+ },
+ {
+  "item": "polar-04",
+  "about": "efficiency rank, safety rank",
+  "ask": "Should equipment be ranked for efficiency and safety within its own equipment type, or across all equipment?",
+  "readings": [
+   "Rank within each equipment type",
+   "Rank across the whole fleet"
+  ]
+ },
+ {
+  "item": "polar-04",
+  "about": "Equipment Efficiency Rating",
+  "ask": "Environmental impact is stored on a 0-100 scale but the EER formula divides it by 10, giving negative ratings. Should EER use the stored value with /10 as written, or divide by 100?",
+  "readings": [
+   "Apply the formula as written (/10)",
+   "Treat impact as 0-100 and divide by 100"
+  ]
+ },
+ {
+  "item": "polar-06",
+  "about": "their Renewable Energy Contribution values",
+  "ask": "Do you want one REC row per station (and location type) pooled over its equipment, or REC worked out for each piece of equipment?",
+  "readings": [
+   "One row per station: REC from summed solar, wind and fuel cell output",
+   "REC per equipment averaged per station, or listed per equipment"
+  ]
+ },
+ {
+  "item": "polar-02",
+  "about": "identify all equipment that are fit for harsh weather",
+  "ask": "Should the report list only equipment that qualifies as Extreme Weather Ready, or all equipment with each labelled Ready or Not Ready?",
+  "readings": [
+   "Only equipment meeting all the readiness conditions",
+   "All equipment, each with its readiness label"
+  ]
+ },
+ {
+  "item": "polar-09",
+  "about": "calculate both the reliability rating and BSCSI",
+  "ask": "By 'reliability rating', do you mean the numeric Communication Reliability Index or the High/Medium/Low network resilience category?",
+  "readings": [
+   "Numeric CRI",
+   "Resilience category from CRI and BSCSI"
+  ]
+ }
+]

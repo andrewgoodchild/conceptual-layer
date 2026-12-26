@@ -1,0 +1,95 @@
+[
+ {
+  "item": "gaming-06",
+  "about": "high endurance",
+  "ask": "What should count as high endurance: a minimum PER value (if so, what), one of the durability standards in the definitions, or should every device be listed ranked by PER?",
+  "readings": [
+   "Only devices with PER above 9.0",
+   "Devices meeting a named durability standard, e.g. DS > 8.5 with its other conditions",
+   "All devices, ranked by PER"
+  ]
+ },
+ {
+  "item": "gaming-06",
+  "about": "dust resistance length, water resistance length",
+  "ask": "By dust and water resistance 'length', do you mean the character length of the stored rating text, or the rating itself or its 0-3 score?",
+  "readings": [
+   "Character length of the dustres and waterres strings",
+   "The IPX rating or its numeric score"
+  ]
+ },
+ {
+  "item": "gaming-03",
+  "about": "meet high standards",
+  "ask": "Should the list contain only controllers meeting all the Professional Esports Controller criteria, or all controllers with a column saying whether each meets them?",
+  "readings": [
+   "Only controllers meeting every criterion",
+   "All controllers, each flagged yes or no"
+  ]
+ },
+ {
+  "item": "gaming-03",
+  "about": "gaming controllers",
+  "ask": "Do devices tested with scope 'Gamepad' count as controllers, or only those labelled 'Controller'?",
+  "readings": [
+   "Controller and Gamepad",
+   "Controller only"
+  ]
+ },
+ {
+  "item": "gaming-10",
+  "about": "high adoption rate",
+  "ask": "Should the report include every device with its PAR value, or only those above a high-adoption threshold such as PAR > 8.5?",
+  "readings": [
+   "All devices with PAR shown",
+   "Only devices with PAR above 8.5"
+  ]
+ },
+ {
+  "item": "gaming-09",
+  "about": "mark which ones qualify as premium devices",
+  "ask": "Should the results list every mouse with a Yes/No premium flag, or only the mice that meet the Premium Gaming Mouse standard?",
+  "readings": [
+   "All mice, flagged Yes/No",
+   "Only qualifying mice"
+  ]
+ },
+ {
+  "item": "gaming-09",
+  "about": "see the best performers",
+  "ask": "What should the ranking be based on?",
+  "readings": [
+   "Sensor Quality Score (SPI), highest first",
+   "Comfort Index, highest first",
+   "Premium devices first, then SPI, then Comfort Index"
+  ]
+ },
+ {
+  "item": "gaming-07",
+  "about": "all devices",
+  "ask": "Should wired devices be included, or only wireless ones, as in the Battery Efficiency Classification?",
+  "readings": [
+   "Every device with a computable BER, wired included",
+   "Only non-wired devices"
+  ]
+ },
+ {
+  "item": "gaming-08",
+  "about": "wireless gaming devices",
+  "ask": "Which connection types count as wireless here?",
+  "readings": [
+   "Wireless 2.4GHz, Bluetooth and Hybrid",
+   "Wireless 2.4GHz and Bluetooth only",
+   "Wireless 2.4GHz only"
+  ]
+ },
+ {
+  "item": "gaming-04",
+  "about": "wireless and bluetooth devices",
+  "ask": "Should devices with connection type 'Hybrid' be included along with 'Wireless 2.4GHz' and 'Bluetooth'?",
+  "readings": [
+   "Include Hybrid",
+   "Exclude Hybrid"
+  ]
+ }
+]

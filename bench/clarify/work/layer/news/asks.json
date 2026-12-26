@@ -1,0 +1,97 @@
+[
+ {
+  "item": "news-02",
+  "about": "total clicks",
+  "ask": "Which interactions on a recommendation count as a click?",
+  "readings": [
+   "Only those with event type 'click'",
+   "Those with interaction type 'Click'",
+   "Every interaction linked to the recommendation"
+  ]
+ },
+ {
+  "item": "news-03",
+  "about": "relatively high response times",
+  "ask": "What response time makes a record count as relatively high?",
+  "readings": [
+   "Over 150 ms (Warning or Critical)",
+   "Over 200 ms (Critical only)",
+   "Above the average response time of all records"
+  ]
+ },
+ {
+  "item": "news-03",
+  "about": "computed performance delta",
+  "ask": "What should the performance delta subtract from what?",
+  "readings": [
+   "Performance score minus load score",
+   "Actual response time minus the average response time"
+  ]
+ },
+ {
+  "item": "news-06",
+  "about": "demographic traits",
+  "ask": "Which demographic traits define a segment?",
+  "readings": [
+   "Gender and occupation",
+   "Gender, occupation and age (or age band)"
+  ]
+ },
+ {
+  "item": "news-06",
+  "about": "Return the top groups",
+  "ask": "Which measure ranks the groups, and how many should be returned?",
+  "readings": [
+   "Top 10 by average USV",
+   "Top 5 by average USV",
+   "All qualifying groups ordered by average USV"
+  ]
+ },
+ {
+  "item": "news-08",
+  "about": "Display the top users",
+  "ask": "How many top users should be returned?",
+  "readings": [
+   "Top 10",
+   "Top 5",
+   "All users, ranked"
+  ]
+ },
+ {
+  "item": "news-09",
+  "about": "sessions with above-average engagement",
+  "ask": "Which measure must be above average for a session to be shown?",
+  "readings": [
+   "The session's calculated UER",
+   "The session's engagement score"
+  ]
+ },
+ {
+  "item": "news-10",
+  "about": "article topic",
+  "ask": "What is an article's topic?",
+  "readings": [
+   "Its category label",
+   "Its sub-category label",
+   "Each tag in its tag set"
+  ]
+ },
+ {
+  "item": "news-10",
+  "about": "how engaging each piece is",
+  "ask": "Which score says how engaging an article is?",
+  "readings": [
+   "The engagement rate in its engagement metrics",
+   "The popularity score in its engagement metrics"
+  ]
+ },
+ {
+  "item": "news-10",
+  "about": "how easy it is to read",
+  "ask": "Which score says how easy an article is to read?",
+  "readings": [
+   "The computed Article Readability Score (ARS)",
+   "The stated difficulty level"
+  ]
+ }
+]

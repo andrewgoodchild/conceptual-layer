@@ -1,0 +1,93 @@
+[
+ {
+  "item": "archeology-07",
+  "about": "its density ratio",
+  "ask": "Which measure do you mean by 'density ratio'?",
+  "readings": [
+   "Point Cloud Density Ratio (TotalPts / (CloudDense x AreaM2))",
+   "Spatial Density Index (points per area, scaled by PointDense/CloudDense)"
+  ]
+ },
+ {
+  "item": "archeology-08",
+  "about": "identifying sites in Risk Zones",
+  "ask": "Should the list contain only the sites in a Degradation Risk Zone, or every site labelled with its risk category?",
+  "readings": [
+   "Only sites in a Degradation Risk Zone",
+   "All sites, each marked 'Degradation Risk Zone' or 'Not in Risk Zone'"
+  ]
+ },
+ {
+  "item": "archeology-05",
+  "about": "what confidence level that translates to",
+  "ask": "What level should a registration with RAR above 1.5 get when its method is not target-based?",
+  "readings": [
+   "Medium Confidence",
+   "Low Confidence, or no level (unclassified)"
+  ]
+ },
+ {
+  "item": "archeology-03",
+  "about": "The data should be presented in descending order",
+  "ask": "Which column should the descending order be on?",
+  "readings": [
+   "High-fidelity mesh proportion",
+   "Total mesh count",
+   "High-fidelity mesh count"
+  ]
+ },
+ {
+  "item": "archeology-01",
+  "about": "average Environmental Suitability Index ... classified into quartiles",
+  "ask": "Are the quartiles relative groups of sites, or fixed score bands?",
+  "readings": [
+   "Rank the sites by average ESI and split them into four equal-sized groups",
+   "Fixed bands of the ESI scale, such as the classification system's 50 / 70 / 85 cut-offs"
+  ]
+ },
+ {
+  "item": "archeology-06",
+  "about": "whether it qualifies as a Processing Bottleneck",
+  "ask": "For a software and stage combination, what decides the Bottleneck status?",
+  "readings": [
+   "The combination's average PER is below 0.5",
+   "Any individual workflow in the combination has PER below 0.5"
+  ]
+ },
+ {
+  "item": "archeology-08",
+  "about": "structural condition and status",
+  "ask": "Which field do you mean by 'status'?",
+  "readings": [
+   "Preservation status (PresStat)",
+   "Another site status, such as entry status (EntryStat) or health evaluation"
+  ]
+ },
+ {
+  "item": "archeology-07",
+  "about": "identify sites with high potential for feature extraction",
+  "ask": "Should the report list every site, or only those that pass a high-potential cut-off?",
+  "readings": [
+   "Every site with its two values, ranked by extraction efficiency",
+   "Only sites above a cut-off, such as above average on both measures"
+  ]
+ },
+ {
+  "item": "archeology-04",
+  "about": "DPQ index for each archaeological location",
+  "ask": "Where a site has several scans, meshes or registrations, how should they be combined into one DPQ?",
+  "readings": [
+   "Average each input metric over the site, then apply the DPQ formula once",
+   "Compute DPQ for each matched set of records, then average those DPQ values"
+  ]
+ },
+ {
+  "item": "archeology-10",
+  "about": "For each piece of equipment ... resource details",
+  "ask": "Where a piece of equipment has several processing workflows, do you want one row for it or one row per workflow?",
+  "readings": [
+   "One row per equipment, with PRU, hours, CPU and GPU averaged",
+   "One row per workflow, each with its own PRU and resource details"
+  ]
+ }
+]

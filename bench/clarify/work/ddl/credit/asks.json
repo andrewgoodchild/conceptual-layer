@@ -1,0 +1,97 @@
+[
+ {
+  "item": "credit-01",
+  "about": "relevant debt metrics",
+  "ask": "Which debt measures should each segment (and the total row) report?",
+  "readings": [
+   "Average debt-to-income ratio only",
+   "Average DTI plus total liabilities, credit utilization and counts of over-threshold customers",
+   "Total liabilities and liabilities relative to assets"
+  ]
+ },
+ {
+  "item": "credit-01",
+  "about": "order the results",
+  "ask": "What should the segments be ordered by?",
+  "readings": [
+   "Average debt-to-income ratio, highest first",
+   "Number of customers, largest first",
+   "Total liabilities, highest first"
+  ]
+ },
+ {
+  "item": "credit-05",
+  "about": "computed net worth value",
+  "ask": "The stored networth column does not equal total assets minus total liabilities; which should be used to show and rank net worth?",
+  "readings": [
+   "Compute totassets - totliabs",
+   "Use the stored networth column"
+  ]
+ },
+ {
+  "item": "credit-05",
+  "about": "top wealthy customers",
+  "ask": "How many customers should be listed?",
+  "readings": [
+   "Top 10",
+   "Top 100",
+   "All customers with positive net worth, ranked"
+  ]
+ },
+ {
+  "item": "credit-06",
+  "about": "their net worth / negative Net Worth",
+  "ask": "For the negative-net-worth test and output, should net worth be the stored column or total assets minus total liabilities? They often disagree, including in sign.",
+  "readings": [
+   "Stored networth column",
+   "totassets - totliabs"
+  ]
+ },
+ {
+  "item": "credit-07",
+  "about": "each customer's financial metrics",
+  "ask": "Which financial metrics do you want for each customer?",
+  "readings": [
+   "Raw balance-sheet and income fields (income, assets, liabilities, net worth)",
+   "Defined scores such as Financial Stability Index and Credit Health Score",
+   "Debt ratios (DTI, credit utilization, LTV)"
+  ]
+ },
+ {
+  "item": "credit-07",
+  "about": "analyze customer financial standing",
+  "ask": "Should the list include every customer or only a subset?",
+  "readings": [
+   "Every customer",
+   "Only a group of concern, such as the financially vulnerable"
+  ]
+ },
+ {
+  "item": "credit-08",
+  "about": "show the customer ID, property value, mortgage balance",
+  "ask": "Should this cover every customer with property and mortgage figures, or only those whose ownership status is 'Own'?",
+  "readings": [
+   "All customers with a value and balance, including renters and those living with parents",
+   "Only customers with propown = 'Own'"
+  ]
+ },
+ {
+  "item": "credit-10",
+  "about": "identify digital natives",
+  "ask": "What makes a customer a digital native?",
+  "readings": [
+   "Meets the Digital First Customer definition",
+   "Age below a cutoff (for example, born into the internet era)",
+   "Online or mobile use is 'High', regardless of autopay"
+  ]
+ },
+ {
+  "item": "credit-10",
+  "about": "quarterly cohorts based on their tenure",
+  "ask": "Should a cohort be a calendar quarter of a specific year, or the quarter of the year pooled across all years?",
+  "readings": [
+   "Year and quarter, e.g. 2019-Q1",
+   "Q1 to Q4 pooled across years"
+  ]
+ }
+]

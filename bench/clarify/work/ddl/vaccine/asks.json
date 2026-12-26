@@ -1,0 +1,95 @@
+[
+ {
+  "item": "vaccine-01",
+  "about": "limit to a number of results",
+  "ask": "How many shipments should the list be limited to?",
+  "readings": [
+   "Top 10",
+   "Top 5, or another number such as 100"
+  ]
+ },
+ {
+  "item": "vaccine-02",
+  "about": "past due for maintenance",
+  "ask": "What makes equipment past due here?",
+  "readings": [
+   "The defined Maintenance Due rule: MCS below 0.7 and the maintenance or calibration date passed",
+   "Any equipment whose maintenance or calibration date has passed, whatever its score",
+   "Only records with maintflag = 'Overdue'"
+  ]
+ },
+ {
+  "item": "vaccine-02",
+  "about": "including only equipment with valid scores",
+  "ask": "What makes a compliance score valid?",
+  "readings": [
+   "validflag = 'Validated'",
+   "Any non-null score",
+   "Only scores on the 0 to 1 scale (compscore runs from 0.1 to 100)"
+  ]
+ },
+ {
+  "item": "vaccine-05",
+  "about": "over the past 3 months",
+  "ask": "What date should the past 3 months be counted back from?",
+  "readings": [
+   "Today's actual date",
+   "The latest date recorded in the data (February 2025)"
+  ]
+ },
+ {
+  "item": "vaccine-05",
+  "about": "over the past 3 months",
+  "ask": "Which timestamp decides whether a transport falls in the 3 months?",
+  "readings": [
+   "The sensor reading's alerttime",
+   "The shipment's timemark"
+  ]
+ },
+ {
+  "item": "vaccine-08",
+  "about": "Show the top 5",
+  "ask": "What should the top 5 critical-temperature containers be ranked by?",
+  "readings": [
+   "Highest Temperature Breach Severity",
+   "Most temperature deviations"
+  ]
+ },
+ {
+  "item": "vaccine-09",
+  "about": "Coolant Depletion Rate",
+  "ask": "What should Current_Date be in the depletion rate calculation?",
+  "readings": [
+   "Today's actual date",
+   "The data's own as-of date (the latest reading, 2025-02-19)"
+  ]
+ },
+ {
+  "item": "vaccine-10",
+  "about": "recently",
+  "ask": "What period does 'recently' cover for the health status?",
+  "readings": [
+   "The past 1 year used in the Health Status definition",
+   "A shorter window, such as the last month",
+   "Just each container's latest reading, with no date filter"
+  ]
+ },
+ {
+  "item": "vaccine-10",
+  "about": "overall status",
+  "ask": "A container can meet both the Moderate and Stable rules; which label should it get?",
+  "readings": [
+   "Stable takes precedence over Moderate",
+   "Moderate is assigned first, as listed in the definition"
+  ]
+ },
+ {
+  "item": "vaccine-06",
+  "about": "efficiency score",
+  "ask": "Which measure is the efficiency score?",
+  "readings": [
+   "Storage Efficiency Ratio (SER)",
+   "Container Efficiency Score (CES)"
+  ]
+ }
+]

@@ -1,0 +1,94 @@
+[
+ {
+  "item": "virtual-02",
+  "about": "key community members",
+  "ask": "Who counts as a key community member: only those meeting the Community Pillar criteria, everyone holding a Moderator or Leader role, or all fans ranked by contribution score?",
+  "readings": [
+   "Community Pillar criteria (CCI > 7, Daily, over 180 days, Moderator or Leader)",
+   "All Moderators and Leaders",
+   "All fans ranked by Community Contribution Index"
+  ]
+ },
+ {
+  "item": "virtual-02",
+  "about": "how long they've been members",
+  "ask": "Should length of membership be measured by the paid membership's days or from the date they joined the fan club?",
+  "readings": [
+   "membershipandspending.membdays",
+   "Time since eventsandclub.clubjdate"
+  ]
+ },
+ {
+  "item": "virtual-04",
+  "about": "users who are content creators",
+  "ask": "No one passes the documented quality bar (above 7.0; the highest rating in the data is 5.0), so what should identify a content creator?",
+  "readings": [
+   "Keep the documented thresholds, even though the list is empty",
+   "Rescale the quality threshold to the 0-5 range (above 3.5)",
+   "Ignore quality and use content volume and submissions only"
+  ]
+ },
+ {
+  "item": "virtual-04",
+  "about": "creator type",
+  "ask": "Should the list contain only qualifying creators, or every user with a creator type including 'Regular Fan'?",
+  "readings": [
+   "Only High-Value Content Creators and Content Creators",
+   "All users, labelled with one of the three types"
+  ]
+ },
+ {
+  "item": "virtual-03",
+  "about": "Find all Superfans ... otherwise label them as 'Regular Fan'",
+  "ask": "Do you want every Active or VIP fan listed with a label, or only those who meet the Superfan criteria?",
+  "readings": [
+   "All Active and VIP fans, labelled Superfan or Regular Fan",
+   "Only the Active and VIP fans who qualify as Superfans"
+  ]
+ },
+ {
+  "item": "virtual-06",
+  "about": "churn risk level",
+  "ask": "Should the groups be the recorded churn flag, or severity bands computed from the Retention Risk Factor?",
+  "readings": [
+   "churnflag: None, Low, Medium, High",
+   "RRF bands: Severe, High, Medium (and the remainder)"
+  ]
+ },
+ {
+  "item": "virtual-06",
+  "about": "average time since their last activity",
+  "ask": "Should time since last activity (and the risk score that uses it) be counted up to today, or up to the latest date in the data?",
+  "readings": [
+   "Up to today's date",
+   "Up to the most recent date recorded in the database"
+  ]
+ },
+ {
+  "item": "virtual-06",
+  "about": "their average engagement",
+  "ask": "Is average engagement the raw engagement rate or the composite Fan Engagement Index?",
+  "readings": [
+   "Average engrate",
+   "Average FEI"
+  ]
+ },
+ {
+  "item": "virtual-07",
+  "about": "average engagement",
+  "ask": "Is average engagement the raw engagement rate or the composite Fan Engagement Index?",
+  "readings": [
+   "Average engrate",
+   "Average FEI"
+  ]
+ },
+ {
+  "item": "virtual-10",
+  "about": "Whale fans",
+  "ask": "The Whale thresholds refer to a 90-day period but spending has no dates, so should they be applied to all-time totals or restricted to the last 90 days of dated gift records?",
+  "readings": [
+   "Apply the thresholds to all-time spending and gift totals",
+   "Count only gifts dated within the latest 90 days, plus spending as recorded"
+  ]
+ }
+]

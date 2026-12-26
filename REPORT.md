@@ -69,6 +69,7 @@ is linked.
 | [minidev2026 repeat](bench/minidev2026/PLAN2.md)\*, 100 more q | Sonnet | the same | 90 | 88 | no difference shown; both rounds pooled -7 of 200, -18.8 to +3.2 |
 | [nameless](bench/nameless/PLAN.md), BIRD, no FKs, no evidence | Sonnet | description with names kept / names destroyed | 84 / 78 | 78 / 75 | no difference shown, as predicted; the DDL without names lost 3 points, not the 40 predicted |
 | [readback](bench/readback/PLAN.md), 144 earlier ConQuer answers | Sonnet checkers | the English read-back beside each query | 79% of wrong caught | 84% | no difference shown; point estimate against the read-back |
+| [clarify](bench/clarify/PLAN.md), BIRD-Interact, 180 items | Sonnet analysts | the description, to find what is ambiguous | 46% of questions hit | 41% | no difference shown (+4.4, interval -0.6 to +8.9), as predicted |
 
 \* The repeat's checksum was recorded before any writer ran but the plan was not committed until
 after, so its pre-registration is weaker than the others'.
@@ -159,6 +160,6 @@ and are read against the pilot's own measured noise of about three points.
 `bench/README.md` indexes every experiment. `NOTICE` says why no benchmark question, gold or
 database is in the repository, and the fetch scripts get them. Each round's directory holds its
 plan, its build and compare scripts, every writer's answers and a per-writer usage ledger. All
-186 findings, with what each cost and how it was found, are in
+187 findings, with what each cost and how it was found, are in
 [`bench/findings.md`](bench/findings.md). The long account is
 [`docs/07-what-we-measured.md`](docs/07-what-we-measured.md).

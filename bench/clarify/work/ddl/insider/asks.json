@@ -1,0 +1,92 @@
+[
+ {
+  "item": "insider-04",
+  "about": "within the past 12 months",
+  "ask": "Which date should the 12 months be counted back from? Today is late 2026, and every case review date on file falls in early 2025.",
+  "readings": [
+   "Back from today's date, even if that leaves no traders",
+   "Back from the latest review date in the data"
+  ]
+ },
+ {
+  "item": "insider-04",
+  "about": "High-Risk Trader Profile",
+  "ask": "The definition reads 'TLE > 5.0 AND risk level Aggressive OR DTR > 0.5'. How should it be grouped?",
+  "readings": [
+   "(TLE > 5 AND Aggressive) OR DTR > 0.5",
+   "TLE > 5 AND (Aggressive OR DTR > 0.5)"
+  ]
+ },
+ {
+  "item": "insider-06",
+  "about": "High-Risk Manipulator Candidates",
+  "ask": "For the High-Risk Trader Profile inside this group, how should 'TLE > 5.0 AND Aggressive OR DTR > 0.5' be grouped?",
+  "readings": [
+   "(TLE > 5 AND Aggressive) OR DTR > 0.5",
+   "TLE > 5 AND (Aggressive OR DTR > 0.5)"
+  ]
+ },
+ {
+  "item": "insider-08",
+  "about": "pricey high-frequency risk cases",
+  "ask": "For the High-Risk Trader Profile behind these cases, how should 'TLE > 5.0 AND Aggressive OR DTR > 0.5' be grouped?",
+  "readings": [
+   "(TLE > 5 AND Aggressive) OR DTR > 0.5",
+   "TLE > 5 AND (Aggressive OR DTR > 0.5)"
+  ]
+ },
+ {
+  "item": "insider-09",
+  "about": "Aggressive Suspicion Score",
+  "ask": "What weights should the five components of the Suspicious Activity Index carry? The definition only says they sum to 1.",
+  "readings": [
+   "Equal weights of 0.2 each",
+   "Unequal weights by importance, for example more on layering and spoofing"
+  ]
+ },
+ {
+  "item": "insider-10",
+  "about": "compliance-wellness score",
+  "ask": "What numeric value should each compliance rating take in the Compliance Health Score?",
+  "readings": [
+   "A=1, B=2, C=3, D=4 (worse ratings lower the score)",
+   "A=4, B=3, C=2, D=1"
+  ]
+ },
+ {
+  "item": "insider-10",
+  "about": "Finally, sort the results",
+  "ask": "What should the trader types be sorted by?",
+  "readings": [
+   "Average ATI, highest first",
+   "Average CHS, highest first"
+  ]
+ },
+ {
+  "item": "insider-05",
+  "about": "show only the top cases",
+  "ask": "How many cases, ranked by Investigation Index, should be shown?",
+  "readings": [
+   "Top 3",
+   "Top 10, which would be every qualifying case here"
+  ]
+ },
+ {
+  "item": "insider-05",
+  "about": "network mimic risk",
+  "ask": "The collusion indicator requires group behaviour score > 0.6, but stored scores run on a 0-100 scale. Which cut-off do you mean?",
+  "readings": [
+   "Literally above 0.6, which almost every case passes",
+   "Above 60 on the 0-100 scale"
+  ]
+ },
+ {
+  "item": "insider-07",
+  "about": "volatile event-driven fast movers",
+  "ask": "Which group do you mean by this?",
+  "readings": [
+   "Volatile Event Speculators: event-driven, aggressive risk appetite, and sentiment divergence above 1.0",
+   "Event-driven traders whose trading frequency is High and who face high sentiment divergence"
+  ]
+ }
+]

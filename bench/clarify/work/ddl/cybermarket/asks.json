@@ -1,0 +1,97 @@
+[
+ {
+  "item": "cybermarket-03",
+  "about": "treating them as having zero disputes",
+  "ask": "Should every market's stability score ignore disputes, or should zero disputes apply only where a market has no vendor dispute data?",
+  "readings": [
+   "Set disputes to zero for all markets, so the score is age and escrow completion only",
+   "Use recorded vendor disputes, with zero only where a market has none recorded"
+  ]
+ },
+ {
+  "item": "cybermarket-03",
+  "about": "current state",
+  "ask": "What do you mean by a platform's current state?",
+  "readings": [
+   "The status field in market_status_reputation (e.g. Suspended, Under Investigation)",
+   "A stability category derived from the stability score",
+   "The whole market_status_reputation record"
+  ]
+ },
+ {
+  "item": "cybermarket-03",
+  "about": "each platform's details",
+  "ask": "Which platform details should be listed beside the score?",
+  "readings": [
+   "Identifier and name only",
+   "Identifier, name, class and the MSI inputs (age, escrow completion rate, vendor transaction and dispute totals)"
+  ]
+ },
+ {
+  "item": "cybermarket-04",
+  "about": "identify suspicious communications / mark any communications",
+  "ask": "Should the report list every communication with a label, or only the deceptive ones?",
+  "readings": [
+   "All communications, each labelled Deceptive or Normal",
+   "Only communications that meet the Deceptive Pattern criteria"
+  ]
+ },
+ {
+  "item": "cybermarket-04",
+  "about": "based on deceptive patterns",
+  "ask": "The definition requires 'frequently changing connection parameters', which has no threshold. How should it be applied?",
+  "readings": [
+   "Leave it out and use CPR > 70, Suspicious language and CSR > 80",
+   "Require a high IP address count, with a cut-off you specify",
+   "Require a low connection pattern score, with a cut-off you specify"
+  ]
+ },
+ {
+  "item": "cybermarket-04",
+  "about": "communication risk",
+  "ask": "Which score is 'communication risk'?",
+  "readings": [
+   "Communication Security Risk (CSR)",
+   "Communication Pattern Risk (CPR)"
+  ]
+ },
+ {
+  "item": "cybermarket-04",
+  "about": "Sort the results",
+  "ask": "What should the report be sorted by, highest first?",
+  "readings": [
+   "The communication risk score",
+   "Message count",
+   "Deceptive rows first, then by risk score"
+  ]
+ },
+ {
+  "item": "cybermarket-05",
+  "about": "completed at least one transaction",
+  "ask": "What counts as a vendor having completed a transaction?",
+  "readings": [
+   "The vendor record has vendsucccount above 0",
+   "At least one row in transactions with status Completed for one of the vendor's products"
+  ]
+ },
+ {
+  "item": "cybermarket-07",
+  "about": "Priority Investigation Targets",
+  "ask": "No market reaches the High-Risk Market threshold of MRS > 500, so the full definition returns nothing. Which criteria should apply?",
+  "readings": [
+   "Apply the full definition and accept an empty result",
+   "Drop the high-risk market condition and keep IPS > 200, High interest and suspicious transaction pattern",
+   "Rank all investigations by IPS without filtering"
+  ]
+ },
+ {
+  "item": "cybermarket-08",
+  "about": "high-level protected",
+  "ask": "What qualifies a communication as high-level protected?",
+  "readings": [
+   "APL > 100",
+   "APL > 120",
+   "All Identity-Protected User criteria: APL > 100, TOR nodes > 20, VPN Yes and custom encryption"
+  ]
+ }
+]
