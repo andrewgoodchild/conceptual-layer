@@ -155,6 +155,9 @@ echo
 python3 "$root/model/tests/test_names.py"
 
 echo
+python3 "$root/model/tests/test_dsn.py"
+
+echo
 python3 "$root/docs/check-examples.py"
 
 echo
