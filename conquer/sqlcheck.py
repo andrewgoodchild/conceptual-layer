@@ -555,10 +555,16 @@ class Scope:
 
 # --------------------------------------------------------------------------- driver
 
-def check(model: dict, sql: str, dialect: str = "sqlite", keys: Optional[Keys] = None
-          ) -> List[Finding]:
+class Unreadable(Exception):
+    """The parser could not read the statement, so nothing about it was checked."""
+
+
+def check(model: dict, sql: str, dialect: str = "sqlite", keys: Optional[Keys] = None,
+          strict: bool = False) -> List[Finding]:
     """The findings for one statement. A statement the parser cannot read gets none: the
-    database will say what is wrong with it, and this has nothing to add."""
+    database will say what is wrong with it, and this has nothing to add. A caller that is not
+    about to run it asks for `strict` and gets `Unreadable`, because there no findings would
+    read as a statement that passed."""
     if sqlglot is None:
         raise RuntimeError("the SQL checker needs sqlglot: pip install sqlglot")
     keys = keys or Keys(model)
@@ -569,7 +575,9 @@ def check(model: dict, sql: str, dialect: str = "sqlite", keys: Optional[Keys] =
                        validate_qualify_columns=False, quote_identifiers=False,
                        identify=False)
         scopes = list(traverse_scope(tree))
-    except Exception:                                               # noqa: BLE001
+    except Exception as e:                                          # noqa: BLE001
+        if strict:
+            raise Unreadable(str(e).split("\n")[0])
         return []
     out, seen = [], set()
     top = scopes[-1].expression if scopes else None
@@ -611,7 +619,11 @@ def main(argv=None):
     sql = open(args.file).read() if args.file else args.sql
     if not sql:
         p.error("give the SQL, or -f FILE")
-    found = check(json.load(open(args.model)), sql, args.dialect)
+    try:
+        found = check(json.load(open(args.model)), sql, args.dialect, strict=True)
+    except Unreadable as e:
+        print("not checked: the parser could not read this SQL (%s)" % e)
+        return 2
     print(render(found) if found else "nothing to say")
     return 1 if any(not f.note for f in found) else 0
 

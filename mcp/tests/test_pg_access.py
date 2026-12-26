@@ -111,6 +111,9 @@ def main():
             check("and lifting the session does not help: its grants refuse",
                   not runs(reader, LIFTED % "DELETE FROM t") and rows() == 3)
 
+            check("a JSONB `?` and an apostrophe in a comment reach the server as written",
+                  runs(reader, "SELECT '{\"a\": 1}'::jsonb ? 'a' -- it's 100% there"))
+
             why = refusal(writer)
             check("a login that can delete is refused, and told which table",
                   "public.t" in why and "public.u" in why, why)

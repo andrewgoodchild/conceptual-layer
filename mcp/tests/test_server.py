@@ -9,7 +9,9 @@ second half speaks the protocol: a client over stdio lists the tools and calls o
 """
 import asyncio
 import os
+import shutil
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -76,7 +78,16 @@ def main(argv):
     out = server.run_sql("company", "SELECT COUNT(*) AS n FROM employee", limit=5)
     check("run_sql runs plain SQL", "n" in out and "row" in out, out[:200])
     out = server.run_sql("company", "CREATE TABLE zz (a INT)")
-    check("the connection is read-only", "SQL error" in out and "readonly" in out.lower() or "read-only" in out.lower(), out[:200])
+    check("the connection is read-only, and says what it does take",
+          "SQL error" in out and "only reads" in out, out[:200])
+    with tempfile.TemporaryDirectory() as tmp:
+        for sql in ("ATTACH DATABASE '%s/a.sqlite' AS a", "VACUUM INTO '%s/b.sqlite'"):
+            out = server.run_sql("company", sql % tmp)
+            check("%s writes no file" % sql.split(" '")[0],
+                  "only reads" in out and not os.listdir(tmp), out[:200])
+    out = server.run_sql("company", "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 "
+                         "FROM n WHERE i < 3000) SELECT i FROM n", limit=0)
+    check("no limit is still a limit", "(3000 rows, first 1 shown)" in out, out[-60:])
 
     forever = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT COUNT(*) FROM n"
     seconds, server.SQLITE_SECONDS = server.SQLITE_SECONDS, 0
@@ -95,6 +106,15 @@ def main(argv):
         out = server.check_sql("company", "SELECT SUM(DISTINCT e.salary) FROM employee e "
                                "JOIN assignment a ON a.emp_nr = e.emp_nr")
         check("check_sql reports without running", "SUM(DISTINCT)" in out and "instead" in out, out)
+        out = server.check_sql("company", "SELEC nonsense FROM")
+        check("check_sql does not pass what it could not read", out.startswith("not checked"), out)
+        server.DATABASES["unbuilt"] = {"sqlite": db, "model": model + ".missing"}
+        try:
+            out = server.check_sql("unbuilt", "SELECT 1")
+        except ValueError as e:
+            out = str(e)
+        check("nor anything when there is no model to check against", "no model yet" in out, out)
+        del server.DATABASES["unbuilt"]
 
     # a restricted database: hidden from the description and refused by the connection
     server.DATABASES["restricted"] = {"sqlite": db, "model": model, "hide": ["assignment"]}
@@ -108,6 +128,49 @@ def main(argv):
     check("list_databases says the view is restricted",
           "restricted by the server" in server.list_databases())
 
+    # building: the fixture has a blocker by design, so its build exits 1 and is usable
+    with tempfile.TemporaryDirectory() as tmp:
+        kept, server.MODEL_DIR = server.MODEL_DIR, tmp
+        shutil.copy(db, os.path.join(tmp, "own.sqlite"))
+        server.DATABASES["own"] = {"sqlite": os.path.join(tmp, "own.sqlite")}
+        for flags in ("--export-candidates %s/leak.json" % tmp, "-o /tmp", "--glossary=/etc/hosts",
+                      "--infer-keys --verdicts x", "--export-cand %s/leak.json" % tmp):
+            out = server.build_model("own", flags)
+            check("build_model refuses %s" % flags.replace(tmp, "DIR"),
+                  out.startswith("not built") and os.listdir(tmp) == ["own.sqlite"], out[:200])
+        out = server.build_model("own", "--infer-domains --profile")
+        check("a model with blockers is built, and says what they are",
+              out.startswith("built") and "1 blockers" in out and "## Blockers" in out, out[:300])
+        check("and can be described", "Employee" in server.describe_schema("own"))
+        with open(os.path.join(tmp, "own.sqlite"), "w") as fh:
+            fh.write("not a database, but long enough to be read as a bad one" * 40)
+        out = server.build_model("own")
+        check("a crash, which also exits 1, is still a failure", out.startswith("build failed"),
+              out[:200])
+        server.MODEL_DIR = kept
+        del server.DATABASES["own"]
+
+    # PostgreSQL, with the login's answers stood in for
+    from test_access import FakePostgres
+    tables = {"employee": True, "department": True}
+    fake = lambda name: type("C", (FakePostgres,), {"close": lambda self: None})(tables, set(), set())
+    kept, server._raw_connect = server._raw_connect, fake
+    server.DATABASES["pg"] = {"dsn": "postgresql://ann:hunter2@db.example/sales", "model": model}
+    out = server.list_databases()
+    check("list_databases names the server and not the password",
+          "db.example/sales" in out and "hunter2" not in out and "ann" not in out, out)
+    first = server._access("pg")
+    check("a login's grants are not re-read on every call", server._access("pg") is first)
+    seconds, server.ACCESS_SECONDS = server.ACCESS_SECONDS, -1
+    check("re-reading the same grants keeps the loaded model", server._access("pg") is first)
+    del tables["department"]
+    text = server.describe_schema("pg", relational=True)
+    check("a REVOKE reaches the description though the model did not change",
+          '"employee"' in text and '"department"' not in text, text[:300])
+    server.ACCESS_SECONDS, server._raw_connect = seconds, kept
+    del server.DATABASES["pg"]
+
+    check("the default brief is SQL", server.writing_brief() == server.writing_brief("sql"))
     brief = server.writing_brief("conquer")
     check("the ConQuer brief carries the primer", "run_query" in brief and "ConQuer" in brief and len(brief) > 5000)
     brief = server.writing_brief("sql")

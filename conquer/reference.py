@@ -1039,7 +1039,10 @@ class Reference:
         # is only stable within one query: a later query's node can land on a freed address.
         # Cleared before *any* branch -- a whole-query scalar goes through the memo too, and
         # clearing it after that branch left one entry behind for the next query to inherit.
+        # `_bag`'s memo is keyed the same way and is cleared with it: it was not, and one query
+        # in the suite read another's rows on some interpreters and not on others.
         self._corr = {}
+        self._path_cache = {}
         if isinstance(q.body, (cq.Aggregate, cq.Arith)):
             if q.ordering or q.limit:
                 raise Unsupported("an ordered or cut scalar")

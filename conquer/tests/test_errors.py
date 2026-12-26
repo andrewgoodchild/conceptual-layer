@@ -340,6 +340,45 @@ def main(argv=None):
             failed += 1
             print("FAIL  %s\n        %s" % (name, text))
 
+    # -- the row cap keeps the count and drops the rows -------------------------------------
+    # `limit` used to be applied after fetchall(), so fifty rows of a cross product cost the
+    # memory of all of them. The count stays exact: it is how a wrong grain shows.
+    # And hand-written SQL reaches PostgreSQL as written: `?` is an operator there.
+    class _Counted:
+        description = [("n",)]
+
+        def __init__(self, n):
+            self.left, self.largest = n, 0
+
+        def fetchmany(self, k):
+            k = min(k, self.left)
+            self.left, self.largest = self.left - k, max(self.largest, k)
+            return [("x",)] * k
+
+    class _Sent:
+        def execute(self, *a):
+            return a
+
+    many, server = _Counted(12345), driver._Server.__new__(driver._Server)
+    server.conn = _Sent()
+    text = driver.render_rows(many, 50)
+    jsonb = "SELECT data ? 'k' FROM t -- it's 100% there"
+    for name, ok in (
+            ("a capped result says how many rows there were",
+             text.endswith("(12345 rows, first 50 shown)") and text.count("x") == 50),
+            ("and never holds them all", many.largest <= 1000),
+            ("a result of exactly the cap is not called cut",
+             driver.render_rows(_Counted(50), 50).endswith("(50 rows)")),
+            ("a statement with nothing to bind is sent as written",
+             server.execute(jsonb) == (jsonb,)),
+            ("and one with parameters has its markers rewritten",
+             server.execute("SELECT '?%' WHERE a = ?", (1,)) == ("SELECT '?%%' WHERE a = %s", [1]))):
+        if args.only and args.only.lower() not in name.lower():
+            continue
+        passed, failed = passed + ok, failed + (not ok)
+        if args.verbose or not ok:
+            print("%-5s %s" % ("ok" if ok else "FAIL", name))
+
     # -- an aggregate the dialect does not have -------------------------------------------
     # THE MEDIAN is in the language; whether the model carries `fn.median` is the dialect's
     # business. SQLite has no ordered-set aggregate and no closed form for one, so naming it

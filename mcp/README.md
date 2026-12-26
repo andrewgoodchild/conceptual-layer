@@ -30,9 +30,12 @@ model is built on demand.
 | `run_query` | a ConQuer query compiled and run, read-only: the reading, the SQL, the rows — or the refusal and how to write it instead |
 | `run_sql` | plain SQL, read-only, for an agent that writes SQL with the description beside it — with what the model says about its joins above the rows, when it says anything |
 | `check_sql` | the same check without running: an aggregate over rows a join multiplies, rows a join repeats, a join on columns the model does not relate, a cross product, SUM(DISTINCT), a sum of a non-additive value — each with what to write instead (`conquer/sqlcheck.py`, needs `sqlglot`) |
-| prompt `writing_brief` | how to work with the tools: `conquer` (with the one-page primer) or `sql` |
+| prompt `writing_brief` | how to work with the tools: `sql`, the default, or `conquer` (with the one-page primer) |
 
-Every SQLite connection is opened read-only, and a query is stopped after two minutes. On
+Every SQLite connection is opened read-only and may not open another file (`ATTACH`, `VACUUM
+INTO`), and a query is stopped after two minutes. `build_model` takes only the flags that choose
+a pass, not the ones that name a file. `list_databases` shows a DSN's host and database, never
+its user or password. On
 PostgreSQL read-only is a session default, with the same timeout, and it holds only as far as the login's grants: `run_sql` takes the
 caller's SQL as written, and `BEGIN READ WRITE`, or a DO block that commits, lifts the default.
 So give the DSN a login with only SELECT, as below; the server refuses one that can write.
@@ -55,7 +58,9 @@ login that can see past its own grants -- a superuser, BYPASSRLS, or one that ca
 a role whose privileges it does not inherit -- is refused unless its entry says
 `"trusted": true`, for its owner's own use, and so is one that can write to a table, create in
 a schema, or holds `pg_execute_server_program`, `pg_read_server_files` or
-`pg_write_server_files`. If any of this cannot be read, nothing is described or run.
+`pg_write_server_files`. If any of this cannot be read, nothing is described or run. Grants
+are read again after a minute, so the description can lag a `REVOKE` by that long; the
+database refuses the read itself at once.
 
 Those checks cannot see two things. A SELECT-only login can still lift the default and make a
 temporary table or a large object, and a large object outlives the connection: `REVOKE TEMP ON

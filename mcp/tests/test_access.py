@@ -16,6 +16,7 @@ import json
 import os
 import sqlite3
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -139,6 +140,39 @@ def main(argv):
     conn = access.Access(tables=["department"]).guard(
         sqlite3.connect("file:%s?mode=ro" % db, uri=True))
     check("SQLite: an allow list refuses what it does not list", refused("SELECT * FROM project"))
+
+    # -- another file: `mode=ro` is about the one that was opened, restricted or not
+    for what, acc in (("an unrestricted", access.Access()),
+                      ("a restricted", access.Access(hide=["assignment"]))):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = acc.guard(sqlite3.connect("file:%s?mode=ro" % db, uri=True))
+            check("SQLite: %s connection refuses ATTACH, which would create a file" % what,
+                  refused("ATTACH DATABASE '%s/new.sqlite' AS n" % tmp) and not os.listdir(tmp))
+            check("SQLite: and VACUUM INTO, which would copy the database out",
+                  refused("VACUUM INTO '%s/copy.sqlite'" % tmp) and not os.listdir(tmp),
+                  str(os.listdir(tmp)))
+            conn.close()
+    conn = access.Access().guard(sqlite3.connect("file:%s?mode=ro" % db, uri=True))
+    check("SQLite: with nothing hidden the schema can be read",
+          not refused("SELECT name FROM sqlite_master") and not refused("PRAGMA table_info(employee)"))
+    check("SQLite: but a pragma that sets something is refused", refused("PRAGMA journal_mode = WAL"))
+    check("SQLite: and so is a write", refused("DELETE FROM assignment")
+          and refused("CREATE TABLE zz (a)"))
+    conn.close()
+    with tempfile.TemporaryDirectory() as tmp:
+        path_ = os.path.join(tmp, "modules.sqlite")
+        made = sqlite3.connect(path_)
+        for module, ddl in (("rtree", "rtree(id, a, b)"), ("fts5", "fts5(x)")):
+            try:
+                made.execute("CREATE VIRTUAL TABLE %s_t USING %s" % (module, ddl))
+            except sqlite3.OperationalError:
+                continue                                    # not compiled into this SQLite
+            made.commit()
+            conn = access.Access().guard(sqlite3.connect("file:%s?mode=ro" % path_, uri=True))
+            check("SQLite: an %s table, whose module prepares its own SQL, still reads" % module,
+                  not refused("SELECT * FROM %s_t" % module))
+            conn.close()
+        made.close()
 
     # -- PostgreSQL: the login's own privileges, read from the database
     pg_entry = {"dsn": "postgresql://analyst@db/x"}

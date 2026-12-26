@@ -175,6 +175,15 @@ def semi_additive(model):
     return ok, sqlcheck.render(bad + fine)
 
 
+def unreadable(model):
+    """No findings on SQL nobody could read is not the same as no findings."""
+    try:
+        sqlcheck.check(model, "SELEC nonsense FROM", "sqlite", strict=True)
+        return False, "no Unreadable"
+    except sqlcheck.Unreadable as e:
+        return bool(str(e)), str(e)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--model", default=os.path.join(WORK, "company.ccm.json"))
@@ -194,6 +203,7 @@ def main(argv=None):
     checks.append(("a non-additive value summed is reported", lambda: additivity(model)))
     checks.append(("a semi-additive value summed across its time role is reported",
                    lambda: semi_additive(model)))
+    checks.append(("and a strict caller is told it was not read", lambda: unreadable(model)))
     passed = failed = 0
     for name, fn in checks:
         ok, note = fn()

@@ -134,6 +134,11 @@ class _Server:
         return "".join(out)
 
     def execute(self, sql, params=()):
+        # With nothing to bind the driver reads no markers, so the statement goes as written.
+        # Rewriting it broke hand-written SQL: `data ? 'key'` is an operator, and an apostrophe
+        # in a comment put the rest of the statement inside a quote.
+        if not params:
+            return self.conn.execute(sql)
         return self.conn.execute(self.placeholders(sql), list(params))
 
     def close(self):
@@ -592,8 +597,20 @@ EMPTY = (
 
 def render_rows(cursor, limit=None):
     names = [d[0] for d in cursor.description] if cursor.description else []
-    rows = cursor.fetchall()
-    shown = rows[:limit] if limit else rows
+    # Every row is counted, since the count is how a wrong grain shows, but only the ones to
+    # print are kept: a caller asking for 50 rows of a cross product should not cost the memory
+    # of all of them. (psycopg's client cursor has already fetched them; SQLite's has not.)
+    if limit and names:
+        shown = cursor.fetchmany(limit)
+        total = len(shown)
+        while True:
+            more = len(cursor.fetchmany(1000))
+            if not more:
+                break
+            total += more
+    else:
+        shown = cursor.fetchall() if names else []
+        total = len(shown)
     if not names:
         return "(no columns)"
     widths = [len(n) for n in names]
@@ -605,10 +622,10 @@ def render_rows(cursor, limit=None):
     for r in shown:
         out.append("  ".join(("" if v is None else str(v)).ljust(w)
                              for v, w in zip(r, widths)))
-    tail = "\n(%d row%s)" % (len(rows), "" if len(rows) == 1 else "s")
-    if limit and len(rows) > limit:
-        tail = "\n(%d rows, first %d shown)" % (len(rows), limit)
-    if not rows:
+    tail = "\n(%d row%s)" % (total, "" if total == 1 else "s")
+    if total > len(shown):
+        tail = "\n(%d rows, first %d shown)" % (total, len(shown))
+    if not total:
         tail += "\n" + EMPTY
     return "\n".join(out) + tail
 

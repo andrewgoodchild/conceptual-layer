@@ -29,6 +29,7 @@ import review as review_mod           # noqa: E402
 # after derive, which is what puts the repository root on the path
 from model import names as names_mod    # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "model"))
+import dsn as dsn_mod                  # noqa: E402
 import forml                           # noqa: E402
 import ormxml                          # noqa: E402
 
@@ -624,7 +625,8 @@ def main(argv=None):
         except ImportError:
             p.error("--dsn needs SQLAlchemy, or open the connection yourself and call "
                     "catalog.from_dbapi()")
-        cat, source = catalog_mod.from_dbapi(conn, args.schema), args.dsn
+        # the report and the review file name their source, and people commit them
+        cat, source = catalog_mod.from_dbapi(conn, args.schema), dsn_mod.shown(args.dsn)
         default_name = args.schema
 
     name = args.name or default_name

@@ -19,6 +19,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -100,6 +101,27 @@ def main(argv):
         empty = [c["id"] for c in probed if conn.execute(c["probe"]).fetchall()]
         check("and every probe holds on the rows it was inferred from", not empty, str(empty))
         conn.close()
+
+        # built from a DSN: SQLAlchemy and the server are stood in for, the files are real
+        kept = sys.modules.get("sqlalchemy"), reverse_mod.catalog_mod.from_dbapi
+        sys.modules["sqlalchemy"] = types.SimpleNamespace(
+            create_engine=lambda url: types.SimpleNamespace(raw_connection=lambda: None))
+        reverse_mod.catalog_mod.from_dbapi = lambda conn, schema: \
+            reverse_mod.catalog_mod.from_sqlite(db)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                reverse_mod.main(["--dsn", "postgresql://ann:hunter2@db.example/shop",
+                                  "-o", os.path.join(work, "pg"), "-n", "pg"])
+        finally:
+            reverse_mod.catalog_mod.from_dbapi = kept[1]
+            sys.modules.pop("sqlalchemy") if kept[0] is None else \
+                sys.modules.update(sqlalchemy=kept[0])
+        wrote = {f: open(os.path.join(work, "pg", f), encoding="utf-8").read()
+                 for f in os.listdir(os.path.join(work, "pg"))}
+        check("a DSN's password reaches no file and no output", len(wrote) == 4 and not
+              any("hunter2" in t for t in [printed.getvalue(), *wrote.values()]), str(sorted(wrote)))
+        check("and the report still says which database it read",
+              "postgresql://db.example/shop" in wrote["pg.report.md"])
         check("a fresh file is valid", not review.problems(claims))
 
         code, out = cli(rv, "reject", REF, "--by", "tester")

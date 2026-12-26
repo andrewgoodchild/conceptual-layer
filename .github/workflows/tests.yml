@@ -1,0 +1,54 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # What a clone gets with nothing installed: SQLite and the standard library.
+  stdlib:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {python: "3.9", os: ubuntu-24.04}    # the oldest supported; newer images lack it
+          - {python: "3.13", os: ubuntu-latest}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: ./run-tests.sh
+
+  # Everything optional, and a live PostgreSQL. The suites that need a package pass when it is
+  # missing, so a skip here is a failure: otherwise a broken install would look like a pass.
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      CONCEPTUAL_LAYER_TEST_DSN: postgresql://postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install 'mcp<2' sqlglot jsonschema 'psycopg[binary]' sqlalchemy
+      - name: run-tests.sh
+        shell: bash
+        run: ./run-tests.sh | tee tests.log
+      - name: nothing was skipped
+        run: "! grep -nE 'is untested here|not installed|is not set' tests.log"

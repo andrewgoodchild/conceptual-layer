@@ -17,6 +17,10 @@ and a SQLite connection gets an authorizer that refuses a read of anything hidde
 a view too, since SQLite authorizes the view's own reads -- and of the catalogue and the
 pragmas, which would list it.
 
+Every SQLite connection gets the authorizer, restricted or not, because `mode=ro` is about one
+file: ATTACH opens another for writing, creating it if need be, and VACUUM INTO, which attaches,
+copies the whole database to any path the server can write.
+
 On PostgreSQL there is nothing to configure: a database is described as the DSN's *login*
 sees it -- the tables and columns it may SELECT -- because the login is the one identity
 the server enforces, whatever SQL the caller sends. A role set after connecting is not: the
@@ -44,6 +48,16 @@ import re
 import sqlite3
 
 CATALOGUE = {"sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema"}
+
+
+# What a query needs. INSERT, UPDATE and DELETE are here because an R-tree prepares its own on
+# being opened, so refusing them refuses a SELECT; `mode=ro` is what stops a real one.
+READS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION,
+         sqlite3.SQLITE_RECURSIVE, sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE,
+         sqlite3.SQLITE_DELETE}
+# The pragmas that describe a schema, and the two that full-text tables ask for themselves.
+PRAGMAS = {"table_info", "table_xinfo", "table_list", "index_list", "index_info", "index_xinfo",
+           "foreign_key_list", "data_version", "page_size"}
 
 
 class AccessError(Exception):
@@ -81,8 +95,11 @@ class Access:
 
     def authorizer(self, action, arg1, arg2, dbname, source):
         if action == sqlite3.SQLITE_PRAGMA:
+            allowed = not self.restricted and (arg1 or "").casefold() in PRAGMAS
+            return sqlite3.SQLITE_OK if allowed else sqlite3.SQLITE_DENY
+        if action not in READS:
             return sqlite3.SQLITE_DENY
-        if action == sqlite3.SQLITE_READ:
+        if action == sqlite3.SQLITE_READ and self.restricted:
             if (arg1 or "").casefold() in CATALOGUE:
                 return sqlite3.SQLITE_DENY
             if not self.column_ok(arg1, arg2) if arg2 else not self.table_ok(arg1):
@@ -90,9 +107,8 @@ class Access:
         return sqlite3.SQLITE_OK
 
     def guard(self, conn):
-        """Make a SQLite connection refuse what is hidden. A no-op when nothing is."""
-        if self.restricted:
-            conn.set_authorizer(self.authorizer)
+        """Make a SQLite connection refuse what is hidden, and any other file."""
+        conn.set_authorizer(self.authorizer)
         return conn
 
     # ------------------------------------------------------------------ the model

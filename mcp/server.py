@@ -25,6 +25,7 @@ import argparse
 import functools
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -32,6 +33,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "model"))
 sys.path.insert(0, os.path.join(ROOT, "conquer"))
 sys.path.insert(0, HERE)
 
@@ -40,6 +42,7 @@ import parser as parser_mod           # noqa: E402
 import sql as sql_mod                 # noqa: E402
 import sqlcheck                       # noqa: E402
 import access as access_mod           # noqa: E402  (this directory, for HERE is on the path)
+import dsn as dsn_mod                 # noqa: E402
 
 try:
     from mcp.server.fastmcp import FastMCP   # noqa: E402
@@ -51,6 +54,8 @@ except ImportError:
 mcp = FastMCP("conceptual-layer")
 
 SQLITE_SECONDS = 120                  # conquer.py gives PostgreSQL the same statement_timeout
+ACCESS_SECONDS = 60                   # how old a reading of a PostgreSQL login's grants may be
+MAX_ROWS = 1000                       # the most rows one call prints, whatever `limit` says
 
 # name -> {"sqlite": path} or {"dsn": url}, plus "model": path (built on demand for SQLite)
 DATABASES = {}
@@ -60,6 +65,13 @@ MODEL_DIR = os.path.join(HERE, "models")
 # the JSON columns. Every pass reads the data, which is why a model wants the database.
 BUILD_FLAGS = ["--infer-domains", "--infer-enforced", "--infer-partitions", "--merge-domains",
                "--profile", "--expand-names", "--infer-identifiers", "--infer-json"]
+# What a caller of build_model may ask for: the passes, none of which takes a value. The other
+# flags name a file to read or write, or where the model goes, and are for whoever runs the
+# server: `--export-candidates PATH` wrote sample values, hidden tables' too, to any path.
+CALLER_FLAGS = frozenset(BUILD_FLAGS + [
+    "--infer-fks", "--infer-keys", "--infer-mandatory", "--infer-constraints",
+    "--infer-additivity", "--prefer-referenced-keys", "--analyse-data", "--analyze-data",
+    "--ignore-names"])
 
 
 # --------------------------------------------------------------------------- databases
@@ -97,18 +109,25 @@ def _access(name):
         if "_access" not in e:
             e["_access"] = access_mod.from_entry(e)
         return e["_access"]
-    # privileges are read against the model's tables: again when the model changes
+    # Privileges are read against the model's tables: again when the model changes, and again
+    # after a minute, because a REVOKE does not touch the model. Until then the description may
+    # name a table the login has just lost; the database itself refuses the read at once.
     path = _model_path(name)
     if not os.path.exists(path):
         raise ValueError("%s has no model yet" % name)
     mtime = os.path.getmtime(path)
-    if e.get("_access_for") != mtime:
+    if e.get("_access_for") != mtime or \
+            time.monotonic() - e["_access_read"] > ACCESS_SECONDS:
         conn = _raw_connect(name)
         try:
-            e["_access"] = access_mod.from_entry(e, json.load(open(path)), conn)
+            with open(path) as fh:
+                acc = access_mod.from_entry(e, json.load(fh), conn)
         finally:
             conn.close()
-        e["_access_for"] = mtime
+        # the same object when nothing changed, for `_loaded` is keyed on it
+        if e.get("_access") is None or e["_access"].signature() != acc.signature():
+            e["_access"] = acc
+        e["_access_for"], e["_access_read"] = mtime, time.monotonic()
     return e["_access"]
 
 
@@ -160,13 +179,14 @@ def _dialect(name):
     return "postgres" if _entry(name).get("dsn") else "sqlite"
 
 
-def _checked(name, sql):
+def _checked(name, sql, strict=False):
     """What the model says about this SQL's joins, or "" -- also when sqlglot is absent,
-    since the check is advice and the rows do not depend on it."""
-    if not sqlcheck.available() or not os.path.exists(_model_path(name)):
+    since the check is advice and the rows do not depend on it. `strict` raises instead when
+    nothing was checked, for check_sql, whose silence would be read as a pass."""
+    if not strict and not (sqlcheck.available() and os.path.exists(_model_path(name))):
         return ""
     version = _model_version(name)
-    found = sqlcheck.check(_loaded(*version)[0], sql, _dialect(name), _keys(*version))
+    found = sqlcheck.check(_loaded(*version)[0], sql, _dialect(name), _keys(*version), strict)
     if not found:
         return ""
     return ("The model says about this SQL (the rows are below; these say why they may not "
@@ -174,6 +194,7 @@ def _checked(name, sql):
 
 
 def _rows(conn, statement, params, limit):
+    limit = max(1, min(limit, MAX_ROWS))
     try:
         # the rows are fetched inside the try: SQLite runs most of a query in fetchall
         return driver.render_rows(conn.execute(statement, params), limit)
@@ -181,6 +202,9 @@ def _rows(conn, statement, params, limit):
         if "interrupted" in str(e):
             return "stopped: still running after %d seconds. Narrow it, or look for a join " \
                    "with nothing connecting its tables.\n  %s" % (SQLITE_SECONDS, statement)
+        if str(e) in ("not authorized", "authorization denied"):
+            return "SQL error: %s. This connection only reads: a SELECT, or a pragma that " \
+                   "describes a table where nothing is hidden.\n  %s" % (e, statement)
         return "SQL error: %s\n  %s" % (e, statement)
 
 
@@ -194,7 +218,7 @@ def list_databases() -> str:
         return "no databases configured (start the server with --config or --sqlite)"
     lines = []
     for name, e in sorted(DATABASES.items()):
-        where = e.get("sqlite") or e.get("dsn", "?")
+        where = e.get("sqlite") or dsn_mod.shown(e.get("dsn"))
         path = _model_path(name)
         if os.path.exists(path):
             comment = json.load(open(path)).get("_comment") or []
@@ -215,27 +239,38 @@ def list_databases() -> str:
 def build_model(database: str, flags: str = "") -> str:
     """Reverse engineer a conceptual model from the database: keys, references, value
     domains, identifiers and the schema inside JSON columns, from the catalogue and the data.
-    Takes a minute on a large database. `flags` overrides the default reverse.py flags. A
-    PostgreSQL database needs a model built beforehand (reverse.py --dsn) and named in the
-    config; this builds from SQLite files."""
+    Takes a minute on a large database. `flags` overrides the default reverse.py flags, and
+    takes only the ones that choose a pass. A PostgreSQL database needs a model built
+    beforehand (reverse.py --dsn) and named in the config; this builds from SQLite files."""
     e = _entry(database)
     if not e.get("sqlite"):
         return ("%s is reached by a DSN; build its model with `python3 reverse/reverse.py "
                 "--dsn URL -o DIR -n %s` and put the path under \"model\" in the config"
                 % (database, database))
+    wrong = [f for f in flags.split() if f not in CALLER_FLAGS]
+    if wrong:
+        return "not built: %s is not a flag this takes. It takes %s; anything else is for " \
+            "whoever runs the server, with reverse.py" % (wrong[0], ", ".join(sorted(CALLER_FLAGS)))
     os.makedirs(MODEL_DIR, exist_ok=True)
     cmd = [sys.executable, os.path.join(ROOT, "reverse", "reverse.py"), e["sqlite"],
            "-o", MODEL_DIR, "-n", database] + (flags.split() if flags else BUILD_FLAGS)
     r = subprocess.run(cmd, capture_output=True, text=True)
-    if r.returncode != 0:
+    # reverse.py exits 1 both for a crash and for a model with blockers, tables it could not
+    # model fully; its summary line is printed only once every file is written
+    done = re.search(r"\((\d+) blockers", r.stdout)
+    if r.returncode != 0 and not (r.returncode == 1 and done):
         return "build failed:\n" + (r.stderr or r.stdout)[-2000:]
     e["model"] = os.path.join(MODEL_DIR, "%s.ccm.json" % database)
     if _access(database).restricted:
         # the report is about every table, the hidden ones too
         return "built %s" % e["model"]
     report = os.path.join(MODEL_DIR, "%s.report.md" % database)
-    tail = open(report).read()[:1500] if os.path.exists(report) else ""
-    return "built %s\n\n%s" % (e["model"], tail)
+    text = open(report).read() if os.path.exists(report) else ""
+    if r.returncode:
+        text = text[max(text.find("## Blockers"), 0):]
+        return "built %s, with %s blockers: the model is usable, and what each one names is " \
+            "missing from it or incomplete\n\n%s" % (e["model"], done.group(1), text[:1500])
+    return "built %s\n\n%s" % (e["model"], text[:1500])
 
 
 # A schema this small is read whole: narrowing it saves nothing and every writer who was
@@ -325,7 +360,11 @@ def check_sql(database: str, sql: str) -> str:
     finding says what to write instead. `run_sql` reports the same before its rows."""
     if not sqlcheck.available():
         return "the SQL checker needs sqlglot on the server: pip install sqlglot"
-    return _checked(database, sql).strip() or "nothing to say: the model finds no problem " \
+    try:
+        found = _checked(database, sql, strict=True).strip()
+    except sqlcheck.Unreadable as e:
+        return "not checked: the parser could not read this SQL (%s)" % e
+    return found or "nothing to say: the model finds no problem " \
         "with these joins (it checks joins and aggregates, not whether this answers the question)"
 
 
@@ -359,13 +398,14 @@ HOW = {
 
 
 @mcp.prompt()
-def writing_brief(language: str = "conquer") -> str:
-    """How to answer questions with this server's tools: `conquer` for the conceptual query
-    language (the brief and the one-page primer), `sql` for plain SQL with the description
-    in relational terms."""
-    how = HOW.get(language, HOW["conquer"])
-    text = BRIEF.format(how=how)
-    if language != "sql":
+def writing_brief(language: str = "sql") -> str:
+    """How to answer questions with this server's tools: `sql`, the default, for plain SQL with
+    the description in relational terms; `conquer` for the conceptual query language (the
+    brief and the one-page primer), which was as often right and cost more tokens."""
+    if language not in HOW:
+        raise ValueError("no brief for %r: there is one for %s" % (language, " and ".join(HOW)))
+    text = BRIEF.format(how=HOW[language])
+    if language == "conquer":
         text += "\n\n" + open(os.path.join(ROOT, "conquer", "primer.md")).read()
     return text
 
