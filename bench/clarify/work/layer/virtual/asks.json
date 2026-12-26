@@ -1,0 +1,93 @@
+[
+ {
+  "item": "virtual-02",
+  "about": "key community members",
+  "ask": "Who counts as a key community member?",
+  "readings": [
+   "Only Community Pillars as defined (CCI > 7, Daily activity, more than 180 days, Moderator or Leader)",
+   "Every fan, or a broader group such as all Moderators and Leaders, ranked by score"
+  ]
+ },
+ {
+  "item": "virtual-02",
+  "about": "contribution scores",
+  "ask": "Which score is the contribution score?",
+  "readings": [
+   "Community Contribution Index (CCI)",
+   "Content Creation Impact Score (CCIS)"
+  ]
+ },
+ {
+  "item": "virtual-04",
+  "about": "users who are content creators",
+  "ask": "Stored content quality ratings never exceed 5, so the defined bar of above 7.0 matches nobody. What quality bar should be used?",
+  "readings": [
+   "The ratings are out of 5, so rescale the thresholds (above 3.5, high-value above 4.25)",
+   "Apply 7.0 and 8.5 as written, even if the list is empty",
+   "Ignore quality and select on content volume and submissions"
+  ]
+ },
+ {
+  "item": "virtual-04",
+  "about": "content creators / creator type",
+  "ask": "Must a content creator also have artwork, fan fiction or cover performances (artsubs > 3, ficsubs > 2 or coverperfcnt > 0)?",
+  "readings": [
+   "Yes, use the Content Creator definition including the submission condition",
+   "No, use the Content Creator Classification (quality and volume only)"
+  ]
+ },
+ {
+  "item": "virtual-05",
+  "about": "chat-to-session ratios",
+  "ask": "Which session count should chat messages be divided by?",
+  "readings": [
+   "The fan's total session count (sesscount in preferences and settings)",
+   "The average session count (avgsesscount in engagement)"
+  ]
+ },
+ {
+  "item": "virtual-06",
+  "about": "churn risk level",
+  "ask": "What defines the churn risk level to group by?",
+  "readings": [
+   "The stored churn flag (Low, Medium, High)",
+   "The Enhanced Churn Risk Severity Classification from RRF (Severe, High, Medium, and the rest)"
+  ]
+ },
+ {
+  "item": "virtual-06",
+  "about": "average time since their last activity",
+  "ask": "As of what date should time since last activity (and the risk score) be measured?",
+  "readings": [
+   "Today's date",
+   "The latest date in the data (19 February 2025)"
+  ]
+ },
+ {
+  "item": "virtual-07",
+  "about": "active across multiple idols",
+  "ask": "Does being active across multiple idols require the Multi-Idol Supporter engagement threshold?",
+  "readings": [
+   "Yes, at least 2 idols with engagement rate above 0.4",
+   "No, any interaction with at least 2 different idols"
+  ]
+ },
+ {
+  "item": "virtual-08",
+  "about": "average points",
+  "ask": "Which points should be averaged?",
+  "readings": [
+   "The fan's points value (ptsval)",
+   "Loyalty points (loypts)"
+  ]
+ },
+ {
+  "item": "virtual-10",
+  "about": "Whale fans",
+  "ask": "The Whale definition refers to a 90-day period. How should it be applied?",
+  "readings": [
+   "Only spending and gifts in the last 90 days of the data",
+   "Use each fan's all-time recorded totals with no time window"
+  ]
+ }
+]

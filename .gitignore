@@ -145,3 +145,11 @@ bench/readback/data
 bench/readback/work/*/*/*
 !bench/readback/work/*/*/checks.json
 bench/readback/results.json
+
+# bench/clarify: BIRD-Interact's questions and labels, the models and the agents' directories are
+# rebuilt by build.py and not distributed; what each agent asked and each judge ruled is kept
+bench/clarify/data
+bench/clarify/work/*/*/*
+!bench/clarify/work/*/*/asks.json
+!bench/clarify/work/judges/*/verdicts.json
+bench/clarify/results.json

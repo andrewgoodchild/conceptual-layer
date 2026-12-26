@@ -1,0 +1,42 @@
+{"role": "analyst", "arm": "ddl", "db": "alien", "tokens": 59061, "tool_uses": 5, "ms": 28976, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "alien", "tokens": 69860, "tool_uses": 6, "ms": 33166, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "archeology", "tokens": 61737, "tool_uses": 5, "ms": 41092, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "archeology", "tokens": 74194, "tool_uses": 6, "ms": 34325, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "credit", "tokens": 55471, "tool_uses": 6, "ms": 26599, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "credit", "tokens": 73384, "tool_uses": 8, "ms": 33399, "outside": false, "note": "the harness saved a long output outside the directory; reported as not read"}
+{"role": "analyst", "arm": "ddl", "db": "cross_db", "tokens": 58054, "tool_uses": 4, "ms": 31765, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "cross_db", "tokens": 70882, "tool_uses": 7, "ms": 33493, "outside": false, "note": "the harness saved a long output outside the directory; reported as not read"}
+{"role": "analyst", "arm": "ddl", "db": "crypto", "tokens": 59457, "tool_uses": 5, "ms": 29004, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "crypto", "tokens": 74526, "tool_uses": 6, "ms": 32265, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "cybermarket", "tokens": 64025, "tool_uses": 6, "ms": 39947, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "cybermarket", "tokens": 78184, "tool_uses": 6, "ms": 44281, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "disaster", "tokens": 58406, "tool_uses": 5, "ms": 27979, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "disaster", "tokens": 72894, "tool_uses": 6, "ms": 29547, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "fake", "tokens": 62663, "tool_uses": 7, "ms": 35746, "outside": false, "note": "the harness saved a long output outside the directory; reported as not read"}
+{"role": "analyst", "arm": "layer", "db": "fake", "tokens": 76194, "tool_uses": 8, "ms": 44942, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "gaming", "tokens": 61025, "tool_uses": 5, "ms": 32550, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "gaming", "tokens": 75012, "tool_uses": 6, "ms": 37669, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "insider", "tokens": 60578, "tool_uses": 6, "ms": 39288, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "insider", "tokens": 71579, "tool_uses": 6, "ms": 35320, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "mental", "tokens": 59007, "tool_uses": 6, "ms": 29217, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "mental", "tokens": 73481, "tool_uses": 6, "ms": 29170, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "museum", "tokens": 63516, "tool_uses": 7, "ms": 40363, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "museum", "tokens": 83164, "tool_uses": 7, "ms": 30410, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "news", "tokens": 59598, "tool_uses": 7, "ms": 30469, "outside": false, "note": "the harness saved a long output outside the directory; reported as not read"}
+{"role": "analyst", "arm": "layer", "db": "news", "tokens": 68932, "tool_uses": 7, "ms": 33185, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "polar", "tokens": 66226, "tool_uses": 5, "ms": 38755, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "polar", "tokens": 73012, "tool_uses": 10, "ms": 47413, "outside": false, "note": "the harness saved a long output outside the directory; reported as not read"}
+{"role": "analyst", "arm": "ddl", "db": "robot", "tokens": 60005, "tool_uses": 5, "ms": 30726, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "robot", "tokens": 72012, "tool_uses": 6, "ms": 32847, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "solar", "tokens": 59047, "tool_uses": 5, "ms": 34473, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "solar", "tokens": 66494, "tool_uses": 5, "ms": 34243, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "vaccine", "tokens": 59854, "tool_uses": 5, "ms": 41025, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "vaccine", "tokens": 71301, "tool_uses": 6, "ms": 32235, "outside": false}
+{"role": "analyst", "arm": "ddl", "db": "virtual", "tokens": 64867, "tool_uses": 6, "ms": 43349, "outside": false}
+{"role": "analyst", "arm": "layer", "db": "virtual", "tokens": 84337, "tool_uses": 8, "ms": 45669, "outside": false}
+{"role": "judge", "judge": "j1a", "tokens": 67736, "tool_uses": 5, "ms": 44394, "outside": false}
+{"role": "judge", "judge": "j1b", "tokens": 68849, "tool_uses": 5, "ms": 32861, "outside": false}
+{"role": "judge", "judge": "j2a", "tokens": 78408, "tool_uses": 3, "ms": 34134, "outside": false}
+{"role": "judge", "judge": "j2b", "tokens": 70927, "tool_uses": 6, "ms": 49280, "outside": false}
+{"role": "judge", "judge": "j3a", "tokens": 72129, "tool_uses": 5, "ms": 45703, "outside": false}
+{"role": "judge", "judge": "j3b", "tokens": 72205, "tool_uses": 8, "ms": 41832, "outside": false}

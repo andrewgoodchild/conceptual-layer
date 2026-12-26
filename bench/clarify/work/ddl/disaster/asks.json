@@ -1,0 +1,97 @@
+[
+ {
+  "item": "disaster-07",
+  "about": "critical resource scarcity",
+  "ask": "What counts as critical resource scarcity?",
+  "readings": [
+   "The defined Critical Resource Shortage: available storage under 10% of capacity and supply flow Strained or Disrupted",
+   "Operations whose resource allocation state is 'Critical'"
+  ]
+ },
+ {
+  "item": "disaster-07",
+  "about": "right now",
+  "ask": "Should 'right now' exclude operations that are no longer running?",
+  "readings": [
+   "All operations meeting the condition, whatever their status",
+   "Only operations with status Active (or not Completed)"
+  ]
+ },
+ {
+  "item": "disaster-07",
+  "about": "Sort the results",
+  "ask": "What should the results be sorted by, and in which direction?",
+  "readings": [
+   "Available storage percentage, lowest (most severe) first",
+   "Operation registry ID ascending",
+   "Available storage volume ascending"
+  ]
+ },
+ {
+  "item": "disaster-03",
+  "about": "Sort the results",
+  "ask": "What should the results be sorted by, and in which direction?",
+  "readings": [
+   "By Environmental Footprint Factor, highest first",
+   "By Environmental Footprint Factor, lowest first",
+   "By category, then factor"
+  ]
+ },
+ {
+  "item": "disaster-04",
+  "about": "sorted in ascending order",
+  "ask": "Which value should the ascending sort use?",
+  "readings": [
+   "The equity value",
+   "The disaster-affected population",
+   "The beneficiary registry ID"
+  ]
+ },
+ {
+  "item": "disaster-04",
+  "about": "calculated the equity value",
+  "ask": "Which equity value do you want?",
+  "readings": [
+   "The calculated Resource Distribution Equity (RDE)",
+   "The stored distribution equity index (distequityidx)"
+  ]
+ },
+ {
+  "item": "disaster-09",
+  "about": "sorted in ascending order",
+  "ask": "Which value should the ascending sort use?",
+  "readings": [
+   "The equity value",
+   "The disaster-affected population",
+   "The beneficiary registry ID"
+  ]
+ },
+ {
+  "item": "disaster-10",
+  "about": "performance efficiency scores",
+  "ask": "Which score is the performance efficiency score?",
+  "readings": [
+   "Operational Efficiency Index (OEI)",
+   "Logistics Performance Metric (LPM)"
+  ]
+ },
+ {
+  "item": "disaster-10",
+  "about": "excellence criteria",
+  "ask": "Which excellence criteria decide 'Yes'?",
+  "readings": [
+   "Operational Excellence (delivery success > 90, inventory accuracy > 95, OEI > 3)",
+   "Sustainable Operation Excellence (Operational Excellence and also Sustainable Response Operation)"
+  ]
+ },
+ {
+  "item": "disaster-02",
+  "about": "ranking disaster areas by their category",
+  "ask": "In what order should the categories appear?",
+  "readings": [
+   "Builder, then Opportunity, then Standard Operation",
+   "Alphabetical by category name",
+   "Reverse alphabetical (descending)"
+  ]
+ }
+]

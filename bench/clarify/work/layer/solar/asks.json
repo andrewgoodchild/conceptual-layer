@@ -1,0 +1,92 @@
+[
+ {
+  "item": "solar-08",
+  "about": "need maintenance based on cleaning conditions",
+  "ask": "Which rule puts an area on the list: the soiling threshold alone, or the Cleaning Triggers rule that also includes areas not cleaned for more than 30 days?",
+  "readings": [
+   "Soiling loss > 5% or dust density > 0.15 g/m2 only",
+   "Either of those, or more than 30 days since last cleaning"
+  ]
+ },
+ {
+  "item": "solar-10",
+  "about": "the Panel Efficiency Loss Rate (PELR), the calculated NDI",
+  "ask": "The defined PELR (current minus initial efficiency) is negative when a panel has lost efficiency. Should NDI and the severity classes use it as written, or as a positive loss (initial minus current)?",
+  "readings": [
+   "As written (current minus initial), so losses are negative",
+   "Initial minus current, so losses are positive and can exceed the 1.0 and 1.5 thresholds"
+  ]
+ },
+ {
+  "item": "solar-02",
+  "about": "panel age in years since installation",
+  "ask": "Up to what date should a panel's age be counted?",
+  "readings": [
+   "Up to today",
+   "Up to the date of the performance measurement"
+  ]
+ },
+ {
+  "item": "solar-02",
+  "about": "for different age groups",
+  "ask": "How should age be turned into groups?",
+  "readings": [
+   "Completed whole years",
+   "Calendar-year difference or rounded years"
+  ]
+ },
+ {
+  "item": "solar-10",
+  "about": "service years",
+  "ask": "Should service years, which divide the efficiency change, be counted up to today or up to the performance measurement date?",
+  "readings": [
+   "Installation to today",
+   "Installation to the measurement date"
+  ]
+ },
+ {
+  "item": "solar-09",
+  "about": "years since setup",
+  "ask": "Should years since setup be fractional or completed whole years (which leaves panels under one year without a rate)?",
+  "readings": [
+   "Fractional years (days / 365.25)",
+   "Completed whole years"
+  ]
+ },
+ {
+  "item": "solar-09",
+  "about": "Calculate the degradation rate",
+  "ask": "Up to what date should years since setup be counted?",
+  "readings": [
+   "Up to today",
+   "Up to the date of the performance measurement"
+  ]
+ },
+ {
+  "item": "solar-03",
+  "about": "total maintenance costs",
+  "ask": "Should the total maintenance costs shown (and used in the efficiency score) include cleaning and replacement costs, or only the maintenance cost itself?",
+  "readings": [
+   "Maintenance + cleaning + replacement",
+   "Maintenance cost only"
+  ]
+ },
+ {
+  "item": "solar-07",
+  "about": "average impact value",
+  "ask": "Should the average impact keep its sign, so that cool-cell gains offset hot-cell losses, or average the size of the effect?",
+  "readings": [
+   "Average of signed TPCI",
+   "Average of absolute TPCI"
+  ]
+ },
+ {
+  "item": "solar-03",
+  "about": "Generate a maintenance list for plants",
+  "ask": "Should the list include every plant with its priority level, or only those that need action?",
+  "readings": [
+   "All plants, including LOW",
+   "Only URGENT, HIGH and MEDIUM"
+  ]
+ }
+]

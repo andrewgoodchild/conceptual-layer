@@ -1,0 +1,99 @@
+[
+ {
+  "item": "cross_db-01",
+  "about": "several top high-pressure flows ... sort them",
+  "ask": "Which measure should rank the high-pressure flows and decide which are 'top'?",
+  "readings": [
+   "Bandwidth Saturation Index, highest first",
+   "Data Transfer Efficiency (lowest, i.e. worst, first)",
+   "Data Subject Request Pressure, highest first"
+  ]
+ },
+ {
+  "item": "cross_db-01",
+  "about": "several top high-pressure flows",
+  "ask": "How many flows do you want returned?",
+  "readings": [
+   "Top 5",
+   "Top 10",
+   "All qualifying High-Pressure Data Flows"
+  ]
+ },
+ {
+  "item": "cross_db-03",
+  "about": "potential sensitive data issues",
+  "ask": "Which definition decides which profiles have a potential sensitive data issue?",
+  "readings": [
+   "Sensitive Data Exposure: DSI > 100 and SRS < 2",
+   "Unprotected Sensitive Data: DSI > 100 and ECR < 2",
+   "Any profile, ranked by sensitivity without a filter"
+  ]
+ },
+ {
+  "item": "cross_db-03",
+  "about": "sensitivity metric",
+  "ask": "The Data Sensitivity Index gives no weight for DataSense = 'Critical' (about a quarter of profiles). How should Critical profiles be scored?",
+  "readings": [
+   "Weight 3, the same as High",
+   "Weight 4, above High",
+   "Excluded or unscored, as the definition lists only High, Medium and Low"
+  ]
+ },
+ {
+  "item": "cross_db-04",
+  "about": "slow remediation timelines and nearing remediation deadlines",
+  "ask": "Slow (deadline passed) and Nearing (due within the next 5 days) cannot both hold for one flow; which flows should be included?",
+  "readings": [
+   "Either: overdue or due within 5 days",
+   "Only overdue flows",
+   "Only flows due within 5 days"
+  ]
+ },
+ {
+  "item": "cross_db-05",
+  "about": "Cross-Border Compliance Gap",
+  "ask": "Must the transfer be cross-border for a record to count when GDPR status is Non-compliant?",
+  "readings": [
+   "Yes: (GDPR or local law non-compliant) and origin differs from destination",
+   "No: any GDPR non-compliance counts; only the local-law case needs to be cross-border"
+  ]
+ },
+ {
+  "item": "cross_db-06",
+  "about": "high-risk data flows ... include all flows, even if risk or profile data is missing",
+  "ask": "Should the list be restricted to flows meeting the High-Risk definition, or cover all flows?",
+  "readings": [
+   "Only flows with RES > 0.7 and DSI > 100",
+   "All flows, including those with missing data, taking the top 5 by Data Sensitivity Index"
+  ]
+ },
+ {
+  "item": "cross_db-08",
+  "about": "calculate the data risk",
+  "ask": "Which measure is 'data risk', the one shown and ranked?",
+  "readings": [
+   "Cross-Border Data Volume Risk (CBRF x volume in GB)",
+   "Risk Exposure Score",
+   "The raw risk assessment score (RiskAssess)"
+  ]
+ },
+ {
+  "item": "cross_db-09",
+  "about": "months",
+  "ask": "Audits carry no audit date, so which date should assign an audit to a month?",
+  "readings": [
+   "The remediation due date",
+   "The linked data flow's timestamp",
+   "The linked vendor's audit date"
+  ]
+ },
+ {
+  "item": "cross_db-10",
+  "about": "show up to 100 records",
+  "ask": "All 1000 audits have a request load above 50, so which 100 should be shown?",
+  "readings": [
+   "The 100 with the highest request load",
+   "The first 100 by audit identifier"
+  ]
+ }
+]

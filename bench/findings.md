@@ -6354,3 +6354,54 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      **Departures.** None from the plan. Three checkers read through the harness's spill file of a
      long tool output, which held their own directory's files, and two more noted one without
      opening it; none reported reading anything else outside the directory. Per checker in `bench/readback/ledger.jsonl`.
+
+187. **The description was not shown to help an agent see what to ask about: 46% of its questions
+     hit a recorded ambiguity against 41% with the DDL, no difference shown.**
+
+     `bench/clarify/PLAN.md` was committed before any agent ran. 180 items from BIRD-Interact's
+     lite set in 18 databases, half shown in their clear wording and half in the ambiguous one,
+     with 250 critical ambiguities recorded for the ambiguous half. 36 fresh blind Sonnet
+     analysts, one per (arm, database), each with ten items, the knowledge base, a read-only
+     runner and a budget of ten clarifying questions, and either the DDL or the layer's
+     description. Two blind Sonnet judges read every question asked on an ambiguous item and
+     said which recorded ambiguity, if any, its answer would settle. A hit needs both. 2.85M
+     tokens, about $10.
+
+     | Arm | Hits, of 180 questions | Minor label | Nothing recorded | Repeat | On clear items |
+     |---|---|---|---|---|---|
+     | `ddl` | 74 (41.1%) | 15 | 36 | 1 | 54 |
+     | `layer` | 82 (45.6%) | 12 | 29 | 3 | 54 |
+
+     **The primary comparison** is +4.4 points of the budget, interval -0.6 to +8.9 resampling
+     databases: under the 10 points the plan asked for, and the interval touches zero. The
+     prediction was +2, within -6 to +9. Counting minor labels too it is +2.8 (-3.3 to +8.3), and
+     the questions wasted on clear items are the same, +0.0 (-5.6 to +5.6). On the 52
+     schema-linking labels, where a description had the best reason to help, `layer` found 11 and
+     `ddl` 9.
+
+     **How close it was.** The layer was ahead in 10 databases, behind in 2 and level in 6, and a
+     sign test on those, which the plan did not name, gives p=0.039. Another it did not name,
+     McNemar on the labels only one arm hit (24 against 16), gives p=0.27. They do not agree, and
+     neither was the test chosen. A gain of a few points is possible; one of ten is outside the
+     interval.
+
+     **What both arms missed.** 58 labels were hit by both and 152 of the 250 by neither. The
+     budget capped each arm at 180, so that is not all blindness, but 30% of each budget went on
+     questions that were already clear. An agent does better than chance at telling a vague
+     question from a clear one, and not by much, and the description did not change it.
+
+     **What it means.** By the consequence the plan fixed, no clarification feature is built into
+     the layer. This tested reading the description served today; a detector that computes
+     ambiguities from the model does not exist and was not tested.
+
+     **What it cost to read.** A `layer` analyst used 74k tokens on average against 61k.
+
+     **What it cannot show.** The ambiguities were injected by rewriting clear questions. A real
+     ambiguity nobody recorded scores nothing. Whether the answers would have led to better SQL
+     was not measured. The judges agreed on 97% of 252 questions (kappa 0.96), but they are one
+     model, so that is consistency and not correctness; each judge alone gives 75 and 84.
+
+     **Departures.** The cost: the plan estimated 1.5 to 2.3M tokens. Five analysts' long schema
+     listings were saved by the harness outside their directory, and each reported not reading
+     the saved copy; none reported opening anything else outside. Per agent in
+     `bench/clarify/ledger.jsonl`.

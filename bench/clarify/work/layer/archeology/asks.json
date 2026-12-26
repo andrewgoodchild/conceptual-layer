@@ -1,0 +1,92 @@
+[
+ {
+  "item": "archeology-05",
+  "about": "what confidence level that translates to",
+  "ask": "The definitions give 'High Confidence' only when RAR > 1.5 and the method is Target-based. What level should a registration with RAR > 1.5 that used another method get?",
+  "readings": [
+   "Medium Confidence (or Low), because High requires a Target-based method",
+   "A separate 'Unclassified' or other label, or High regardless of method"
+  ]
+ },
+ {
+  "item": "archeology-08",
+  "about": "identifying sites in Risk Zones ... along with their risk category",
+  "ask": "Should the list contain only the sites in a Degradation Risk Zone, or every site labelled as in or not in the zone?",
+  "readings": [
+   "Only the sites in a Degradation Risk Zone",
+   "All sites, each with its risk category"
+  ]
+ },
+ {
+  "item": "archeology-08",
+  "about": "their code, name, structural condition, and status",
+  "ask": "Does 'status' mean the preservation status that defines the risk zone, or another status recorded for the site, such as its entry status?",
+  "readings": [
+   "Preservation status (PresStat)",
+   "Entry status (open, restricted, closed) or another status column"
+  ]
+ },
+ {
+  "item": "archeology-07",
+  "about": "its density ratio ... average density value",
+  "ask": "Is the density value the Point Cloud Density Ratio (total points over cloud density times area) or the Spatial Density Index?",
+  "readings": [
+   "Point Cloud Density Ratio (PCDR)",
+   "Spatial Density Index (SDI) or the raw point or cloud density"
+  ]
+ },
+ {
+  "item": "archeology-07",
+  "about": "to identify sites with high potential for feature extraction",
+  "ask": "Should the result list every site, ordered by extraction efficiency, or only sites that pass a cut-off for high potential (and if so, what cut-off)?",
+  "readings": [
+   "All sites, ranked by extraction efficiency",
+   "Only sites above a threshold, such as above the average on both measures"
+  ]
+ },
+ {
+  "item": "archeology-01",
+  "about": "average Environmental Suitability Index for each site, classified into quartiles",
+  "ask": "Are the quartiles four equal-sized groups of sites ranked by average ESI, or fixed score bands?",
+  "readings": [
+   "Relative quartiles: each holds a quarter of the sites",
+   "Fixed bands of the ESI scale, such as the classification's 50, 70 and 85 cut-offs"
+  ]
+ },
+ {
+  "item": "archeology-06",
+  "about": "the average PER value ... 'Bottleneck Detected' if it is qualified as processing bottleneck",
+  "ask": "For a software and stage combination, is the status decided by its average PER being below 0.5, or by whether any individual record in it is below 0.5?",
+  "readings": [
+   "The combination's average PER is below 0.5",
+   "At least one record (or most records) in the combination has PER below 0.5"
+  ]
+ },
+ {
+  "item": "archeology-03",
+  "about": "The data should be presented in descending order",
+  "ask": "Which column should the descending order be based on?",
+  "readings": [
+   "High-fidelity mesh percentage or count",
+   "Total mesh count, or another measure such as average complexity ratio"
+  ]
+ },
+ {
+  "item": "archeology-04",
+  "about": "compute a comprehensive DPQ index for each archaeological location",
+  "ask": "Should a site with no data for one of the DPQ components (for example no registration or scan linked to it) be left out, or still listed with that component treated as zero?",
+  "readings": [
+   "Only sites with all components are ranked",
+   "All sites are listed, with missing components as zero or DPQ left empty"
+  ]
+ },
+ {
+  "item": "archeology-10",
+  "about": "For each piece of equipment ... PRU value",
+  "ask": "Where a piece of equipment has several processing records, do you want one row per equipment with PRU and resources averaged, or one row per processing record?",
+  "readings": [
+   "One row per equipment, averaged",
+   "One row per processing record (workflow), each with its own PRU and status"
+  ]
+ }
+]

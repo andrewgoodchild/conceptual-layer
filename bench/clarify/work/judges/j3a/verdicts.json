@@ -1,0 +1,346 @@
+[
+ {
+  "id": "c1048",
+  "settles": 2
+ },
+ {
+  "id": "c1208",
+  "settles": 2
+ },
+ {
+  "id": "c1236",
+  "settles": 3
+ },
+ {
+  "id": "c1244",
+  "settles": 3
+ },
+ {
+  "id": "c1027",
+  "settles": 3
+ },
+ {
+  "id": "c1232",
+  "settles": 2
+ },
+ {
+  "id": "c1286",
+  "settles": 3
+ },
+ {
+  "id": "c1339",
+  "settles": 2
+ },
+ {
+  "id": "c1189",
+  "settles": 3
+ },
+ {
+  "id": "c1202",
+  "settles": 3
+ },
+ {
+  "id": "c1228",
+  "settles": null
+ },
+ {
+  "id": "c1060",
+  "settles": 3
+ },
+ {
+  "id": "c1082",
+  "settles": null
+ },
+ {
+  "id": "c1142",
+  "settles": 1
+ },
+ {
+  "id": "c1201",
+  "settles": null
+ },
+ {
+  "id": "c1289",
+  "settles": 1
+ },
+ {
+  "id": "c1108",
+  "settles": 5
+ },
+ {
+  "id": "c1118",
+  "settles": null
+ },
+ {
+  "id": "c1132",
+  "settles": 3
+ },
+ {
+  "id": "c1284",
+  "settles": 5
+ },
+ {
+  "id": "c1006",
+  "settles": 1
+ },
+ {
+  "id": "c1188",
+  "settles": 3
+ },
+ {
+  "id": "c1200",
+  "settles": 1
+ },
+ {
+  "id": "c1261",
+  "settles": 5
+ },
+ {
+  "id": "c1319",
+  "settles": 2
+ },
+ {
+  "id": "c1346",
+  "settles": 3
+ },
+ {
+  "id": "c1038",
+  "settles": null
+ },
+ {
+  "id": "c1309",
+  "settles": null
+ },
+ {
+  "id": "c1063",
+  "settles": 2
+ },
+ {
+  "id": "c1092",
+  "settles": 2
+ },
+ {
+  "id": "c1300",
+  "settles": 2
+ },
+ {
+  "id": "c1152",
+  "settles": null
+ },
+ {
+  "id": "c1216",
+  "settles": 1
+ },
+ {
+  "id": "c1340",
+  "settles": null
+ },
+ {
+  "id": "c1358",
+  "settles": 1
+ },
+ {
+  "id": "c1159",
+  "settles": 2
+ },
+ {
+  "id": "c1008",
+  "settles": null
+ },
+ {
+  "id": "c1187",
+  "settles": 1
+ },
+ {
+  "id": "c1287",
+  "settles": 1
+ },
+ {
+  "id": "c1148",
+  "settles": 5
+ },
+ {
+  "id": "c1156",
+  "settles": 5
+ },
+ {
+  "id": "c1266",
+  "settles": 1
+ },
+ {
+  "id": "c1273",
+  "settles": 1
+ },
+ {
+  "id": "c1219",
+  "settles": 1
+ },
+ {
+  "id": "c1331",
+  "settles": 1
+ },
+ {
+  "id": "c1094",
+  "settles": null
+ },
+ {
+  "id": "c1170",
+  "settles": null
+ },
+ {
+  "id": "c1217",
+  "settles": 3
+ },
+ {
+  "id": "c1302",
+  "settles": 3
+ },
+ {
+  "id": "c1098",
+  "settles": 2
+ },
+ {
+  "id": "c1100",
+  "settles": 2
+ },
+ {
+  "id": "c1306",
+  "settles": 1
+ },
+ {
+  "id": "c1322",
+  "settles": 1
+ },
+ {
+  "id": "c1112",
+  "settles": 1
+ },
+ {
+  "id": "c1136",
+  "settles": 1
+ },
+ {
+  "id": "c1061",
+  "settles": 3
+ },
+ {
+  "id": "c1145",
+  "settles": 1
+ },
+ {
+  "id": "c1301",
+  "settles": 3
+ },
+ {
+  "id": "c1014",
+  "settles": 5
+ },
+ {
+  "id": "c1064",
+  "settles": 2
+ },
+ {
+  "id": "c1067",
+  "settles": 2
+ },
+ {
+  "id": "c1285",
+  "settles": 1
+ },
+ {
+  "id": "c1310",
+  "settles": 1
+ },
+ {
+  "id": "c1040",
+  "settles": 2
+ },
+ {
+  "id": "c1233",
+  "settles": 4
+ },
+ {
+  "id": "c1327",
+  "settles": 4
+ },
+ {
+  "id": "c1020",
+  "settles": 4
+ },
+ {
+  "id": "c1280",
+  "settles": 4
+ },
+ {
+  "id": "c1316",
+  "settles": 1
+ },
+ {
+  "id": "c1057",
+  "settles": 1
+ },
+ {
+  "id": "c1080",
+  "settles": 1
+ },
+ {
+  "id": "c1032",
+  "settles": 2
+ },
+ {
+  "id": "c1107",
+  "settles": null
+ },
+ {
+  "id": "c1213",
+  "settles": 2
+ },
+ {
+  "id": "c1248",
+  "settles": 1
+ },
+ {
+  "id": "c1071",
+  "settles": 1
+ },
+ {
+  "id": "c1186",
+  "settles": 1
+ },
+ {
+  "id": "c1251",
+  "settles": 1
+ },
+ {
+  "id": "c1257",
+  "settles": 1
+ },
+ {
+  "id": "c1025",
+  "settles": 2
+ },
+ {
+  "id": "c1044",
+  "settles": null
+ },
+ {
+  "id": "c1047",
+  "settles": null
+ },
+ {
+  "id": "c1103",
+  "settles": null
+ },
+ {
+  "id": "c1317",
+  "settles": 2
+ },
+ {
+  "id": "c1226",
+  "settles": null
+ },
+ {
+  "id": "c1265",
+  "settles": 1
+ }
+]

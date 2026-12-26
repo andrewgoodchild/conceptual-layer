@@ -1,0 +1,94 @@
+[
+ {
+  "item": "disaster-07",
+  "about": "experiencing a critical resource scarcity",
+  "ask": "What should count as critical resource scarcity?",
+  "readings": [
+   "The defined Critical Resource Shortage: hub available storage under 10% of capacity and supply flow Strained or Disrupted",
+   "Operations whose resource allocation state is 'Critical'"
+  ]
+ },
+ {
+  "item": "disaster-07",
+  "about": "right now",
+  "ask": "Does 'right now' restrict the list by operation status?",
+  "readings": [
+   "Only operations whose status is Active",
+   "Every operation currently meeting the condition, whatever its status"
+  ]
+ },
+ {
+  "item": "disaster-07",
+  "about": "Sort the results",
+  "ask": "What should the results be sorted by, and in which direction?",
+  "readings": [
+   "By available storage as a share of capacity, lowest (most severe) first",
+   "By operation registry ID, ascending"
+  ]
+ },
+ {
+  "item": "disaster-04",
+  "about": "calculated the equity value",
+  "ask": "Which figure do you mean by the equity value?",
+  "readings": [
+   "The calculated Resource Distribution Equity (RDE)",
+   "The beneficiary record's distribution equity index (distequityidx)"
+  ]
+ },
+ {
+  "item": "disaster-04",
+  "about": "sorted in ascending order",
+  "ask": "Which column should the ascending sort use?",
+  "readings": [
+   "The equity value",
+   "The disaster-affected population"
+  ]
+ },
+ {
+  "item": "disaster-09",
+  "about": "calculated the equity value",
+  "ask": "Which figure do you mean by the equity value?",
+  "readings": [
+   "The calculated Resource Distribution Equity (RDE)",
+   "The beneficiary record's distribution equity index (distequityidx)"
+  ]
+ },
+ {
+  "item": "disaster-09",
+  "about": "sorted in ascending order",
+  "ask": "Which column should the ascending sort use?",
+  "readings": [
+   "The equity value",
+   "The disaster-affected population"
+  ]
+ },
+ {
+  "item": "disaster-10",
+  "about": "performance efficiency scores",
+  "ask": "Which measure is the performance efficiency score?",
+  "readings": [
+   "Operational Efficiency Index (OEI)",
+   "Logistics Performance Metric (LPM)",
+   "Response Time Effectiveness Ratio (RTER)"
+  ]
+ },
+ {
+  "item": "disaster-03",
+  "about": "Sort the results",
+  "ask": "What should the results be sorted by, and in which direction?",
+  "readings": [
+   "By the footprint factor, highest first",
+   "By the footprint factor, lowest first",
+   "By category, then by factor"
+  ]
+ },
+ {
+  "item": "disaster-02",
+  "about": "ranking disaster areas by their category",
+  "ask": "In what order should the categories appear?",
+  "readings": [
+   "By priority: Community Resilience Builder, then Opportunity, then Standard Operation",
+   "Alphabetically by category name"
+  ]
+ }
+]

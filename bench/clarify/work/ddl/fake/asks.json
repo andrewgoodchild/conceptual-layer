@@ -1,0 +1,92 @@
+[
+ {
+  "item": "fake-05",
+  "about": "clears a basic cutoff",
+  "ask": "What BBI value must an account exceed to be included, and on what scale of botlikscore (raw 0-100 or divided by 100)?",
+  "readings": [
+   "BBI above a stated value with botlikscore rescaled to 0-1, e.g. > 0.5",
+   "BBI above a stated value computed with raw 0-100 botlikscore"
+  ]
+ },
+ {
+  "item": "fake-05",
+  "about": "classify them into associated risk tier",
+  "ask": "What are the risk tiers and their BBI boundaries?",
+  "readings": [
+   "Fixed BBI thresholds, e.g. High > 0.7, Medium > 0.5, else Low",
+   "Quartiles or other percentile bands of BBI"
+  ]
+ },
+ {
+  "item": "fake-05",
+  "about": "limit the top highest-risk accounts. Make sure to include all dormant accounts",
+  "ask": "Should the result be cut to a top N, or list every dormant account that qualifies?",
+  "readings": [
+   "Only the top N (please give N) by BBI",
+   "Every qualifying dormant account, sorted by BBI, with no limit"
+  ]
+ },
+ {
+  "item": "fake-07",
+  "about": "cluster size ... and total account count for each cluster",
+  "ask": "What identifies one cluster for grouping accounts?",
+  "readings": [
+   "Accounts sharing a platident form a cluster",
+   "Accounts with the same moderation clustsize value form a cluster"
+  ]
+ },
+ {
+  "item": "fake-04",
+  "about": "the session tally",
+  "ask": "Is the session tally the recorded sesscount value or the number of session records per account?",
+  "readings": [
+   "Sum of sessionbehavior.sesscount",
+   "Count of session records, as in the Session Count definition"
+  ]
+ },
+ {
+  "item": "fake-04",
+  "about": "top hyper-active user group",
+  "ask": "Which accounts make up the top group and in what order?",
+  "readings": [
+   "All High-Activity Accounts (sessions > 1000 or post frequency > 50), ordered by session tally",
+   "A top N of them ranked by posting frequency or cross-risk score"
+  ]
+ },
+ {
+  "item": "fake-06",
+  "about": "sleeping profiles",
+  "ask": "Does 'sleeping' mean account status Dormant, or no recent activity?",
+  "readings": [
+   "acctstatus = 'Dormant'",
+   "No detection activity in the last 90 days, whatever the status"
+  ]
+ },
+ {
+  "item": "fake-08",
+  "about": "accounts that could be part of a Behavioral Anomaly Cluster",
+  "ask": "Must accounts belong to a cluster meeting the cluster definition, or is this a ranking of individual accounts?",
+  "readings": [
+   "Only members of clusters with average BAS > 0.8 that contain a Bot Network",
+   "Any account with latest bot likelihood above 70, ranked by its own BAS"
+  ]
+ },
+ {
+  "item": "fake-09",
+  "about": "top 10 ... limit the results to 100 rows",
+  "ask": "Do you want 10 accounts or up to 100?",
+  "readings": [
+   "Top 10 by network influence score",
+   "Up to 100 rows by influence rank"
+  ]
+ },
+ {
+  "item": "fake-10",
+  "about": "TEI quartile ranking",
+  "ask": "Are the TEI quartiles computed over all accounts or only over the VPN Abusers?",
+  "readings": [
+   "Percentiles of TEI across all accounts",
+   "Percentiles of TEI within the VPN Abusers only"
+  ]
+ }
+]

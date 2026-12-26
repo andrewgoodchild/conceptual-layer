@@ -1,0 +1,92 @@
+[
+ {
+  "item": "fake-04",
+  "about": "session tally",
+  "ask": "Does the session tally (and the over-1000 hyper-active test) use the recorded session count field, or the number of session records per account as the Session Count definition says (which is 1 for every account)?",
+  "readings": [
+   "The recorded session count (sesscount)",
+   "The number of session records, so only total post frequency over 50 can qualify an account"
+  ]
+ },
+ {
+  "item": "fake-05",
+  "about": "inactive automated bots",
+  "ask": "Should this list every account with status Dormant, or only dormant accounts whose account category is Bot?",
+  "readings": [
+   "All Dormant accounts, as in the Dormant Bot definition",
+   "Only Dormant accounts with category 'Bot'"
+  ]
+ },
+ {
+  "item": "fake-05",
+  "about": "BBI clears a basic cutoff",
+  "ask": "What BBI value is the basic cutoff, and on what scale is the bot likelihood score (0-100) taken in BBI?",
+  "readings": [
+   "BBI computed with the raw 0-100 bot likelihood score and a cutoff on that scale",
+   "Bot likelihood divided by 100 and a cutoff on a 0-1 scale such as 0.5"
+  ]
+ },
+ {
+  "item": "fake-08",
+  "about": "part of a Behavioral Anomaly Cluster",
+  "ask": "Must accounts belong to a cluster that meets the definition (average BAS > 0.8 and contains a Bot Network), or should all accounts with bot likelihood above 70 simply be ranked by BAS?",
+  "readings": [
+   "Only accounts in qualifying clusters",
+   "All accounts with bot likelihood above 70, ranked by their own BAS"
+  ]
+ },
+ {
+  "item": "fake-10",
+  "about": "TEI quartile ranking",
+  "ask": "Are the TEI quartiles computed across all accounts, or only among the VPN Abusers?",
+  "readings": [
+   "Quartiles over all accounts",
+   "Quartiles over the VPN Abusers only"
+  ]
+ },
+ {
+  "item": "fake-07",
+  "about": "each cluster",
+  "ask": "What identifies a cluster here: the platform identifier shared by accounts, or each moderation record with its own recorded cluster size?",
+  "readings": [
+   "Group accounts by platform identifier (platident)",
+   "Each record is a cluster, sized by its clustsize field"
+  ]
+ },
+ {
+  "item": "fake-09",
+  "about": "top 10 ... limit the results to 100 rows",
+  "ask": "Do you want only the top 10 amplifiers, or up to 100 rows?",
+  "readings": [
+   "Top 10 by network influence score",
+   "Up to 100 qualifying accounts"
+  ]
+ },
+ {
+  "item": "fake-02",
+  "about": "overall prominence score",
+  "ask": "Should the NIC components, which are on different scales (0-10 and 0-100), be used as recorded or normalised to 0-1 first?",
+  "readings": [
+   "Use the raw values in the NIC formula",
+   "Normalise each component to 0-1 before weighting"
+  ]
+ },
+ {
+  "item": "fake-06",
+  "about": "highest reputational risk",
+  "ask": "Reputation scores run from 0 to 1, so does the 'reputation below 30' rule mean below 0.30?",
+  "readings": [
+   "Reputation score below 0.30",
+   "The literal below 30, so every account passes and only the abuse report count selects"
+  ]
+ },
+ {
+  "item": "fake-02",
+  "about": "leading central players",
+  "ask": "How many accounts should the leading list contain?",
+  "readings": [
+   "Every account with a positive NIC score, ranked",
+   "Only a top group such as the top 10"
+  ]
+ }
+]

@@ -1,0 +1,101 @@
+[
+ {
+  "item": "alien-04",
+  "about": "quality score",
+  "ask": "Which measure should the site quality score be?",
+  "readings": [
+   "Atmospheric Observability Index (AOI) of the observatory",
+   "Observation Quality Factor (AOI, lunar interference and pointing accuracy)",
+   "Detection Instrument Sensitivity Factor (DISF)",
+   "A score based on the number of equipment problems"
+  ]
+ },
+ {
+  "item": "alien-04",
+  "about": "confidence level",
+  "ask": "How should the confidence level treat equipment problems when assigning the High / Medium / Low tiers, given that 'minor' and 'significant' are not defined?",
+  "readings": [
+   "One abnormal subsystem is minor (Medium at best), two or more are significant (Low)",
+   "Any non-Operational status or non-Current calibration rules out High, and only AOI separates Medium from Low",
+   "Specific states such as Critical cooling or out-of-service equipment are significant; other states are minor"
+  ]
+ },
+ {
+  "item": "alien-08",
+  "about": "several occurrences",
+  "ask": "What is the minimum number of signals for an encoding method to be included?",
+  "readings": [
+   "At least 2",
+   "More than 5 or 10",
+   "Every method, with no threshold"
+  ]
+ },
+ {
+  "item": "alien-08",
+  "about": "average complexity measure",
+  "ask": "Which complexity measure should be averaged?",
+  "readings": [
+   "The raw complexity index (ComplexIdx)",
+   "Encoding Complexity Index (ECI)",
+   "Signal Complexity Ratio (SCR)"
+  ]
+ },
+ {
+  "item": "alien-08",
+  "about": "quality ratio",
+  "ask": "Which quality ratio do you mean?",
+  "readings": [
+   "The raw signal-to-noise ratio (SnrRatio)",
+   "SNQI (SNR adjusted for the noise floor)",
+   "The compression ratio"
+  ]
+ },
+ {
+  "item": "alien-07",
+  "about": "atmospheric conditions",
+  "ask": "Which field defines the atmospheric condition to group by?",
+  "readings": [
+   "Atmospheric interference level recorded on the signal (atmointerf)",
+   "The observatory's weather profile (weathprofile)",
+   "Geomagnetic or seeing profile of the observatory"
+  ]
+ },
+ {
+  "item": "alien-07",
+  "about": "average quality value, the median quality value",
+  "ask": "Should the average and median cover only usable (SNQI > 0) signals, or all signals in the condition?",
+  "readings": [
+   "Only usable signals",
+   "All signals, with the usable count shown separately"
+  ]
+ },
+ {
+  "item": "alien-02",
+  "about": "signals that might contain structured information",
+  "ask": "Which signals count as candidates to list?",
+  "readings": [
+   "Only those meeting 'Coherent Information Pattern Detected'",
+   "Those labelled Detected or Potential Information Pattern",
+   "All signals, each with its label"
+  ]
+ },
+ {
+  "item": "alien-10",
+  "about": "potential signals matching narrowband profiles",
+  "ask": "Which signals should the scan return?",
+  "readings": [
+   "Only those meeting the Narrowband Technological Marker (BFR < 0.0001 and drift < 0.1)",
+   "All with BFR < 0.0001, each classified as Strong / Moderate / Not NTM",
+   "Only Strong or Moderate NTM"
+  ]
+ },
+ {
+  "item": "alien-03",
+  "about": "approximate Confirmation Confidence Score (CCS) / high-confidence",
+  "ask": "DecodeConf is stored on a 0-100 scale: should it be divided by 100 before computing CCS and applying CCS > 0.8?",
+  "readings": [
+   "Yes, rescale to a 0-1 fraction",
+   "No, use the stored value as it is"
+  ]
+ }
+]

@@ -1,0 +1,99 @@
+[
+ {
+  "item": "robot-03",
+  "about": "overloaded controllers",
+  "ask": "What makes a controller overloaded here?",
+  "readings": [
+   "The defined Controller Overload Risk: CSI > 100 and more than 2 operations",
+   "The controller's load_value (or CSI) above a threshold, ignoring operation count",
+   "The defined Overloaded Robot: payload utilisation > 0.9 and age > 1 year"
+  ]
+ },
+ {
+  "item": "robot-03",
+  "about": "robot performance",
+  "ask": "Which measure should be shown as each robot's performance?",
+  "readings": [
+   "Operation Cycle Efficiency",
+   "performance_and_safety effectivenessindexval",
+   "performance_and_safety qualitymeasureval",
+   "Controller Stress Index"
+  ]
+ },
+ {
+  "item": "robot-07",
+  "about": "robots at risk",
+  "ask": "Which condition makes a robot 'at risk' for the regression?",
+  "readings": [
+   "JDI > 1.5, MJT > 65 and TOH > 5000 (the slope definition)",
+   "JDI > 1.5 and MJT > 65 only (Joint Health Risk)"
+  ]
+ },
+ {
+  "item": "robot-07",
+  "about": "Sort the results, and limit the output",
+  "ask": "What should the robots be sorted by, and so which are kept by the limit?",
+  "readings": [
+   "JDI, highest first",
+   "Total Operating Hours, highest first",
+   "Robot ID"
+  ]
+ },
+ {
+  "item": "robot-06",
+  "about": "Sort the results by efficiency level, and show the top ones",
+  "ask": "Which application types should come first?",
+  "readings": [
+   "Lowest average EER first (most efficient on top)",
+   "Highest average EER first (least efficient on top)"
+  ]
+ },
+ {
+  "item": "robot-06",
+  "about": "the least efficient rank",
+  "ask": "What should the 'least efficient rank' be, given EER Rank is a percent rank ordered by EER descending?",
+  "readings": [
+   "MIN of the rank (0 is the highest EER) among the poor-energy robots",
+   "MAX of the rank among the poor-energy robots",
+   "The rank computed within only the filtered robots rather than all robots"
+  ]
+ },
+ {
+  "item": "robot-09",
+  "about": "running over a while",
+  "ask": "What qualifies a robot as having been running for a while?",
+  "readings": [
+   "Heavily Used: TOH > 10000",
+   "Old Robot: age >= 2 years",
+   "TOH above some other threshold, such as 5000"
+  ]
+ },
+ {
+  "item": "robot-10",
+  "about": "the most efficient program (by Program Efficiency Rank)",
+  "ask": "Is the most efficient program chosen within each model series, or is it the overall rank 1 program?",
+  "readings": [
+   "The best-ranked program among each series' own robots",
+   "The single global rank-1 program, so null for series that do not run it"
+  ]
+ },
+ {
+  "item": "robot-02",
+  "about": "Show the several top rows",
+  "ask": "What should controller types be ordered by to decide the top rows?",
+  "readings": [
+   "Average APE, highest first",
+   "Average Recent Fault Prediction Score, highest first",
+   "Robot count, highest first"
+  ]
+ },
+ {
+  "item": "robot-05",
+  "about": "Safety Incident Score (SIS)",
+  "ask": "When one of the four incident counts is missing (null) in a record, how should SIS treat it?",
+  "readings": [
+   "Count the missing value as zero",
+   "Leave SIS unknown and exclude that robot"
+  ]
+ }
+]

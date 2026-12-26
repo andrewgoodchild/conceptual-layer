@@ -1,0 +1,101 @@
+[
+ {
+  "item": "mental-01",
+  "about": "overall support index",
+  "ask": "Which measure should be shown as the 'overall support index' next to each site's support level and compliance rate?",
+  "readings": [
+   "The Socio-Environmental Support Index per facility: (average patient SSE + facility resource score) / 2",
+   "The average patient Social Support Effectiveness (SSE) at the facility",
+   "The Facility Resource Adequacy Index averaged over all facilities, as one benchmark value"
+  ]
+ },
+ {
+  "item": "mental-02",
+  "about": "Return the top ones",
+  "ask": "How many facilities do you mean by 'the top ones', ranked by gap score from highest?",
+  "readings": [
+   "Every facility meeting the Systemically Stressed criteria, ordered by gap score",
+   "Only the top 10",
+   "The top 100"
+  ]
+ },
+ {
+  "item": "mental-03",
+  "about": "previous encounter of each encounter",
+  "ask": "Each patient has only one encounter, so what sequence should 'previous encounter' follow, in timestamp order?",
+  "readings": [
+   "The previous encounter at the same facility",
+   "The previous encounter with the same clinician",
+   "The previous encounter across the whole dataset"
+  ]
+ },
+ {
+  "item": "mental-04",
+  "about": "facilities experiencing high stress",
+  "ask": "What makes a facility 'high stress'?",
+  "readings": [
+   "Its environmental stress indicator (envstress) is Severe",
+   "It meets the Systemically Stressed Facility definition (RDD > 1.0, EAS < 1.5 and MAR > 2.5)",
+   "Its envstress is Moderate or Severe"
+  ]
+ },
+ {
+  "item": "mental-04",
+  "about": "urgent-risk Patients",
+  "ask": "Which patients count as 'urgent-risk'?",
+  "readings": [
+   "Only suicide risk Severe (described as needing urgent intervention)",
+   "The High-Risk Patient definition: suicide risk High or Severe, or PHQ-9 > 15, or GAD-7 > 15",
+   "Suicide risk High or Severe only"
+  ]
+ },
+ {
+  "item": "mental-04",
+  "about": "weak engagement in therapy",
+  "ask": "What counts as 'weak engagement in therapy'?",
+  "readings": [
+   "The Low Engagement Risk definition: TES < 1.5 and treatment engagement (txeng) Low or Non-compliant",
+   "Therapy engagement recorded as Low or Non-compliant (TES of 1 or less), ignoring txeng",
+   "TES < 1.5 only"
+  ]
+ },
+ {
+  "item": "mental-06",
+  "about": "most emergency episodes",
+  "ask": "What is an 'emergency episode', and so the crisis in the crisis rate?",
+  "readings": [
+   "An assessment of type Emergency",
+   "A treatment record with at least one crisis intervention (crisisint > 0)",
+   "Each crisis intervention, counted by summing crisisint"
+  ]
+ },
+ {
+  "item": "mental-06",
+  "about": "crisis rate",
+  "ask": "How should the crisis rate per diagnosis be expressed?",
+  "readings": [
+   "The share of the diagnosis's patients with at least one emergency episode",
+   "The average number of emergency episodes or crisis interventions per patient"
+  ]
+ },
+ {
+  "item": "mental-09",
+  "about": "the best clinicians",
+  "ask": "Should the result list every clinician at a well-resourced site with a rank, or only the best ones in each facility?",
+  "readings": [
+   "All clinicians, ranked within their facility",
+   "Only the top-ranked clinician(s) in each facility",
+   "Only the top 3 in each facility"
+  ]
+ },
+ {
+  "item": "mental-09",
+  "about": "well-resourced sites",
+  "ask": "Which sites count as well-resourced?",
+  "readings": [
+   "Community resources Adequate or Comprehensive (resource score >= 2)",
+   "Only Comprehensive",
+   "The Well-Resourced High-Support Environment definition: resource score >= 2 and average SSE >= 4.5"
+  ]
+ }
+]

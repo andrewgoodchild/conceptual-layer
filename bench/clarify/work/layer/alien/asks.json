@@ -1,0 +1,99 @@
+[
+ {
+  "item": "alien-10",
+  "about": "potential signals matching narrowband profiles",
+  "ask": "Which signals count as matching a narrowband profile: those whose signal class is recorded as 'Narrowband', or all those with BFR below 0.0001 whatever their class (which here is every signal)?",
+  "readings": [
+   "signalclass = 'Narrowband'",
+   "BFR < 0.0001"
+  ]
+ },
+ {
+  "item": "alien-10",
+  "about": "classification of NTM categories based on signal stability",
+  "ask": "Frequency drift can be negative: should the NTM drift thresholds apply to the size of the drift (absolute value) or to the signed value?",
+  "readings": [
+   "ABS(FreqDriftHzs) below the threshold",
+   "signed FreqDriftHzs below the threshold, so all negative drifts pass"
+  ]
+ },
+ {
+  "item": "alien-04",
+  "about": "their quality score",
+  "ask": "Which measure is the site quality score?",
+  "readings": [
+   "Observation Quality Factor (AOI, lunar interference, pointing accuracy)",
+   "Atmospheric Observability Index alone",
+   "Detection Instrument Sensitivity Factor"
+  ]
+ },
+ {
+  "item": "alien-04",
+  "about": "the confidence level",
+  "ask": "For the confidence level, what separates a minor equipment issue (Medium) from a significant one (Low)?",
+  "readings": [
+   "any non-nominal state makes it Low",
+   "Degraded or Due or Warning is minor; Maintenance, Overdue or Critical is significant"
+  ]
+ },
+ {
+  "item": "alien-07",
+  "about": "different atmospheric conditions",
+  "ask": "Which recorded attribute defines the atmospheric condition to group by?",
+  "readings": [
+   "weather profile (Clear, Partially Cloudy, Cloudy)",
+   "signal atmospheric interference (Minimal, Moderate, Severe)",
+   "seeing profile",
+   "geomagnetic status"
+  ]
+ },
+ {
+  "item": "alien-07",
+  "about": "the average quality value",
+  "ask": "What is the quality value to average and take the median of?",
+  "readings": [
+   "SNQI (SNR minus 0.1 times absolute noise floor), over analyzable signals",
+   "raw SNR ratio",
+   "Observation Quality Factor"
+  ]
+ },
+ {
+  "item": "alien-08",
+  "about": "several occurrences",
+  "ask": "How many signals must an encoding method have to be included?",
+  "readings": [
+   "more than 1",
+   "more than 5",
+   "more than 10 or some other cut-off"
+  ]
+ },
+ {
+  "item": "alien-08",
+  "about": "average quality ratio",
+  "ask": "What is the quality ratio to average?",
+  "readings": [
+   "signal-to-noise ratio (SnrRatio)",
+   "compression ratio",
+   "SNQI"
+  ]
+ },
+ {
+  "item": "alien-02",
+  "about": "For each candidate",
+  "ask": "Which signals are candidates to list?",
+  "readings": [
+   "only those classed 'Coherent Information Pattern Detected'",
+   "those Detected or Potential",
+   "all signals, each with its label"
+  ]
+ },
+ {
+  "item": "alien-08",
+  "about": "signal encoding methods",
+  "ask": "Does 'encoding method' mean the encoding type or the decoding method?",
+  "readings": [
+   "encoding type (Binary, Tertiary, Complex)",
+   "decoding method (FFT, Wavelet, Neural Network, Quantum)"
+  ]
+ }
+]

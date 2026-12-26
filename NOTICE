@@ -43,12 +43,14 @@ included in this repository — `model/reference/fetch.sh` downloads them, and
     bench/bird/          BIRD mini-dev          CC BY-SA 4.0   (fetched by bench/fetch.sh)
     bench/livesql/data/  LiveSQLBench Large-v1  CC BY-SA 4.0   (fetched by bench/livesql/fetch.sh;
                                                                the gold is requested, never committed)
+    bench/clarify/data/  BIRD-Interact lite     CC BY-SA 4.0   (fetched by bench/clarify/build.py)
     bench/spider2/       Spider 2.0             MIT            (cloned by hand; see
                                                                bench/spider2-trial/README.md)
 
     BIRD          https://bird-bench.github.io/
     LiveSQLBench  https://huggingface.co/datasets/birdsql/livesqlbench-large-v1
                   (its dataset card states CC BY-SA 4.0; its metadata, CC BY 4.0)
+    BIRD-Interact https://huggingface.co/datasets/birdsql/bird-interact-lite
     Spider 2.0    https://github.com/xlang-ai/Spider2
 
 No benchmark's questions, evidence, databases, gold SQL or answer keys are
@@ -82,7 +84,8 @@ Included, and derived from the benchmarks under their terms above:
 
 And this project's own record of what it did with them: the queries each
 writer produced (`bench/*/work/*/*/answers*.json`), every query tried
-(`attempts.jsonl`), and the scored results (`bench/pilot/results.json`,
+(`attempts.jsonl`), the clarifying questions agents asked, which quote phrases
+of the items (`bench/clarify/work/*/*/asks.json`), and the scored results (`bench/pilot/results.json`,
 `results-history/`, `bench/ablation/work/`). For LiveSQLBench, whose gold is
 not public, the write-ups describe where an answer and the gold differed
 without reproducing the gold.

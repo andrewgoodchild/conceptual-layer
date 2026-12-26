@@ -1,0 +1,96 @@
+[
+ {
+  "item": "museum-08",
+  "about": "need urgent care ... the score",
+  "ask": "Which score should rank urgency of care?",
+  "readings": [
+   "Artifact Vulnerability Score (CPI x ERF)",
+   "Conservation Priority Index alone",
+   "Total Environmental Threat Level (TETL)"
+  ]
+ },
+ {
+  "item": "museum-02",
+  "about": "the calculated CBE value",
+  "ask": "No budget amounts are stored, so what should each artifact's BudgetRatio in CBE be?",
+  "readings": [
+   "Equal share: 1 / number of all artifacts",
+   "1 if BudgetAllocStatus is Adequate, otherwise 0",
+   "Share within the dynasty: 1 / number of artifacts in that dynasty"
+  ]
+ },
+ {
+  "item": "museum-03",
+  "about": "all sensitive artifacts",
+  "ask": "What makes an artifact 'sensitive' for this list?",
+  "readings": [
+   "LightSensitivity is High",
+   "LightSensitivity is High or Medium",
+   "Any sensitivity rating is High",
+   "Every artifact with a sensitivity record"
+  ]
+ },
+ {
+  "item": "museum-03",
+  "about": "maximum sensitivity in lux is above safe light levels",
+  "ask": "What value is compared against the safe limit to decide 'Over Exposure'?",
+  "readings": [
+   "The measured LightLux in the artifact's showcase against the limit for its sensitivity (High 50, Medium 200, Low 300)",
+   "The tolerable lux implied by its sensitivity class against a fixed safe level such as 50 lux"
+  ]
+ },
+ {
+  "item": "museum-05",
+  "about": "how many high sensitivities they have",
+  "ask": "Which sensitivity ratings count towards the number of 'High' values?",
+  "readings": [
+   "All eleven ratings in the sensitivity record",
+   "Only environment, light, temperature and humidity"
+  ]
+ },
+ {
+  "item": "museum-01",
+  "about": "calculating their risk factor",
+  "ask": "Which sensitivity ratings should the Environmental Risk Factor average?",
+  "readings": [
+   "Only environment, light, temperature and humidity",
+   "All eleven sensitivity ratings"
+  ]
+ },
+ {
+  "item": "museum-07",
+  "about": "the museum's threat score",
+  "ask": "Within TETL, which sensitivity ratings should its ERF component average?",
+  "readings": [
+   "Only environment, light, temperature and humidity",
+   "All eleven sensitivity ratings"
+  ]
+ },
+ {
+  "item": "museum-01",
+  "about": "a JSON summary of all its sensitivity ratings",
+  "ask": "Which ratings should the JSON summary contain?",
+  "readings": [
+   "All eleven sensitivity ratings",
+   "Only the ratings used in the risk score"
+  ]
+ },
+ {
+  "item": "museum-02",
+  "about": "their total conservation priority index",
+  "ask": "Is the 'total' CPI per dynasty a sum or an average?",
+  "readings": [
+   "Sum of CPI over the dynasty's artifacts",
+   "Average CPI per artifact"
+  ]
+ },
+ {
+  "item": "museum-08",
+  "about": "Calculate and rank all artifacts to identify which need urgent care",
+  "ask": "Should the report list every artifact ranked, or only those meeting an urgency cut-off?",
+  "readings": [
+   "Every artifact, ranked by score",
+   "Only artifacts meeting an urgent-care criterion such as Conservation Emergency or a score threshold"
+  ]
+ }
+]

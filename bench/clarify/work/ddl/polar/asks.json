@@ -1,0 +1,92 @@
+[
+ {
+  "item": "polar-08",
+  "about": "Overall Safety Performance Index scores greater than 0.75",
+  "ask": "The stored safety, performance, reliability and environmental impact values run 0-100, though safety index is documented as 0-1 and EER divides impact by 10. Should they be rescaled before applying the 0.75 cut-off?",
+  "readings": [
+   "Use the stored values in the formulas exactly as written",
+   "Rescale the indices (e.g. divide by 100) first, then apply 0.75"
+  ]
+ },
+ {
+  "item": "polar-04",
+  "about": "efficiency rank, safety rank",
+  "ask": "Should equipment be ranked within its own equipment type, or across all equipment?",
+  "readings": [
+   "Ranks restart within each equipment type",
+   "One ranking across all equipment"
+  ]
+ },
+ {
+  "item": "polar-02",
+  "about": "identify all equipment that are fit for harsh weather",
+  "ask": "Should the report list only the equipment that qualifies as Extreme Weather Ready, or every equipment item with its readiness label?",
+  "readings": [
+   "Only the Extreme Weather Ready items",
+   "All items, each labelled Ready or Not Ready"
+  ]
+ },
+ {
+  "item": "polar-06",
+  "about": "Renewable Energy Contribution values ... at each station",
+  "ask": "How should a station's REC be computed from its several pieces of equipment?",
+  "readings": [
+   "Average of the per-equipment REC percentages",
+   "Total solar plus wind output divided by total output including fuel cells"
+  ]
+ },
+ {
+  "item": "polar-07",
+  "about": "classification, and management situation",
+  "ask": "What should 'classification' be for each station and zone group?",
+  "readings": [
+   "Water Quality Classification of the average water quality index",
+   "Water Resource Management Status of the average WRMI, with management situation meaning something else such as whether conservation is required"
+  ]
+ },
+ {
+  "item": "polar-07",
+  "about": "Group and sort results",
+  "ask": "What should the results be sorted by?",
+  "readings": [
+   "By station name, then zone type",
+   "By average WRMI or by the number of systems needing water-saving"
+  ]
+ },
+ {
+  "item": "polar-05",
+  "about": "calculated readiness metric",
+  "ask": "Most records have usage hours beyond the service interval, which makes the Operational Readiness Score negative. Should negative scores be kept or floored at zero?",
+  "readings": [
+   "Keep the raw negative values",
+   "Floor at 0"
+  ]
+ },
+ {
+  "item": "polar-03",
+  "about": "calculated LSSR score",
+  "ask": "When ORS or thermal insulation efficiency comes out negative, should it be used as is in LSSR or floored at zero?",
+  "readings": [
+   "Use the raw values, so LSSR can be large and negative",
+   "Floor each component at 0"
+  ]
+ },
+ {
+  "item": "polar-01",
+  "about": "calculate the corresponding sustainability rating",
+  "ask": "Should the sustainability rating be the numeric Energy Sustainability Index, or the Green / Intermediate / High Impact category?",
+  "readings": [
+   "Numeric ESI score only",
+   "The category label (with or without the score)"
+  ]
+ },
+ {
+  "item": "polar-01",
+  "about": "efficiency level",
+  "ask": "By 'efficiency level', do you mean the power system's energy efficiency percentage or the equipment's efficiency index?",
+  "readings": [
+   "energyefficiencypercent from the power records",
+   "efficiencyindex from the equipment records"
+  ]
+ }
+]

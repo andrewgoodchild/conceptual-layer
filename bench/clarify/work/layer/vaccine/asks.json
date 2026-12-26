@@ -1,0 +1,95 @@
+[
+ {
+  "item": "vaccine-02",
+  "about": "past due for maintenance",
+  "ask": "What makes equipment past due?",
+  "readings": [
+   "The defined Maintenance Due: MCS < 0.7 and either the maintenance or calibration next date has passed",
+   "Any equipment whose next maintenance date has passed (delay counted from that date), regardless of compliance",
+   "Equipment whose maintenance flag is recorded as 'Overdue'"
+  ]
+ },
+ {
+  "item": "vaccine-02",
+  "about": "delay",
+  "ask": "What date should overdue status and delay be measured against? All next-due dates fall after the data's last reading (Feb 2025) but before today.",
+  "readings": [
+   "Today's actual date",
+   "The data's as-of date, 2025-02-19"
+  ]
+ },
+ {
+  "item": "vaccine-09",
+  "about": "Coolant Depletion Rate",
+  "ask": "What should Current_Date be when computing days since the last coolant refill? It decides whether any container has CDR > 1.",
+  "readings": [
+   "The data's as-of date, 2025-02-19",
+   "Today's actual date"
+  ]
+ },
+ {
+  "item": "vaccine-02",
+  "about": "compliance score",
+  "ask": "Which value is the compliance score to show?",
+  "readings": [
+   "The recorded compscore",
+   "The Maintenance Compliance Score, compscore x (1 - incidents/10)"
+  ]
+ },
+ {
+  "item": "vaccine-05",
+  "about": "past 3 months",
+  "ask": "Which date defines the past 3 months, and counted back from when?",
+  "readings": [
+   "Shipment time mark, counted back from the latest date in the data",
+   "Sensor alert time (all readings fall within one day), so effectively every reading",
+   "Counted back from today's date, using the shipment time mark"
+  ]
+ },
+ {
+  "item": "vaccine-07",
+  "about": "sorted by risk rank from highest to lowest",
+  "ask": "Should the list start with the riskiest container?",
+  "readings": [
+   "Rank 1 (largest CRI) first, giving the 10 riskiest",
+   "Largest rank number first, giving the 10 lowest-CRI containers"
+  ]
+ },
+ {
+  "item": "vaccine-08",
+  "about": "Show the top 5",
+  "ask": "Top 5 ranked by what?",
+  "readings": [
+   "Highest Temperature Breach Severity",
+   "Most temperature deviations"
+  ]
+ },
+ {
+  "item": "vaccine-01",
+  "about": "limit to a number of results",
+  "ask": "How many shipments should be returned?",
+  "readings": [
+   "All compromised shipments, no limit",
+   "A top N such as 10"
+  ]
+ },
+ {
+  "item": "vaccine-10",
+  "about": "stability score",
+  "ask": "Which stability score should be shown?",
+  "readings": [
+   "Temperature Stability Score (TSS) computed from the reading",
+   "The raw temperature stability index (tempstabidx)"
+  ]
+ },
+ {
+  "item": "vaccine-10",
+  "about": "limit to 100 containers",
+  "ask": "Which 100 containers should be kept, in what order?",
+  "readings": [
+   "The most at-risk first (Critical status, then highest TBS)",
+   "The most recent sensor readings first",
+   "The first 100 by container ID"
+  ]
+ }
+]

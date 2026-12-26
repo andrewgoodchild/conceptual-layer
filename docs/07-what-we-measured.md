@@ -528,6 +528,13 @@ caught, the read-back corrected the checker's misreading of the syntax, and the 
 wrong for another reason. Each checker saw several answers to the same question, so it could
 compare them, which may be why both arms caught so many.
 
+Nor was it shown to help an agent notice that a question is ambiguous. On 180 BIRD-Interact items,
+half of them reworded to be vague, 36 blind agents each had ten clarifying questions to spend
+across ten items. With the description 46% of the questions landed on an ambiguity the benchmark
+had recorded, and with the DDL 41%: +4.4 points, interval -0.6 to +8.9, no difference shown
+(finding 187). Both arms spent 30% of their questions on items that were already clear. Whether
+the answers would have led to better SQL was not measured.
+
 ### At scale, nothing beat the DDL
 
 Every result above had schemas small enough for a writer to take in whole. On LiveSQLBench's
@@ -638,7 +645,7 @@ is why the thesis is not rescued by a better compiler.
 The pilot's write-up, arm by arm, is [`bench/pilot/README.md`](../bench/pilot/README.md); the
 LiveSQLBench rounds are in [`bench/livesql/README.md`](../bench/livesql/README.md), and
 [`bench/README.md`](../bench/README.md) indexes every experiment, and
-[`REPORT.md`](../REPORT.md) is the short version. All 186 findings the work
+[`REPORT.md`](../REPORT.md) is the short version. All 187 findings the work
 produced, with what each cost and how it was found, are in
 [`bench/findings.md`](../bench/findings.md).
 

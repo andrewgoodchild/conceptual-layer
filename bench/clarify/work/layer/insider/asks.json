@@ -1,0 +1,92 @@
+[
+ {
+  "item": "insider-09",
+  "about": "Aggressive Suspicion Score",
+  "ask": "What weights should the five components of the Suspicious Activity Index inside ASS carry?",
+  "readings": [
+   "Equal weights of 0.2 each",
+   "Specific unequal weights by importance (please give them)"
+  ]
+ },
+ {
+  "item": "insider-10",
+  "about": "average compliance-wellness score (CHS)",
+  "ask": "What numeric ComplianceRatingValue should each compliance rating grade take in CHS?",
+  "readings": [
+   "A=1, B=2, C=3, D=4 (worse grade is a higher number)",
+   "A=4, B=3, C=2, D=1, or another mapping you specify"
+  ]
+ },
+ {
+  "item": "insider-10",
+  "about": "Finally, sort the results",
+  "ask": "Which column should the trader types be sorted by, and in which direction?",
+  "readings": [
+   "By average ATI, highest first",
+   "By average CHS, or alphabetically by trader type"
+  ]
+ },
+ {
+  "item": "insider-04",
+  "about": "traders who meet the criteria for our High-Risk Trader Profile",
+  "ask": "In 'TLE > 5 AND risk level is Aggressive OR DTR > 0.5', how should the conditions group?",
+  "readings": [
+   "TLE > 5 AND (Aggressive OR DTR > 0.5)",
+   "(TLE > 5 AND Aggressive) OR DTR > 0.5"
+  ]
+ },
+ {
+  "item": "insider-04",
+  "about": "last reviewed within the past 12 months",
+  "ask": "What date should the past 12 months be counted back from?",
+  "readings": [
+   "Today's calendar date",
+   "The latest review date recorded in the data (February 2025)"
+  ]
+ },
+ {
+  "item": "insider-05",
+  "about": "calculate the Investigation Index",
+  "ask": "Which measure do you mean by Investigation Index?",
+  "readings": [
+   "Investigation Intensity Index (0.6 x behavioural + 0.4 x network score)",
+   "Investigation Compliance Risk Index or Weighted Investigation Score"
+  ]
+ },
+ {
+  "item": "insider-07",
+  "about": "volatile event-driven fast movers",
+  "ask": "Which group of traders is meant by this phrase?",
+  "readings": [
+   "Volatile Event Speculators (event-driven, Aggressive, high sentiment divergence), with no frequency filter",
+   "Event-driven traders with high trading frequency (freqscope 'High'), or volatile speculators who are also high frequency"
+  ]
+ },
+ {
+  "item": "insider-06",
+  "about": "High-Risk Manipulator Candidates",
+  "ask": "For the High-Risk Trader Profile used here, does the TLE > 5 requirement apply to traders who qualify through DTR > 0.5?",
+  "readings": [
+   "Yes: TLE > 5 AND (Aggressive OR DTR > 0.5)",
+   "No: (TLE > 5 AND Aggressive) OR DTR > 0.5"
+  ]
+ },
+ {
+  "item": "insider-05",
+  "about": "show only the top cases",
+  "ask": "How many cases should be shown as the top ones?",
+  "readings": [
+   "A fixed number such as the top 10, which keeps all matching cases if there are fewer",
+   "A smaller cut such as the top 3, or only the single highest"
+  ]
+ },
+ {
+  "item": "insider-03",
+  "about": "cases flagged as High-Intensity Insider Investigations",
+  "ask": "What Investigation Intensity Index cut-off should count as high intensity?",
+  "readings": [
+   "III > 70, the example in the definition",
+   "A different cut-off (please give it)"
+  ]
+ }
+]
