@@ -1,0 +1,159 @@
+[
+ {
+  "id": "c1239",
+  "settled": false,
+  "sql": [
+   "WITH u AS (SELECT userkey, substatus, gendlbl, occulbl, CASE WHEN ageval<25 THEN '18-24' WHEN ageval<35 THEN '25-34' WHEN ageval<45 THEN '35-44' WHEN ageval<55 THEN '45-54' WHEN ageval<65 THEN '55-64' ELSE '65+' END AS ageband, user_preferences,\n subdays*CASE substatus WHEN 'Premium' THEN 2.0 WHEN 'Enterprise' THEN 3.0 WHEN 'Basic' THEN 1.0 ELSE 0.5 END AS usv,\n ageval*CASE WHEN gendlbl IN ('M','F','Male','Female') THEN 1.0 ELSE 0.8 END*CASE occulbl WHEN 'Professional' THEN 1.5 WHEN 'Retired' THEN 1.2 WHEN 'Student' THEN 0.7 ELSE 1.0 END AS uds\n FROM users),\ng AS (SELECT substatus, gendlbl, occulbl, AVG(usv) AS avg_usv, AVG(uds) AS avg_uds FROM u GROUP BY substatus, gendlbl, occulbl HAVING COUNT(*)>5),\ni AS (SELECT DISTINCT substatus, gendlbl, occulbl, trim(j.value) AS interest FROM u, json_each('[\"'||replace(json_extract(user_preferences,'$.interests'),',','\",\"')||'\"]') j WHERE trim(j.value)<>'')\nSELECT g.substatus, g.gendlbl, g.occulbl, g.avg_usv, g.avg_uds,\n (SELECT group_concat(interest, ',') FROM (SELECT i.interest FROM i WHERE i.substatus IS g.substatus AND i.gendlbl IS g.gendlbl AND i.occulbl IS g.occulbl ORDER BY i.interest)) AS shared_interests\nFROM g\nORDER BY g.avg_usv DESC, g.avg_uds DESC, g.substatus, g.gendlbl, g.occulbl, shared_interests LIMIT 10",
+   "WITH u AS (SELECT userkey, substatus, gendlbl, occulbl, CASE WHEN ageval<25 THEN '18-24' WHEN ageval<35 THEN '25-34' WHEN ageval<45 THEN '35-44' WHEN ageval<55 THEN '45-54' WHEN ageval<65 THEN '55-64' ELSE '65+' END AS ageband, user_preferences,\n subdays*CASE substatus WHEN 'Premium' THEN 2.0 WHEN 'Enterprise' THEN 3.0 WHEN 'Basic' THEN 1.0 ELSE 0.5 END AS usv,\n ageval*CASE WHEN gendlbl IN ('M','F','Male','Female') THEN 1.0 ELSE 0.8 END*CASE occulbl WHEN 'Professional' THEN 1.5 WHEN 'Retired' THEN 1.2 WHEN 'Student' THEN 0.7 ELSE 1.0 END AS uds\n FROM users),\ng AS (SELECT substatus, gendlbl, occulbl, ageband, AVG(usv) AS avg_usv, AVG(uds) AS avg_uds FROM u GROUP BY substatus, gendlbl, occulbl, ageband HAVING COUNT(*)>5),\ni AS (SELECT DISTINCT substatus, gendlbl, occulbl, ageband, trim(j.value) AS interest FROM u, json_each('[\"'||replace(json_extract(user_preferences,'$.interests'),',','\",\"')||'\"]') j WHERE trim(j.value)<>'')\nSELECT g.substatus, g.gendlbl, g.occulbl, g.ageband, g.avg_usv, g.avg_uds,\n (SELECT group_concat(interest, ',') FROM (SELECT i.interest FROM i WHERE i.substatus IS g.substatus AND i.gendlbl IS g.gendlbl AND i.occulbl IS g.occulbl AND i.ageband IS g.ageband ORDER BY i.interest)) AS shared_interests\nFROM g\nORDER BY g.avg_usv DESC, g.avg_uds DESC, g.substatus, g.gendlbl, g.occulbl, g.ageband, shared_interests LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1343",
+  "settled": false,
+  "sql": [
+   "WITH u AS (SELECT userkey, substatus, gendlbl, occulbl, CASE WHEN ageval<25 THEN '18-24' WHEN ageval<35 THEN '25-34' WHEN ageval<45 THEN '35-44' WHEN ageval<55 THEN '45-54' WHEN ageval<65 THEN '55-64' ELSE '65+' END AS ageband, user_preferences,\n subdays*CASE substatus WHEN 'Premium' THEN 2.0 WHEN 'Enterprise' THEN 3.0 WHEN 'Basic' THEN 1.0 ELSE 0.5 END AS usv,\n ageval*CASE WHEN gendlbl IN ('M','F','Male','Female') THEN 1.0 ELSE 0.8 END*CASE occulbl WHEN 'Professional' THEN 1.5 WHEN 'Retired' THEN 1.2 WHEN 'Student' THEN 0.7 ELSE 1.0 END AS uds\n FROM users),\ng AS (SELECT substatus, gendlbl, occulbl, AVG(usv) AS avg_usv, AVG(uds) AS avg_uds FROM u GROUP BY substatus, gendlbl, occulbl HAVING COUNT(*)>5),\ni AS (SELECT DISTINCT substatus, gendlbl, occulbl, trim(j.value) AS interest FROM u, json_each('[\"'||replace(json_extract(user_preferences,'$.interests'),',','\",\"')||'\"]') j WHERE trim(j.value)<>'')\nSELECT g.substatus, g.gendlbl, g.occulbl, g.avg_usv, g.avg_uds,\n (SELECT group_concat(interest, ',') FROM (SELECT i.interest FROM i WHERE i.substatus IS g.substatus AND i.gendlbl IS g.gendlbl AND i.occulbl IS g.occulbl ORDER BY i.interest)) AS shared_interests\nFROM g\nORDER BY g.avg_usv DESC, g.avg_uds DESC, g.substatus, g.gendlbl, g.occulbl, shared_interests LIMIT 10",
+   "WITH u AS (SELECT userkey, substatus, gendlbl, occulbl, CASE WHEN ageval<25 THEN '18-24' WHEN ageval<35 THEN '25-34' WHEN ageval<45 THEN '35-44' WHEN ageval<55 THEN '45-54' WHEN ageval<65 THEN '55-64' ELSE '65+' END AS ageband, user_preferences,\n subdays*CASE substatus WHEN 'Premium' THEN 2.0 WHEN 'Enterprise' THEN 3.0 WHEN 'Basic' THEN 1.0 ELSE 0.5 END AS usv,\n ageval*CASE WHEN gendlbl IN ('M','F','Male','Female') THEN 1.0 ELSE 0.8 END*CASE occulbl WHEN 'Professional' THEN 1.5 WHEN 'Retired' THEN 1.2 WHEN 'Student' THEN 0.7 ELSE 1.0 END AS uds\n FROM users),\ng AS (SELECT substatus, gendlbl, occulbl, AVG(usv) AS avg_usv, AVG(uds) AS avg_uds FROM u GROUP BY substatus, gendlbl, occulbl HAVING COUNT(*)>10),\ni AS (SELECT DISTINCT substatus, gendlbl, occulbl, trim(j.value) AS interest FROM u, json_each('[\"'||replace(json_extract(user_preferences,'$.interests'),',','\",\"')||'\"]') j WHERE trim(j.value)<>'')\nSELECT g.substatus, g.gendlbl, g.occulbl, g.avg_usv, g.avg_uds,\n (SELECT group_concat(interest, ',') FROM (SELECT i.interest FROM i WHERE i.substatus IS g.substatus AND i.gendlbl IS g.gendlbl AND i.occulbl IS g.occulbl ORDER BY i.interest)) AS shared_interests\nFROM g\nORDER BY g.avg_usv DESC, g.avg_uds DESC, g.substatus, g.gendlbl, g.occulbl, shared_interests LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1119",
+  "settled": false,
+  "sql": [
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT catlabel AS topic, artkey, json_extract(engagement_metrics,'$.engagement_rate') AS engagement, readsec*ln(wordlen)/CASE difflevel WHEN 'Basic' THEN 1.0 WHEN 'Intermediate' THEN 1.5 WHEN 'Advanced' THEN 2.0 ELSE 1.2 END AS readability FROM articles ORDER BY topic, artkey)\nGROUP BY topic",
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT subcatlbl AS topic, artkey, json_extract(engagement_metrics,'$.engagement_rate') AS engagement, readsec*ln(wordlen)/CASE difflevel WHEN 'Basic' THEN 1.0 WHEN 'Intermediate' THEN 1.5 WHEN 'Advanced' THEN 2.0 ELSE 1.2 END AS readability FROM articles ORDER BY topic, artkey)\nGROUP BY topic"
+  ]
+ },
+ {
+  "id": "c1263",
+  "settled": false,
+  "sql": [
+   "SELECT s.userel AS userkey, SUM(s.seshclicks) AS clicks, SUM(s.seshviews) AS views, AVG(s.engscore) AS engagement_score,\n SUM((s.seshclicks+s.seshviews)*(s.engscore/100.0)) AS interaction_score\nFROM sessions s WHERE s.userel IS NOT NULL GROUP BY s.userel\nORDER BY interaction_score DESC, userkey, clicks, views, engagement_score LIMIT 10",
+   "SELECT s.userel AS userkey, SUM(s.seshclicks) AS clicks, SUM(s.seshviews) AS views, AVG(s.engscore) AS engagement_score,\n SUM((s.seshclicks+s.seshviews)*(s.engscore/100.0)) AS interaction_score\nFROM sessions s WHERE s.userel IS NOT NULL GROUP BY s.userel\nORDER BY interaction_score DESC, userkey, clicks, views, engagement_score LIMIT 100"
+  ]
+ },
+ {
+  "id": "c1204",
+  "settled": true,
+  "sql": [
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT catlabel AS topic, artkey, json_extract(engagement_metrics,'$.engagement_rate') AS engagement, readsec*ln(wordlen)/CASE difflevel WHEN 'Basic' THEN 1.0 WHEN 'Intermediate' THEN 1.5 WHEN 'Advanced' THEN 2.0 ELSE 1.2 END AS readability FROM articles ORDER BY topic, artkey)\nGROUP BY topic",
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT catlabel AS topic, artkey, json_extract(engagement_metrics,'$.popularity_score') AS engagement, readsec*ln(wordlen)/CASE difflevel WHEN 'Basic' THEN 1.0 WHEN 'Intermediate' THEN 1.5 WHEN 'Advanced' THEN 2.0 ELSE 1.2 END AS readability FROM articles ORDER BY topic, artkey)\nGROUP BY topic"
+  ]
+ },
+ {
+  "id": "c1143",
+  "settled": false,
+  "sql": [
+   "WITH u AS (SELECT userkey, substatus, gendlbl, occulbl, CASE WHEN ageval<25 THEN '18-24' WHEN ageval<35 THEN '25-34' WHEN ageval<45 THEN '35-44' WHEN ageval<55 THEN '45-54' WHEN ageval<65 THEN '55-64' ELSE '65+' END AS ageband, user_preferences,\n subdays*CASE substatus WHEN 'Premium' THEN 2.0 WHEN 'Enterprise' THEN 3.0 WHEN 'Basic' THEN 1.0 ELSE 0.5 END AS usv,\n ageval*CASE WHEN gendlbl IN ('M','F','Male','Female') THEN 1.0 ELSE 0.8 END*CASE occulbl WHEN 'Professional' THEN 1.5 WHEN 'Retired' THEN 1.2 WHEN 'Student' THEN 0.7 ELSE 1.0 END AS uds\n FROM users),\ng AS (SELECT substatus, gendlbl, occulbl, AVG(usv) AS avg_usv, AVG(uds) AS avg_uds FROM u GROUP BY substatus, gendlbl, occulbl HAVING COUNT(*)>5),\ni AS (SELECT DISTINCT substatus, gendlbl, occulbl, trim(j.value) AS interest FROM u, json_each('[\"'||replace(json_extract(user_preferences,'$.interests'),',','\",\"')||'\"]') j WHERE trim(j.value)<>'')\nSELECT g.substatus, g.gendlbl, g.occulbl, g.avg_usv, g.avg_uds,\n (SELECT group_concat(interest, ',') FROM (SELECT i.interest FROM i WHERE i.substatus IS g.substatus AND i.gendlbl IS g.gendlbl AND i.occulbl IS g.occulbl ORDER BY i.interest)) AS shared_interests\nFROM g\nORDER BY g.avg_usv DESC, g.avg_uds DESC, g.substatus, g.gendlbl, g.occulbl, shared_interests LIMIT 10",
+   "WITH u AS (SELECT userkey, substatus, gendlbl, occulbl, CASE WHEN ageval<25 THEN '18-24' WHEN ageval<35 THEN '25-34' WHEN ageval<45 THEN '35-44' WHEN ageval<55 THEN '45-54' WHEN ageval<65 THEN '55-64' ELSE '65+' END AS ageband, user_preferences,\n subdays*CASE substatus WHEN 'Premium' THEN 2.0 WHEN 'Enterprise' THEN 3.0 WHEN 'Basic' THEN 1.0 ELSE 0.5 END AS usv,\n ageval*CASE WHEN gendlbl IN ('M','F','Male','Female') THEN 1.0 ELSE 0.8 END*CASE occulbl WHEN 'Professional' THEN 1.5 WHEN 'Retired' THEN 1.2 WHEN 'Student' THEN 0.7 ELSE 1.0 END AS uds\n FROM users),\ng AS (SELECT substatus, gendlbl, occulbl, AVG(usv) AS avg_usv, AVG(uds) AS avg_uds FROM u GROUP BY substatus, gendlbl, occulbl HAVING COUNT(*)>5),\ni AS (SELECT DISTINCT substatus, gendlbl, occulbl, trim(j.value) AS interest FROM u, json_each('[\"'||replace(json_extract(user_preferences,'$.interests'),',','\",\"')||'\"]') j WHERE trim(j.value)<>'')\nSELECT g.substatus, g.gendlbl, g.occulbl, g.avg_usv, g.avg_uds,\n (SELECT group_concat(interest, ',') FROM (SELECT i.interest FROM i WHERE i.substatus IS g.substatus AND i.gendlbl IS g.gendlbl AND i.occulbl IS g.occulbl ORDER BY i.interest)) AS shared_interests\nFROM g\nORDER BY g.avg_usv DESC, g.avg_uds DESC, g.substatus, g.gendlbl, g.occulbl, shared_interests LIMIT 5",
+   "WITH u AS (SELECT userkey, substatus, gendlbl, occulbl, CASE WHEN ageval<25 THEN '18-24' WHEN ageval<35 THEN '25-34' WHEN ageval<45 THEN '35-44' WHEN ageval<55 THEN '45-54' WHEN ageval<65 THEN '55-64' ELSE '65+' END AS ageband, user_preferences,\n subdays*CASE substatus WHEN 'Premium' THEN 2.0 WHEN 'Enterprise' THEN 3.0 WHEN 'Basic' THEN 1.0 ELSE 0.5 END AS usv,\n ageval*CASE WHEN gendlbl IN ('M','F','Male','Female') THEN 1.0 ELSE 0.8 END*CASE occulbl WHEN 'Professional' THEN 1.5 WHEN 'Retired' THEN 1.2 WHEN 'Student' THEN 0.7 ELSE 1.0 END AS uds\n FROM users),\ng AS (SELECT substatus, gendlbl, occulbl, AVG(usv) AS avg_usv, AVG(uds) AS avg_uds FROM u GROUP BY substatus, gendlbl, occulbl HAVING COUNT(*)>5),\ni AS (SELECT DISTINCT substatus, gendlbl, occulbl, trim(j.value) AS interest FROM u, json_each('[\"'||replace(json_extract(user_preferences,'$.interests'),',','\",\"')||'\"]') j WHERE trim(j.value)<>'')\nSELECT g.substatus, g.gendlbl, g.occulbl, g.avg_usv, g.avg_uds,\n (SELECT group_concat(interest, ',') FROM (SELECT i.interest FROM i WHERE i.substatus IS g.substatus AND i.gendlbl IS g.gendlbl AND i.occulbl IS g.occulbl ORDER BY i.interest)) AS shared_interests\nFROM g\nORDER BY g.avg_usv DESC, g.avg_uds DESC, g.substatus, g.gendlbl, g.occulbl, shared_interests"
+  ]
+ },
+ {
+  "id": "c1088",
+  "settled": false,
+  "sql": [
+   "WITH u AS (SELECT userkey, substatus, gendlbl, occulbl, CASE WHEN ageval<25 THEN '18-24' WHEN ageval<35 THEN '25-34' WHEN ageval<45 THEN '35-44' WHEN ageval<55 THEN '45-54' WHEN ageval<65 THEN '55-64' ELSE '65+' END AS ageband, user_preferences,\n subdays*CASE substatus WHEN 'Premium' THEN 2.0 WHEN 'Enterprise' THEN 3.0 WHEN 'Basic' THEN 1.0 ELSE 0.5 END AS usv,\n ageval*CASE WHEN gendlbl IN ('M','F','Male','Female') THEN 1.0 ELSE 0.8 END*CASE occulbl WHEN 'Professional' THEN 1.5 WHEN 'Retired' THEN 1.2 WHEN 'Student' THEN 0.7 ELSE 1.0 END AS uds\n FROM users),\ng AS (SELECT substatus, gendlbl, occulbl, AVG(usv) AS avg_usv, AVG(uds) AS avg_uds FROM u GROUP BY substatus, gendlbl, occulbl HAVING COUNT(*)>5),\ni AS (SELECT DISTINCT substatus, gendlbl, occulbl, trim(j.value) AS interest FROM u, json_each('[\"'||replace(json_extract(user_preferences,'$.interests'),',','\",\"')||'\"]') j WHERE trim(j.value)<>'')\nSELECT g.substatus, g.gendlbl, g.occulbl, g.avg_usv, g.avg_uds,\n (SELECT group_concat(interest, ',') FROM (SELECT i.interest FROM i WHERE i.substatus IS g.substatus AND i.gendlbl IS g.gendlbl AND i.occulbl IS g.occulbl ORDER BY i.interest)) AS shared_interests\nFROM g\nORDER BY g.avg_usv DESC, g.avg_uds DESC, g.substatus, g.gendlbl, g.occulbl, shared_interests LIMIT 10",
+   "WITH u AS (SELECT userkey, substatus, gendlbl, occulbl, CASE WHEN ageval<25 THEN '18-24' WHEN ageval<35 THEN '25-34' WHEN ageval<45 THEN '35-44' WHEN ageval<55 THEN '45-54' WHEN ageval<65 THEN '55-64' ELSE '65+' END AS ageband, user_preferences,\n subdays*CASE substatus WHEN 'Premium' THEN 2.0 WHEN 'Enterprise' THEN 3.0 WHEN 'Basic' THEN 1.0 ELSE 0.5 END AS usv,\n ageval*CASE WHEN gendlbl IN ('M','F','Male','Female') THEN 1.0 ELSE 0.8 END*CASE occulbl WHEN 'Professional' THEN 1.5 WHEN 'Retired' THEN 1.2 WHEN 'Student' THEN 0.7 ELSE 1.0 END AS uds\n FROM users),\ng AS (SELECT substatus, gendlbl, occulbl, ageband, AVG(usv) AS avg_usv, AVG(uds) AS avg_uds FROM u GROUP BY substatus, gendlbl, occulbl, ageband HAVING COUNT(*)>5),\ni AS (SELECT DISTINCT substatus, gendlbl, occulbl, ageband, trim(j.value) AS interest FROM u, json_each('[\"'||replace(json_extract(user_preferences,'$.interests'),',','\",\"')||'\"]') j WHERE trim(j.value)<>'')\nSELECT g.substatus, g.gendlbl, g.occulbl, g.ageband, g.avg_usv, g.avg_uds,\n (SELECT group_concat(interest, ',') FROM (SELECT i.interest FROM i WHERE i.substatus IS g.substatus AND i.gendlbl IS g.gendlbl AND i.occulbl IS g.occulbl AND i.ageband IS g.ageband ORDER BY i.interest)) AS shared_interests\nFROM g\nORDER BY g.avg_usv DESC, g.avg_uds DESC, g.substatus, g.gendlbl, g.occulbl, g.ageband, shared_interests LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1104",
+  "settled": false,
+  "sql": [
+   "SELECT rectrace, resptime, loadscore, perfscore, perfscore-loadscore AS performance_delta,\n RANK() OVER (ORDER BY resptime DESC) AS response_time_rank,\n CASE WHEN resptime>200 THEN 'Critical' WHEN resptime>150 THEN 'Warning' ELSE 'Normal' END AS category\nFROM systemperformance WHERE resptime>200",
+   "SELECT rectrace, resptime, loadscore, perfscore, resptime-(SELECT AVG(resptime) FROM systemperformance) AS performance_delta,\n RANK() OVER (ORDER BY resptime DESC) AS response_time_rank,\n CASE WHEN resptime>200 THEN 'Critical' WHEN resptime>150 THEN 'Warning' ELSE 'Normal' END AS category\nFROM systemperformance WHERE resptime>200"
+  ]
+ },
+ {
+  "id": "c1081",
+  "settled": true,
+  "sql": [
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT catlabel AS topic, artkey, json_extract(engagement_metrics,'$.engagement_rate') AS engagement, readsec*ln(wordlen)/CASE difflevel WHEN 'Basic' THEN 1.0 WHEN 'Intermediate' THEN 1.5 WHEN 'Advanced' THEN 2.0 ELSE 1.2 END AS readability FROM articles ORDER BY topic, artkey)\nGROUP BY topic",
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT catlabel AS topic, artkey, json_extract(engagement_metrics,'$.popularity_score') AS engagement, readsec*ln(wordlen)/CASE difflevel WHEN 'Basic' THEN 1.0 WHEN 'Intermediate' THEN 1.5 WHEN 'Advanced' THEN 2.0 ELSE 1.2 END AS readability FROM articles ORDER BY topic, artkey)\nGROUP BY topic"
+  ]
+ },
+ {
+  "id": "c1320",
+  "settled": false,
+  "sql": [
+   "SELECT r.posval AS position, COUNT(DISTINCT r.reckey) AS total_recommendations, COUNT(i.intkey) AS total_clicks,\n 1.0*COUNT(i.intkey)/NULLIF(COUNT(DISTINCT r.reckey),0) AS rctr\nFROM recommendations r LEFT JOIN interactions i ON i.reclink=r.reckey AND i.evttype='click'\nGROUP BY r.posval ORDER BY position, total_recommendations, total_clicks, rctr",
+   "SELECT r.posval AS position, COUNT(DISTINCT r.reckey) AS total_recommendations, COUNT(i.intkey) AS total_clicks,\n 1.0*COUNT(i.intkey)/NULLIF(COUNT(DISTINCT r.reckey),0) AS rctr\nFROM recommendations r LEFT JOIN interactions i ON i.reclink=r.reckey AND i.inttype='Click'\nGROUP BY r.posval ORDER BY position, total_recommendations, total_clicks, rctr",
+   "SELECT r.posval AS position, COUNT(DISTINCT r.reckey) AS total_recommendations, COUNT(i.intkey) AS total_clicks,\n 1.0*COUNT(i.intkey)/NULLIF(COUNT(DISTINCT r.reckey),0) AS rctr\nFROM recommendations r LEFT JOIN interactions i ON i.reclink=r.reckey\nGROUP BY r.posval ORDER BY position, total_recommendations, total_clicks, rctr"
+  ]
+ },
+ {
+  "id": "c1113",
+  "settled": false,
+  "sql": [
+   "SELECT rectrace, resptime, loadscore, perfscore, perfscore-loadscore AS performance_delta,\n RANK() OVER (ORDER BY resptime DESC) AS response_time_rank,\n CASE WHEN resptime>200 THEN 'Critical' WHEN resptime>150 THEN 'Warning' ELSE 'Normal' END AS category\nFROM systemperformance WHERE resptime>150",
+   "SELECT rectrace, resptime, loadscore, perfscore, perfscore-loadscore AS performance_delta,\n RANK() OVER (ORDER BY resptime DESC) AS response_time_rank,\n CASE WHEN resptime>200 THEN 'Critical' WHEN resptime>150 THEN 'Warning' ELSE 'Normal' END AS category\nFROM systemperformance WHERE resptime>200",
+   "SELECT rectrace, resptime, loadscore, perfscore, perfscore-loadscore AS performance_delta,\n RANK() OVER (ORDER BY resptime DESC) AS response_time_rank,\n CASE WHEN resptime>200 THEN 'Critical' WHEN resptime>150 THEN 'Warning' ELSE 'Normal' END AS category\nFROM systemperformance WHERE resptime>(SELECT AVG(resptime) FROM systemperformance)"
+  ]
+ },
+ {
+  "id": "c1130",
+  "settled": false,
+  "sql": [
+   "SELECT rectrace, resptime, loadscore, perfscore, perfscore-loadscore AS performance_delta,\n RANK() OVER (ORDER BY resptime DESC) AS response_time_rank,\n CASE WHEN resptime>200 THEN 'Critical' WHEN resptime>150 THEN 'Warning' ELSE 'Normal' END AS category\nFROM systemperformance WHERE resptime>200",
+   "SELECT rectrace, resptime, loadscore, perfscore, resptime-(SELECT AVG(resptime) FROM systemperformance) AS performance_delta,\n RANK() OVER (ORDER BY resptime DESC) AS response_time_rank,\n CASE WHEN resptime>200 THEN 'Critical' WHEN resptime>150 THEN 'Warning' ELSE 'Normal' END AS category\nFROM systemperformance WHERE resptime>200"
+  ]
+ },
+ {
+  "id": "c1015",
+  "settled": false,
+  "sql": [
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT catlabel AS topic, artkey, json_extract(engagement_metrics,'$.engagement_rate') AS engagement, readsec*ln(wordlen)/CASE difflevel WHEN 'Basic' THEN 1.0 WHEN 'Intermediate' THEN 1.5 WHEN 'Advanced' THEN 2.0 ELSE 1.2 END AS readability FROM articles ORDER BY topic, artkey)\nGROUP BY topic",
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT subcatlbl AS topic, artkey, json_extract(engagement_metrics,'$.engagement_rate') AS engagement, readsec*ln(wordlen)/CASE difflevel WHEN 'Basic' THEN 1.0 WHEN 'Intermediate' THEN 1.5 WHEN 'Advanced' THEN 2.0 ELSE 1.2 END AS readability FROM articles ORDER BY topic, artkey)\nGROUP BY topic",
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT trim(j.value) AS topic, artkey, json_extract(engagement_metrics,'$.engagement_rate') AS engagement, readsec*ln(wordlen)/CASE difflevel WHEN 'Basic' THEN 1.0 WHEN 'Intermediate' THEN 1.5 WHEN 'Advanced' THEN 2.0 ELSE 1.2 END AS readability FROM articles, json_each('[\"'||replace(tagset,',','\",\"')||'\"]') j ORDER BY topic, artkey)\nGROUP BY topic"
+  ]
+ },
+ {
+  "id": "c1311",
+  "settled": false,
+  "sql": [
+   "SELECT s.userel AS userkey, SUM(s.seshclicks) AS clicks, SUM(s.seshviews) AS views, AVG(s.engscore) AS engagement_score,\n SUM((s.seshclicks+s.seshviews)*(s.engscore/100.0)) AS interaction_score\nFROM sessions s WHERE s.userel IS NOT NULL GROUP BY s.userel\nORDER BY interaction_score DESC, userkey, clicks, views, engagement_score LIMIT 10",
+   "SELECT s.userel AS userkey, SUM(s.seshclicks) AS clicks, SUM(s.seshviews) AS views, AVG(s.engscore) AS engagement_score,\n SUM((s.seshclicks+s.seshviews)*(s.engscore/100.0)) AS interaction_score\nFROM sessions s WHERE s.userel IS NOT NULL GROUP BY s.userel\nORDER BY interaction_score DESC, userkey, clicks, views, engagement_score LIMIT 5",
+   "SELECT s.userel AS userkey, SUM(s.seshclicks) AS clicks, SUM(s.seshviews) AS views, AVG(s.engscore) AS engagement_score,\n SUM((s.seshclicks+s.seshviews)*(s.engscore/100.0)) AS interaction_score\nFROM sessions s WHERE s.userel IS NOT NULL GROUP BY s.userel\nORDER BY interaction_score DESC, userkey, clicks, views, engagement_score"
+  ]
+ },
+ {
+  "id": "c1353",
+  "settled": false,
+  "sql": [
+   "SELECT rectrace, resptime, loadscore, perfscore, perfscore-loadscore AS performance_delta,\n RANK() OVER (ORDER BY resptime DESC) AS response_time_rank,\n CASE WHEN resptime>200 THEN 'Critical' WHEN resptime>150 THEN 'Warning' ELSE 'Normal' END AS category\nFROM systemperformance WHERE resptime>200",
+   "SELECT rectrace, resptime, loadscore, perfscore, perfscore-loadscore AS performance_delta,\n RANK() OVER (ORDER BY resptime DESC) AS response_time_rank,\n CASE WHEN resptime>200 THEN 'Critical' WHEN resptime>150 THEN 'Warning' ELSE 'Normal' END AS category\nFROM systemperformance WHERE resptime>(SELECT AVG(resptime) FROM systemperformance)"
+  ]
+ },
+ {
+  "id": "c1252",
+  "settled": false,
+  "sql": [
+   "SELECT r.posval AS position, COUNT(DISTINCT r.reckey) AS total_recommendations, COUNT(i.intkey) AS total_clicks,\n 1.0*COUNT(i.intkey)/NULLIF(COUNT(DISTINCT r.reckey),0) AS rctr\nFROM recommendations r LEFT JOIN interactions i ON i.reclink=r.reckey AND (i.evttype='click' OR i.inttype='Click' OR i.clkts IS NOT NULL)\nGROUP BY r.posval ORDER BY position, total_recommendations, total_clicks, rctr",
+   "WITH c AS (SELECT l.reclink, SUM(s.seshclicks) AS clicks FROM (SELECT DISTINCT reclink, seshlink2 FROM interactions) l JOIN sessions s ON s.seshkey=l.seshlink2 GROUP BY l.reclink)\nSELECT r.posval AS position, COUNT(*) AS total_recommendations, COALESCE(SUM(c.clicks),0) AS total_clicks,\n 1.0*COALESCE(SUM(c.clicks),0)/NULLIF(COUNT(*),0) AS rctr\nFROM recommendations r LEFT JOIN c ON c.reclink=r.reckey\nGROUP BY r.posval ORDER BY position, total_recommendations, total_clicks, rctr"
+  ]
+ },
+ {
+  "id": "c1281",
+  "settled": true,
+  "sql": [
+   "WITH s AS (SELECT date(seshstart) AS d, engscore, 1.0*seshviews*engscore/NULLIF(seshdur,0) AS uer FROM sessions),\nx AS (SELECT d, uer, engscore, AVG(uer) OVER (PARTITION BY d) AS day_uer, AVG(engscore) OVER (PARTITION BY d) AS day_eng, (SELECT AVG(uer) FROM s) AS all_uer FROM s)\nSELECT d AS session_date, uer, day_uer AS daily_avg_uer FROM x WHERE uer>day_uer\nORDER BY session_date, uer, daily_avg_uer",
+   "WITH s AS (SELECT date(seshstart) AS d, engscore, 1.0*seshviews*engscore/NULLIF(seshdur,0) AS uer FROM sessions),\nx AS (SELECT d, uer, engscore, AVG(uer) OVER (PARTITION BY d) AS day_uer, AVG(engscore) OVER (PARTITION BY d) AS day_eng, (SELECT AVG(uer) FROM s) AS all_uer FROM s)\nSELECT d AS session_date, uer, day_uer AS daily_avg_uer FROM x WHERE uer>all_uer\nORDER BY session_date, uer, daily_avg_uer"
+  ]
+ },
+ {
+  "id": "c1144",
+  "settled": true,
+  "sql": [
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT catlabel AS topic, artkey, json_extract(engagement_metrics,'$.engagement_rate') AS engagement, readsec*ln(wordlen)/CASE difflevel WHEN 'Basic' THEN 1.0 WHEN 'Intermediate' THEN 1.5 WHEN 'Advanced' THEN 2.0 ELSE 1.2 END AS readability FROM articles ORDER BY topic, artkey)\nGROUP BY topic",
+   "SELECT topic, json_group_array(json_object('article_id', artkey, 'engagement', engagement, 'readability', readability)) AS articles\nFROM (SELECT catlabel AS topic, artkey, json_extract(engagement_metrics,'$.engagement_rate') AS engagement, difflevel AS readability FROM articles ORDER BY topic, artkey)\nGROUP BY topic"
+  ]
+ },
+ {
+  "id": "c1135",
+  "settled": true,
+  "sql": [
+   "WITH s AS (SELECT date(seshstart) AS d, engscore, 1.0*seshviews*engscore/NULLIF(seshdur,0) AS uer FROM sessions),\nx AS (SELECT d, uer, engscore, AVG(uer) OVER (PARTITION BY d) AS day_uer, AVG(engscore) OVER (PARTITION BY d) AS day_eng, (SELECT AVG(uer) FROM s) AS all_uer FROM s)\nSELECT d AS session_date, uer, day_uer AS daily_avg_uer FROM x WHERE uer>day_uer\nORDER BY session_date, uer, daily_avg_uer",
+   "WITH s AS (SELECT date(seshstart) AS d, engscore, 1.0*seshviews*engscore/NULLIF(seshdur,0) AS uer FROM sessions),\nx AS (SELECT d, uer, engscore, AVG(uer) OVER (PARTITION BY d) AS day_uer, AVG(engscore) OVER (PARTITION BY d) AS day_eng, (SELECT AVG(uer) FROM s) AS all_uer FROM s)\nSELECT d AS session_date, uer, day_uer AS daily_avg_uer FROM x WHERE engscore>day_eng\nORDER BY session_date, uer, daily_avg_uer"
+  ]
+ }
+]

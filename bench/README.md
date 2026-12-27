@@ -18,6 +18,7 @@ up, numbered, is [`findings.md`](findings.md).
 | [`nameless/`](nameless/PLAN.md) | BIRD's October 2026 mini-dev, 100 questions, in copies with no foreign keys, and with every name destroyed | The description against the DDL where the database is undocumented, no evidence for any arm, planned before it ran (finding 185) |
 | [`readback/`](readback/PLAN.md) | 144 of the pilot's ConQuer answers, 76 wrong, rescored now | Blind checkers judging each answer with and without `explain_query`'s reading, planned before they ran (finding 186) |
 | [`clarify/`](clarify/PLAN.md) | BIRD-Interact lite, 180 items in 18 databases | Blind agents with ten clarifying questions each, from the DDL or the description: how many land on an ambiguity the benchmark recorded, planned before they ran (finding 187) |
+| [`readings/`](readings/PLAN.md) | 295 of the clarify round's questions, 688 readings | Blind writers' SQL for every reading, run to see whether a question whose readings agree was a wasted one, planned before it ran (finding 188) |
 | [`archive/hand-run/`](archive/hand-run/README.md) | BIRD mini-dev, 70 questions | The first measurement, answered by hand while the compiler was being built. Superseded by `pilot/`, kept for its trace of where ConQuer lost |
 
 ## Getting the data

@@ -8,13 +8,14 @@ Object-Role Modeling model reverse-engineered from the catalogue and the rows, s
 agent as English sentences, with ConQuer, a query language over the model that compiles to SQL
 and reads each query back in English. The bet was that an LLM agent writing queries does better
 with this layer than with the DDL. On BIRD and LiveSQLBench, against agents that can run their
-queries, it did not. In eight rounds whose plans, predictions and decision rules were committed
+queries, it did not. In nine rounds whose plans, predictions and decision rules were committed
 before any agent ran, the layer never beat the DDL by the pre-registered rule. That held:
 
 - at 1,000 columns;
 - with the benchmark's own column descriptions added;
 - with every name, key and hint destroyed;
-- when the read-back was given to someone checking a query rather than writing it.
+- when the read-back was given to someone checking a query rather than writing it;
+- when the description was used to decide what to ask the person.
 
 What did help was ordinary: the benchmark's own hints written down as definitions (+8 points in
 the pilot, to a writer in either language), saying what identifies each thing on schemas that
@@ -49,7 +50,9 @@ Every measurement used the same protocol.
   on the questions they split, and a bootstrap that resamples whole databases (or whole
   questions) for the interval.
 
-For the eight rounds in the table below, a plan was committed to git before any writer ran. It
+For the ten rounds in the table below, a plan was committed to git before any writer ran. Nine
+tested something the layer gives against doing without it; the last, `readings`, tested a check on
+clarifying questions. Each plan
 named the arms, a prediction with a range for each, and the rule for calling a difference:
 usually at least 4 points with the interval excluding zero. Each plan's result was appended
 under a heading that says it was added after scoring, with nothing above it changed. Each plan
@@ -70,6 +73,7 @@ is linked.
 | [nameless](bench/nameless/PLAN.md), BIRD, no FKs, no evidence | Sonnet | description with names kept / names destroyed | 84 / 78 | 78 / 75 | no difference shown, as predicted; the DDL without names lost 3 points, not the 40 predicted |
 | [readback](bench/readback/PLAN.md), 144 earlier ConQuer answers | Sonnet checkers | the English read-back beside each query | 79% of wrong caught | 84% | no difference shown; point estimate against the read-back |
 | [clarify](bench/clarify/PLAN.md), BIRD-Interact, 180 items | Sonnet analysts | the description, to find what is ambiguous | 46% of questions hit | 41% | no difference shown (+4.4, interval -0.6 to +8.9), as predicted |
+| [readings](bench/readings/PLAN.md), 295 of those questions | Sonnet writers | dropping a question whose readings return the same rows; here wasted against useful questions, not two arms | 8% of wasted dropped | 3% of useful dropped | fails its rule (at least 30% and at most 10%), as predicted |
 
 \* The repeat's checksum was recorded before any writer ran but the plan was not committed until
 after, so its pre-registration is weaker than the others'.
@@ -168,6 +172,6 @@ and are read against the pilot's own measured noise of about three points.
 `bench/README.md` indexes every experiment. `NOTICE` says why no benchmark question, gold or
 database is in the repository, and the fetch scripts get them. Each round's directory holds its
 plan, its build and compare scripts, every writer's answers and a per-writer usage ledger. All
-187 findings, with what each cost and how it was found, are in
+188 findings, with what each cost and how it was found, are in
 [`bench/findings.md`](bench/findings.md). The long account is
 [`docs/07-what-we-measured.md`](docs/07-what-we-measured.md).

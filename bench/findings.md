@@ -6405,3 +6405,53 @@ or from BIRD -- which is the argument for a second corpus, not for more tests on
      listings were saved by the harness outside their directory, and each reported not reading
      the saved copy; none reported opening anything else outside. Per agent in
      `bench/clarify/ledger.jsonl`.
+
+188. **Running both readings of a clarifying question does not tell a wasted one from a useful one:
+     the answers differ for 86% of the wasted and 95% of the useful.**
+
+     AskWise (arXiv 2611.27474) asks about a choice only when two queries that differ in it return
+     different answers. `bench/readings/PLAN.md`, committed before any agent ran, tried that check
+     on the questions of finding 187: 187 useful, where both judges named the same recorded
+     ambiguity, and 108 wasted, asked about a request shown in its clear wording. 18 fresh blind
+     Sonnet writers, one per database, wrote a query for each of the 688 readings, and three more
+     repeated 53 questions. They were not told that some requests were clear or what the round was
+     for. Every query was run; 10 readings were left without one and none failed. The check drops
+     a question when all its readings return the same rows. 1.47M tokens, about $5.
+
+     | Check | Wasted dropped, of 108 | Useful dropped, of 187 | Difference, 95% over databases |
+     |---|---|---|---|
+     | same rows (primary) | 9 (8.3%) | 5 (2.7%) | +5.7 (-1.4 to +15.1) |
+     | writer says the wording settles it (control) | 41 (38.0%) | 64 (34.2%) | +3.7 (-8.4 to +16.6) |
+     | same rows, or no rows at all | 11 (10.2%) | 6 (3.2%) | +7.0 (-0.8 to +16.5) |
+
+     **The rule** asked for at least 30% of the wasted, at most 10% of the useful, and an interval
+     clear of zero. The check fails on the first and the third, the control on all but the first.
+     The check was predicted to fail, though with 20% and 10% dropped, so it does even less than
+     expected. The control was predicted to spare the useful questions, and it does not.
+
+     **Why.** A different reading is a different query, and on real rows it nearly always gives a
+     different answer, whether or not the request had already ruled it out. "Riskiest first or
+     least risky first?" changes the rows and did not need asking. Whether a question is worth
+     asking depends on the wording, which a query result does not show.
+
+     **Is `differ` real?** An audit the plan did not name. A second run gave identical outcomes.
+     Ignoring row order drops 9% of the wasted and 10% of the useful; rounding to three digits, or
+     accepting extra columns, 9% and 11%. So a kinder comparison removes what separation there was.
+     Four of the nine wasted questions dropped are from one database, `robot`.
+
+     **What it means.** By the consequence the plan fixed, nothing is built: no tool, and no line in
+     the brief, since asking the writer whether the wording settles it loses a third of the
+     useful questions. AskWise was looked at and is not taken up. This does not contradict the
+     paper, which measures finishing its generated tasks with fewer query runs and does not claim
+     to spare an asker a pointless question.
+
+     **What it cannot show.** "Wasted" is the benchmark's view of its own clear wording. Only
+     today's rows were tried, not altered ones, which would find more differences and so drop fewer
+     still. 34 of the 295 questions have a query that uses the current date, so a few outcomes
+     could change with the day it is run. The two writers agreed on `same` for all 53 repeated
+     questions, but only 4 of those were `same`; on `settled` they agreed for 83% (kappa 0.60).
+     Writers, askers and judges are one model family.
+
+     **Departures.** None. One writer's long output was saved by the harness outside its directory,
+     and it reported not opening the copy; none reported opening anything else outside. Per agent
+     in `bench/readings/ledger.jsonl`.

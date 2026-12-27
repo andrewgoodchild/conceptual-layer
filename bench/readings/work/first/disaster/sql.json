@@ -1,0 +1,120 @@
+[
+ {
+  "id": "c1079",
+  "settled": false,
+  "sql": [
+   "WITH r AS (SELECT e.envhealthregistry, d.affectedarea, d.haztype, e.carbontons*(1-e.renewenergypct/100.0)+(100-e.recyclepct)*0.5 AS eif FROM environmentandhealth e JOIN disasterevents d ON d.distregistry=e.envdistref), s AS (SELECT *, CASE WHEN eif<50 THEN 'Sustainable' WHEN eif<100 THEN 'Moderate Impact' WHEN eif>=100 THEN 'High Impact' END AS category FROM r) SELECT envhealthregistry, affectedarea, haztype, eif, category FROM s ORDER BY eif DESC, envhealthregistry, affectedarea, haztype, eif, category",
+   "WITH r AS (SELECT e.envhealthregistry, d.affectedarea, d.haztype, e.carbontons*(1-e.renewenergypct/100.0)+(100-e.recyclepct)*0.5 AS eif FROM environmentandhealth e JOIN disasterevents d ON d.distregistry=e.envdistref), s AS (SELECT *, CASE WHEN eif<50 THEN 'Sustainable' WHEN eif<100 THEN 'Moderate Impact' WHEN eif>=100 THEN 'High Impact' END AS category FROM r) SELECT envhealthregistry, affectedarea, haztype, eif, category FROM s ORDER BY eif ASC, envhealthregistry, affectedarea, haztype, eif, category",
+   "WITH r AS (SELECT e.envhealthregistry, d.affectedarea, d.haztype, e.carbontons*(1-e.renewenergypct/100.0)+(100-e.recyclepct)*0.5 AS eif FROM environmentandhealth e JOIN disasterevents d ON d.distregistry=e.envdistref), s AS (SELECT *, CASE WHEN eif<50 THEN 'Sustainable' WHEN eif<100 THEN 'Moderate Impact' WHEN eif>=100 THEN 'High Impact' END AS category FROM r) SELECT envhealthregistry, affectedarea, haztype, eif, category FROM s ORDER BY category, eif, envhealthregistry, affectedarea, haztype, eif, category"
+  ]
+ },
+ {
+  "id": "c1134",
+  "settled": false,
+  "sql": [
+   "WITH r AS (SELECT b.beneregistry, b.distequityidx, t.distributionpoints, b.distequityidx*(1+t.distributionpoints/20.0)*(1-(100-t.deliverysuccessrate)/100.0)*CASE c.coordeffectlvl WHEN 'High' THEN 1.2 WHEN 'Medium' THEN 1.0 WHEN 'Low' THEN 0.8 ELSE 0 END AS rde, json_extract(d.impactmetrics,'$.population.affected') AS affected FROM beneficiariesandassessments b JOIN transportation t ON t.transportdistref=b.benedistref JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref JOIN disasterevents d ON d.distregistry=b.benedistref) SELECT beneregistry, rde AS equity_value, CASE WHEN rde<0.4 AND distequityidx<0.5 AND distributionpoints<5 THEN 'Resource Distribution Inequity' ELSE 'Normal Distribution' END AS distribution_status, affected FROM r ORDER BY equity_value, beneregistry, equity_value, distribution_status, affected",
+   "WITH r AS (SELECT b.beneregistry, b.distequityidx, t.distributionpoints, b.distequityidx*(1+t.distributionpoints/20.0)*(1-(100-t.deliverysuccessrate)/100.0)*CASE c.coordeffectlvl WHEN 'High' THEN 1.2 WHEN 'Medium' THEN 1.0 WHEN 'Low' THEN 0.8 ELSE 0 END AS rde, json_extract(d.impactmetrics,'$.population.affected') AS affected FROM beneficiariesandassessments b JOIN transportation t ON t.transportdistref=b.benedistref JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref JOIN disasterevents d ON d.distregistry=b.benedistref) SELECT beneregistry, rde AS equity_value, CASE WHEN rde<0.4 AND distequityidx<0.5 AND distributionpoints<5 THEN 'Resource Distribution Inequity' ELSE 'Normal Distribution' END AS distribution_status, affected FROM r ORDER BY affected, beneregistry, equity_value, distribution_status, affected"
+  ]
+ },
+ {
+  "id": "c1269",
+  "settled": true,
+  "sql": [
+   "SELECT o.opsregistry, (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0) AS score, CASE WHEN t.deliverysuccessrate>90 AND h.invaccpct>95 AND (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0)>3 THEN 'Yes' ELSE 'No' END AS meets_excellence FROM operations o JOIN transportation t ON t.transporthubref=o.opshubref JOIN distributionhubs h ON h.hubregistry=o.opshubref ORDER BY score DESC, o.opsregistry, score, meets_excellence",
+   "SELECT o.opsregistry, (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0) AS score, CASE WHEN t.deliverysuccessrate>90 AND h.invaccpct>95 AND (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0)>3 AND e.carbontons*(1-e.renewenergypct/100.0)+(100-e.recyclepct)*0.5<50 AND e.renewenergypct>30 AND e.recyclepct>60 THEN 'Yes' ELSE 'No' END AS meets_excellence FROM operations o JOIN transportation t ON t.transporthubref=o.opshubref JOIN distributionhubs h ON h.hubregistry=o.opshubref JOIN environmentandhealth e ON e.envdistref=o.opsdistref ORDER BY score DESC, o.opsregistry, score, meets_excellence"
+  ]
+ },
+ {
+  "id": "c1209",
+  "settled": false,
+  "sql": [
+   "SELECT o.opsregistry, h.storeavailm3, h.storecapm3, h.storeavailm3*100.0/h.storecapm3 AS available_pct, o.supplyflowstate FROM operations o JOIN distributionhubs h ON h.hubregistry=o.opshubref WHERE h.storeavailm3<0.1*h.storecapm3 AND o.supplyflowstate IN ('Strained','Disrupted') ORDER BY available_pct, o.opsregistry, h.storeavailm3, h.storecapm3, available_pct, o.supplyflowstate",
+   "SELECT o.opsregistry, h.storeavailm3, h.storecapm3, h.storeavailm3*100.0/h.storecapm3 AS available_pct, o.supplyflowstate FROM operations o JOIN distributionhubs h ON h.hubregistry=o.opshubref WHERE h.storeavailm3<0.1*h.storecapm3 AND o.supplyflowstate IN ('Strained','Disrupted') ORDER BY o.opsregistry, o.opsregistry, h.storeavailm3, h.storecapm3, available_pct, o.supplyflowstate",
+   "SELECT o.opsregistry, h.storeavailm3, h.storecapm3, h.storeavailm3*100.0/h.storecapm3 AS available_pct, o.supplyflowstate FROM operations o JOIN distributionhubs h ON h.hubregistry=o.opshubref WHERE h.storeavailm3<0.1*h.storecapm3 AND o.supplyflowstate IN ('Strained','Disrupted') ORDER BY h.storeavailm3, o.opsregistry, h.storeavailm3, h.storecapm3, available_pct, o.supplyflowstate"
+  ]
+ },
+ {
+  "id": "c1095",
+  "settled": true,
+  "sql": [
+   "SELECT o.opsregistry, (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0) AS score, CASE WHEN t.deliverysuccessrate>90 AND h.invaccpct>95 AND (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0)>3 THEN 'Yes' ELSE 'No' END AS meets_excellence FROM operations o JOIN transportation t ON t.transporthubref=o.opshubref JOIN distributionhubs h ON h.hubregistry=o.opshubref ORDER BY score DESC, o.opsregistry, score, meets_excellence",
+   "SELECT o.opsregistry, (t.totaldeliverytons*1.0/h.hubcaptons)*t.deliverysuccessrate*(1-t.vehiclebreakrate/100.0)*100 AS score, CASE WHEN t.deliverysuccessrate>90 AND h.invaccpct>95 AND (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0)>3 THEN 'Yes' ELSE 'No' END AS meets_excellence FROM operations o JOIN transportation t ON t.transporthubref=o.opshubref JOIN distributionhubs h ON h.hubregistry=o.opshubref ORDER BY score DESC, o.opsregistry, score, meets_excellence"
+  ]
+ },
+ {
+  "id": "c1073",
+  "settled": false,
+  "sql": [
+   "SELECT o.opsregistry, h.storeavailm3, h.storecapm3, h.storeavailm3*100.0/h.storecapm3 AS available_pct, o.supplyflowstate FROM operations o JOIN distributionhubs h ON h.hubregistry=o.opshubref WHERE h.storeavailm3<0.1*h.storecapm3 AND o.supplyflowstate IN ('Strained','Disrupted') ORDER BY available_pct, o.opsregistry, h.storeavailm3, h.storecapm3, available_pct, o.supplyflowstate",
+   "SELECT o.opsregistry, h.storeavailm3, h.storecapm3, h.storeavailm3*100.0/h.storecapm3 AS available_pct, o.supplyflowstate FROM operations o JOIN distributionhubs h ON h.hubregistry=o.opshubref WHERE h.storeavailm3<0.1*h.storecapm3 AND o.supplyflowstate IN ('Strained','Disrupted') ORDER BY o.opsregistry, o.opsregistry, h.storeavailm3, h.storecapm3, available_pct, o.supplyflowstate"
+  ]
+ },
+ {
+  "id": "c1087",
+  "settled": false,
+  "sql": [
+   "WITH a AS (SELECT b.beneregistry, b.benedistref, b.localcapacitygrowth, b.commengagelvl, b.vulnerabilityreview, c.stakeholdersatisf, CASE b.commengagelvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 ELSE 0 END AS n, b.benefeedbackscore*10+(CASE b.commengagelvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 END)*20+b.distequityidx*50 AS bsi FROM beneficiariesandassessments b JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref), s AS (SELECT *, (bsi/100.0)*n*((stakeholdersatisf+1)/5.0) AS cee FROM a), k AS (SELECT beneregistry, benedistref, cee, CASE WHEN localcapacitygrowth='Active' AND commengagelvl='High' AND bsi>70 THEN 'Community Resilience Builder' WHEN cee>2.5 AND vulnerabilityreview='Complete' THEN 'Community Resilience Opportunity' ELSE 'Standard Operation' END AS class FROM s) SELECT beneregistry, benedistref, cee, class FROM k ORDER BY CASE class WHEN 'Community Resilience Builder' THEN 1 WHEN 'Community Resilience Opportunity' THEN 2 ELSE 3 END, cee DESC, beneregistry, benedistref, cee, class",
+   "WITH a AS (SELECT b.beneregistry, b.benedistref, b.localcapacitygrowth, b.commengagelvl, b.vulnerabilityreview, c.stakeholdersatisf, CASE b.commengagelvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 ELSE 0 END AS n, b.benefeedbackscore*10+(CASE b.commengagelvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 END)*20+b.distequityidx*50 AS bsi FROM beneficiariesandassessments b JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref), s AS (SELECT *, (bsi/100.0)*n*((stakeholdersatisf+1)/5.0) AS cee FROM a), k AS (SELECT beneregistry, benedistref, cee, CASE WHEN localcapacitygrowth='Active' AND commengagelvl='High' AND bsi>70 THEN 'Community Resilience Builder' WHEN cee>2.5 AND vulnerabilityreview='Complete' THEN 'Community Resilience Opportunity' ELSE 'Standard Operation' END AS class FROM s) SELECT beneregistry, benedistref, cee, class FROM k ORDER BY class, cee DESC, beneregistry, benedistref, cee, class",
+   "WITH a AS (SELECT b.beneregistry, b.benedistref, b.localcapacitygrowth, b.commengagelvl, b.vulnerabilityreview, c.stakeholdersatisf, CASE b.commengagelvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 ELSE 0 END AS n, b.benefeedbackscore*10+(CASE b.commengagelvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 END)*20+b.distequityidx*50 AS bsi FROM beneficiariesandassessments b JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref), s AS (SELECT *, (bsi/100.0)*n*((stakeholdersatisf+1)/5.0) AS cee FROM a), k AS (SELECT beneregistry, benedistref, cee, CASE WHEN localcapacitygrowth='Active' AND commengagelvl='High' AND bsi>70 THEN 'Community Resilience Builder' WHEN cee>2.5 AND vulnerabilityreview='Complete' THEN 'Community Resilience Opportunity' ELSE 'Standard Operation' END AS class FROM s) SELECT beneregistry, benedistref, cee, class FROM k ORDER BY class DESC, cee DESC, beneregistry, benedistref, cee, class"
+  ]
+ },
+ {
+  "id": "c1062",
+  "settled": false,
+  "sql": [
+   "WITH r AS (SELECT e.envhealthregistry, d.affectedarea, d.haztype, e.carbontons*(1-e.renewenergypct/100.0)+(100-e.recyclepct)*0.5 AS eif FROM environmentandhealth e JOIN disasterevents d ON d.distregistry=e.envdistref), s AS (SELECT *, CASE WHEN eif<50 THEN 'Sustainable' WHEN eif<100 THEN 'Moderate Impact' WHEN eif>=100 THEN 'High Impact' END AS category FROM r) SELECT envhealthregistry, affectedarea, haztype, eif, category FROM s ORDER BY eif DESC, envhealthregistry, affectedarea, haztype, eif, category",
+   "WITH r AS (SELECT e.envhealthregistry, d.affectedarea, d.haztype, e.carbontons*(1-e.renewenergypct/100.0)+(100-e.recyclepct)*0.5 AS eif FROM environmentandhealth e JOIN disasterevents d ON d.distregistry=e.envdistref), s AS (SELECT *, CASE WHEN eif<50 THEN 'Sustainable' WHEN eif<100 THEN 'Moderate Impact' WHEN eif>=100 THEN 'High Impact' END AS category FROM r) SELECT envhealthregistry, affectedarea, haztype, eif, category FROM s ORDER BY eif ASC, envhealthregistry, affectedarea, haztype, eif, category",
+   "WITH r AS (SELECT e.envhealthregistry, d.affectedarea, d.haztype, e.carbontons*(1-e.renewenergypct/100.0)+(100-e.recyclepct)*0.5 AS eif FROM environmentandhealth e JOIN disasterevents d ON d.distregistry=e.envdistref), s AS (SELECT *, CASE WHEN eif<50 THEN 'Sustainable' WHEN eif<100 THEN 'Moderate Impact' WHEN eif>=100 THEN 'High Impact' END AS category FROM r) SELECT envhealthregistry, affectedarea, haztype, eif, category FROM s ORDER BY category, eif, envhealthregistry, affectedarea, haztype, eif, category"
+  ]
+ },
+ {
+  "id": "c1161",
+  "settled": true,
+  "sql": [
+   "SELECT o.opsregistry, (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0) AS score, CASE WHEN t.deliverysuccessrate>90 AND h.invaccpct>95 AND (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0)>3 THEN 'Yes' ELSE 'No' END AS meets_excellence FROM operations o JOIN transportation t ON t.transporthubref=o.opshubref JOIN distributionhubs h ON h.hubregistry=o.opshubref ORDER BY score DESC, o.opsregistry, score, meets_excellence",
+   "SELECT o.opsregistry, (t.totaldeliverytons*1.0/h.hubcaptons)*t.deliverysuccessrate*(1-t.vehiclebreakrate/100.0)*100 AS score, CASE WHEN t.deliverysuccessrate>90 AND h.invaccpct>95 AND (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0)>3 THEN 'Yes' ELSE 'No' END AS meets_excellence FROM operations o JOIN transportation t ON t.transporthubref=o.opshubref JOIN distributionhubs h ON h.hubregistry=o.opshubref ORDER BY score DESC, o.opsregistry, score, meets_excellence",
+   "SELECT o.opsregistry, (100.0/(o.estdurationdays+1))*(t.deliverysuccessrate/100.0)*((4-CASE o.respphase WHEN 'Initial' THEN 1 WHEN 'Emergency' THEN 2 WHEN 'Recovery' THEN 3 WHEN 'Reconstruction' THEN 4 ELSE 0 END)/3.0) AS score, CASE WHEN t.deliverysuccessrate>90 AND h.invaccpct>95 AND (t.deliverysuccessrate/100.0)*(1-t.avgdeliveryhours/24.0)*(1+t.distributionpoints/10.0)>3 THEN 'Yes' ELSE 'No' END AS meets_excellence FROM operations o JOIN transportation t ON t.transporthubref=o.opshubref JOIN distributionhubs h ON h.hubregistry=o.opshubref ORDER BY score DESC, o.opsregistry, score, meets_excellence"
+  ]
+ },
+ {
+  "id": "c1181",
+  "settled": true,
+  "sql": [
+   "SELECT o.opsregistry, h.storeavailm3, h.storecapm3, h.storeavailm3*100.0/h.storecapm3 AS available_pct, o.supplyflowstate FROM operations o JOIN distributionhubs h ON h.hubregistry=o.opshubref WHERE h.storeavailm3<0.1*h.storecapm3 AND o.supplyflowstate IN ('Strained','Disrupted') ORDER BY available_pct, o.opsregistry, h.storeavailm3, h.storecapm3, available_pct, o.supplyflowstate",
+   "SELECT o.opsregistry, h.storeavailm3, h.storecapm3, h.storeavailm3*100.0/h.storecapm3 AS available_pct, o.supplyflowstate FROM operations o JOIN distributionhubs h ON h.hubregistry=o.opshubref WHERE o.resourceallocstate='Critical' ORDER BY available_pct, o.opsregistry, h.storeavailm3, h.storecapm3, available_pct, o.supplyflowstate"
+  ]
+ },
+ {
+  "id": "c1240",
+  "settled": false,
+  "sql": [
+   "WITH r AS (SELECT b.beneregistry, b.distequityidx, t.distributionpoints, b.distequityidx*(1+t.distributionpoints/20.0)*(1-(100-t.deliverysuccessrate)/100.0)*CASE c.coordeffectlvl WHEN 'High' THEN 1.2 WHEN 'Medium' THEN 1.0 WHEN 'Low' THEN 0.8 ELSE 0 END AS rde, json_extract(d.impactmetrics,'$.population.affected') AS affected FROM beneficiariesandassessments b JOIN transportation t ON t.transportdistref=b.benedistref JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref JOIN disasterevents d ON d.distregistry=b.benedistref) SELECT beneregistry, rde AS equity_value, CASE WHEN rde<0.4 AND distequityidx<0.5 AND distributionpoints<5 THEN 'Resource Distribution Inequity' ELSE 'Normal Distribution' END AS distribution_status, affected FROM r ORDER BY equity_value, beneregistry, equity_value, distribution_status, affected",
+   "WITH r AS (SELECT b.beneregistry, b.distequityidx, t.distributionpoints, b.distequityidx*(1+t.distributionpoints/20.0)*(1-(100-t.deliverysuccessrate)/100.0)*CASE c.coordeffectlvl WHEN 'High' THEN 1.2 WHEN 'Medium' THEN 1.0 WHEN 'Low' THEN 0.8 ELSE 0 END AS rde, json_extract(d.impactmetrics,'$.population.affected') AS affected FROM beneficiariesandassessments b JOIN transportation t ON t.transportdistref=b.benedistref JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref JOIN disasterevents d ON d.distregistry=b.benedistref) SELECT beneregistry, rde AS equity_value, CASE WHEN rde<0.4 AND distequityidx<0.5 AND distributionpoints<5 THEN 'Resource Distribution Inequity' ELSE 'Normal Distribution' END AS distribution_status, affected FROM r ORDER BY affected, beneregistry, equity_value, distribution_status, affected",
+   "WITH r AS (SELECT b.beneregistry, b.distequityidx, t.distributionpoints, b.distequityidx*(1+t.distributionpoints/20.0)*(1-(100-t.deliverysuccessrate)/100.0)*CASE c.coordeffectlvl WHEN 'High' THEN 1.2 WHEN 'Medium' THEN 1.0 WHEN 'Low' THEN 0.8 ELSE 0 END AS rde, json_extract(d.impactmetrics,'$.population.affected') AS affected FROM beneficiariesandassessments b JOIN transportation t ON t.transportdistref=b.benedistref JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref JOIN disasterevents d ON d.distregistry=b.benedistref) SELECT beneregistry, rde AS equity_value, CASE WHEN rde<0.4 AND distequityidx<0.5 AND distributionpoints<5 THEN 'Resource Distribution Inequity' ELSE 'Normal Distribution' END AS distribution_status, affected FROM r ORDER BY beneregistry, beneregistry, equity_value, distribution_status, affected"
+  ]
+ },
+ {
+  "id": "c1351",
+  "settled": false,
+  "sql": [
+   "WITH a AS (SELECT b.beneregistry, b.benedistref, b.localcapacitygrowth, b.commengagelvl, b.vulnerabilityreview, c.stakeholdersatisf, CASE b.commengagelvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 ELSE 0 END AS n, b.benefeedbackscore*10+(CASE b.commengagelvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 END)*20+b.distequityidx*50 AS bsi FROM beneficiariesandassessments b JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref), s AS (SELECT *, (bsi/100.0)*n*((stakeholdersatisf+1)/5.0) AS cee FROM a), k AS (SELECT beneregistry, benedistref, cee, CASE WHEN localcapacitygrowth='Active' AND commengagelvl='High' AND bsi>70 THEN 'Community Resilience Builder' WHEN cee>2.5 AND vulnerabilityreview='Complete' THEN 'Community Resilience Opportunity' ELSE 'Standard Operation' END AS class FROM s) SELECT beneregistry, benedistref, cee, class FROM k ORDER BY CASE class WHEN 'Community Resilience Builder' THEN 1 WHEN 'Community Resilience Opportunity' THEN 2 ELSE 3 END, cee DESC, beneregistry, benedistref, cee, class",
+   "WITH a AS (SELECT b.beneregistry, b.benedistref, b.localcapacitygrowth, b.commengagelvl, b.vulnerabilityreview, c.stakeholdersatisf, CASE b.commengagelvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 ELSE 0 END AS n, b.benefeedbackscore*10+(CASE b.commengagelvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 END)*20+b.distequityidx*50 AS bsi FROM beneficiariesandassessments b JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref), s AS (SELECT *, (bsi/100.0)*n*((stakeholdersatisf+1)/5.0) AS cee FROM a), k AS (SELECT beneregistry, benedistref, cee, CASE WHEN localcapacitygrowth='Active' AND commengagelvl='High' AND bsi>70 THEN 'Community Resilience Builder' WHEN cee>2.5 AND vulnerabilityreview='Complete' THEN 'Community Resilience Opportunity' ELSE 'Standard Operation' END AS class FROM s) SELECT beneregistry, benedistref, cee, class FROM k ORDER BY class, cee DESC, beneregistry, benedistref, cee, class"
+  ]
+ },
+ {
+  "id": "c1314",
+  "settled": true,
+  "sql": [
+   "SELECT o.opsregistry, h.storeavailm3, h.storecapm3, h.storeavailm3*100.0/h.storecapm3 AS available_pct, o.supplyflowstate FROM operations o JOIN distributionhubs h ON h.hubregistry=o.opshubref WHERE h.storeavailm3<0.1*h.storecapm3 AND o.supplyflowstate IN ('Strained','Disrupted') ORDER BY available_pct, o.opsregistry, h.storeavailm3, h.storecapm3, available_pct, o.supplyflowstate",
+   "SELECT o.opsregistry, h.storeavailm3, h.storecapm3, h.storeavailm3*100.0/h.storecapm3 AS available_pct, o.supplyflowstate FROM operations o JOIN distributionhubs h ON h.hubregistry=o.opshubref WHERE o.resourceallocstate='Critical' ORDER BY available_pct, o.opsregistry, h.storeavailm3, h.storecapm3, available_pct, o.supplyflowstate"
+  ]
+ },
+ {
+  "id": "c1035",
+  "settled": true,
+  "sql": [
+   "WITH r AS (SELECT b.beneregistry, b.distequityidx, t.distributionpoints, b.distequityidx*(1+t.distributionpoints/20.0)*(1-(100-t.deliverysuccessrate)/100.0)*CASE c.coordeffectlvl WHEN 'High' THEN 1.2 WHEN 'Medium' THEN 1.0 WHEN 'Low' THEN 0.8 ELSE 0 END AS rde, json_extract(d.impactmetrics,'$.population.affected') AS affected FROM beneficiariesandassessments b JOIN transportation t ON t.transportdistref=b.benedistref JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref JOIN disasterevents d ON d.distregistry=b.benedistref) SELECT beneregistry, rde AS equity_value, CASE WHEN rde<0.4 AND distequityidx<0.5 AND distributionpoints<5 THEN 'Resource Distribution Inequity' ELSE 'Normal Distribution' END AS distribution_status, affected FROM r ORDER BY equity_value, beneregistry, equity_value, distribution_status, affected",
+   "WITH r AS (SELECT b.beneregistry, b.distequityidx, t.distributionpoints, b.distequityidx*(1+t.distributionpoints/20.0)*(1-(100-t.deliverysuccessrate)/100.0)*CASE c.coordeffectlvl WHEN 'High' THEN 1.2 WHEN 'Medium' THEN 1.0 WHEN 'Low' THEN 0.8 ELSE 0 END AS rde, json_extract(d.impactmetrics,'$.population.affected') AS affected FROM beneficiariesandassessments b JOIN transportation t ON t.transportdistref=b.benedistref JOIN coordinationandevaluation c ON c.coorddistref=b.benedistref JOIN disasterevents d ON d.distregistry=b.benedistref) SELECT beneregistry, distequityidx AS equity_value, CASE WHEN rde<0.4 AND distequityidx<0.5 AND distributionpoints<5 THEN 'Resource Distribution Inequity' ELSE 'Normal Distribution' END AS distribution_status, affected FROM r ORDER BY equity_value, beneregistry, equity_value, distribution_status, affected"
+  ]
+ }
+]

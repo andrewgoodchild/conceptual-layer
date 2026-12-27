@@ -85,7 +85,8 @@ Included, and derived from the benchmarks under their terms above:
 And this project's own record of what it did with them: the queries each
 writer produced (`bench/*/work/*/*/answers*.json`), every query tried
 (`attempts.jsonl`), the clarifying questions agents asked, which quote phrases
-of the items (`bench/clarify/work/*/*/asks.json`), and the scored results (`bench/pilot/results.json`,
+of the items (`bench/clarify/work/*/*/asks.json`), the SQL written for their
+readings (`bench/readings/work/*/*/sql.json`), and the scored results (`bench/pilot/results.json`,
 `results-history/`, `bench/ablation/work/`). For LiveSQLBench, whose gold is
 not public, the write-ups describe where an answer and the gold differed
 without reproducing the gold.

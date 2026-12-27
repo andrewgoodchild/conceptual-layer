@@ -535,6 +535,13 @@ had recorded, and with the DDL 41%: +4.4 points, interval -0.6 to +8.9, no diffe
 (finding 187). Both arms spent 30% of their questions on items that were already clear. Whether
 the answers would have led to better SQL was not measured.
 
+Running the readings does not find those wasted questions either. AskWise (arXiv 2611.27474) asks
+about a choice only when the queries on each side of it return different answers. Blind writers
+wrote SQL for all 688 readings of 295 of the questions above, and dropping those whose readings
+agreed would have removed 8% of the wasted questions and 3% of the useful ones, against the 30%
+and at most 10% the plan asked for (finding 188). A different reading nearly always returns
+different rows, even when the wording had already ruled it out.
+
 ### At scale, nothing beat the DDL
 
 Every result above had schemas small enough for a writer to take in whole. On LiveSQLBench's
@@ -645,7 +652,7 @@ is why the thesis is not rescued by a better compiler.
 The pilot's write-up, arm by arm, is [`bench/pilot/README.md`](../bench/pilot/README.md); the
 LiveSQLBench rounds are in [`bench/livesql/README.md`](../bench/livesql/README.md), and
 [`bench/README.md`](../bench/README.md) indexes every experiment, and
-[`REPORT.md`](../REPORT.md) is the short version. All 187 findings the work
+[`REPORT.md`](../REPORT.md) is the short version. All 188 findings the work
 produced, with what each cost and how it was found, are in
 [`bench/findings.md`](../bench/findings.md).
 

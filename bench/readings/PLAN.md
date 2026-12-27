@@ -87,3 +87,17 @@ how much any of this can be trusted.
 **Cost.** About 1.8 to 2.9M tokens, 21 agents, some $6 to $10 on the October plan's assumption. The
 askers averaged 61k with the same DDL and wrote no SQL; a writer has some 33 to 40 queries to write
 and run. Usage is recorded per agent in `ledger.jsonl`.
+
+## What actually happened
+
+Added after scoring; everything above is as committed. The check dropped 8.3% of the wasted
+questions (9 of 108) and 2.7% of the useful (5 of 187), +5.7 points with an interval of -1.4 to
++15.1: **it fails**, as predicted, and by more than predicted, since both shares are below their
+ranges. The control fails too: `settled` dropped 38.0% of the wasted and 34.2% of the useful, +3.7
+points (-8.4 to +16.6). The prediction for the useful share was 5 to 25, so that one is wrong: a
+writer reading the wording could not tell the groups apart. The two writers agreed on `same` for
+all 53 of their questions, of which only 4 were `same`, and on `settled` for 83%.
+
+So, by the consequence fixed above: nothing is built, and AskWise is recorded as looked at and not
+taken up. No departure from the plan. The cost was 1.47M tokens, under the estimate of 1.8 to 2.9M.
+Finding 188, which also has an audit of the `differ` verdicts that the plan did not name.

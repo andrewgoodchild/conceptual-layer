@@ -1,0 +1,145 @@
+[
+ {
+  "id": "c1358",
+  "settled": true,
+  "sql": [
+   "SELECT d.makername, d.modnum, (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10) AS irs, i.joyprec, i.driftres, i.trigres, i.hapstr, CASE WHEN (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)>8.0 AND i.joyprec>9.0 AND i.driftres>9.5 AND i.trigres>=5 AND i.hapstr>8 THEN 'Yes' ELSE 'No' END AS meets_professional FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN interactionandcontrol i ON i.interactdevref=d.devregistry WHERE t.devscope='Controller' AND (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)>8.0 AND i.joyprec>9.0 AND i.driftres>9.5 AND i.trigres>=5 AND i.hapstr>8",
+   "SELECT d.makername, d.modnum, (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10) AS irs, i.joyprec, i.driftres, i.trigres, i.hapstr, CASE WHEN (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)>8.0 AND i.joyprec>9.0 AND i.driftres>9.5 AND i.trigres>=5 AND i.hapstr>8 THEN 'Yes' ELSE 'No' END AS meets_professional FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN interactionandcontrol i ON i.interactdevref=d.devregistry WHERE t.devscope='Controller'"
+  ]
+ },
+ {
+  "id": "c1273",
+  "settled": true,
+  "sql": [
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse' AND (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0) ORDER BY spi DESC, ci DESC, makername, modnum, dpires, pollratehz, spi, ci, premium",
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse') ORDER BY spi DESC, ci DESC, makername, modnum, dpires, pollratehz, spi, ci, premium"
+  ]
+ },
+ {
+  "id": "c1148",
+  "settled": false,
+  "sql": [
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse') ORDER BY spi DESC, makername, modnum, dpires, pollratehz, spi, ci, premium",
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse') ORDER BY ci DESC, makername, modnum, dpires, pollratehz, spi, ci, premium",
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse') ORDER BY premium DESC, spi DESC, ci DESC, makername, modnum, dpires, pollratehz, spi, ci, premium",
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse') ORDER BY (spi+ci) DESC, makername, modnum, dpires, pollratehz, spi, ci, premium"
+  ]
+ },
+ {
+  "id": "c1331",
+  "settled": true,
+  "sql": [
+   "SELECT d.devregistry, ((t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)*0.4+(d.dpires/1000.0*(1-d.mcresptime/10.0)*10)*0.3+(log10(m.swtchdur)/7.0*m.swtchcons*(1-m.keychatter/2.0))*0.2+(((i.joyprec+i.dpadacc)/20.0)*(1-t.inplagms/10.0)*10)*0.1) AS cgpi, d.profcount, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10) AS irs, (((t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)*0.4+(d.dpires/1000.0*(1-d.mcresptime/10.0)*10)*0.3+(log10(m.swtchdur)/7.0*m.swtchcons*(1-m.keychatter/2.0))*0.2+(((i.joyprec+i.dpadacc)/20.0)*(1-t.inplagms/10.0)*10)*0.1)/10.0*(1+d.profcount/5.0)*(((d.dpires/1000.0*(1-d.mcresptime/10.0)*10)+(t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10))/15.0)) AS par FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry JOIN interactionandcontrol i ON i.interactdevref=d.devregistry",
+   "SELECT * FROM (SELECT d.devregistry, ((t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)*0.4+(d.dpires/1000.0*(1-d.mcresptime/10.0)*10)*0.3+(log10(m.swtchdur)/7.0*m.swtchcons*(1-m.keychatter/2.0))*0.2+(((i.joyprec+i.dpadacc)/20.0)*(1-t.inplagms/10.0)*10)*0.1) AS cgpi, d.profcount, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10) AS irs, (((t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)*0.4+(d.dpires/1000.0*(1-d.mcresptime/10.0)*10)*0.3+(log10(m.swtchdur)/7.0*m.swtchcons*(1-m.keychatter/2.0))*0.2+(((i.joyprec+i.dpadacc)/20.0)*(1-t.inplagms/10.0)*10)*0.1)/10.0*(1+d.profcount/5.0)*(((d.dpires/1000.0*(1-d.mcresptime/10.0)*10)+(t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10))/15.0)) AS par FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry JOIN interactionandcontrol i ON i.interactdevref=d.devregistry) WHERE par>8.5"
+  ]
+ },
+ {
+  "id": "c1287",
+  "settled": false,
+  "sql": [
+   "SELECT devregistry, ds, dustres, waterres, bendforce, per FROM (SELECT d.devregistry, ((p.drophtm/2.0+p.bendforce/100.0+p.twistdeg/90.0)*p.usbconndur/10000.0*10) AS ds, p.dustres, p.waterres, p.bendforce, (((p.drophtm/2.0+p.bendforce/100.0+p.twistdeg/90.0)*p.usbconndur/10000.0*10)*(1+((CASE p.dustres WHEN 'IPX0' THEN 0 WHEN 'IPX1' THEN 1 WHEN 'IPX2' THEN 2 WHEN 'IPX3' THEN 3 END)+(CASE p.waterres WHEN 'IPX0' THEN 0 WHEN 'IPX1' THEN 1 WHEN 'IPX2' THEN 2 WHEN 'IPX3' THEN 3 END))/6.0)*(1-(100-p.bendforce)/200.0)) AS per, p.usbconndur AS u, p.drophtm AS h, p.gripdur AS g FROM deviceidentity d JOIN mechanical m ON m.mechdevref=d.devregistry JOIN physicaldurability p ON p.physperfref=m.mechperfref) WHERE per>9.0 AND ds>8.5 AND u>20000 AND (h>2.0 OR waterres IN ('IPX7','IPX8','IPX9')) ORDER BY per DESC, devregistry, ds, dustres, waterres, bendforce, per",
+   null,
+   "SELECT devregistry, ds, dustres, waterres, bendforce, per FROM (SELECT d.devregistry, ((p.drophtm/2.0+p.bendforce/100.0+p.twistdeg/90.0)*p.usbconndur/10000.0*10) AS ds, p.dustres, p.waterres, p.bendforce, (((p.drophtm/2.0+p.bendforce/100.0+p.twistdeg/90.0)*p.usbconndur/10000.0*10)*(1+((CASE p.dustres WHEN 'IPX0' THEN 0 WHEN 'IPX1' THEN 1 WHEN 'IPX2' THEN 2 WHEN 'IPX3' THEN 3 END)+(CASE p.waterres WHEN 'IPX0' THEN 0 WHEN 'IPX1' THEN 1 WHEN 'IPX2' THEN 2 WHEN 'IPX3' THEN 3 END))/6.0)*(1-(100-p.bendforce)/200.0)) AS per, p.usbconndur AS u, p.drophtm AS h, p.gripdur AS g FROM deviceidentity d JOIN mechanical m ON m.mechdevref=d.devregistry JOIN physicaldurability p ON p.physperfref=m.mechperfref) ORDER BY per DESC, devregistry, ds, dustres, waterres, bendforce, per"
+  ]
+ },
+ {
+  "id": "c1121",
+  "settled": false,
+  "sql": [
+   "SELECT d.devregistry, ROUND(((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2),2) AS wpe FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE d.conntype IN ('Wireless 2.4GHz','Bluetooth','Hybrid') AND ((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2)>8.5 ORDER BY wpe DESC, d.devregistry, wpe",
+   "SELECT d.devregistry, ROUND(((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2),2) AS wpe FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE d.conntype IN ('Wireless 2.4GHz','Bluetooth') AND ((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2)>8.5 ORDER BY wpe DESC, d.devregistry, wpe",
+   "SELECT d.devregistry, ROUND(((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2),2) AS wpe FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE d.conntype IN ('Wireless 2.4GHz') AND ((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2)>8.5 ORDER BY wpe DESC, d.devregistry, wpe"
+  ]
+ },
+ {
+  "id": "c1214",
+  "settled": false,
+  "sql": [
+   "SELECT d.devregistry, ROUND(((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2),2) AS wpe FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE d.conntype IN ('Wireless 2.4GHz') AND ((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2)>8.5 ORDER BY wpe DESC, d.devregistry, wpe",
+   "SELECT d.devregistry, ROUND(((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2),2) AS wpe FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE d.conntype IN ('Wireless 2.4GHz','Bluetooth') AND ((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2)>8.5 ORDER BY wpe DESC, d.devregistry, wpe",
+   "SELECT d.devregistry, ROUND(((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2),2) AS wpe FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE d.conntype IN ('Wireless 2.4GHz','Bluetooth','Hybrid') AND ((d.wlrangem/10.0*(1-d.wllatvar/5.0)*(1+d.wlchanhop/2.0)*((t.wlsignal+100)/100.0))*sqrt((t.battlifeh*t.battcapmah/(d.pwractmw*10.0))/5.0)*(1-d.wllatvar/3.0)*2)>8.5 ORDER BY wpe DESC, d.devregistry, wpe"
+  ]
+ },
+ {
+  "id": "c1266",
+  "settled": true,
+  "sql": [
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse') ORDER BY spi DESC, ci DESC, makername, modnum, dpires, pollratehz, spi, ci, premium",
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse' AND (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0) ORDER BY spi DESC, ci DESC, makername, modnum, dpires, pollratehz, spi, ci, premium"
+  ]
+ },
+ {
+  "id": "c1156",
+  "settled": false,
+  "sql": [
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse') ORDER BY spi DESC, makername, modnum, dpires, pollratehz, spi, ci, premium",
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse') ORDER BY ci DESC, makername, modnum, dpires, pollratehz, spi, ci, premium",
+   "SELECT * FROM (SELECT d.makername, d.modnum, d.dpires, t.pollratehz, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10) AS ci, CASE WHEN (d.dpires/1000.0*(1-d.mcresptime/10.0)*10)>7.5 AND d.dpires>=16000 AND t.pollratehz>=1000 AND (m.ergorate/10.0*(1+(CASE WHEN m.wristflag=1 THEN 1 ELSE 0 END)/5.0)*(1-ABS(m.palmangle-15)/45.0)*10)>8.0 THEN 'Yes' ELSE 'No' END AS premium FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry WHERE t.devscope='Mouse') ORDER BY premium DESC, spi DESC, ci DESC, makername, modnum, dpires, pollratehz, spi, ci, premium"
+  ]
+ },
+ {
+  "id": "c1159",
+  "settled": false,
+  "sql": [
+   "SELECT a.audregistry, d.makername, d.modnum, a.thdpct, a.spksensedb, a.audlatms, ((1-a.thdpct/2.0)*(a.spksensedb/100.0)*(1-a.audlatms/100.0)*10) AS aqi FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN audioandmedia a ON a.auddevref=d.devregistry WHERE ((1-a.thdpct/2.0)*(a.spksensedb/100.0)*(1-a.audlatms/100.0)*10)>8.0 AND t.devscope='Headset' ORDER BY aqi DESC, a.audregistry, d.makername, d.modnum, a.thdpct, a.spksensedb, a.audlatms, aqi",
+   "SELECT a.audregistry, d.makername, d.modnum, a.thdpct, a.spksensedb, a.audlatms, ((1-a.thdpct/2.0)*(a.spksensedb/100.0)*(1-a.audlatms/100.0)*10) AS aqi FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN audioandmedia a ON a.auddevref=d.devregistry WHERE ((1-a.thdpct/2.0)*(a.spksensedb/100.0)*(1-a.audlatms/100.0)*10)>8.0 ORDER BY aqi DESC, a.audregistry, d.makername, d.modnum, a.thdpct, a.spksensedb, a.audlatms, aqi"
+  ]
+ },
+ {
+  "id": "c1216",
+  "settled": true,
+  "sql": [
+   "SELECT d.makername, d.modnum, (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10) AS irs, i.joyprec, i.driftres, i.trigres, i.hapstr, CASE WHEN (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)>8.0 AND i.joyprec>9.0 AND i.driftres>9.5 AND i.trigres>=5 AND i.hapstr>8 THEN 'Yes' ELSE 'No' END AS meets_professional FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN interactionandcontrol i ON i.interactdevref=d.devregistry WHERE t.devscope='Controller' AND (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)>8.0 AND i.joyprec>9.0 AND i.driftres>9.5 AND i.trigres>=5 AND i.hapstr>8",
+   "SELECT d.makername, d.modnum, (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10) AS irs, i.joyprec, i.driftres, i.trigres, i.hapstr, CASE WHEN (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)>8.0 AND i.joyprec>9.0 AND i.driftres>9.5 AND i.trigres>=5 AND i.hapstr>8 THEN 'Yes' ELSE 'No' END AS meets_professional FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN interactionandcontrol i ON i.interactdevref=d.devregistry WHERE t.devscope='Controller'"
+  ]
+ },
+ {
+  "id": "c1013",
+  "settled": true,
+  "sql": [
+   "SELECT d.devregistry, d.makername, d.modnum, ROUND((t.battlifeh*t.battcapmah/(d.pwractmw*10.0)),2) AS ber FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE (t.battlifeh*t.battcapmah/(d.pwractmw*10.0))>7.5 ORDER BY ber DESC, d.devregistry, d.makername, d.modnum, ber",
+   "SELECT d.devregistry, d.makername, d.modnum, ROUND((t.battlifeh*t.battcapmah/(d.pwractmw*10.0)),2) AS ber FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE (t.battlifeh*t.battcapmah/(d.pwractmw*10.0))>7.5 AND d.conntype<>'Wired' ORDER BY ber DESC, d.devregistry, d.makername, d.modnum, ber"
+  ]
+ },
+ {
+  "id": "c1116",
+  "settled": false,
+  "sql": [
+   "SELECT makername, modnum, battlifeh, battcapmah, pwractmw, ROUND(b,2) AS ber, CASE WHEN b IS NULL THEN NULL WHEN b>7.5 THEN 'Excellent Efficiency' WHEN b>=5.0 THEN 'Good Efficiency' WHEN b>=2.5 THEN 'Average Efficiency' ELSE 'Poor Efficiency' END AS classification, ROUND(PERCENT_RANK() OVER (PARTITION BY makername ORDER BY b)*100,2) AS pct FROM (SELECT d.makername, d.modnum, t.battlifeh, t.battcapmah, d.pwractmw, (t.battlifeh*t.battcapmah/(d.pwractmw*10.0)) AS b FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE d.conntype IN ('Wireless 2.4GHz','Bluetooth','Hybrid')) ORDER BY ber DESC, makername, modnum, battlifeh, battcapmah, pwractmw, ber, classification, pct",
+   "SELECT makername, modnum, battlifeh, battcapmah, pwractmw, ROUND(b,2) AS ber, CASE WHEN b IS NULL THEN NULL WHEN b>7.5 THEN 'Excellent Efficiency' WHEN b>=5.0 THEN 'Good Efficiency' WHEN b>=2.5 THEN 'Average Efficiency' ELSE 'Poor Efficiency' END AS classification, ROUND(PERCENT_RANK() OVER (PARTITION BY makername ORDER BY b)*100,2) AS pct FROM (SELECT d.makername, d.modnum, t.battlifeh, t.battcapmah, d.pwractmw, (t.battlifeh*t.battcapmah/(d.pwractmw*10.0)) AS b FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE d.conntype IN ('Wireless 2.4GHz','Bluetooth')) ORDER BY ber DESC, makername, modnum, battlifeh, battcapmah, pwractmw, ber, classification, pct"
+  ]
+ },
+ {
+  "id": "c1165",
+  "settled": true,
+  "sql": [
+   "SELECT d.devregistry, d.makername, d.modnum, ROUND((t.battlifeh*t.battcapmah/(d.pwractmw*10.0)),2) AS ber FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE (t.battlifeh*t.battcapmah/(d.pwractmw*10.0))>7.5 ORDER BY ber DESC, d.devregistry, d.makername, d.modnum, ber",
+   "SELECT d.devregistry, d.makername, d.modnum, ROUND((t.battlifeh*t.battcapmah/(d.pwractmw*10.0)),2) AS ber FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE (t.battlifeh*t.battcapmah/(d.pwractmw*10.0))>7.5 AND d.conntype<>'Wired' ORDER BY ber DESC, d.devregistry, d.makername, d.modnum, ber"
+  ]
+ },
+ {
+  "id": "c1163",
+  "settled": false,
+  "sql": [
+   "SELECT makername, modnum, battlifeh, battcapmah, pwractmw, ROUND(b,2) AS ber, CASE WHEN b IS NULL THEN NULL WHEN b>7.5 THEN 'Excellent Efficiency' WHEN b>=5.0 THEN 'Good Efficiency' WHEN b>=2.5 THEN 'Average Efficiency' ELSE 'Poor Efficiency' END AS classification, ROUND(PERCENT_RANK() OVER (PARTITION BY makername ORDER BY b)*100,2) AS pct FROM (SELECT d.makername, d.modnum, t.battlifeh, t.battcapmah, d.pwractmw, (t.battlifeh*t.battcapmah/(d.pwractmw*10.0)) AS b FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE d.conntype IN ('Wireless 2.4GHz','Bluetooth')) ORDER BY ber DESC, makername, modnum, battlifeh, battcapmah, pwractmw, ber, classification, pct",
+   "SELECT makername, modnum, battlifeh, battcapmah, pwractmw, ROUND(b,2) AS ber, CASE WHEN b IS NULL THEN NULL WHEN b>7.5 THEN 'Excellent Efficiency' WHEN b>=5.0 THEN 'Good Efficiency' WHEN b>=2.5 THEN 'Average Efficiency' ELSE 'Poor Efficiency' END AS classification, ROUND(PERCENT_RANK() OVER (PARTITION BY makername ORDER BY b)*100,2) AS pct FROM (SELECT d.makername, d.modnum, t.battlifeh, t.battcapmah, d.pwractmw, (t.battlifeh*t.battcapmah/(d.pwractmw*10.0)) AS b FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref WHERE d.conntype IN ('Wireless 2.4GHz','Bluetooth','Hybrid')) ORDER BY ber DESC, makername, modnum, battlifeh, battcapmah, pwractmw, ber, classification, pct"
+  ]
+ },
+ {
+  "id": "c1187",
+  "settled": false,
+  "sql": [
+   "SELECT devregistry, ds, dustres, waterres, bendforce, per FROM (SELECT d.devregistry, ((p.drophtm/2.0+p.bendforce/100.0+p.twistdeg/90.0)*p.usbconndur/10000.0*10) AS ds, p.dustres, p.waterres, p.bendforce, (((p.drophtm/2.0+p.bendforce/100.0+p.twistdeg/90.0)*p.usbconndur/10000.0*10)*(1+((CASE p.dustres WHEN 'IPX0' THEN 0 WHEN 'IPX1' THEN 1 WHEN 'IPX2' THEN 2 WHEN 'IPX3' THEN 3 END)+(CASE p.waterres WHEN 'IPX0' THEN 0 WHEN 'IPX1' THEN 1 WHEN 'IPX2' THEN 2 WHEN 'IPX3' THEN 3 END))/6.0)*(1-(100-p.bendforce)/200.0)) AS per, p.usbconndur AS u, p.drophtm AS h, p.gripdur AS g FROM deviceidentity d JOIN mechanical m ON m.mechdevref=d.devregistry JOIN physicaldurability p ON p.physperfref=m.mechperfref) WHERE per>9.0 ORDER BY per DESC, devregistry, ds, dustres, waterres, bendforce, per",
+   "SELECT devregistry, ds, dustres, waterres, bendforce, per FROM (SELECT d.devregistry, ((p.drophtm/2.0+p.bendforce/100.0+p.twistdeg/90.0)*p.usbconndur/10000.0*10) AS ds, p.dustres, p.waterres, p.bendforce, (((p.drophtm/2.0+p.bendforce/100.0+p.twistdeg/90.0)*p.usbconndur/10000.0*10)*(1+((CASE p.dustres WHEN 'IPX0' THEN 0 WHEN 'IPX1' THEN 1 WHEN 'IPX2' THEN 2 WHEN 'IPX3' THEN 3 END)+(CASE p.waterres WHEN 'IPX0' THEN 0 WHEN 'IPX1' THEN 1 WHEN 'IPX2' THEN 2 WHEN 'IPX3' THEN 3 END))/6.0)*(1-(100-p.bendforce)/200.0)) AS per, p.usbconndur AS u, p.drophtm AS h, p.gripdur AS g FROM deviceidentity d JOIN mechanical m ON m.mechdevref=d.devregistry JOIN physicaldurability p ON p.physperfref=m.mechperfref) WHERE ds>8.5 AND u>15000 AND h>1.5 AND g>1000 ORDER BY per DESC, devregistry, ds, dustres, waterres, bendforce, per",
+   "SELECT devregistry, ds, dustres, waterres, bendforce, per FROM (SELECT d.devregistry, ((p.drophtm/2.0+p.bendforce/100.0+p.twistdeg/90.0)*p.usbconndur/10000.0*10) AS ds, p.dustres, p.waterres, p.bendforce, (((p.drophtm/2.0+p.bendforce/100.0+p.twistdeg/90.0)*p.usbconndur/10000.0*10)*(1+((CASE p.dustres WHEN 'IPX0' THEN 0 WHEN 'IPX1' THEN 1 WHEN 'IPX2' THEN 2 WHEN 'IPX3' THEN 3 END)+(CASE p.waterres WHEN 'IPX0' THEN 0 WHEN 'IPX1' THEN 1 WHEN 'IPX2' THEN 2 WHEN 'IPX3' THEN 3 END))/6.0)*(1-(100-p.bendforce)/200.0)) AS per, p.usbconndur AS u, p.drophtm AS h, p.gripdur AS g FROM deviceidentity d JOIN mechanical m ON m.mechdevref=d.devregistry JOIN physicaldurability p ON p.physperfref=m.mechperfref) ORDER BY per DESC, devregistry, ds, dustres, waterres, bendforce, per"
+  ]
+ },
+ {
+  "id": "c1219",
+  "settled": true,
+  "sql": [
+   "SELECT d.devregistry, ((t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)*0.4+(d.dpires/1000.0*(1-d.mcresptime/10.0)*10)*0.3+(log10(m.swtchdur)/7.0*m.swtchcons*(1-m.keychatter/2.0))*0.2+(((i.joyprec+i.dpadacc)/20.0)*(1-t.inplagms/10.0)*10)*0.1) AS cgpi, d.profcount, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10) AS irs, (((t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)*0.4+(d.dpires/1000.0*(1-d.mcresptime/10.0)*10)*0.3+(log10(m.swtchdur)/7.0*m.swtchcons*(1-m.keychatter/2.0))*0.2+(((i.joyprec+i.dpadacc)/20.0)*(1-t.inplagms/10.0)*10)*0.1)/10.0*(1+d.profcount/5.0)*(((d.dpires/1000.0*(1-d.mcresptime/10.0)*10)+(t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10))/15.0)) AS par FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry JOIN interactionandcontrol i ON i.interactdevref=d.devregistry",
+   "SELECT * FROM (SELECT d.devregistry, ((t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)*0.4+(d.dpires/1000.0*(1-d.mcresptime/10.0)*10)*0.3+(log10(m.swtchdur)/7.0*m.swtchcons*(1-m.keychatter/2.0))*0.2+(((i.joyprec+i.dpadacc)/20.0)*(1-t.inplagms/10.0)*10)*0.1) AS cgpi, d.profcount, (d.dpires/1000.0*(1-d.mcresptime/10.0)*10) AS spi, (t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10) AS irs, (((t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10)*0.4+(d.dpires/1000.0*(1-d.mcresptime/10.0)*10)*0.3+(log10(m.swtchdur)/7.0*m.swtchcons*(1-m.keychatter/2.0))*0.2+(((i.joyprec+i.dpadacc)/20.0)*(1-t.inplagms/10.0)*10)*0.1)/10.0*(1+d.profcount/5.0)*(((d.dpires/1000.0*(1-d.mcresptime/10.0)*10)+(t.pollratehz/100.0*(1-(t.inplagms+t.resptimems)/30.0)*10))/15.0)) AS par FROM deviceidentity d JOIN testsessions t ON t.sessionregistry=d.devsessionref JOIN mechanical m ON m.mechdevref=d.devregistry JOIN interactionandcontrol i ON i.interactdevref=d.devregistry) WHERE par>8.5"
+  ]
+ }
+]

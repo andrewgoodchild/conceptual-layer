@@ -70,7 +70,7 @@ Where this project differs:
 | **Querying, two ways** | *SQL*, with the description beside you. Or *ConQuer* (Proper, 1994): a path through the model's sentences, compiled to SQL for SQLite or PostgreSQL (and DuckDB's dialect, untested against DuckDB), read back, and summing each value once however the path fans out. | [3](docs/03-writing-conquer.md), [6](docs/06-inside-the-compiler.md) |
 | **The MCP server** | The description and both runners for any agent, read-only: `describe_schema`, `run_sql`, `run_query`, `explain_query`, `build_model`, a brief. | [`mcp/`](mcp/README.md) |
 | **CLI, diagram, examples** | Every piece is a command needing only the standard library for SQLite; the model draws as an ORM diagram; Chinook and Northwind run end to end against reference SQL. | [`render/`](render/), [`examples/`](examples/) |
-| **The measurements** | Harnesses, every writer's answers, 187 findings; the summary in [REPORT.md](REPORT.md). | [7](docs/07-what-we-measured.md), [`bench/`](bench/) |
+| **The measurements** | Harnesses, every writer's answers, 188 findings; the summary in [REPORT.md](REPORT.md). | [7](docs/07-what-we-measured.md), [`bench/`](bench/) |
 
 ## What it is worth, measured
 
@@ -139,7 +139,9 @@ wrong ConQuer answers without it and 79% with it (finding 186).
 
 **Nor is it shown to help an agent see what to ask.** Given ten clarifying questions per database,
 agents with the description landed 46% of them on an ambiguity the benchmark had recorded and
-agents with the DDL 41%, no difference shown (finding 187).
+agents with the DDL 41%, no difference shown (finding 187). Nor does running every reading of a
+question show which were not worth asking: the answers differed for 86% of the wasted questions
+and 95% of the useful ones (finding 188).
 
 Every arm, what each writer was given, and the caveats are in [7 — What we
 measured](docs/07-what-we-measured.md); the experiments themselves, with every writer's
@@ -176,7 +178,7 @@ compiler, `mcp/` the server, `render/` the diagram, `examples/`, `bench/` the me
 ## Tests, proofs and benchmarks
 
 ~2,200 assertions, property tests, a round-trip proof that `--normalise` is a fixed point, a
-corpus of 2,175 recorded queries that must compile identically after every change, and 187
+corpus of 2,175 recorded queries that must compile identically after every change, and 188
 findings ([`bench/findings.md`](bench/findings.md)). Not a production query
 engine: the SQL is meant to be readable, not fast, and the findings include wrong answers the
 compiler gave silently until a test caught them. [CONTRIBUTING.md](CONTRIBUTING.md) says
