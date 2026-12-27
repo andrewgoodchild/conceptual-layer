@@ -1,0 +1,150 @@
+[
+ {
+  "id": "c1002",
+  "settled": false,
+  "sql": [
+   "SELECT t.transmode, ROUND(AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0))),3) AS avg_hqi, COUNT(DISTINCT t.vehiclereg) AS vehicles, COUNT(*) AS instances FROM transportinfo t JOIN sensordata s ON s.vehsenseref=t.vehiclereg JOIN shipments sh ON sh.shipmentregistry=t.shiptransit WHERE ((1-s.handleevents/100.0)*(1-s.critevents/10.0))>0.9 AND ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)>0.8 AND date(sh.timemark)>=date(date('now'),'-3 months') GROUP BY t.transmode HAVING AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0)))>0 ORDER BY avg_hqi DESC, t.transmode, vehicles, instances LIMIT 10",
+   "SELECT t.transmode, ROUND(AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0))),3) AS avg_hqi, COUNT(DISTINCT t.vehiclereg) AS vehicles, COUNT(*) AS instances FROM transportinfo t JOIN sensordata s ON s.vehsenseref=t.vehiclereg JOIN shipments sh ON sh.shipmentregistry=t.shiptransit WHERE ((1-s.handleevents/100.0)*(1-s.critevents/10.0))>0.9 AND ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)>0.8 AND date(sh.timemark)>=date('2025-02-19','-3 months') GROUP BY t.transmode HAVING AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0)))>0 ORDER BY avg_hqi DESC, t.transmode, vehicles, instances LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1111",
+  "settled": false,
+  "sql": [
+   "SELECT t.transmode, ROUND(AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0))),3) AS avg_hqi, COUNT(DISTINCT t.vehiclereg) AS vehicles, COUNT(*) AS instances FROM transportinfo t JOIN sensordata s ON s.vehsenseref=t.vehiclereg JOIN shipments sh ON sh.shipmentregistry=t.shiptransit WHERE ((1-s.handleevents/100.0)*(1-s.critevents/10.0))>0.9 AND ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)>0.8 AND date(sh.timemark)>=date('2025-02-19','-3 months') GROUP BY t.transmode HAVING AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0)))>0 ORDER BY avg_hqi DESC, t.transmode, vehicles, instances LIMIT 10",
+   "SELECT t.transmode, ROUND(AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0))),3) AS avg_hqi, COUNT(DISTINCT t.vehiclereg) AS vehicles, COUNT(*) AS instances FROM transportinfo t JOIN sensordata s ON s.vehsenseref=t.vehiclereg JOIN shipments sh ON sh.shipmentregistry=t.shiptransit WHERE ((1-s.handleevents/100.0)*(1-s.critevents/10.0))>0.9 AND ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)>0.8 AND date(s.alerttime)>=date('2025-02-19','-3 months') GROUP BY t.transmode HAVING AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0)))>0 ORDER BY avg_hqi DESC, t.transmode, vehicles, instances LIMIT 10",
+   "SELECT t.transmode, ROUND(AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0))),3) AS avg_hqi, COUNT(DISTINCT t.vehiclereg) AS vehicles, COUNT(*) AS instances FROM transportinfo t JOIN sensordata s ON s.vehsenseref=t.vehiclereg JOIN shipments sh ON sh.shipmentregistry=t.shiptransit WHERE ((1-s.handleevents/100.0)*(1-s.critevents/10.0))>0.9 AND ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)>0.8 AND date(sh.timemark)>=date(date('now'),'-3 months') GROUP BY t.transmode HAVING AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0)))>0 ORDER BY avg_hqi DESC, t.transmode, vehicles, instances LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1028",
+  "settled": false,
+  "sql": [
+   "SELECT c.containregistry, (v.vialtally*10.0/c.volliters) AS efficiency_score, ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx) AS temp_stability, RANK() OVER (ORDER BY (v.vialtally*10.0/c.volliters) DESC) AS rnk FROM container c JOIN vaccinedetails v ON v.containvac=c.containregistry JOIN sensordata s ON s.containlink=c.containregistry WHERE (v.vialtally*10.0/c.volliters)>0.8 AND ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)>0.9 ORDER BY rnk, c.containregistry, efficiency_score, temp_stability LIMIT 5",
+   "SELECT c.containregistry, ((v.vialtally*10.0/c.volliters)*(((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)*c.coolremainpct/100.0*(1-((100-c.coolremainpct)/(julianday(date('now'))-julianday(c.refilllatest)))/20.0))*(1-(1-((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx))*(1-c.coolremainpct/100.0))) AS efficiency_score, ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx) AS temp_stability, RANK() OVER (ORDER BY ((v.vialtally*10.0/c.volliters)*(((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)*c.coolremainpct/100.0*(1-((100-c.coolremainpct)/(julianday(date('now'))-julianday(c.refilllatest)))/20.0))*(1-(1-((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx))*(1-c.coolremainpct/100.0))) DESC) AS rnk FROM container c JOIN vaccinedetails v ON v.containvac=c.containregistry JOIN sensordata s ON s.containlink=c.containregistry WHERE (v.vialtally*10.0/c.volliters)>0.8 AND ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)>0.9 ORDER BY rnk, c.containregistry, efficiency_score, temp_stability LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1016",
+  "settled": true,
+  "sql": [
+   "SELECT r.regmaintregistry, (r.compscore*(1-r.incidents/10.0)) AS compliance_score, CAST(MAX(julianday(date('now'))-julianday(r.maintdatenext), julianday(date('now'))-julianday(r.calibdatenext), 0) AS INTEGER) AS delay_days, 'Overdue' AS overdue_status FROM regulatoryandmaintenance r WHERE r.compscore IS NOT NULL AND (r.compscore*(1-r.incidents/10.0))<0.7 AND (date(date('now'))>r.maintdatenext OR date(date('now'))>r.calibdatenext) ORDER BY delay_days DESC, r.regmaintregistry, compliance_score, overdue_status LIMIT 5",
+   "SELECT r.regmaintregistry, (r.compscore*(1-r.incidents/10.0)) AS compliance_score, CAST(MAX(julianday('2025-02-19')-julianday(r.maintdatenext), julianday('2025-02-19')-julianday(r.calibdatenext), 0) AS INTEGER) AS delay_days, 'Overdue' AS overdue_status FROM regulatoryandmaintenance r WHERE r.compscore IS NOT NULL AND (r.compscore*(1-r.incidents/10.0))<0.7 AND (date('2025-02-19')>r.maintdatenext OR date('2025-02-19')>r.calibdatenext) ORDER BY delay_days DESC, r.regmaintregistry, compliance_score, overdue_status LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1345",
+  "settled": false,
+  "sql": [
+   "SELECT t.transmode, ROUND(AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0))),3) AS avg_hqi, COUNT(DISTINCT t.vehiclereg) AS vehicles, COUNT(*) AS instances FROM transportinfo t JOIN sensordata s ON s.vehsenseref=t.vehiclereg JOIN shipments sh ON sh.shipmentregistry=t.shiptransit WHERE ((1-s.handleevents/100.0)*(1-s.critevents/10.0))>0.9 AND ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)>0.8 AND date(s.alerttime)>=date('2025-02-19','-3 months') GROUP BY t.transmode HAVING AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0)))>0 ORDER BY avg_hqi DESC, t.transmode, vehicles, instances LIMIT 10",
+   "SELECT t.transmode, ROUND(AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0))),3) AS avg_hqi, COUNT(DISTINCT t.vehiclereg) AS vehicles, COUNT(*) AS instances FROM transportinfo t JOIN sensordata s ON s.vehsenseref=t.vehiclereg JOIN shipments sh ON sh.shipmentregistry=t.shiptransit WHERE ((1-s.handleevents/100.0)*(1-s.critevents/10.0))>0.9 AND ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)>0.8 AND date(sh.timemark)>=date('2025-02-19','-3 months') GROUP BY t.transmode HAVING AVG(((1-s.handleevents/100.0)*(1-s.critevents/10.0)))>0 ORDER BY avg_hqi DESC, t.transmode, vehicles, instances LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1075",
+  "settled": true,
+  "sql": [
+   "WITH x AS (SELECT s.containlink AS id, ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx) AS tss, s.tempstabidx AS idx, (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount) AS tbs, ROW_NUMBER() OVER (PARTITION BY s.containlink ORDER BY s.alerttime DESC, s.sensortrack DESC) AS rn FROM sensordata s WHERE date(s.alerttime)>=date('2025-02-19','-1 year')), a AS (SELECT x.id, MAX(CASE WHEN x.rn=1 THEN x.tss END) AS cur_tss, MAX(CASE WHEN x.rn=1 THEN x.idx END) AS cur_idx, AVG(x.tss) AS avg_tss, MAX(x.tbs) AS max_tbs FROM x  GROUP BY x.id) SELECT c.containregistry, ROUND(a.cur_tss,3) AS stability_score, ROUND(a.max_tbs,3) AS max_tbs, CASE WHEN (1-a.cur_tss)*(1-c.coolremainpct/100.0)>0.6 OR a.cur_tss<0.4 THEN 'Critical' WHEN a.avg_tss<0.4 OR a.max_tbs>1.5 THEN 'Unstable' WHEN a.avg_tss>=0.7 AND a.max_tbs<=1.0 THEN 'Stable' WHEN a.avg_tss>=0.4 AND a.max_tbs<=1.5 THEN 'Moderate' END AS overall_status FROM a JOIN container c ON c.containregistry=a.id ORDER BY c.containregistry, stability_score, max_tbs, overall_status LIMIT 100",
+   "WITH x AS (SELECT s.containlink AS id, ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx) AS tss, s.tempstabidx AS idx, (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount) AS tbs, ROW_NUMBER() OVER (PARTITION BY s.containlink ORDER BY s.alerttime DESC, s.sensortrack DESC) AS rn FROM sensordata s WHERE date(s.alerttime)>=date('2025-02-19','-1 year')), a AS (SELECT x.id, MAX(CASE WHEN x.rn=1 THEN x.tss END) AS cur_tss, MAX(CASE WHEN x.rn=1 THEN x.idx END) AS cur_idx, AVG(x.tss) AS avg_tss, MAX(x.tbs) AS max_tbs FROM x  GROUP BY x.id) SELECT c.containregistry, ROUND(a.cur_idx,3) AS stability_score, ROUND(a.max_tbs,3) AS max_tbs, CASE WHEN (1-a.cur_tss)*(1-c.coolremainpct/100.0)>0.6 OR a.cur_tss<0.4 THEN 'Critical' WHEN a.avg_tss<0.4 OR a.max_tbs>1.5 THEN 'Unstable' WHEN a.avg_tss>=0.7 AND a.max_tbs<=1.0 THEN 'Stable' WHEN a.avg_tss>=0.4 AND a.max_tbs<=1.5 THEN 'Moderate' END AS overall_status FROM a JOIN container c ON c.containregistry=a.id ORDER BY c.containregistry, stability_score, max_tbs, overall_status LIMIT 100"
+  ]
+ },
+ {
+  "id": "c1137",
+  "settled": false,
+  "sql": [
+   "SELECT r.regmaintregistry, (r.compscore*(1-r.incidents/10.0)) AS compliance_score, CAST(MAX(julianday(date('now'))-julianday(r.maintdatenext), julianday(date('now'))-julianday(r.calibdatenext), 0) AS INTEGER) AS delay_days, 'Overdue' AS overdue_status FROM regulatoryandmaintenance r WHERE r.compscore IS NOT NULL AND (r.compscore*(1-r.incidents/10.0))<0.7 AND (date(date('now'))>r.maintdatenext OR date(date('now'))>r.calibdatenext) ORDER BY delay_days DESC, r.regmaintregistry, compliance_score, overdue_status LIMIT 5",
+   "SELECT r.regmaintregistry, (r.compscore*(1-r.incidents/10.0)) AS compliance_score, CAST(julianday(date('now'))-julianday(r.maintdatenext) AS INTEGER) AS delay_days, 'Overdue' AS overdue_status FROM regulatoryandmaintenance r WHERE r.compscore IS NOT NULL AND date(date('now'))>r.maintdatenext ORDER BY delay_days DESC, r.regmaintregistry, compliance_score, overdue_status LIMIT 5",
+   "SELECT r.regmaintregistry, (r.compscore*(1-r.incidents/10.0)) AS compliance_score, CAST(MAX(julianday(date('now'))-julianday(r.maintdatenext), julianday(date('now'))-julianday(r.calibdatenext), 0) AS INTEGER) AS delay_days, 'Overdue' AS overdue_status FROM regulatoryandmaintenance r WHERE r.compscore IS NOT NULL AND r.maintflag='Overdue' ORDER BY delay_days DESC, r.regmaintregistry, compliance_score, overdue_status LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1052",
+  "settled": false,
+  "sql": [
+   "SELECT r.regmaintregistry, (r.compscore*(1-r.incidents/10.0)) AS compliance_score, CAST(MAX(julianday(date('now'))-julianday(r.maintdatenext), julianday(date('now'))-julianday(r.calibdatenext), 0) AS INTEGER) AS delay_days, 'Overdue' AS overdue_status FROM regulatoryandmaintenance r WHERE r.compscore IS NOT NULL AND (r.compscore*(1-r.incidents/10.0))<0.7 AND (date(date('now'))>r.maintdatenext OR date(date('now'))>r.calibdatenext) ORDER BY delay_days DESC, r.regmaintregistry, compliance_score, overdue_status LIMIT 5",
+   "SELECT r.regmaintregistry, (r.compscore*(1-r.incidents/10.0)) AS compliance_score, CAST(MAX(julianday(date('now'))-julianday(r.maintdatenext), julianday(date('now'))-julianday(r.calibdatenext), 0) AS INTEGER) AS delay_days, 'Overdue' AS overdue_status FROM regulatoryandmaintenance r WHERE r.compscore IS NOT NULL AND (date(date('now'))>r.maintdatenext OR date(date('now'))>r.calibdatenext) ORDER BY delay_days DESC, r.regmaintregistry, compliance_score, overdue_status LIMIT 5",
+   "SELECT r.regmaintregistry, (r.compscore*(1-r.incidents/10.0)) AS compliance_score, CAST(MAX(julianday(date('now'))-julianday(r.maintdatenext), julianday(date('now'))-julianday(r.calibdatenext), 0) AS INTEGER) AS delay_days, 'Overdue' AS overdue_status FROM regulatoryandmaintenance r WHERE r.compscore IS NOT NULL AND r.maintflag='Overdue' ORDER BY delay_days DESC, r.regmaintregistry, compliance_score, overdue_status LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1264",
+  "settled": false,
+  "sql": [
+   "SELECT sh.shipmentregistry, sh.integritymark AS status, COALESCE(SUM(r.incidents),0) AS incident_count, CASE WHEN COUNT(r.regmaintregistry)=0 THEN '[]' ELSE json_group_array(r.regmaintregistry) END AS maintenance_ids FROM shipments sh LEFT JOIN regulatoryandmaintenance r ON r.shipgov=sh.shipmentregistry WHERE sh.integritymark='Compromised' OR sh.sealflag='Broken' OR sh.tampersign='Confirmed' GROUP BY sh.shipmentregistry, sh.integritymark ORDER BY incident_count DESC, sh.shipmentregistry, status, maintenance_ids LIMIT 10",
+   "SELECT sh.shipmentregistry, sh.integritymark AS status, COALESCE(SUM(r.incidents),0) AS incident_count, CASE WHEN COUNT(r.regmaintregistry)=0 THEN '[]' ELSE json_group_array(r.regmaintregistry) END AS maintenance_ids FROM shipments sh LEFT JOIN regulatoryandmaintenance r ON r.shipgov=sh.shipmentregistry WHERE sh.integritymark='Compromised' OR sh.sealflag='Broken' OR sh.tampersign='Confirmed' GROUP BY sh.shipmentregistry, sh.integritymark ORDER BY incident_count DESC, sh.shipmentregistry, status, maintenance_ids LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1218",
+  "settled": true,
+  "sql": [
+   "WITH a AS (SELECT c.containregistry AS id, MAX(((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)) AS max_tss, MAX((1-((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx))*(1-c.coolremainpct/100.0)) AS cri, CASE WHEN COUNT(s.sensortrack)=0 THEN 'No Sensor Data' ELSE 'Sensor Data Available' END AS sensor_status, json_object('TempDevCount',MAX(s.tempdevcount),'CritEvents',MAX(s.critevents),'TempStabIdx',MAX(s.tempstabidx),'CoolRemainPct',c.coolremainpct,'TempBreachSeverity',MAX((ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount))) AS diagnostic FROM container c LEFT JOIN sensordata s ON s.containlink=c.containregistry GROUP BY c.containregistry), k AS (SELECT a.*, RANK() OVER (ORDER BY a.cri DESC) AS risk_rank FROM a) SELECT id, ROUND(max_tss,3) AS max_tss, ROUND(cri,3) AS cri, risk_rank, sensor_status, diagnostic FROM k ORDER BY risk_rank ASC, id, max_tss, cri, sensor_status, diagnostic LIMIT 10",
+   "WITH a AS (SELECT c.containregistry AS id, MAX(((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx)) AS max_tss, MAX((1-((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx))*(1-c.coolremainpct/100.0)) AS cri, CASE WHEN COUNT(s.sensortrack)=0 THEN 'No Sensor Data' ELSE 'Sensor Data Available' END AS sensor_status, json_object('TempDevCount',MAX(s.tempdevcount),'CritEvents',MAX(s.critevents),'TempStabIdx',MAX(s.tempstabidx),'CoolRemainPct',c.coolremainpct,'TempBreachSeverity',MAX((ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount))) AS diagnostic FROM container c LEFT JOIN sensordata s ON s.containlink=c.containregistry GROUP BY c.containregistry), k AS (SELECT a.*, RANK() OVER (ORDER BY a.cri DESC) AS risk_rank FROM a) SELECT id, ROUND(max_tss,3) AS max_tss, ROUND(cri,3) AS cri, risk_rank, sensor_status, diagnostic FROM k ORDER BY risk_rank DESC, id, max_tss, cri, sensor_status, diagnostic LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1258",
+  "settled": true,
+  "sql": [
+   "SELECT c.containregistry, c.coolremainpct, ROUND(((100-c.coolremainpct)/(julianday(date('now'))-julianday(c.refilllatest))),2) AS cdr, RANK() OVER (ORDER BY ((100-c.coolremainpct)/(julianday(date('now'))-julianday(c.refilllatest))) DESC) AS depletion_rank FROM container c WHERE ((100-c.coolremainpct)/(julianday(date('now'))-julianday(c.refilllatest)))>1 AND c.coolremainpct<30 ORDER BY depletion_rank, c.containregistry, c.coolremainpct, cdr LIMIT 5",
+   "SELECT c.containregistry, c.coolremainpct, ROUND(((100-c.coolremainpct)/(julianday('2025-02-19')-julianday(c.refilllatest))),2) AS cdr, RANK() OVER (ORDER BY ((100-c.coolremainpct)/(julianday('2025-02-19')-julianday(c.refilllatest))) DESC) AS depletion_rank FROM container c WHERE ((100-c.coolremainpct)/(julianday('2025-02-19')-julianday(c.refilllatest)))>1 AND c.coolremainpct<30 ORDER BY depletion_rank, c.containregistry, c.coolremainpct, cdr LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1115",
+  "settled": false,
+  "sql": [
+   "SELECT s.containlink, MAX((ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount)) AS tbs, SUM(s.tempdevcount) AS temp_deviations, json_group_array(s.alertkind) AS alert_types FROM sensordata s WHERE (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount)>2.0 AND s.tempdevcount>5 GROUP BY s.containlink ORDER BY MAX((ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount)) DESC, s.containlink, tbs, temp_deviations, alert_types LIMIT 5",
+   "SELECT s.containlink, MAX((ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount)) AS tbs, SUM(s.tempdevcount) AS temp_deviations, json_group_array(s.alertkind) AS alert_types FROM sensordata s WHERE (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount)>2.0 AND s.tempdevcount>5 GROUP BY s.containlink ORDER BY SUM(s.tempdevcount) DESC, s.containlink, tbs, temp_deviations, alert_types LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1128",
+  "settled": false,
+  "sql": [
+   "SELECT sh.shipmentregistry, sh.integritymark AS status, COALESCE(SUM(r.incidents),0) AS incident_count, CASE WHEN COUNT(r.regmaintregistry)=0 THEN '[]' ELSE json_group_array(r.regmaintregistry) END AS maintenance_ids FROM shipments sh LEFT JOIN regulatoryandmaintenance r ON r.shipgov=sh.shipmentregistry WHERE sh.integritymark='Compromised' OR sh.sealflag='Broken' OR sh.tampersign='Confirmed' GROUP BY sh.shipmentregistry, sh.integritymark ORDER BY incident_count DESC, sh.shipmentregistry, status, maintenance_ids",
+   "SELECT sh.shipmentregistry, sh.integritymark AS status, COALESCE(SUM(r.incidents),0) AS incident_count, CASE WHEN COUNT(r.regmaintregistry)=0 THEN '[]' ELSE json_group_array(r.regmaintregistry) END AS maintenance_ids FROM shipments sh LEFT JOIN regulatoryandmaintenance r ON r.shipgov=sh.shipmentregistry WHERE sh.integritymark='Compromised' OR sh.sealflag='Broken' OR sh.tampersign='Confirmed' GROUP BY sh.shipmentregistry, sh.integritymark ORDER BY incident_count DESC, sh.shipmentregistry, status, maintenance_ids LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1308",
+  "settled": false,
+  "sql": [
+   "SELECT s.containlink, MAX((ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount)) AS tbs, SUM(s.tempdevcount) AS temp_deviations, json_group_array(s.alertkind) AS alert_types FROM sensordata s WHERE (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount)>2.0 AND s.tempdevcount>5 GROUP BY s.containlink ORDER BY MAX((ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount)) DESC, s.containlink, tbs, temp_deviations, alert_types LIMIT 5",
+   "SELECT s.containlink, MAX((ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount)) AS tbs, SUM(s.tempdevcount) AS temp_deviations, json_group_array(s.alertkind) AS alert_types FROM sensordata s WHERE (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount)>2.0 AND s.tempdevcount>5 GROUP BY s.containlink ORDER BY SUM(s.tempdevcount) DESC, s.containlink, tbs, temp_deviations, alert_types LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1267",
+  "settled": true,
+  "sql": [
+   "WITH x AS (SELECT s.containlink AS id, ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx) AS tss, s.tempstabidx AS idx, (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount) AS tbs, ROW_NUMBER() OVER (PARTITION BY s.containlink ORDER BY s.alerttime DESC, s.sensortrack DESC) AS rn FROM sensordata s WHERE date(s.alerttime)>=date('2025-02-19','-1 year')), a AS (SELECT x.id, MAX(CASE WHEN x.rn=1 THEN x.tss END) AS cur_tss, MAX(CASE WHEN x.rn=1 THEN x.idx END) AS cur_idx, AVG(x.tss) AS avg_tss, MAX(x.tbs) AS max_tbs FROM x  GROUP BY x.id) SELECT c.containregistry, ROUND(a.cur_tss,3) AS stability_score, ROUND(a.max_tbs,3) AS max_tbs, CASE WHEN (1-a.cur_tss)*(1-c.coolremainpct/100.0)>0.6 OR a.cur_tss<0.4 THEN 'Critical' WHEN a.avg_tss<0.4 OR a.max_tbs>1.5 THEN 'Unstable' WHEN a.avg_tss>=0.7 AND a.max_tbs<=1.0 THEN 'Stable' WHEN a.avg_tss>=0.4 AND a.max_tbs<=1.5 THEN 'Moderate' END AS overall_status FROM a JOIN container c ON c.containregistry=a.id ORDER BY c.containregistry, stability_score, max_tbs, overall_status LIMIT 100",
+   "WITH x AS (SELECT s.containlink AS id, ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx) AS tss, s.tempstabidx AS idx, (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount) AS tbs, ROW_NUMBER() OVER (PARTITION BY s.containlink ORDER BY s.alerttime DESC, s.sensortrack DESC) AS rn FROM sensordata s WHERE date(s.alerttime)>=date('2025-02-19','-1 year')), a AS (SELECT x.id, MAX(CASE WHEN x.rn=1 THEN x.tss END) AS cur_tss, MAX(CASE WHEN x.rn=1 THEN x.idx END) AS cur_idx, AVG(x.tss) AS avg_tss, MAX(x.tbs) AS max_tbs FROM x  GROUP BY x.id) SELECT c.containregistry, ROUND(a.cur_tss,3) AS stability_score, ROUND(a.max_tbs,3) AS max_tbs, CASE WHEN (1-a.cur_tss)*(1-c.coolremainpct/100.0)>0.6 OR a.cur_tss<0.4 THEN 'Critical' WHEN a.avg_tss<0.4 OR a.max_tbs>1.5 THEN 'Unstable' WHEN a.avg_tss>=0.4 AND a.max_tbs<=1.5 THEN 'Moderate' WHEN a.avg_tss>=0.7 AND a.max_tbs<=1.0 THEN 'Stable' END AS overall_status FROM a JOIN container c ON c.containregistry=a.id ORDER BY c.containregistry, stability_score, max_tbs, overall_status LIMIT 100"
+  ]
+ },
+ {
+  "id": "c1045",
+  "settled": true,
+  "sql": [
+   "WITH x AS (SELECT s.containlink AS id, ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx) AS tss, s.tempstabidx AS idx, (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount) AS tbs, ROW_NUMBER() OVER (PARTITION BY s.containlink ORDER BY s.alerttime DESC, s.sensortrack DESC) AS rn FROM sensordata s WHERE date(s.alerttime)>=date('2025-02-19','-1 year')), a AS (SELECT x.id, MAX(CASE WHEN x.rn=1 THEN x.tss END) AS cur_tss, MAX(CASE WHEN x.rn=1 THEN x.idx END) AS cur_idx, AVG(x.tss) AS avg_tss, MAX(x.tbs) AS max_tbs FROM x  GROUP BY x.id) SELECT c.containregistry, ROUND(a.cur_tss,3) AS stability_score, ROUND(a.max_tbs,3) AS max_tbs, CASE WHEN (1-a.cur_tss)*(1-c.coolremainpct/100.0)>0.6 OR a.cur_tss<0.4 THEN 'Critical' WHEN a.avg_tss<0.4 OR a.max_tbs>1.5 THEN 'Unstable' WHEN a.avg_tss>=0.7 AND a.max_tbs<=1.0 THEN 'Stable' WHEN a.avg_tss>=0.4 AND a.max_tbs<=1.5 THEN 'Moderate' END AS overall_status FROM a JOIN container c ON c.containregistry=a.id ORDER BY c.containregistry, stability_score, max_tbs, overall_status LIMIT 100",
+   "WITH x AS (SELECT s.containlink AS id, ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx) AS tss, s.tempstabidx AS idx, (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount) AS tbs, ROW_NUMBER() OVER (PARTITION BY s.containlink ORDER BY s.alerttime DESC, s.sensortrack DESC) AS rn FROM sensordata s WHERE date(s.alerttime)>=date('2025-02-19','-1 month')), a AS (SELECT x.id, MAX(CASE WHEN x.rn=1 THEN x.tss END) AS cur_tss, MAX(CASE WHEN x.rn=1 THEN x.idx END) AS cur_idx, AVG(x.tss) AS avg_tss, MAX(x.tbs) AS max_tbs FROM x  GROUP BY x.id) SELECT c.containregistry, ROUND(a.cur_tss,3) AS stability_score, ROUND(a.max_tbs,3) AS max_tbs, CASE WHEN (1-a.cur_tss)*(1-c.coolremainpct/100.0)>0.6 OR a.cur_tss<0.4 THEN 'Critical' WHEN a.avg_tss<0.4 OR a.max_tbs>1.5 THEN 'Unstable' WHEN a.avg_tss>=0.7 AND a.max_tbs<=1.0 THEN 'Stable' WHEN a.avg_tss>=0.4 AND a.max_tbs<=1.5 THEN 'Moderate' END AS overall_status FROM a JOIN container c ON c.containregistry=a.id ORDER BY c.containregistry, stability_score, max_tbs, overall_status LIMIT 100",
+   "WITH x AS (SELECT s.containlink AS id, ((1-s.tempdevcount/100.0)*(1-s.critevents/10.0)*s.tempstabidx) AS tss, s.tempstabidx AS idx, (ABS(s.tempnowc-s.storetempc)*1.0/s.temptolc*s.tempdevcount) AS tbs, ROW_NUMBER() OVER (PARTITION BY s.containlink ORDER BY s.alerttime DESC, s.sensortrack DESC) AS rn FROM sensordata s), a AS (SELECT x.id, MAX(CASE WHEN x.rn=1 THEN x.tss END) AS cur_tss, MAX(CASE WHEN x.rn=1 THEN x.idx END) AS cur_idx, AVG(x.tss) AS avg_tss, MAX(x.tbs) AS max_tbs FROM x WHERE x.rn=1 GROUP BY x.id) SELECT c.containregistry, ROUND(a.cur_tss,3) AS stability_score, ROUND(a.max_tbs,3) AS max_tbs, CASE WHEN (1-a.cur_tss)*(1-c.coolremainpct/100.0)>0.6 OR a.cur_tss<0.4 THEN 'Critical' WHEN a.avg_tss<0.4 OR a.max_tbs>1.5 THEN 'Unstable' WHEN a.avg_tss>=0.7 AND a.max_tbs<=1.0 THEN 'Stable' WHEN a.avg_tss>=0.4 AND a.max_tbs<=1.5 THEN 'Moderate' END AS overall_status FROM a JOIN container c ON c.containregistry=a.id ORDER BY c.containregistry, stability_score, max_tbs, overall_status LIMIT 100"
+  ]
+ },
+ {
+  "id": "c1321",
+  "settled": true,
+  "sql": [
+   "SELECT c.containregistry, c.coolremainpct, ROUND(((100-c.coolremainpct)/(julianday('2025-02-19')-julianday(c.refilllatest))),2) AS cdr, RANK() OVER (ORDER BY ((100-c.coolremainpct)/(julianday('2025-02-19')-julianday(c.refilllatest))) DESC) AS depletion_rank FROM container c WHERE ((100-c.coolremainpct)/(julianday('2025-02-19')-julianday(c.refilllatest)))>1 AND c.coolremainpct<30 ORDER BY depletion_rank, c.containregistry, c.coolremainpct, cdr LIMIT 5",
+   "SELECT c.containregistry, c.coolremainpct, ROUND(((100-c.coolremainpct)/(julianday(date('now'))-julianday(c.refilllatest))),2) AS cdr, RANK() OVER (ORDER BY ((100-c.coolremainpct)/(julianday(date('now'))-julianday(c.refilllatest))) DESC) AS depletion_rank FROM container c WHERE ((100-c.coolremainpct)/(julianday(date('now'))-julianday(c.refilllatest)))>1 AND c.coolremainpct<30 ORDER BY depletion_rank, c.containregistry, c.coolremainpct, cdr LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1024",
+  "settled": false,
+  "sql": [
+   "SELECT r.regmaintregistry, r.compscore AS compliance_score, CAST(MAX(julianday(date('now'))-julianday(r.maintdatenext), julianday(date('now'))-julianday(r.calibdatenext), 0) AS INTEGER) AS delay_days, 'Overdue' AS overdue_status FROM regulatoryandmaintenance r WHERE r.compscore IS NOT NULL AND (r.compscore*(1-r.incidents/10.0))<0.7 AND (date(date('now'))>r.maintdatenext OR date(date('now'))>r.calibdatenext) ORDER BY delay_days DESC, r.regmaintregistry, compliance_score, overdue_status LIMIT 5",
+   "SELECT r.regmaintregistry, (r.compscore*(1-r.incidents/10.0)) AS compliance_score, CAST(MAX(julianday(date('now'))-julianday(r.maintdatenext), julianday(date('now'))-julianday(r.calibdatenext), 0) AS INTEGER) AS delay_days, 'Overdue' AS overdue_status FROM regulatoryandmaintenance r WHERE r.compscore IS NOT NULL AND (r.compscore*(1-r.incidents/10.0))<0.7 AND (date(date('now'))>r.maintdatenext OR date(date('now'))>r.calibdatenext) ORDER BY delay_days DESC, r.regmaintregistry, compliance_score, overdue_status LIMIT 5"
+  ]
+ }
+]

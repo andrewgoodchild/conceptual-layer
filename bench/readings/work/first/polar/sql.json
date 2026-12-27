@@ -1,0 +1,130 @@
+[
+ {
+  "id": "c1084",
+  "settled": false,
+  "sql": [
+   "WITH t AS (SELECT equipmentcode, ((performanceindex+reliabilityindex)/2.0)*(1-environmentalimpactindex/10.0) AS eer, safetyindex AS s FROM equipment) SELECT equipmentcode, eer, s*eer*0.8 AS ospi FROM t WHERE s*eer*0.8 > 0.75",
+   "WITH t AS (SELECT equipmentcode, ((performanceindex/100.0+reliabilityindex/100.0)/2.0)*(1-environmentalimpactindex/100.0) AS eer, safetyindex/100.0 AS s FROM equipment) SELECT equipmentcode, eer, s*eer*0.8 AS ospi FROM t WHERE s*eer*0.8 > 0.75"
+  ]
+ },
+ {
+  "id": "c1090",
+  "settled": false,
+  "sql": [
+   "WITH t AS (SELECT equipmenttype, equipmentcode, ((performanceindex+reliabilityindex)/2.0)*(1-environmentalimpactindex/10.0) AS eer, safetyindex FROM equipment), r AS (SELECT *, RANK() OVER (PARTITION BY equipmenttype ORDER BY eer DESC) AS efficiency_rank, RANK() OVER (PARTITION BY equipmenttype ORDER BY safetyindex DESC) AS safety_rank FROM t) SELECT equipmenttype, equipmentcode, eer, safetyindex, efficiency_rank, safety_rank, ABS(efficiency_rank-safety_rank) AS rank_difference FROM r ORDER BY equipmenttype, eer DESC, equipmentcode, safetyindex, efficiency_rank, safety_rank, rank_difference",
+   "WITH t AS (SELECT equipmenttype, equipmentcode, ((performanceindex+reliabilityindex)/2.0)*(1-environmentalimpactindex/10.0) AS eer, safetyindex FROM equipment), r AS (SELECT *, RANK() OVER (ORDER BY eer DESC) AS efficiency_rank, RANK() OVER (ORDER BY safetyindex DESC) AS safety_rank FROM t) SELECT equipmenttype, equipmentcode, eer, safetyindex, efficiency_rank, safety_rank, ABS(efficiency_rank-safety_rank) AS rank_difference FROM r ORDER BY equipmenttype, eer DESC, equipmentcode, safetyindex, efficiency_rank, safety_rank, rank_difference"
+  ]
+ },
+ {
+  "id": "c1229",
+  "settled": true,
+  "sql": [
+   "SELECT pwrbatteqref, energyefficiencypercent, powersource, energyefficiencypercent * CASE WHEN powersource IN ('Solar','Wind') THEN 1.5 WHEN powersource='Hybrid' THEN 1.2 WHEN powersource='Battery' THEN 1.0 WHEN powersource='Diesel' THEN 0.7 ELSE 0 END AS esi FROM powerbattery",
+   "SELECT pwrbatteqref, energyefficiencypercent, powersource, esi, CASE WHEN esi>0.8 THEN 'Green' WHEN esi>=0.4 THEN 'Intermediate' ELSE 'High Impact' END AS classification FROM (SELECT pwrbatteqref, energyefficiencypercent, powersource, energyefficiencypercent * CASE WHEN powersource IN ('Solar','Wind') THEN 1.5 WHEN powersource='Hybrid' THEN 1.2 WHEN powersource='Battery' THEN 1.0 WHEN powersource='Diesel' THEN 0.7 ELSE 0 END AS esi FROM powerbattery)"
+  ]
+ },
+ {
+  "id": "c1349",
+  "settled": true,
+  "sql": [
+   "SELECT commregistry, antennastatus, radio_strength_dbm, latency_ms, cri, bscsi FROM (SELECT *, cri*(1+0.2*radio_strength_dbm/100.0)*(1-0.01*(1000-latency_ms)) AS bscsi FROM (SELECT commregistry, antennastatus, json_extract(signalmetrics,'$.radio_strength_dbm') AS radio_strength_dbm, json_extract(signalmetrics,'$.latency_ms') AS latency_ms, CASE antennastatus WHEN 'Error' THEN 0 WHEN 'Warning' THEN 5 WHEN 'Normal' THEN 10 ELSE 0 END * (1-json_extract(signalmetrics,'$.latency_ms')/1000.0) AS cri FROM communication))",
+   "SELECT commregistry, antennastatus, radio_strength_dbm, latency_ms, CASE WHEN cri>0.8 AND bscsi>0.85 THEN 'High Resilience' WHEN cri>0.6 AND bscsi>0.7 THEN 'Medium Resilience' ELSE 'Low Resilience' END AS resilience, bscsi FROM (SELECT *, cri*(1+0.2*radio_strength_dbm/100.0)*(1-0.01*(1000-latency_ms)) AS bscsi FROM (SELECT commregistry, antennastatus, json_extract(signalmetrics,'$.radio_strength_dbm') AS radio_strength_dbm, json_extract(signalmetrics,'$.latency_ms') AS latency_ms, CASE antennastatus WHEN 'Error' THEN 0 WHEN 'Warning' THEN 5 WHEN 'Normal' THEN 10 ELSE 0 END * (1-json_extract(signalmetrics,'$.latency_ms')/1000.0) AS cri FROM communication))"
+  ]
+ },
+ {
+  "id": "c1260",
+  "settled": false,
+  "sql": [
+   "WITH e AS (SELECT l.locationtype, l.stationname, json_extract(t.renewablemetrics,'$.solar.output_w') AS s, json_extract(t.renewablemetrics,'$.wind.output_w') AS w, t.fuelcelloutputw AS f FROM thermalsolarwindandgrid t JOIN location l ON l.loceqref=t.thermaleqref WHERE json_extract(t.renewablemetrics,'$.solar.output_w') IS NOT NULL OR json_extract(t.renewablemetrics,'$.wind.output_w') IS NOT NULL), g AS (SELECT locationtype, stationname, COUNT(*) AS equipment_count, AVG((COALESCE(s,0)+COALESCE(w,0))*100.0/(f+COALESCE(s,0)+COALESCE(w,0))) AS rec, SUM(COALESCE(s,0)+COALESCE(w,0)) AS total_renewable_w FROM e GROUP BY locationtype, stationname) SELECT locationtype, stationname, equipment_count, ROUND(rec,2) AS rec_percent, total_renewable_w, CASE WHEN rec>70 THEN 'Energy-Sustainable' WHEN rec>50 THEN 'Moderately Sustainable' ELSE 'Low Sustainability' END AS category FROM g ORDER BY rec_percent DESC, locationtype, stationname, equipment_count, total_renewable_w, category",
+   "WITH e AS (SELECT l.locationtype, l.stationname, json_extract(t.renewablemetrics,'$.solar.output_w') AS s, json_extract(t.renewablemetrics,'$.wind.output_w') AS w, t.fuelcelloutputw AS f FROM thermalsolarwindandgrid t JOIN location l ON l.loceqref=t.thermaleqref WHERE json_extract(t.renewablemetrics,'$.solar.output_w') IS NOT NULL OR json_extract(t.renewablemetrics,'$.wind.output_w') IS NOT NULL), g AS (SELECT locationtype, stationname, COUNT(*) AS equipment_count, SUM(COALESCE(s,0)+COALESCE(w,0))*100.0/SUM(f+COALESCE(s,0)+COALESCE(w,0)) AS rec, SUM(COALESCE(s,0)+COALESCE(w,0)) AS total_renewable_w FROM e GROUP BY locationtype, stationname) SELECT locationtype, stationname, equipment_count, ROUND(rec,2) AS rec_percent, total_renewable_w, CASE WHEN rec>70 THEN 'Energy-Sustainable' WHEN rec>50 THEN 'Moderately Sustainable' ELSE 'Low Sustainability' END AS category FROM g ORDER BY rec_percent DESC, locationtype, stationname, equipment_count, total_renewable_w, category"
+  ]
+ },
+ {
+  "id": "c1288",
+  "settled": false,
+  "sql": [
+   "WITH t AS (SELECT equipmenttype, equipmentcode, ((performanceindex+reliabilityindex)/2.0)*(1-environmentalimpactindex/10.0) AS eer, safetyindex FROM equipment), r AS (SELECT *, RANK() OVER (PARTITION BY equipmenttype ORDER BY eer DESC) AS efficiency_rank, RANK() OVER (PARTITION BY equipmenttype ORDER BY safetyindex DESC) AS safety_rank FROM t) SELECT equipmenttype, equipmentcode, eer, safetyindex, efficiency_rank, safety_rank, ABS(efficiency_rank-safety_rank) AS rank_difference FROM r ORDER BY equipmenttype, eer DESC, equipmentcode, safetyindex, efficiency_rank, safety_rank, rank_difference",
+   "WITH t AS (SELECT equipmenttype, equipmentcode, ((performanceindex+reliabilityindex)/2.0)*(1-environmentalimpactindex/100.0) AS eer, safetyindex FROM equipment), r AS (SELECT *, RANK() OVER (PARTITION BY equipmenttype ORDER BY eer DESC) AS efficiency_rank, RANK() OVER (PARTITION BY equipmenttype ORDER BY safetyindex DESC) AS safety_rank FROM t) SELECT equipmenttype, equipmentcode, eer, safetyindex, efficiency_rank, safety_rank, ABS(efficiency_rank-safety_rank) AS rank_difference FROM r ORDER BY equipmenttype, eer DESC, equipmentcode, safetyindex, efficiency_rank, safety_rank, rank_difference"
+  ]
+ },
+ {
+  "id": "c1250",
+  "settled": false,
+  "sql": [
+   "WITH g AS (SELECT l.stationname, l.locationtype, AVG(w.waterqualityindex) AS q, AVG(waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)) AS m, SUM(CASE WHEN waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)<0.5 THEN 1 ELSE 0 END) AS n FROM waterandwaste w JOIN location l ON l.loceqref=w.watereqref GROUP BY l.stationname, l.locationtype) SELECT stationname, locationtype, q AS avg_wqi, m AS avg_wrmi, n AS water_saving_count, CASE WHEN q>=91 THEN 'High-Quality' WHEN q>=71 THEN 'Good' WHEN q>=51 THEN 'Moderate' WHEN q>=26 THEN 'Poor' ELSE 'Unsafe' END AS classification, CASE WHEN m<0.5 THEN 'Conservation Needed' WHEN m<0.7 THEN 'Monitoring Advised' ELSE 'Sustainable Management' END AS management_situation FROM g ORDER BY stationname, locationtype, avg_wqi, avg_wrmi, water_saving_count, classification, management_situation",
+   "WITH g AS (SELECT l.stationname, l.locationtype, AVG(w.waterqualityindex) AS q, AVG(waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)) AS m, SUM(CASE WHEN waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)<0.5 THEN 1 ELSE 0 END) AS n FROM waterandwaste w JOIN location l ON l.loceqref=w.watereqref GROUP BY l.stationname, l.locationtype) SELECT stationname, locationtype, q AS avg_wqi, m AS avg_wrmi, n AS water_saving_count, CASE WHEN m<0.5 THEN 'Conservation Needed' WHEN m<0.7 THEN 'Monitoring Advised' ELSE 'Sustainable Management' END AS classification, CASE WHEN m<0.5 THEN 'Conservation Required' ELSE 'No Conservation Required' END AS management_situation FROM g ORDER BY stationname, locationtype, avg_wqi, avg_wrmi, water_saving_count, classification, management_situation"
+  ]
+ },
+ {
+  "id": "c1023",
+  "settled": false,
+  "sql": [
+   "WITH g AS (SELECT l.stationname, l.locationtype, AVG(w.waterqualityindex) AS q, AVG(waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)) AS m, SUM(CASE WHEN waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)<0.5 THEN 1 ELSE 0 END) AS n FROM waterandwaste w JOIN location l ON l.loceqref=w.watereqref GROUP BY l.stationname, l.locationtype) SELECT stationname, locationtype, q AS avg_wqi, m AS avg_wrmi, n AS water_saving_count, CASE WHEN q>=91 THEN 'High-Quality' WHEN q>=71 THEN 'Good' WHEN q>=51 THEN 'Moderate' WHEN q>=26 THEN 'Poor' ELSE 'Unsafe' END AS classification, CASE WHEN m<0.5 THEN 'Conservation Needed' WHEN m<0.7 THEN 'Monitoring Advised' ELSE 'Sustainable Management' END AS management_situation FROM g ORDER BY stationname, locationtype, avg_wqi, avg_wrmi, water_saving_count, classification, management_situation",
+   "WITH g AS (SELECT l.stationname, l.locationtype, AVG(w.waterqualityindex) AS q, AVG(waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)) AS m, SUM(CASE WHEN waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)<0.5 THEN 1 ELSE 0 END) AS n FROM waterandwaste w JOIN location l ON l.loceqref=w.watereqref GROUP BY l.stationname, l.locationtype) SELECT stationname, locationtype, q AS avg_wqi, m AS avg_wrmi, n AS water_saving_count, CASE WHEN m<0.5 THEN 'Conservation Needed' WHEN m<0.7 THEN 'Monitoring Advised' ELSE 'Sustainable Management' END AS classification, CASE WHEN m<0.5 THEN 'Conservation Required' ELSE 'No Conservation Required' END AS management_situation FROM g ORDER BY stationname, locationtype, avg_wqi, avg_wrmi, water_saving_count, classification, management_situation"
+  ]
+ },
+ {
+  "id": "c1230",
+  "settled": false,
+  "sql": [
+   "WITH t AS (SELECT equipmenttype, equipmentcode, ((performanceindex+reliabilityindex)/2.0)*(1-environmentalimpactindex/10.0) AS eer, safetyindex FROM equipment), r AS (SELECT *, RANK() OVER (PARTITION BY equipmenttype ORDER BY eer DESC) AS efficiency_rank, RANK() OVER (PARTITION BY equipmenttype ORDER BY safetyindex DESC) AS safety_rank FROM t) SELECT equipmenttype, equipmentcode, eer, safetyindex, efficiency_rank, safety_rank, ABS(efficiency_rank-safety_rank) AS rank_difference FROM r ORDER BY equipmenttype, eer DESC, equipmentcode, safetyindex, efficiency_rank, safety_rank, rank_difference",
+   "WITH t AS (SELECT equipmenttype, equipmentcode, ((performanceindex+reliabilityindex)/2.0)*(1-environmentalimpactindex/10.0) AS eer, safetyindex FROM equipment), r AS (SELECT *, RANK() OVER (ORDER BY eer DESC) AS efficiency_rank, RANK() OVER (ORDER BY safetyindex DESC) AS safety_rank FROM t) SELECT equipmenttype, equipmentcode, eer, safetyindex, efficiency_rank, safety_rank, ABS(efficiency_rank-safety_rank) AS rank_difference FROM r ORDER BY equipmenttype, eer DESC, equipmentcode, safetyindex, efficiency_rank, safety_rank, rank_difference"
+  ]
+ },
+ {
+  "id": "c1160",
+  "settled": false,
+  "sql": [
+   "WITH g AS (SELECT l.stationname, l.locationtype, AVG(w.waterqualityindex) AS q, AVG(waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)) AS m, SUM(CASE WHEN waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)<0.5 THEN 1 ELSE 0 END) AS n FROM waterandwaste w JOIN location l ON l.loceqref=w.watereqref GROUP BY l.stationname, l.locationtype) SELECT stationname, locationtype, q AS avg_wqi, m AS avg_wrmi, n AS water_saving_count, CASE WHEN q>=91 THEN 'High-Quality' WHEN q>=71 THEN 'Good' WHEN q>=51 THEN 'Moderate' WHEN q>=26 THEN 'Poor' ELSE 'Unsafe' END AS classification, CASE WHEN m<0.5 THEN 'Conservation Needed' WHEN m<0.7 THEN 'Monitoring Advised' ELSE 'Sustainable Management' END AS management_situation FROM g ORDER BY stationname, locationtype, avg_wqi, avg_wrmi, water_saving_count, classification, management_situation",
+   "WITH g AS (SELECT l.stationname, l.locationtype, AVG(w.waterqualityindex) AS q, AVG(waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)) AS m, SUM(CASE WHEN waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)<0.5 THEN 1 ELSE 0 END) AS n FROM waterandwaste w JOIN location l ON l.loceqref=w.watereqref GROUP BY l.stationname, l.locationtype) SELECT stationname, locationtype, q AS avg_wqi, m AS avg_wrmi, n AS water_saving_count, CASE WHEN q>=91 THEN 'High-Quality' WHEN q>=71 THEN 'Good' WHEN q>=51 THEN 'Moderate' WHEN q>=26 THEN 'Poor' ELSE 'Unsafe' END AS classification, CASE WHEN m<0.5 THEN 'Conservation Needed' WHEN m<0.7 THEN 'Monitoring Advised' ELSE 'Sustainable Management' END AS management_situation FROM g ORDER BY avg_wrmi DESC, stationname, locationtype, avg_wqi, water_saving_count, classification, management_situation"
+  ]
+ },
+ {
+  "id": "c1231",
+  "settled": false,
+  "sql": [
+   "WITH t AS (SELECT equipmentcode, ((performanceindex+reliabilityindex)/2.0)*(1-environmentalimpactindex/10.0) AS eer, safetyindex AS s FROM equipment) SELECT equipmentcode, eer, s*eer*0.8 AS ospi FROM t WHERE s*eer*0.8 > 0.75",
+   "WITH t AS (SELECT equipmentcode, ((performanceindex/100.0+reliabilityindex/100.0)/2.0)*(1-environmentalimpactindex/100.0) AS eer, safetyindex/100.0 AS s FROM equipment) SELECT equipmentcode, eer, s*eer*0.8 AS ospi FROM t WHERE s*eer*0.8 > 0.75"
+  ]
+ },
+ {
+  "id": "c1140",
+  "settled": true,
+  "sql": [
+   "SELECT pwrbatteqref, energyefficiencypercent, powersource, energyefficiencypercent * CASE WHEN powersource IN ('Solar','Wind') THEN 1.5 WHEN powersource='Hybrid' THEN 1.2 WHEN powersource='Battery' THEN 1.0 WHEN powersource='Diesel' THEN 0.7 ELSE 0 END AS esi FROM powerbattery",
+   "SELECT p.pwrbatteqref, e.efficiencyindex, p.powersource, energyefficiencypercent * CASE WHEN powersource IN ('Solar','Wind') THEN 1.5 WHEN powersource='Hybrid' THEN 1.2 WHEN powersource='Battery' THEN 1.0 WHEN powersource='Diesel' THEN 0.7 ELSE 0 END AS esi FROM powerbattery p JOIN equipment e ON e.equipmentcode=p.pwrbatteqref"
+  ]
+ },
+ {
+  "id": "c1333",
+  "settled": false,
+  "sql": [
+   "WITH e AS (SELECT l.locationtype, l.stationname, json_extract(t.renewablemetrics,'$.solar.output_w') AS s, json_extract(t.renewablemetrics,'$.wind.output_w') AS w, t.fuelcelloutputw AS f FROM thermalsolarwindandgrid t JOIN location l ON l.loceqref=t.thermaleqref WHERE json_extract(t.renewablemetrics,'$.solar.output_w') IS NOT NULL OR json_extract(t.renewablemetrics,'$.wind.output_w') IS NOT NULL), g AS (SELECT locationtype, stationname, COUNT(*) AS equipment_count, SUM(COALESCE(s,0)+COALESCE(w,0))*100.0/SUM(f+COALESCE(s,0)+COALESCE(w,0)) AS rec, SUM(COALESCE(s,0)+COALESCE(w,0)) AS total_renewable_w FROM e GROUP BY locationtype, stationname) SELECT locationtype, stationname, equipment_count, ROUND(rec,2) AS rec_percent, total_renewable_w, CASE WHEN rec>70 THEN 'Energy-Sustainable' WHEN rec>50 THEN 'Moderately Sustainable' ELSE 'Low Sustainability' END AS category FROM g ORDER BY rec_percent DESC, locationtype, stationname, equipment_count, total_renewable_w, category",
+   "WITH e AS (SELECT l.locationtype, l.stationname, json_extract(t.renewablemetrics,'$.solar.output_w') AS s, json_extract(t.renewablemetrics,'$.wind.output_w') AS w, t.fuelcelloutputw AS f FROM thermalsolarwindandgrid t JOIN location l ON l.loceqref=t.thermaleqref WHERE json_extract(t.renewablemetrics,'$.solar.output_w') IS NOT NULL OR json_extract(t.renewablemetrics,'$.wind.output_w') IS NOT NULL), g AS (SELECT locationtype, stationname, COUNT(*) AS equipment_count, AVG((COALESCE(s,0)+COALESCE(w,0))*100.0/(f+COALESCE(s,0)+COALESCE(w,0))) AS rec, SUM(COALESCE(s,0)+COALESCE(w,0)) AS total_renewable_w FROM e GROUP BY locationtype, stationname) SELECT locationtype, stationname, equipment_count, ROUND(rec,2) AS rec_percent, total_renewable_w, CASE WHEN rec>70 THEN 'Energy-Sustainable' WHEN rec>50 THEN 'Moderately Sustainable' ELSE 'Low Sustainability' END AS category FROM g ORDER BY rec_percent DESC, locationtype, stationname, equipment_count, total_renewable_w, category"
+  ]
+ },
+ {
+  "id": "c1153",
+  "settled": true,
+  "sql": [
+   "WITH x AS (SELECT e.equipmentcode, e.equipmenttype, s.lifesupportstatus, 0.7*(CASE o.operationalstatus WHEN 'Active' THEN 10*(1-o.operationhours*1.0/o.maintenancecyclehours) WHEN 'Standby' THEN 5*(1-o.operationhours*1.0/o.maintenancecyclehours) ELSE 0 END)+0.3*(CASE t.insulationstatus WHEN 'Good' THEN 0.9-t.heatlossratekwh/10.0 WHEN 'Fair' THEN 0.6-t.heatlossratekwh/10.0 WHEN 'Poor' THEN 0.3-t.heatlossratekwh/10.0 END) AS v, json_object('oxygen_status', s.oxygensupplystatus, 'medical_status', s.medicalequipmentstatus, 'safety_system_status', s.safetysystemstatus) AS support FROM equipment e JOIN lightingandsafety s ON s.lighteqref=e.equipmentcode JOIN operationmaintenance o ON o.opmainteqref=e.equipmentcode JOIN thermalsolarwindandgrid t ON t.thermaleqref=e.equipmentcode WHERE e.equipmenttype='Safety') SELECT equipmentcode, equipmenttype, lifesupportstatus, ROUND(v,2) AS lssr, CASE WHEN v>=0.8 THEN 'High Reliability' WHEN v>=0.6 THEN 'Moderate Reliability' ELSE 'Low Reliability' END AS classification, support AS support_systems_status FROM x ORDER BY lssr DESC, equipmentcode, equipmenttype, lifesupportstatus, classification, support_systems_status",
+   "WITH x AS (SELECT e.equipmentcode, e.equipmenttype, s.lifesupportstatus, 0.7*MAX(CASE o.operationalstatus WHEN 'Active' THEN 10*(1-o.operationhours*1.0/o.maintenancecyclehours) WHEN 'Standby' THEN 5*(1-o.operationhours*1.0/o.maintenancecyclehours) ELSE 0 END,0)+0.3*MAX(CASE t.insulationstatus WHEN 'Good' THEN 0.9-t.heatlossratekwh/10.0 WHEN 'Fair' THEN 0.6-t.heatlossratekwh/10.0 WHEN 'Poor' THEN 0.3-t.heatlossratekwh/10.0 END,0) AS v, json_object('oxygen_status', s.oxygensupplystatus, 'medical_status', s.medicalequipmentstatus, 'safety_system_status', s.safetysystemstatus) AS support FROM equipment e JOIN lightingandsafety s ON s.lighteqref=e.equipmentcode JOIN operationmaintenance o ON o.opmainteqref=e.equipmentcode JOIN thermalsolarwindandgrid t ON t.thermaleqref=e.equipmentcode WHERE e.equipmenttype='Safety') SELECT equipmentcode, equipmenttype, lifesupportstatus, ROUND(v,2) AS lssr, CASE WHEN v>=0.8 THEN 'High Reliability' WHEN v>=0.6 THEN 'Moderate Reliability' ELSE 'Low Reliability' END AS classification, support AS support_systems_status FROM x ORDER BY lssr DESC, equipmentcode, equipmenttype, lifesupportstatus, classification, support_systems_status"
+  ]
+ },
+ {
+  "id": "c1315",
+  "settled": false,
+  "sql": [
+   "WITH g AS (SELECT l.stationname, l.locationtype, AVG(w.waterqualityindex) AS q, AVG(waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)) AS m, SUM(CASE WHEN waterlevelpercent*(waterqualityindex/100.0)*(1-wastetanklevelpercent/100.0)<0.5 THEN 1 ELSE 0 END) AS n FROM waterandwaste w JOIN location l ON l.loceqref=w.watereqref GROUP BY l.stationname, l.locationtype) SELECT stationname, locationtype, q AS avg_wqi, m AS avg_wrmi, n AS water_saving_count, CASE WHEN q>=91 THEN 'High-Quality' WHEN q>=71 THEN 'Good' WHEN q>=51 THEN 'Moderate' WHEN q>=26 THEN 'Poor' ELSE 'Unsafe' END AS classification, CASE WHEN m<0.5 THEN 'Conservation Needed' WHEN m<0.7 THEN 'Monitoring Advised' ELSE 'Sustainable Management' END AS management_situation FROM g ORDER BY stationname, locationtype, avg_wqi, avg_wrmi, water_saving_count, classification, management_situation",
+   "WITH g AS (SELECT l.stationname, l.locationtype, AVG(w.waterqualityindex) AS q, AVG((waterlevelpercent/100.0)*(waterqualityindex/1000.0)*(1-wastetanklevelpercent/100.0)) AS m, SUM(CASE WHEN (waterlevelpercent/100.0)*(waterqualityindex/1000.0)*(1-wastetanklevelpercent/100.0)<0.5 THEN 1 ELSE 0 END) AS n FROM waterandwaste w JOIN location l ON l.loceqref=w.watereqref GROUP BY l.stationname, l.locationtype) SELECT stationname, locationtype, q AS avg_wqi, m AS avg_wrmi, n AS water_saving_count, CASE WHEN q>=91 THEN 'High-Quality' WHEN q>=71 THEN 'Good' WHEN q>=51 THEN 'Moderate' WHEN q>=26 THEN 'Poor' ELSE 'Unsafe' END AS classification, CASE WHEN m<0.5 THEN 'Conservation Needed' WHEN m<0.7 THEN 'Monitoring Advised' ELSE 'Sustainable Management' END AS management_situation FROM g ORDER BY stationname, locationtype, avg_wqi, avg_wrmi, water_saving_count, classification, management_situation"
+  ]
+ },
+ {
+  "id": "c1298",
+  "settled": true,
+  "sql": [
+   "WITH x AS (SELECT e.equipmentcode, e.equipmenttype, s.lifesupportstatus, 0.7*(CASE o.operationalstatus WHEN 'Active' THEN 10*(1-o.operationhours*1.0/o.maintenancecyclehours) WHEN 'Standby' THEN 5*(1-o.operationhours*1.0/o.maintenancecyclehours) ELSE 0 END)+0.3*(CASE t.insulationstatus WHEN 'Good' THEN 0.9-t.heatlossratekwh/10.0 WHEN 'Fair' THEN 0.6-t.heatlossratekwh/10.0 WHEN 'Poor' THEN 0.3-t.heatlossratekwh/10.0 END) AS v, json_object('oxygen_status', s.oxygensupplystatus, 'medical_status', s.medicalequipmentstatus, 'safety_system_status', s.safetysystemstatus) AS support FROM equipment e JOIN lightingandsafety s ON s.lighteqref=e.equipmentcode JOIN operationmaintenance o ON o.opmainteqref=e.equipmentcode JOIN thermalsolarwindandgrid t ON t.thermaleqref=e.equipmentcode WHERE e.equipmenttype='Safety') SELECT equipmentcode, equipmenttype, lifesupportstatus, ROUND(v,2) AS lssr, CASE WHEN v>=0.8 THEN 'High Reliability' WHEN v>=0.6 THEN 'Moderate Reliability' ELSE 'Low Reliability' END AS classification, support AS support_systems_status FROM x ORDER BY lssr DESC, equipmentcode, equipmenttype, lifesupportstatus, classification, support_systems_status",
+   "WITH x AS (SELECT e.equipmentcode, e.equipmenttype, s.lifesupportstatus, 0.7*MAX(CASE o.operationalstatus WHEN 'Active' THEN 10*(1-o.operationhours*1.0/o.maintenancecyclehours) WHEN 'Standby' THEN 5*(1-o.operationhours*1.0/o.maintenancecyclehours) ELSE 0 END,0)+0.3*(CASE t.insulationstatus WHEN 'Good' THEN 0.9-t.heatlossratekwh/10.0 WHEN 'Fair' THEN 0.6-t.heatlossratekwh/10.0 WHEN 'Poor' THEN 0.3-t.heatlossratekwh/10.0 END) AS v, json_object('oxygen_status', s.oxygensupplystatus, 'medical_status', s.medicalequipmentstatus, 'safety_system_status', s.safetysystemstatus) AS support FROM equipment e JOIN lightingandsafety s ON s.lighteqref=e.equipmentcode JOIN operationmaintenance o ON o.opmainteqref=e.equipmentcode JOIN thermalsolarwindandgrid t ON t.thermaleqref=e.equipmentcode WHERE e.equipmenttype='Safety') SELECT equipmentcode, equipmenttype, lifesupportstatus, ROUND(v,2) AS lssr, CASE WHEN v>=0.8 THEN 'High Reliability' WHEN v>=0.6 THEN 'Moderate Reliability' ELSE 'Low Reliability' END AS classification, support AS support_systems_status FROM x ORDER BY lssr DESC, equipmentcode, equipmenttype, lifesupportstatus, classification, support_systems_status"
+  ]
+ }
+]

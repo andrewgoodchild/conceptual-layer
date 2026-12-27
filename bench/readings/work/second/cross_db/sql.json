@@ -1,0 +1,156 @@
+[
+ {
+  "id": "c1021",
+  "settled": false,
+  "sql": [
+   "SELECT json_object('profile_id',id,'data_sensitivity_index',dsi,'security_robustness_score',srs) AS profile FROM (SELECT p.profiletrace AS id, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi, (CASE WHEN s.encstate='Full' AND s.aclstate='Strong' THEN 3 WHEN s.encstate='Full' OR s.aclstate='Adequate' THEN 2 ELSE 1 END) AS srs FROM dataprofile p JOIN securityprofile s ON s.profilekey=p.profiletrace) WHERE dsi>100 AND srs<2 ORDER BY dsi DESC, profile LIMIT 5",
+   "SELECT json_object('profile_id',id,'data_sensitivity_index',dsi,'security_robustness_score',srs) AS profile FROM (SELECT p.profiletrace AS id, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi, (CASE WHEN s.encstate='Full' AND s.aclstate='Strong' THEN 3 WHEN s.encstate='Full' OR s.aclstate='Adequate' THEN 2 ELSE 1 END) AS srs FROM dataprofile p JOIN securityprofile s ON s.profilekey=p.profiletrace) WHERE dsi>100 AND srs*dsi<2 ORDER BY dsi DESC, profile LIMIT 5",
+   "SELECT json_object('profile_id',id,'data_sensitivity_index',dsi,'security_robustness_score',srs) AS profile FROM (SELECT p.profiletrace AS id, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi, (CASE WHEN s.encstate='Full' AND s.aclstate='Strong' THEN 3 WHEN s.encstate='Full' OR s.aclstate='Adequate' THEN 2 ELSE 1 END) AS srs FROM dataprofile p JOIN securityprofile s ON s.profilekey=p.profiletrace)  ORDER BY dsi DESC, profile LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1352",
+  "settled": false,
+  "sql": [
+   "SELECT a.audittrace AS audit_id, (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum) AS request_load, json_array('Access: '||a.accreqnum,'Deletion: '||a.delreqnum,'Rectification: '||a.rectreqnum,'Portability: '||a.portreqnum) AS request_breakdown FROM auditandcompliance a WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)>50 ORDER BY request_load DESC, audit_id, request_load, request_breakdown LIMIT 100",
+   "SELECT a.audittrace AS audit_id, (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum) AS request_load, json_array('Access: '||a.accreqnum,'Deletion: '||a.delreqnum,'Rectification: '||a.rectreqnum,'Portability: '||a.portreqnum) AS request_breakdown FROM auditandcompliance a WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)>50 ORDER BY audit_id, request_load, request_breakdown LIMIT 100"
+  ]
+ },
+ {
+  "id": "c1357",
+  "settled": false,
+  "sql": [
+   "SELECT f.recordregistry AS flow_id, ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END) AS cbrf, ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END)*p.volgb AS data_risk, RANK() OVER (ORDER BY ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END)*p.volgb DESC) AS risk_rank FROM dataflow f JOIN riskmanagement r ON r.flowlink=f.recordregistry JOIN dataprofile p ON p.flowsign=f.recordregistry WHERE f.orignation<>f.destnation AND ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END)*p.volgb>1000 ORDER BY data_risk DESC, flow_id, cbrf, data_risk, risk_rank LIMIT 5",
+   "SELECT f.recordregistry AS flow_id, ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END) AS cbrf, (r.riskassess/r.ctrleff) AS data_risk, RANK() OVER (ORDER BY (r.riskassess/r.ctrleff) DESC) AS risk_rank FROM dataflow f JOIN riskmanagement r ON r.flowlink=f.recordregistry JOIN dataprofile p ON p.flowsign=f.recordregistry WHERE f.orignation<>f.destnation AND ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END)*p.volgb>1000 ORDER BY data_risk DESC, flow_id, cbrf, data_risk, risk_rank LIMIT 5",
+   "SELECT f.recordregistry AS flow_id, ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END) AS cbrf, r.riskassess AS data_risk, RANK() OVER (ORDER BY r.riskassess DESC) AS risk_rank FROM dataflow f JOIN riskmanagement r ON r.flowlink=f.recordregistry JOIN dataprofile p ON p.flowsign=f.recordregistry WHERE f.orignation<>f.destnation AND ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END)*p.volgb>1000 ORDER BY data_risk DESC, flow_id, cbrf, data_risk, risk_rank LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1169",
+  "settled": false,
+  "sql": [
+   "SELECT month, avg_afs, severity_rank FROM (SELECT substr(a.remeddue,1,7) AS month, ROUND(AVG((1.0*a.critfindnum/(a.findtally+1))),2) AS avg_afs, RANK() OVER (ORDER BY AVG((1.0*a.critfindnum/(a.findtally+1))) DESC) AS severity_rank FROM auditandcompliance a  WHERE (1.0*a.critfindnum/(a.findtally+1))>0.5 GROUP BY substr(a.remeddue,1,7) ORDER BY AVG((1.0*a.critfindnum/(a.findtally+1))) DESC, month LIMIT 3) ORDER BY month, avg_afs, severity_rank",
+   "SELECT month, avg_afs, severity_rank FROM (SELECT substr(f.flowstamp,1,7) AS month, ROUND(AVG((1.0*a.critfindnum/(a.findtally+1))),2) AS avg_afs, RANK() OVER (ORDER BY AVG((1.0*a.critfindnum/(a.findtally+1))) DESC) AS severity_rank FROM auditandcompliance a JOIN dataprofile p ON p.profiletrace=a.profjoin JOIN dataflow f ON f.recordregistry=p.flowsign WHERE (1.0*a.critfindnum/(a.findtally+1))>0.5 GROUP BY substr(f.flowstamp,1,7) ORDER BY AVG((1.0*a.critfindnum/(a.findtally+1))) DESC, month LIMIT 3) ORDER BY month, avg_afs, severity_rank",
+   "SELECT month, avg_afs, severity_rank FROM (SELECT substr(v.vendauddate,1,7) AS month, ROUND(AVG((1.0*a.critfindnum/(a.findtally+1))),2) AS avg_afs, RANK() OVER (ORDER BY AVG((1.0*a.critfindnum/(a.findtally+1))) DESC) AS severity_rank FROM auditandcompliance a JOIN vendormanagement v ON v.vendortrace=a.vendjoin WHERE (1.0*a.critfindnum/(a.findtally+1))>0.5 GROUP BY substr(v.vendauddate,1,7) ORDER BY AVG((1.0*a.critfindnum/(a.findtally+1))) DESC, month LIMIT 3) ORDER BY month, avg_afs, severity_rank"
+  ]
+ },
+ {
+  "id": "c1085",
+  "settled": false,
+  "sql": [
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY bsi DESC, flow_id, bsi, dte LIMIT 10",
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY dte ASC, flow_id, bsi, dte LIMIT 10",
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY dsrp DESC, flow_id, bsi, dte LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1050",
+  "settled": true,
+  "sql": [
+   "SELECT f.recordregistry AS flow_id, ROUND((1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1)),2) AS acp, CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER) AS days_overdue FROM auditandcompliance a JOIN dataprofile p ON p.profiletrace=a.profjoin JOIN dataflow f ON f.recordregistry=p.flowsign WHERE f.orignation<>f.destnation AND (1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1))>5 AND CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER)>=-5 ORDER BY days_overdue DESC, acp DESC, flow_id, acp, days_overdue LIMIT 10",
+   "SELECT f.recordregistry AS flow_id, ROUND((1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1)),2) AS acp, CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER) AS days_overdue FROM auditandcompliance a JOIN dataprofile p ON p.profiletrace=a.profjoin JOIN dataflow f ON f.recordregistry=p.flowsign WHERE f.orignation<>f.destnation AND (1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1))>5 AND CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER)>0 ORDER BY days_overdue DESC, acp DESC, flow_id, acp, days_overdue LIMIT 10",
+   "SELECT f.recordregistry AS flow_id, ROUND((1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1)),2) AS acp, CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER) AS days_overdue FROM auditandcompliance a JOIN dataprofile p ON p.profiletrace=a.profjoin JOIN dataflow f ON f.recordregistry=p.flowsign WHERE f.orignation<>f.destnation AND (1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1))>5 AND CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER) BETWEEN -5 AND 0 ORDER BY days_overdue DESC, acp DESC, flow_id, acp, days_overdue LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1275",
+  "settled": true,
+  "sql": [
+   "SELECT f.recordregistry AS flow_id, ROUND((1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1)),2) AS acp, CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER) AS days_overdue FROM auditandcompliance a JOIN dataprofile p ON p.profiletrace=a.profjoin JOIN dataflow f ON f.recordregistry=p.flowsign WHERE f.orignation<>f.destnation AND (1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1))>5 AND CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER)>0 ORDER BY days_overdue DESC, acp DESC, flow_id, acp, days_overdue LIMIT 10",
+   "SELECT f.recordregistry AS flow_id, ROUND((1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1)),2) AS acp, CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER) AS days_overdue FROM auditandcompliance a JOIN dataprofile p ON p.profiletrace=a.profjoin JOIN dataflow f ON f.recordregistry=p.flowsign WHERE f.orignation<>f.destnation AND (1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1))>5 AND CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER)>=-5 ORDER BY days_overdue DESC, acp DESC, flow_id, acp, days_overdue LIMIT 10",
+   "SELECT f.recordregistry AS flow_id, ROUND((1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1)),2) AS acp, CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER) AS days_overdue FROM auditandcompliance a JOIN dataprofile p ON p.profiletrace=a.profjoin JOIN dataflow f ON f.recordregistry=p.flowsign WHERE f.orignation<>f.destnation AND (1.0*a.critfindnum/(a.findtally+1))*(a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*(1.0*a.critfindnum/(a.findtally+1))>5 AND CAST(julianday('2025-04-01')-julianday(a.remeddue) AS INTEGER) BETWEEN -5 AND 0 ORDER BY days_overdue DESC, acp DESC, flow_id, acp, days_overdue LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1034",
+  "settled": false,
+  "sql": [
+   "SELECT a.audittrace AS audit_id, (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum) AS request_load, json_array('Access: '||a.accreqnum,'Deletion: '||a.delreqnum,'Rectification: '||a.rectreqnum,'Portability: '||a.portreqnum) AS request_breakdown FROM auditandcompliance a WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)>50 ORDER BY request_load DESC, audit_id, request_load, request_breakdown LIMIT 100",
+   "SELECT a.audittrace AS audit_id, (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum) AS request_load, json_array('Access: '||a.accreqnum,'Deletion: '||a.delreqnum,'Rectification: '||a.rectreqnum,'Portability: '||a.portreqnum) AS request_breakdown FROM auditandcompliance a WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)>50 ORDER BY audit_id, request_load, request_breakdown LIMIT 100"
+  ]
+ },
+ {
+  "id": "c1195",
+  "settled": false,
+  "sql": [
+   "SELECT flow_id, ROUND(res,2) AS risk_exposure_score, ROUND(dsi,2) AS data_sensitivity_index FROM (SELECT f.recordregistry AS flow_id, (r.riskassess/r.ctrleff) AS res, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi FROM dataflow f LEFT JOIN riskmanagement r ON r.flowlink=f.recordregistry LEFT JOIN dataprofile p ON p.flowsign=f.recordregistry) ORDER BY dsi DESC, flow_id, risk_exposure_score, data_sensitivity_index LIMIT 5",
+   "SELECT flow_id, ROUND(res,2) AS risk_exposure_score, ROUND(dsi,2) AS data_sensitivity_index FROM (SELECT * FROM (SELECT f.recordregistry AS flow_id, (r.riskassess/r.ctrleff) AS res, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi FROM dataflow f LEFT JOIN riskmanagement r ON r.flowlink=f.recordregistry LEFT JOIN dataprofile p ON p.flowsign=f.recordregistry) ORDER BY res DESC, flow_id, dsi DESC LIMIT 5) ORDER BY dsi DESC, flow_id, risk_exposure_score, data_sensitivity_index"
+  ]
+ },
+ {
+  "id": "c1074",
+  "settled": false,
+  "sql": [
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY bsi DESC, flow_id, bsi, dte LIMIT 10",
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY dte ASC, flow_id, bsi, dte LIMIT 10",
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY dsrp DESC, flow_id, bsi, dte LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1167",
+  "settled": false,
+  "sql": [
+   "SELECT flow_id, ROUND(res,2) AS risk_exposure_score, ROUND(dsi,2) AS data_sensitivity_index FROM (SELECT f.recordregistry AS flow_id, (r.riskassess/r.ctrleff) AS res, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi FROM dataflow f LEFT JOIN riskmanagement r ON r.flowlink=f.recordregistry LEFT JOIN dataprofile p ON p.flowsign=f.recordregistry) WHERE res>0.7 AND dsi>100 ORDER BY dsi DESC, flow_id, risk_exposure_score, data_sensitivity_index LIMIT 5",
+   "SELECT flow_id, ROUND(res,2) AS risk_exposure_score, ROUND(dsi,2) AS data_sensitivity_index FROM (SELECT f.recordregistry AS flow_id, (r.riskassess/r.ctrleff) AS res, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi FROM dataflow f LEFT JOIN riskmanagement r ON r.flowlink=f.recordregistry LEFT JOIN dataprofile p ON p.flowsign=f.recordregistry) ORDER BY dsi DESC, flow_id, risk_exposure_score, data_sensitivity_index LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1354",
+  "settled": false,
+  "sql": [
+   "SELECT json_object('profile_id',id,'data_sensitivity_index',dsi,'security_robustness_score',srs) AS profile FROM (SELECT p.profiletrace AS id, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi, (CASE WHEN s.encstate='Full' AND s.aclstate='Strong' THEN 3 WHEN s.encstate='Full' OR s.aclstate='Adequate' THEN 2 ELSE 1 END) AS srs FROM dataprofile p JOIN securityprofile s ON s.profilekey=p.profiletrace) WHERE dsi>100 AND srs<2 ORDER BY dsi DESC, profile LIMIT 5",
+   "SELECT json_object('profile_id',id,'data_sensitivity_index',dsi,'security_robustness_score',srs) AS profile FROM (SELECT p.profiletrace AS id, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi, (CASE WHEN s.encstate='Full' AND s.aclstate='Strong' THEN 3 WHEN s.encstate='Full' OR s.aclstate='Adequate' THEN 2 ELSE 1 END) AS srs FROM dataprofile p JOIN securityprofile s ON s.profilekey=p.profiletrace) WHERE dsi>100 AND srs<2 ORDER BY srs ASC, dsi DESC, profile LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1224",
+  "settled": false,
+  "sql": [
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY bsi DESC, flow_id, bsi, dte LIMIT 5",
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY bsi DESC, flow_id, bsi, dte LIMIT 10",
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY bsi DESC, flow_id, bsi, dte"
+  ]
+ },
+ {
+  "id": "c1246",
+  "settled": false,
+  "sql": [
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY bsi DESC, flow_id, bsi, dte LIMIT 5",
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY bsi DESC, flow_id, bsi, dte LIMIT 10",
+   "SELECT flow_id, bsi, dte FROM (SELECT f.recordregistry AS flow_id, (f.bwidthpct*f.datasizemb/f.durmin) AS bsi, (f.successpct/(f.errtally+1)) AS dte, MAX((a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday) AS dsrp FROM dataflow f JOIN dataprofile p ON p.flowsign=f.recordregistry JOIN auditandcompliance a ON a.profjoin=p.profiletrace WHERE (a.accreqnum+a.delreqnum+a.rectreqnum+a.portreqnum)*a.resptimeday>50 AND (f.bwidthpct*f.datasizemb/f.durmin)>50 GROUP BY f.recordregistry) ORDER BY bsi DESC, flow_id, bsi, dte"
+  ]
+ },
+ {
+  "id": "c1341",
+  "settled": false,
+  "sql": [
+   "SELECT month, avg_afs, severity_rank FROM (SELECT substr(a.remeddue,1,7) AS month, ROUND(AVG((1.0*a.critfindnum/(a.findtally+1))),2) AS avg_afs, RANK() OVER (ORDER BY AVG((1.0*a.critfindnum/(a.findtally+1))) DESC) AS severity_rank FROM auditandcompliance a  WHERE (1.0*a.critfindnum/(a.findtally+1))>0.5 GROUP BY substr(a.remeddue,1,7) ORDER BY AVG((1.0*a.critfindnum/(a.findtally+1))) DESC, month LIMIT 3) ORDER BY month, avg_afs, severity_rank",
+   "SELECT month, avg_afs, severity_rank FROM (SELECT substr(v.vendauddate,1,7) AS month, ROUND(AVG((1.0*a.critfindnum/(a.findtally+1))),2) AS avg_afs, RANK() OVER (ORDER BY AVG((1.0*a.critfindnum/(a.findtally+1))) DESC) AS severity_rank FROM auditandcompliance a JOIN vendormanagement v ON v.vendortrace=a.vendjoin WHERE (1.0*a.critfindnum/(a.findtally+1))>0.5 GROUP BY substr(v.vendauddate,1,7) ORDER BY AVG((1.0*a.critfindnum/(a.findtally+1))) DESC, month LIMIT 3) ORDER BY month, avg_afs, severity_rank"
+  ]
+ },
+ {
+  "id": "c1150",
+  "settled": false,
+  "sql": [
+   "SELECT f.recordregistry AS flow_id, ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END) AS cbrf, ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END)*p.volgb AS data_risk, RANK() OVER (ORDER BY ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END)*p.volgb DESC) AS risk_rank FROM dataflow f JOIN riskmanagement r ON r.flowlink=f.recordregistry JOIN dataprofile p ON p.flowsign=f.recordregistry WHERE f.orignation<>f.destnation AND ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END)*p.volgb>1000 ORDER BY data_risk DESC, flow_id, cbrf, data_risk, risk_rank LIMIT 5",
+   "SELECT f.recordregistry AS flow_id, ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END) AS cbrf, (r.riskassess/r.ctrleff) AS data_risk, RANK() OVER (ORDER BY (r.riskassess/r.ctrleff) DESC) AS risk_rank FROM dataflow f JOIN riskmanagement r ON r.flowlink=f.recordregistry JOIN dataprofile p ON p.flowsign=f.recordregistry WHERE f.orignation<>f.destnation AND ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END)*p.volgb>1000 ORDER BY data_risk DESC, flow_id, cbrf, data_risk, risk_rank LIMIT 5",
+   "SELECT f.recordregistry AS flow_id, ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END) AS cbrf, r.riskassess AS data_risk, RANK() OVER (ORDER BY r.riskassess DESC) AS risk_rank FROM dataflow f JOIN riskmanagement r ON r.flowlink=f.recordregistry JOIN dataprofile p ON p.flowsign=f.recordregistry WHERE f.orignation<>f.destnation AND ((r.riskassess/r.ctrleff)*CASE WHEN f.orignation<>f.destnation THEN 2 ELSE 1 END)*p.volgb>1000 ORDER BY data_risk DESC, flow_id, cbrf, data_risk, risk_rank LIMIT 5"
+  ]
+ },
+ {
+  "id": "c1162",
+  "settled": false,
+  "sql": [
+   "SELECT c.compliancetrace AS compliance_id, c.gdprcomp, c.loclawcomp, f.orignation||' -> '||f.destnation AS transfer_path FROM compliance c JOIN riskmanagement r ON r.risktrace=c.risktie JOIN dataflow f ON f.recordregistry=r.flowlink WHERE (c.gdprcomp='Non-compliant' OR c.loclawcomp='Non-compliant') AND f.orignation<>f.destnation ORDER BY compliance_id, c.gdprcomp, c.loclawcomp, transfer_path LIMIT 10",
+   "SELECT c.compliancetrace AS compliance_id, c.gdprcomp, c.loclawcomp, f.orignation||' -> '||f.destnation AS transfer_path FROM compliance c JOIN riskmanagement r ON r.risktrace=c.risktie JOIN dataflow f ON f.recordregistry=r.flowlink WHERE (c.gdprcomp='Non-compliant' OR (c.loclawcomp='Non-compliant' AND f.orignation<>f.destnation)) ORDER BY compliance_id, c.gdprcomp, c.loclawcomp, transfer_path LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1151",
+  "settled": false,
+  "sql": [
+   "SELECT flow_id, ROUND(res,2) AS risk_exposure_score, ROUND(dsi,2) AS data_sensitivity_index FROM (SELECT f.recordregistry AS flow_id, (r.riskassess/r.ctrleff) AS res, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi FROM dataflow f LEFT JOIN riskmanagement r ON r.flowlink=f.recordregistry LEFT JOIN dataprofile p ON p.flowsign=f.recordregistry) WHERE res>0.7 AND dsi>100 ORDER BY dsi DESC, flow_id, risk_exposure_score, data_sensitivity_index LIMIT 5",
+   "SELECT flow_id, ROUND(res,2) AS risk_exposure_score, ROUND(dsi,2) AS data_sensitivity_index FROM (SELECT f.recordregistry AS flow_id, (r.riskassess/r.ctrleff) AS res, (p.volgb*CASE p.datasense WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 1 END) AS dsi FROM dataflow f LEFT JOIN riskmanagement r ON r.flowlink=f.recordregistry LEFT JOIN dataprofile p ON p.flowsign=f.recordregistry) ORDER BY dsi DESC, flow_id, risk_exposure_score, data_sensitivity_index LIMIT 5"
+  ]
+ }
+]

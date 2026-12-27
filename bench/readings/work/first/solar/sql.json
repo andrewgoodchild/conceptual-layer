@@ -1,0 +1,138 @@
+[
+ {
+  "id": "c1318",
+  "settled": true,
+  "sql": [
+   "SELECT CAST(((julianday(date('now'))-julianday(p.initdate))/365.25) AS INTEGER) AS panel_age_years, AVG(r.measpoww*100.0/n.powratew) AS avg_ppr, COUNT(DISTINCT n.panemark) AS panel_count FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry GROUP BY panel_age_years ORDER BY panel_age_years, avg_ppr, panel_count",
+   "SELECT (CAST(strftime('%Y',date('now')) AS INTEGER)-CAST(strftime('%Y',p.initdate) AS INTEGER)) AS panel_age_years, AVG(r.measpoww*100.0/n.powratew) AS avg_ppr, COUNT(DISTINCT n.panemark) AS panel_count FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry GROUP BY panel_age_years ORDER BY panel_age_years, avg_ppr, panel_count"
+  ]
+ },
+ {
+  "id": "c1124",
+  "settled": true,
+  "sql": [
+   "SELECT n.panetype, AVG(n.powratew*n.tempcoef/100.0*(e.celltempc-25)) AS avg_temp_impact FROM panel n JOIN environment e ON e.arearegistry=n.hubregistry GROUP BY n.panetype",
+   "SELECT n.panetype, AVG(ABS(n.powratew*n.tempcoef/100.0*(e.celltempc-25))) AS avg_temp_impact FROM panel n JOIN environment e ON e.arearegistry=n.hubregistry GROUP BY n.panetype"
+  ]
+ },
+ {
+  "id": "c1272",
+  "settled": false,
+  "sql": [
+   "SELECT CAST(((julianday(date('now'))-julianday(p.initdate))/365.25) AS INTEGER) AS panel_age_years, AVG(r.measpoww*100.0/n.powratew) AS avg_ppr, COUNT(DISTINCT n.panemark) AS panel_count FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry GROUP BY panel_age_years ORDER BY panel_age_years, avg_ppr, panel_count",
+   "SELECT CAST(((julianday(date(r.perfmoment))-julianday(p.initdate))/365.25) AS INTEGER) AS panel_age_years, AVG(r.measpoww*100.0/n.powratew) AS avg_ppr, COUNT(DISTINCT n.panemark) AS panel_count FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry GROUP BY panel_age_years ORDER BY panel_age_years, avg_ppr, panel_count"
+  ]
+ },
+ {
+  "id": "c1018",
+  "settled": false,
+  "sql": [
+   "SELECT arearegistry, envmoment, soillosspct, dustdengm2, soillosspct/NULLIF(dustdengm2,0) AS soiling_factor FROM environment WHERE soillosspct>5 OR dustdengm2>0.15",
+   "SELECT arearegistry, envmoment, soillosspct, dustdengm2, soillosspct/NULLIF(dustdengm2,0) AS soiling_factor FROM environment WHERE soillosspct>5 OR dustdengm2>0.15 OR julianday(date('now'))-julianday(lastcleandt)>30"
+  ]
+ },
+ {
+  "id": "c1212",
+  "settled": false,
+  "sql": [
+   "WITH b AS (SELECT p.growalias AS plant_name, n.panemark AS panel_id, p.initdate AS installation_date, ((julianday(date('now'))-julianday(p.initdate))/365.25) AS service_years, n.paneeffpct AS initial_eff, json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct') AS current_eff, json_extract(r.efficiency_profile,'$.degradation.anndegrate') AS ann_deg_rate, (json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct')-n.paneeffpct)/NULLIF(((julianday(date('now'))-julianday(p.initdate))/365.25),0) AS pelr FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry), c AS (SELECT *, pelr/NULLIF(ann_deg_rate,0) AS ndi FROM b) SELECT plant_name, panel_id, installation_date, service_years, initial_eff, current_eff, ann_deg_rate, pelr, ndi, CASE WHEN ndi>1.5 THEN 'High Degradation' WHEN ndi>=1.0 THEN 'Moderate Degradation' WHEN ndi<1.0 THEN 'Normal Degradation' END AS severity FROM c",
+   "WITH b AS (SELECT p.growalias AS plant_name, n.panemark AS panel_id, p.initdate AS installation_date, ((julianday(date(r.perfmoment))-julianday(p.initdate))/365.25) AS service_years, n.paneeffpct AS initial_eff, json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct') AS current_eff, json_extract(r.efficiency_profile,'$.degradation.anndegrate') AS ann_deg_rate, (json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct')-n.paneeffpct)/NULLIF(((julianday(date(r.perfmoment))-julianday(p.initdate))/365.25),0) AS pelr FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry), c AS (SELECT *, pelr/NULLIF(ann_deg_rate,0) AS ndi FROM b) SELECT plant_name, panel_id, installation_date, service_years, initial_eff, current_eff, ann_deg_rate, pelr, ndi, CASE WHEN ndi>1.5 THEN 'High Degradation' WHEN ndi>=1.0 THEN 'Moderate Degradation' WHEN ndi<1.0 THEN 'Normal Degradation' END AS severity FROM c"
+  ]
+ },
+ {
+  "id": "c1190",
+  "settled": true,
+  "sql": [
+   "WITH m AS (SELECT powerref, SUM(maintcostusd+cleancostusd+replacecostusd) AS cost, SUM(revlossusd) AS rev FROM maintenance GROUP BY powerref), x AS (SELECT p.growalias AS plant_name, p.gencapmw AS capacity_mw, m.cost AS total_maintenance_cost, m.rev AS revenue_loss, m.cost/NULLIF(p.gencapmw,0) AS mce, m.rev/NULLIF(p.gencapmw,0) AS rlr, EXISTS(SELECT 1 FROM alerts a WHERE a.compreg=p.growregistry AND a.alertstat='Critical') AS crit FROM plant p JOIN m ON m.powerref=p.growregistry), y AS (SELECT *, rlr/NULLIF(mce,0) AS mroi FROM x), z AS (SELECT *, CASE WHEN crit AND mroi>2.0 THEN 'URGENT' WHEN crit THEN 'HIGH' WHEN mroi>2.0 THEN 'MEDIUM' ELSE 'LOW' END AS priority FROM y) SELECT plant_name, capacity_mw, total_maintenance_cost, revenue_loss, mce, rlr, mroi, priority FROM z",
+   "WITH m AS (SELECT powerref, SUM(maintcostusd+cleancostusd+replacecostusd) AS cost, SUM(revlossusd) AS rev FROM maintenance GROUP BY powerref), x AS (SELECT p.growalias AS plant_name, p.gencapmw AS capacity_mw, m.cost AS total_maintenance_cost, m.rev AS revenue_loss, m.cost/NULLIF(p.gencapmw,0) AS mce, m.rev/NULLIF(p.gencapmw,0) AS rlr, EXISTS(SELECT 1 FROM alerts a WHERE a.compreg=p.growregistry AND a.alertstat='Critical') AS crit FROM plant p JOIN m ON m.powerref=p.growregistry), y AS (SELECT *, rlr/NULLIF(mce,0) AS mroi FROM x), z AS (SELECT *, CASE WHEN crit AND mroi>2.0 THEN 'URGENT' WHEN crit THEN 'HIGH' WHEN mroi>2.0 THEN 'MEDIUM' ELSE 'LOW' END AS priority FROM y) SELECT plant_name, capacity_mw, total_maintenance_cost, revenue_loss, mce, rlr, mroi, priority FROM z WHERE priority IN ('URGENT','HIGH','MEDIUM')"
+  ]
+ },
+ {
+  "id": "c1245",
+  "settled": false,
+  "sql": [
+   "WITH b AS (SELECT p.growalias AS plant_name, n.panemark AS panel_id, p.initdate AS installation_date, ((julianday(date('now'))-julianday(p.initdate))/365.25) AS service_years, n.paneeffpct AS initial_eff, json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct') AS current_eff, json_extract(r.efficiency_profile,'$.degradation.anndegrate') AS ann_deg_rate, (json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct')-n.paneeffpct)/NULLIF(((julianday(date('now'))-julianday(p.initdate))/365.25),0) AS pelr FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry), c AS (SELECT *, pelr/NULLIF(ann_deg_rate,0) AS ndi FROM b) SELECT plant_name, panel_id, installation_date, service_years, initial_eff, current_eff, ann_deg_rate, pelr, ndi, CASE WHEN ndi>1.5 THEN 'High Degradation' WHEN ndi>=1.0 THEN 'Moderate Degradation' WHEN ndi<1.0 THEN 'Normal Degradation' END AS severity FROM c",
+   "WITH b AS (SELECT p.growalias AS plant_name, n.panemark AS panel_id, p.initdate AS installation_date, ((julianday(date('now'))-julianday(p.initdate))/365.25) AS service_years, n.paneeffpct AS initial_eff, json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct') AS current_eff, json_extract(r.efficiency_profile,'$.degradation.anndegrate') AS ann_deg_rate, (n.paneeffpct-json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct'))/NULLIF(((julianday(date('now'))-julianday(p.initdate))/365.25),0) AS pelr FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry), c AS (SELECT *, pelr/NULLIF(ann_deg_rate,0) AS ndi FROM b) SELECT plant_name, panel_id, installation_date, service_years, initial_eff, current_eff, ann_deg_rate, pelr, ndi, CASE WHEN ndi>1.5 THEN 'High Degradation' WHEN ndi>=1.0 THEN 'Moderate Degradation' WHEN ndi<1.0 THEN 'Normal Degradation' END AS severity FROM c"
+  ]
+ },
+ {
+  "id": "c1122",
+  "settled": false,
+  "sql": [
+   "WITH b AS (SELECT p.growalias AS plant_name, n.panemark AS panel_id, p.initdate AS installation_date, ((julianday(date('now'))-julianday(p.initdate))/365.25) AS service_years, n.paneeffpct AS initial_eff, json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct') AS current_eff, json_extract(r.efficiency_profile,'$.degradation.anndegrate') AS ann_deg_rate, (json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct')-n.paneeffpct)/NULLIF(((julianday(date('now'))-julianday(p.initdate))/365.25),0) AS pelr FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry), c AS (SELECT *, pelr/NULLIF(ann_deg_rate,0) AS ndi FROM b) SELECT plant_name, panel_id, installation_date, service_years, initial_eff, current_eff, ann_deg_rate, pelr, ndi, CASE WHEN ndi>1.5 THEN 'High Degradation' WHEN ndi>=1.0 THEN 'Moderate Degradation' WHEN ndi<1.0 THEN 'Normal Degradation' END AS severity FROM c",
+   "WITH b AS (SELECT p.growalias AS plant_name, n.panemark AS panel_id, p.initdate AS installation_date, ((julianday(date('now'))-julianday(p.initdate))/365.25) AS service_years, n.paneeffpct AS initial_eff, json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct') AS current_eff, json_extract(r.efficiency_profile,'$.degradation.anndegrate') AS ann_deg_rate, (n.paneeffpct-json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct'))/NULLIF(((julianday(date('now'))-julianday(p.initdate))/365.25),0) AS pelr FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry), c AS (SELECT *, pelr/NULLIF(ann_deg_rate,0) AS ndi FROM b) SELECT plant_name, panel_id, installation_date, service_years, initial_eff, current_eff, ann_deg_rate, pelr, ndi, CASE WHEN ndi>1.5 THEN 'High Degradation' WHEN ndi>=1.0 THEN 'Moderate Degradation' WHEN ndi<1.0 THEN 'Normal Degradation' END AS severity FROM c"
+  ]
+ },
+ {
+  "id": "c1205",
+  "settled": true,
+  "sql": [
+   "SELECT n.panemark, n.powratew, r.measpoww, n.powratew*json_extract(r.efficiency_profile,'$.degradation.cumdegpct')/100.0 AS degradation_loss, r.measpoww*e.soillosspct/100.0 AS soiling_loss, r.measpoww*(1-json_extract(v.power_metrics,'$.inverteffpct')/100.0) AS inverter_loss, n.powratew*json_extract(r.efficiency_profile,'$.degradation.cumdegpct')/100.0+r.measpoww*e.soillosspct/100.0+r.measpoww*(1-json_extract(v.power_metrics,'$.inverteffpct')/100.0) AS tsl FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN environment e ON e.arearegistry=n.hubregistry JOIN inverter v ON v.siteref=n.hubregistry",
+   "SELECT n.panemark, n.powratew, r.measpoww, json_extract(r.efficiency_profile,'$.degradation.cumdegpct') AS degradation_loss, e.soillosspct AS soiling_loss, 100-json_extract(v.power_metrics,'$.inverteffpct') AS inverter_loss, n.powratew*json_extract(r.efficiency_profile,'$.degradation.cumdegpct')/100.0+r.measpoww*e.soillosspct/100.0+r.measpoww*(1-json_extract(v.power_metrics,'$.inverteffpct')/100.0) AS tsl FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN environment e ON e.arearegistry=n.hubregistry JOIN inverter v ON v.siteref=n.hubregistry"
+  ]
+ },
+ {
+  "id": "c1066",
+  "settled": false,
+  "sql": [
+   "SELECT n.panemark, el.ffactorcurr, ((julianday(date('now'))-julianday(p.initdate))/365.25) AS years_since_setup, (el.ffactorinit-el.ffactorcurr)/NULLIF(((julianday(date('now'))-julianday(p.initdate))/365.25),0)*100 AS degradation_rate FROM electrical el JOIN panel n ON n.panemark=el.engyunitref JOIN plant p ON p.growregistry=n.hubregistry JOIN performance r ON r.perfregistry=el.efflogref",
+   "SELECT n.panemark, el.ffactorcurr, ((julianday(date(r.perfmoment))-julianday(p.initdate))/365.25) AS years_since_setup, (el.ffactorinit-el.ffactorcurr)/NULLIF(((julianday(date(r.perfmoment))-julianday(p.initdate))/365.25),0)*100 AS degradation_rate FROM electrical el JOIN panel n ON n.panemark=el.engyunitref JOIN plant p ON p.growregistry=n.hubregistry JOIN performance r ON r.perfregistry=el.efflogref"
+  ]
+ },
+ {
+  "id": "c1342",
+  "settled": false,
+  "sql": [
+   "SELECT n.panemark, el.ffactorcurr, ((julianday(date('now'))-julianday(p.initdate))/365.25) AS years_since_setup, (el.ffactorinit-el.ffactorcurr)/NULLIF(((julianday(date('now'))-julianday(p.initdate))/365.25),0)*100 AS degradation_rate FROM electrical el JOIN panel n ON n.panemark=el.engyunitref JOIN plant p ON p.growregistry=n.hubregistry JOIN performance r ON r.perfregistry=el.efflogref",
+   "SELECT n.panemark, el.ffactorcurr, CAST(((julianday(date('now'))-julianday(p.initdate))/365.25) AS INTEGER) AS years_since_setup, (el.ffactorinit-el.ffactorcurr)/NULLIF(CAST(((julianday(date('now'))-julianday(p.initdate))/365.25) AS INTEGER),0)*100 AS degradation_rate FROM electrical el JOIN panel n ON n.panemark=el.engyunitref JOIN plant p ON p.growregistry=n.hubregistry JOIN performance r ON r.perfregistry=el.efflogref"
+  ]
+ },
+ {
+  "id": "c1033",
+  "settled": true,
+  "sql": [
+   "SELECT n.panetype, AVG(n.powratew*n.tempcoef/100.0*(e.celltempc-25)) AS avg_temp_impact FROM panel n JOIN environment e ON e.arearegistry=n.hubregistry GROUP BY n.panetype",
+   "SELECT n.panetype, AVG(ABS(n.powratew*n.tempcoef/100.0*(e.celltempc-25))) AS avg_temp_impact FROM panel n JOIN environment e ON e.arearegistry=n.hubregistry GROUP BY n.panetype"
+  ]
+ },
+ {
+  "id": "c1193",
+  "settled": true,
+  "sql": [
+   "SELECT n.panemark, el.ffactorcurr, ((julianday(date('now'))-julianday(p.initdate))/365.25) AS years_since_setup, (el.ffactorinit-el.ffactorcurr)/NULLIF(((julianday(date('now'))-julianday(p.initdate))/365.25),0)*100 AS degradation_rate FROM electrical el JOIN panel n ON n.panemark=el.engyunitref JOIN plant p ON p.growregistry=n.hubregistry JOIN performance r ON r.perfregistry=el.efflogref",
+   "SELECT n.panemark, el.ffactorcurr, ((julianday(date('now'))-julianday(p.initdate))/365.25) AS years_since_setup, json_extract(r.efficiency_profile,'$.degradation.anndegrate') AS degradation_rate FROM electrical el JOIN panel n ON n.panemark=el.engyunitref JOIN plant p ON p.growregistry=n.hubregistry JOIN performance r ON r.perfregistry=el.efflogref"
+  ]
+ },
+ {
+  "id": "c1110",
+  "settled": false,
+  "sql": [
+   "SELECT CAST(((julianday(date('now'))-julianday(p.initdate))/365.25) AS INTEGER) AS panel_age_years, AVG(r.measpoww*100.0/n.powratew) AS avg_ppr, COUNT(DISTINCT n.panemark) AS panel_count FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry GROUP BY panel_age_years ORDER BY panel_age_years, avg_ppr, panel_count",
+   "SELECT CAST(((julianday(date(r.perfmoment))-julianday(p.initdate))/365.25) AS INTEGER) AS panel_age_years, AVG(r.measpoww*100.0/n.powratew) AS avg_ppr, COUNT(DISTINCT n.panemark) AS panel_count FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry GROUP BY panel_age_years ORDER BY panel_age_years, avg_ppr, panel_count"
+  ]
+ },
+ {
+  "id": "c1337",
+  "settled": false,
+  "sql": [
+   "WITH b AS (SELECT p.growalias AS plant_name, n.panemark AS panel_id, p.initdate AS installation_date, ((julianday(date('now'))-julianday(p.initdate))/365.25) AS service_years, n.paneeffpct AS initial_eff, json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct') AS current_eff, json_extract(r.efficiency_profile,'$.degradation.anndegrate') AS ann_deg_rate, (json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct')-n.paneeffpct)/NULLIF(((julianday(date('now'))-julianday(p.initdate))/365.25),0) AS pelr FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry), c AS (SELECT *, pelr/NULLIF(ann_deg_rate,0) AS ndi FROM b) SELECT plant_name, panel_id, installation_date, service_years, initial_eff, current_eff, ann_deg_rate, pelr, ndi, CASE WHEN ndi>1.5 THEN 'High Degradation' WHEN ndi>=1.0 THEN 'Moderate Degradation' WHEN ndi<1.0 THEN 'Normal Degradation' END AS severity FROM c",
+   "WITH b AS (SELECT p.growalias AS plant_name, n.panemark AS panel_id, p.initdate AS installation_date, ((julianday(date(r.perfmoment))-julianday(p.initdate))/365.25) AS service_years, n.paneeffpct AS initial_eff, json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct') AS current_eff, json_extract(r.efficiency_profile,'$.degradation.anndegrate') AS ann_deg_rate, (json_extract(r.efficiency_profile,'$.current_efficiency.curreffpct')-n.paneeffpct)/NULLIF(((julianday(date(r.perfmoment))-julianday(p.initdate))/365.25),0) AS pelr FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry), c AS (SELECT *, pelr/NULLIF(ann_deg_rate,0) AS ndi FROM b) SELECT plant_name, panel_id, installation_date, service_years, initial_eff, current_eff, ann_deg_rate, pelr, ndi, CASE WHEN ndi>1.5 THEN 'High Degradation' WHEN ndi>=1.0 THEN 'Moderate Degradation' WHEN ndi<1.0 THEN 'Normal Degradation' END AS severity FROM c"
+  ]
+ },
+ {
+  "id": "c1304",
+  "settled": true,
+  "sql": [
+   "SELECT CAST(((julianday(date('now'))-julianday(p.initdate))/365.25) AS INTEGER) AS panel_age_years, AVG(r.measpoww*100.0/n.powratew) AS avg_ppr, COUNT(DISTINCT n.panemark) AS panel_count FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry GROUP BY panel_age_years ORDER BY panel_age_years, avg_ppr, panel_count",
+   "SELECT (CAST(strftime('%Y',date('now')) AS INTEGER)-CAST(strftime('%Y',p.initdate) AS INTEGER)) AS panel_age_years, AVG(r.measpoww*100.0/n.powratew) AS avg_ppr, COUNT(DISTINCT n.panemark) AS panel_count FROM performance r JOIN panel n ON n.panemark=r.solmodref JOIN plant p ON p.growregistry=n.hubregistry GROUP BY panel_age_years ORDER BY panel_age_years, avg_ppr, panel_count"
+  ]
+ },
+ {
+  "id": "c1086",
+  "settled": false,
+  "sql": [
+   "SELECT arearegistry, envmoment, soillosspct, dustdengm2, soillosspct/NULLIF(dustdengm2,0) AS soiling_factor FROM environment WHERE soillosspct>5 OR dustdengm2>0.15",
+   "SELECT arearegistry, envmoment, soillosspct, dustdengm2, soillosspct/NULLIF(dustdengm2,0) AS soiling_factor FROM environment WHERE soillosspct>5 OR dustdengm2>0.15 OR julianday(date('now'))-julianday(lastcleandt)>30"
+  ]
+ }
+]

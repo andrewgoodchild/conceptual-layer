@@ -153,3 +153,8 @@ bench/clarify/work/*/*/*
 !bench/clarify/work/*/*/asks.json
 !bench/clarify/work/judges/*/verdicts.json
 bench/clarify/results.json
+
+# bench/readings: the writers' directories are rebuilt by build.py; their SQL and what it
+# returned, as hashes and row counts, is kept
+bench/readings/work/*/*/*
+!bench/readings/work/*/*/sql.json

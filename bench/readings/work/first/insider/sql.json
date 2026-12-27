@@ -1,0 +1,114 @@
+[
+ {
+  "id": "c1294",
+  "settled": true,
+  "sql": [
+   "SELECT DISTINCT t.tradereg FROM trader t JOIN transactionrecord x ON x.trdref=t.tradereg JOIN compliancecase c ON c.transref=x.transreg JOIN enforcementactions e ON e.compref2=c.compreg WHERE ((json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive') OR t.voldaily*1.0/t.acctbal > 0.5) AND (e.penimp IN ('Fine','Ban') OR e.acttake='Suspension' OR e.busrestr='Full') AND date(c.lastrevdt) >= date('now','-12 months') AND date(c.lastrevdt) <= date('now')",
+   "SELECT DISTINCT t.tradereg FROM trader t JOIN transactionrecord x ON x.trdref=t.tradereg JOIN compliancecase c ON c.transref=x.transreg JOIN enforcementactions e ON e.compref2=c.compreg WHERE ((json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive') OR t.voldaily*1.0/t.acctbal > 0.5) AND (e.penimp IN ('Fine','Ban') OR e.acttake='Suspension' OR e.busrestr='Full') AND date(c.lastrevdt) >= date((SELECT MAX(lastrevdt) FROM compliancecase),'-12 months') AND date(c.lastrevdt) <= date((SELECT MAX(lastrevdt) FROM compliancecase))"
+  ]
+ },
+ {
+  "id": "c1120",
+  "settled": false,
+  "sql": [
+   "WITH m AS (SELECT DISTINCT x.trdref AS tr FROM advancedbehavior a JOIN transactionrecord x ON x.transreg=a.translink WHERE ABS(a.patsim-a.peercorr) < 0.1 AND a.peercorr > 0.7), n AS (SELECT DISTINCT x.trdref AS tr FROM investigationdetails i JOIN compliancecase c ON c.compreg=i.compref JOIN transactionrecord x ON x.transreg=c.transref WHERE i.tcirclesz > 5 AND i.grpbehsc > 0.6 AND i.commpat='Regular') SELECT c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior, (0.6*i.behansc+0.4*i.netansc) AS investigation_index FROM compliancecase c JOIN transactionrecord x ON x.transreg=c.transref JOIN investigationdetails i ON i.compref=c.compreg JOIN trader t ON t.tradereg=x.trdref WHERE x.trdref IN (SELECT tr FROM m) AND x.trdref IN (SELECT tr FROM n) ORDER BY investigation_index DESC, c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior LIMIT 10",
+   "WITH m AS (SELECT DISTINCT x.trdref AS tr FROM advancedbehavior a JOIN transactionrecord x ON x.transreg=a.translink WHERE ABS(a.patsim-a.peercorr) < 0.1 AND a.peercorr > 0.7), n AS (SELECT DISTINCT x.trdref AS tr FROM investigationdetails i JOIN compliancecase c ON c.compreg=i.compref JOIN transactionrecord x ON x.transreg=c.transref WHERE i.tcirclesz > 5 AND i.grpbehsc > 0.6 AND i.commpat='Regular') SELECT c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior, (0.6*i.behansc+0.4*i.netansc) AS investigation_index FROM compliancecase c JOIN transactionrecord x ON x.transreg=c.transref JOIN investigationdetails i ON i.compref=c.compreg JOIN trader t ON t.tradereg=x.trdref WHERE x.trdref IN (SELECT tr FROM m) AND x.trdref IN (SELECT tr FROM n) ORDER BY investigation_index DESC, c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior LIMIT 3"
+  ]
+ },
+ {
+  "id": "c1126",
+  "settled": false,
+  "sql": [
+   "WITH q AS (SELECT MIN(json_extract(risk_indicators,'$.qstuffindex')) lo, MAX(json_extract(risk_indicators,'$.qstuffindex')) hi FROM transactionrecord) SELECT json_extract(x.risk_indicators,'$.layerind') AS layering_status, ROUND(AVG((0.2*json_extract(x.risk_indicators,'$.spoofprob')/100.0 + 0.2*json_extract(x.risk_indicators,'$.frontscore')/100.0 + 0.2*(json_extract(x.risk_indicators,'$.qstuffindex')-q.lo)/(q.hi-q.lo) + 0.2*CASE json_extract(x.risk_indicators,'$.washsus') WHEN 'Low' THEN 0.1 WHEN 'Medium' THEN 0.5 WHEN 'High' THEN 1.0 END + 0.2*CASE json_extract(x.risk_indicators,'$.layerind') WHEN 'None' THEN 0.0 WHEN 'Suspected' THEN 0.5 WHEN 'Confirmed' THEN 1.0 END) * (t.voldaily*1.0/t.acctbal) * json_extract(t.trading_performance,'$.risklevel.levratio') * (x.modfreq/NULLIF(1-x.cancelpct,0))),3) AS avg_ass FROM transactionrecord x JOIN trader t ON t.tradereg=x.trdref CROSS JOIN q WHERE json_extract(x.risk_indicators,'$.layerind') IN ('Confirmed','Suspected') GROUP BY 1",
+   null
+  ]
+ },
+ {
+  "id": "c1001",
+  "settled": false,
+  "sql": [
+   "WITH m AS (SELECT DISTINCT x.trdref AS tr FROM advancedbehavior a JOIN transactionrecord x ON x.transreg=a.translink WHERE ABS(a.patsim-a.peercorr) < 0.1 AND a.peercorr > 0.7), n AS (SELECT DISTINCT x.trdref AS tr FROM investigationdetails i JOIN compliancecase c ON c.compreg=i.compref JOIN transactionrecord x ON x.transreg=c.transref WHERE i.tcirclesz > 5 AND i.grpbehsc > 0.6 AND i.commpat='Regular') SELECT c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior, (0.6*i.behansc+0.4*i.netansc) AS investigation_index FROM compliancecase c JOIN transactionrecord x ON x.transreg=c.transref JOIN investigationdetails i ON i.compref=c.compreg JOIN trader t ON t.tradereg=x.trdref WHERE x.trdref IN (SELECT tr FROM m) AND x.trdref IN (SELECT tr FROM n) ORDER BY investigation_index DESC, c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior LIMIT 3",
+   "WITH m AS (SELECT DISTINCT x.trdref AS tr FROM advancedbehavior a JOIN transactionrecord x ON x.transreg=a.translink WHERE ABS(a.patsim-a.peercorr) < 0.1 AND a.peercorr > 0.7), n AS (SELECT DISTINCT x.trdref AS tr FROM investigationdetails i JOIN compliancecase c ON c.compreg=i.compref JOIN transactionrecord x ON x.transreg=c.transref WHERE i.tcirclesz > 5 AND i.grpbehsc > 0.6 AND i.commpat='Regular') SELECT c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior, (0.6*i.behansc+0.4*i.netansc) AS investigation_index FROM compliancecase c JOIN transactionrecord x ON x.transreg=c.transref JOIN investigationdetails i ON i.compref=c.compreg JOIN trader t ON t.tradereg=x.trdref WHERE x.trdref IN (SELECT tr FROM m) AND x.trdref IN (SELECT tr FROM n) ORDER BY investigation_index DESC, c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1292",
+  "settled": true,
+  "sql": [
+   "SELECT e.penimp, COUNT(*) AS frequency FROM investigationdetails i JOIN sentimentandfundamentals s ON s.sentreg=i.sentref JOIN enforcementactions e ON e.invdetref=i.invdetreg WHERE s.infoleaksc > 50 AND s.corpeventprx IS NOT NULL AND s.eventannotm IN ('Pre-market','Intraday') AND (0.6*i.behansc+0.4*i.netansc) > 70 GROUP BY e.penimp ORDER BY frequency DESC, e.penimp",
+   null
+  ]
+ },
+ {
+  "id": "c1158",
+  "settled": false,
+  "sql": [
+   "SELECT DISTINCT t.tradereg FROM trader t JOIN transactionrecord x ON x.trdref=t.tradereg JOIN compliancecase c ON c.transref=x.transreg JOIN enforcementactions e ON e.compref2=c.compreg WHERE (json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND (json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive' OR t.voldaily*1.0/t.acctbal > 0.5)) AND (e.penimp IN ('Fine','Ban') OR e.acttake='Suspension' OR e.busrestr='Full') AND date(c.lastrevdt) >= date('now','-12 months') AND date(c.lastrevdt) <= date('now')",
+   "SELECT DISTINCT t.tradereg FROM trader t JOIN transactionrecord x ON x.trdref=t.tradereg JOIN compliancecase c ON c.transref=x.transreg JOIN enforcementactions e ON e.compref2=c.compreg WHERE ((json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive') OR t.voldaily*1.0/t.acctbal > 0.5) AND (e.penimp IN ('Fine','Ban') OR e.acttake='Suspension' OR e.busrestr='Full') AND date(c.lastrevdt) >= date('now','-12 months') AND date(c.lastrevdt) <= date('now')"
+  ]
+ },
+ {
+  "id": "c1138",
+  "settled": false,
+  "sql": [
+   "SELECT DISTINCT t.tradereg FROM trader t JOIN transactionrecord x ON x.trdref=t.tradereg JOIN compliancecase c ON c.transref=x.transreg JOIN enforcementactions e ON e.compref2=c.compreg WHERE ((json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive') OR t.voldaily*1.0/t.acctbal > 0.5) AND (e.penimp IN ('Fine','Ban') OR e.acttake='Suspension' OR e.busrestr='Full') AND date(c.lastrevdt) >= date('now','-12 months') AND date(c.lastrevdt) <= date('now')",
+   "SELECT DISTINCT t.tradereg FROM trader t JOIN transactionrecord x ON x.trdref=t.tradereg JOIN compliancecase c ON c.transref=x.transreg JOIN enforcementactions e ON e.compref2=c.compreg WHERE (json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND (json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive' OR t.voldaily*1.0/t.acctbal > 0.5)) AND (e.penimp IN ('Fine','Ban') OR e.acttake='Suspension' OR e.busrestr='Full') AND date(c.lastrevdt) >= date('now','-12 months') AND date(c.lastrevdt) <= date('now')"
+  ]
+ },
+ {
+  "id": "c1242",
+  "settled": false,
+  "sql": [
+   "SELECT AVG((x.modfreq/NULLIF(1-x.cancelpct,0))) AS avg_omi FROM transactionrecord x JOIN trader t ON t.tradereg=x.trdref WHERE t.tradereg IN (SELECT x.trdref FROM transactionrecord x LEFT JOIN sentimentandfundamentals s ON s.transref=x.transreg GROUP BY x.trdref HAVING COUNT(DISTINCT CASE WHEN s.corpeventprx IS NOT NULL THEN x.transreg END)*1.0/COUNT(DISTINCT x.transreg) > 0.3) AND json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive' AND t.tradereg IN (SELECT x.trdref FROM transactionrecord x JOIN sentimentandfundamentals s ON s.transref=x.transreg WHERE ABS(s.newsscore-s.socscore) > 1.0)",
+   "SELECT AVG((x.modfreq/NULLIF(1-x.cancelpct,0))) AS avg_omi FROM transactionrecord x JOIN trader t ON t.tradereg=x.trdref WHERE t.tradereg IN (SELECT x.trdref FROM transactionrecord x LEFT JOIN sentimentandfundamentals s ON s.transref=x.transreg GROUP BY x.trdref HAVING COUNT(DISTINCT CASE WHEN s.corpeventprx IS NOT NULL THEN x.transreg END)*1.0/COUNT(DISTINCT x.transreg) > 0.3) AND t.freqscope='High' AND t.tradereg IN (SELECT x.trdref FROM transactionrecord x JOIN sentimentandfundamentals s ON s.transref=x.transreg WHERE ABS(s.newsscore-s.socscore) > 1.0)"
+  ]
+ },
+ {
+  "id": "c1215",
+  "settled": false,
+  "sql": [
+   "SELECT AVG((x.modfreq/NULLIF(1-x.cancelpct,0))) AS avg_omi FROM transactionrecord x JOIN trader t ON t.tradereg=x.trdref WHERE t.tradereg IN (SELECT x.trdref FROM transactionrecord x LEFT JOIN sentimentandfundamentals s ON s.transref=x.transreg GROUP BY x.trdref HAVING COUNT(DISTINCT CASE WHEN s.corpeventprx IS NOT NULL THEN x.transreg END)*1.0/COUNT(DISTINCT x.transreg) > 0.3) AND json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive' AND t.tradereg IN (SELECT x.trdref FROM transactionrecord x JOIN sentimentandfundamentals s ON s.transref=x.transreg WHERE ABS(s.newsscore-s.socscore) > 1.0)",
+   "SELECT AVG((x.modfreq/NULLIF(1-x.cancelpct,0))) AS avg_omi FROM transactionrecord x JOIN trader t ON t.tradereg=x.trdref WHERE t.tradereg IN (SELECT x.trdref FROM transactionrecord x LEFT JOIN sentimentandfundamentals s ON s.transref=x.transreg GROUP BY x.trdref HAVING COUNT(DISTINCT CASE WHEN s.corpeventprx IS NOT NULL THEN x.transreg END)*1.0/COUNT(DISTINCT x.transreg) > 0.3) AND t.freqscope='High'"
+  ]
+ },
+ {
+  "id": "c1259",
+  "settled": false,
+  "sql": [
+   "WITH q AS (SELECT MIN(json_extract(risk_indicators,'$.qstuffindex')) lo, MAX(json_extract(risk_indicators,'$.qstuffindex')) hi FROM transactionrecord) SELECT json_extract(x.risk_indicators,'$.layerind') AS layering_status, ROUND(AVG((0.2*json_extract(x.risk_indicators,'$.spoofprob')/100.0 + 0.2*json_extract(x.risk_indicators,'$.frontscore')/100.0 + 0.2*(json_extract(x.risk_indicators,'$.qstuffindex')-q.lo)/(q.hi-q.lo) + 0.2*CASE json_extract(x.risk_indicators,'$.washsus') WHEN 'Low' THEN 0.1 WHEN 'Medium' THEN 0.5 WHEN 'High' THEN 1.0 END + 0.2*CASE json_extract(x.risk_indicators,'$.layerind') WHEN 'None' THEN 0.0 WHEN 'Suspected' THEN 0.5 WHEN 'Confirmed' THEN 1.0 END) * (t.voldaily*1.0/t.acctbal) * json_extract(t.trading_performance,'$.risklevel.levratio') * (x.modfreq/NULLIF(1-x.cancelpct,0))),3) AS avg_ass FROM transactionrecord x JOIN trader t ON t.tradereg=x.trdref CROSS JOIN q WHERE json_extract(x.risk_indicators,'$.layerind') IN ('Confirmed','Suspected') GROUP BY 1",
+   null
+  ]
+ },
+ {
+  "id": "c1344",
+  "settled": false,
+  "sql": [
+   "SELECT ROUND(AVG(ABS(a.patsim-a.peercorr)/MAX(0.01,a.patsim)),2) AS avg_updr FROM advancedbehavior a JOIN transactionrecord h ON h.transreg=a.translink JOIN trader t ON t.tradereg=h.trdref WHERE (json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND (json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive' OR t.voldaily*1.0/t.acctbal > 0.5)) AND t.tradereg IN (SELECT x.trdref FROM transactionrecord x WHERE json_extract(x.risk_indicators,'$.layerind')='Confirmed' OR (json_extract(x.risk_indicators,'$.spoofprob') > 0.75 AND (x.modfreq/NULLIF(1-x.cancelpct,0)) > 1.0))",
+   "SELECT ROUND(AVG(ABS(a.patsim-a.peercorr)/MAX(0.01,a.patsim)),2) AS avg_updr FROM advancedbehavior a JOIN transactionrecord h ON h.transreg=a.translink JOIN trader t ON t.tradereg=h.trdref WHERE ((json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive') OR t.voldaily*1.0/t.acctbal > 0.5) AND t.tradereg IN (SELECT x.trdref FROM transactionrecord x WHERE json_extract(x.risk_indicators,'$.layerind')='Confirmed' OR (json_extract(x.risk_indicators,'$.spoofprob') > 0.75 AND (x.modfreq/NULLIF(1-x.cancelpct,0)) > 1.0))"
+  ]
+ },
+ {
+  "id": "c1176",
+  "settled": false,
+  "sql": [
+   "WITH m AS (SELECT DISTINCT x.trdref AS tr FROM advancedbehavior a JOIN transactionrecord x ON x.transreg=a.translink WHERE ABS(a.patsim-a.peercorr) < 0.1 AND a.peercorr > 0.7), n AS (SELECT DISTINCT x.trdref AS tr FROM investigationdetails i JOIN compliancecase c ON c.compreg=i.compref JOIN transactionrecord x ON x.transreg=c.transref WHERE i.tcirclesz > 5 AND i.grpbehsc > 0.6 AND i.commpat='Regular') SELECT c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior, (0.6*i.behansc+0.4*i.netansc) AS investigation_index FROM compliancecase c JOIN transactionrecord x ON x.transreg=c.transref JOIN investigationdetails i ON i.compref=c.compreg JOIN trader t ON t.tradereg=x.trdref WHERE x.trdref IN (SELECT tr FROM m) AND x.trdref IN (SELECT tr FROM n) ORDER BY investigation_index DESC, c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior LIMIT 10",
+   "WITH m AS (SELECT DISTINCT x.trdref AS tr FROM advancedbehavior a JOIN transactionrecord x ON x.transreg=a.translink WHERE ABS(a.patsim-a.peercorr) < 0.1 AND a.peercorr > 0.7), n AS (SELECT DISTINCT x.trdref AS tr FROM investigationdetails i JOIN compliancecase c ON c.compreg=i.compref JOIN transactionrecord x ON x.transreg=c.transref WHERE i.tcirclesz > 5 AND i.grpbehsc > 0.6 AND i.commpat='Regular') SELECT c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior, (((0.6*i.behansc+0.4*i.netansc)*CASE c.alertlvl WHEN 'Low' THEN 1 WHEN 'Medium' THEN 2 WHEN 'High' THEN 3 WHEN 'Critical' THEN 4 END)*(1-(1.0/(1+(c.prevviol*1.0/MAX(1.0, t.acctdays/365.0))*CASE c.comprate WHEN 'A' THEN 1 WHEN 'B' THEN 2 WHEN 'C' THEN 3 WHEN 'D' THEN 4 END)))) AS investigation_index FROM compliancecase c JOIN transactionrecord x ON x.transreg=c.transref JOIN investigationdetails i ON i.compref=c.compreg JOIN trader t ON t.tradereg=x.trdref WHERE x.trdref IN (SELECT tr FROM m) AND x.trdref IN (SELECT tr FROM n) ORDER BY investigation_index DESC, c.compreg, x.trdref, c.casestat, c.alertlvl, c.invstprior LIMIT 10"
+  ]
+ },
+ {
+  "id": "c1019",
+  "settled": true,
+  "sql": [
+   "SELECT DISTINCT t.tradereg FROM trader t JOIN transactionrecord x ON x.trdref=t.tradereg JOIN compliancecase c ON c.transref=x.transreg JOIN enforcementactions e ON e.compref2=c.compreg WHERE ((json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive') OR t.voldaily*1.0/t.acctbal > 0.5) AND (e.penimp IN ('Fine','Ban') OR e.acttake='Suspension' OR e.busrestr='Full') AND date(c.lastrevdt) >= date('now','-12 months') AND date(c.lastrevdt) <= date('now')",
+   "SELECT DISTINCT t.tradereg FROM trader t JOIN transactionrecord x ON x.trdref=t.tradereg JOIN compliancecase c ON c.transref=x.transreg JOIN enforcementactions e ON e.compref2=c.compreg WHERE ((json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive') OR t.voldaily*1.0/t.acctbal > 0.5) AND (e.penimp IN ('Fine','Ban') OR e.acttake='Suspension' OR e.busrestr='Full') AND date(c.lastrevdt) >= date((SELECT MAX(lastrevdt) FROM compliancecase),'-12 months') AND date(c.lastrevdt) <= date((SELECT MAX(lastrevdt) FROM compliancecase))"
+  ]
+ },
+ {
+  "id": "c1029",
+  "settled": false,
+  "sql": [
+   "SELECT ROUND(AVG(ABS(a.patsim-a.peercorr)/MAX(0.01,a.patsim)),2) AS avg_updr FROM advancedbehavior a JOIN transactionrecord h ON h.transreg=a.translink JOIN trader t ON t.tradereg=h.trdref WHERE ((json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive') OR t.voldaily*1.0/t.acctbal > 0.5) AND t.tradereg IN (SELECT x.trdref FROM transactionrecord x WHERE json_extract(x.risk_indicators,'$.layerind')='Confirmed' OR (json_extract(x.risk_indicators,'$.spoofprob') > 0.75 AND (x.modfreq/NULLIF(1-x.cancelpct,0)) > 1.0))",
+   "SELECT ROUND(AVG(ABS(a.patsim-a.peercorr)/MAX(0.01,a.patsim)),2) AS avg_updr FROM advancedbehavior a JOIN transactionrecord h ON h.transreg=a.translink JOIN trader t ON t.tradereg=h.trdref WHERE (json_extract(t.trading_performance,'$.risklevel.levratio') > 5 AND (json_extract(t.trading_performance,'$.risklevel.risklevel') = 'Aggressive' OR t.voldaily*1.0/t.acctbal > 0.5)) AND t.tradereg IN (SELECT x.trdref FROM transactionrecord x WHERE json_extract(x.risk_indicators,'$.layerind')='Confirmed' OR (json_extract(x.risk_indicators,'$.spoofprob') > 0.75 AND (x.modfreq/NULLIF(1-x.cancelpct,0)) > 1.0))"
+  ]
+ }
+]
